@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.auth;
 
+import io.github.mirco104.budget.device.DeviceTokenService;
 import io.github.mirco104.budget.user.AppUserDetails;
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.user.User;
@@ -30,16 +31,18 @@ public class AuthService {
     private final CurrentUser currentUser;
     private final UserRepository userRepository;
     private final Clock clock;
+    private final DeviceTokenService deviceTokenService;
     private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
 
     public AuthService(
             AuthenticationManager authenticationManager, LoginAttempts loginAttempts, CurrentUser currentUser,
-            UserRepository userRepository, Clock clock) {
+            UserRepository userRepository, Clock clock, DeviceTokenService deviceTokenService) {
         this.authenticationManager = authenticationManager;
         this.loginAttempts = loginAttempts;
         this.currentUser = currentUser;
         this.userRepository = userRepository;
         this.clock = clock;
+        this.deviceTokenService = deviceTokenService;
     }
 
     /** 401 for wrong e-mail or password (same text), 429 while the e-mail is locked, even with the right password. */
@@ -62,11 +65,13 @@ public class AuthService {
         }
         loginAttempts.reset(email);
         loginAttempts.resetIp(ip);
-        recordLogin(((AppUserDetails) authentication.getPrincipal()).id());
-        signIn(authentication, request, response);
+        Long userId = ((AppUserDetails) authentication.getPrincipal()).id();
+        recordLogin(userId);
+        signIn(authentication, Boolean.TRUE.equals(login.remember()), request, response);
     }
 
-    public void logout(HttpServletRequest request) {
+    public void logout(HttpServletRequest request, HttpServletResponse response) {
+        deviceTokenService.forget(request, response);
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();
@@ -82,10 +87,16 @@ public class AuthService {
     /** Signs in a user who just set their password, e.g. after accepting an invitation (US15). */
     @Transactional
     public void signIn(User user, HttpServletRequest request, HttpServletResponse response) {
+        signIn(user, false, request, response);
+    }
+
+    /** Like {@link #signIn(User, HttpServletRequest, HttpServletResponse)}, with a device token if asked (US45). */
+    @Transactional
+    public void signIn(User user, boolean remember, HttpServletRequest request, HttpServletResponse response) {
         recordLogin(user.getId());
         AppUserDetails details = AppUserDetails.from(user);
         signIn(UsernamePasswordAuthenticationToken.authenticated(details, null, details.getAuthorities()),
-                request, response);
+                remember, request, response);
     }
 
     // For the user overview (US25)
@@ -94,12 +105,20 @@ public class AuthService {
     }
 
     // A new session id on every sign-in against session fixation
-    private void signIn(Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
+    private void signIn(
+            Authentication authentication, boolean remember, HttpServletRequest request, HttpServletResponse response) {
+        // A sign-in replaces the token this device may have had (US45)
+        deviceTokenService.forget(request, response);
         request.getSession(true);
         request.changeSessionId();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
+        deviceTokenService.markSignedIn(request);
+        if (remember) {
+            Long userId = ((AppUserDetails) authentication.getPrincipal()).id();
+            deviceTokenService.issue(userRepository.findById(userId).orElseThrow(), request, response);
+        }
     }
 }

@@ -3,6 +3,7 @@ package io.github.mirco104.budget.account;
 import io.github.mirco104.budget.auth.AuthService;
 import io.github.mirco104.budget.auth.MeResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -64,8 +65,10 @@ public class AccountController {
     /** Deletes the account with all data and ends the session. */
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@Valid @RequestBody DeleteAccountRequest delete, HttpServletRequest request) {
+    public void delete(
+            @Valid @RequestBody DeleteAccountRequest delete, HttpServletRequest request,
+            HttpServletResponse response) {
         accountService.delete(delete);
-        authService.logout(request);
+        authService.logout(request, response);
     }
 }
