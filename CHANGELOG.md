@@ -2,6 +2,14 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.6.0-alpha (unveröffentlicht)
+
+Importieren in Schritten.
+
+### Änderungen
+
+- **Importieren in Schritten:** Der Import führt durch vier Schritte: Konto, Regelmäßige Buchungen, Buchungen prüfen und Übernehmen. Vor dem Speichern zeigt eine Zusammenfassung, was passiert.
+
 ## 0.5.0-alpha (unveröffentlicht)
 
 Anmeldung mit Passkey, angemeldet bleiben, Sparziele auf Konten und Verbesserungen am Import.

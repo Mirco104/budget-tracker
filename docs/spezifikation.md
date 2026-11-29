@@ -1364,3 +1364,23 @@ Bisher meldet jeder Neustart des Servers alle ab. Wer will, bleibt auf einem eig
 | AP | Inhalt | Ergebnis |
 |---|---|---|
 | 35 | Angemeldet bleiben (US45, Entscheidung 102): V31, Geräte-Token in Spring Security (`RememberMeServices`), Prüfung jeder Sitzung, erneute Bestätigung, Haken auf der Anmeldeseite, Abschnitt *Angemeldete Geräte* unter *Einstellungen › Konto* | Integrationstests grün, Frontend-Tests grün; am echten Gerät über HTTPS zu prüfen |
+
+## 25. Importieren in Schritten ab 25.11.2026
+
+Karte #208, mit dem Nutzer abgestimmt über ein klickbares Mockup (drei Fassungen) und vier Antworten am 25.11.2026. Ziel: Der Import ist übersichtlich und für jeden verständlich; er nutzt dieselben Wörter wie der Rest der App (immer „Buchung“, „Planung“, „abhaken“, „schon importiert“, „vorgemerkt“).
+
+### 25.1 Entscheidungen
+
+- **103. Schritte:** Der Import führt durch *Konto → Regelmäßige Buchungen → Buchungen prüfen → Übernehmen*, oben eine Schrittleiste, unten eine Leiste mit „Zurück“ (im ersten Schritt „Andere Datei“) und „Weiter“. In Stufe 1 entfällt *Buchungen prüfen*. Der Schritt *Konto* kommt immer.
+- **104. Schritt Konto:** Die Zahlen der Datei als Balken (neu, schon importiert, je weiterem Grund wie vorgemerkt) mit einem Satz je Teil; je Quelle das Konto mit „An der IBAN erkannt“, wenn die App es kennt; „Kontostand aus der Datei übernehmen“ (Entscheidung 92).
+- **105. Schon in deiner Planung (ändert Entscheidung 46 für Buchungen, die einen Termin erfüllen):** Eine Liste aller Posten, deren Termine Buchungen der Datei erfüllen (auch bei nur einer Buchung), zu Beginn alle angehakt: ihre Buchungen bekommen die Kategorie des Postens (Sparen bei einem Sparposten) und haken den Termin ab. Eingeklappt mit Zusammenfassung, „Alle abhaken“ und „Keine“; aufgeklappt je Posten abwählbar. Eine Umbuchung hakt nie ab.
+- **106. Neue regelmäßige Buchungen (R31):** Je Serie eine Karte mit Kategorie und Unterkategorie und „Als Fixkosten speichern“ (Einkommen: „Als Einkommen speichern“), „Als Sparrate speichern“, „Nein“. Auch Stufe 1 zeigt die Karten; dort wird nur der Posten mit „selbst anlegen“ gespeichert (Entscheidung 89), keine Buchung. Eine Serie ohne Buchung im Import wird deshalb trotzdem angelegt. In der Einrichtung zeigt Stufe 1 die Karten nicht, weil die Einrichtung dieselben Vorschläge im nächsten Schritt zeigt (zur Prüfung im PR).
+- **107. Buchungen prüfen:** Wie bisher (Schalter „Importieren“, Kategorie und Unterkategorie, Vorschlag, „Alle Vorschläge übernehmen“, „Auswählen“, „Auch für n weitere Buchungen …“), dazu Filter mit Mehrfachauswahl (Alle Kategorien, Regelmäßig und einmalig, Einnahmen und Ausgaben, Alle Konten bei mehreren Quellen, Übernehmen und nicht) mit Anzahl je Wert und die Zeile „n ohne Kategorie · n werden übernommen · n werden nicht übernommen“ als Schnellfilter. Der Filter startet leer. „Wiederkehrend“ heißt im Filter „Regelmäßig“.
+- **108. Nicht importiert:** Je Grund eine Zeile mit Anzahl und Satz, aufklappbar mit den Buchungen.
+- **109. Übernehmen:** Eine Zusammenfassung zeigt vor dem Speichern, was passiert. Gibt es Buchungen ohne Kategorie, wählt der Nutzer „Jetzt ohne Kategorie übernehmen“ oder „Jetzt nicht übernehmen“ (bisher „Fertige übernehmen“). Danach eine Erfolgsseite mit „In den Transaktionen ansehen“, „Weitere Datei importieren“ und den automatischen Einträgen, die in der Datei fehlen.
+
+### 25.2 Arbeitspaket
+
+| AP | Inhalt | Abnahme |
+|---|---|---|
+| 36 | Import in Schritten (Entscheidungen 103 bis 109); Backend: Serie ohne Buchung, in Stufe 1 „selbst anlegen“ | Tests grün, Klickprobe je Stufe 1, 2 und 4 |
