@@ -2511,11 +2511,6 @@ label.tx.disabled {
   gap: 8px;
 }
 
-.import-sources h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-
 .success {
   color: var(--ink);
   font-weight: 600;
@@ -2528,16 +2523,6 @@ label.tx.disabled {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
-}
-
-/* R31: a monthly series the rows suggest */
-.import-series {
-  margin-bottom: 12px;
-  padding: 12px 16px;
-}
-
-.import-series p {
-  margin: 0 0 8px;
 }
 
 .import-series-actions {
@@ -2874,20 +2859,6 @@ input.switch:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* R28: a row replaces a planned occurrence; the tick takes it back */
-.badge.replace {
-  gap: 6px;
-  background: var(--primary-soft);
-  color: var(--primary);
-  cursor: pointer;
-}
-
-.badge.replace input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-}
-
 .badge.warning {
   background: var(--warn-soft);
   color: var(--warn);
@@ -2908,17 +2879,6 @@ input.switch:focus-visible {
 
 .import-category .chip {
   align-self: flex-start;
-}
-
-.import-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-.import-open {
-  text-align: right;
 }
 
 .import-batches {
@@ -5008,4 +4968,537 @@ button.account-open:hover {
 }
 .balance-entry .hint {
   margin: 0;
+}
+
+/* --- Importieren in Schritten (decisions 103 to 109) --- */
+.import-wizard {
+  display: grid;
+  gap: 16px;
+}
+
+.import-wizard > .card {
+  margin: 0;
+}
+
+.stepper {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.stepper-step {
+  display: grid;
+  flex: 1 1 0;
+  gap: 6px;
+  min-width: 110px;
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+
+.stepper-step::before {
+  content: '';
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line-strong);
+}
+
+.stepper-step.done::before,
+.stepper-step.current::before {
+  background: var(--primary);
+}
+
+.stepper-step.current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stepper-label {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.stepper-label {
+  cursor: pointer;
+}
+
+button.stepper-label:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+/* Decision 104: the numbers of the file */
+.import-file {
+  display: grid;
+  gap: 12px;
+}
+
+.import-file h2,
+.import-file p {
+  margin: 0;
+}
+
+.import-file-bar {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--surface-3);
+}
+
+.import-file-part.part-0,
+.import-file-dot.part-0 {
+  background: var(--primary);
+}
+
+.import-file-part.part-1,
+.import-file-dot.part-1 {
+  background: var(--line-strong);
+}
+
+.import-file-part.part-2,
+.import-file-dot.part-2,
+.import-file-part.part-3,
+.import-file-dot.part-3 {
+  background: var(--warn);
+}
+
+.import-file-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-file-legend li {
+  display: grid;
+  gap: 2px;
+}
+
+.import-file-key {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.import-file-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.import-sources {
+  display: grid;
+  gap: 12px;
+}
+
+.import-sources h2 {
+  margin: 0;
+}
+
+.import-recognized {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--saving);
+  font-size: 0.87rem;
+}
+
+.import-balance {
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.import-balance input {
+  margin-top: 3px;
+}
+
+.import-balance-hint {
+  display: block;
+}
+
+/* Decision 105: the items of the planning the file fulfils */
+.import-plan,
+.import-new-series {
+  display: grid;
+  gap: 12px;
+}
+
+.import-plan p,
+.import-new-series p,
+.import-new-series h2 {
+  margin: 0;
+}
+
+.import-plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.import-plan-toggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.import-plan-toggle h2 {
+  margin: 0;
+}
+
+.import-plan-chevron {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--surface-3);
+}
+
+.import-plan-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.import-plan-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-plan-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.import-plan-list li:last-child .import-plan-item {
+  border-bottom: 0;
+}
+
+.import-plan-item input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.import-plan-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-plan-dates {
+  display: block;
+}
+
+.import-plan-amount,
+.import-series-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.import-plan-amount.positive,
+.import-series-amount.positive {
+  color: var(--income);
+}
+
+/* Decision 106: a new monthly series */
+.import-series {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.import-series.decided {
+  background: var(--surface-2);
+}
+
+.import-series p {
+  margin: 0;
+}
+
+.import-series-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.import-series-state {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--saving);
+  font-weight: 600;
+}
+
+.import-series-state.muted {
+  color: var(--muted);
+}
+
+/* Decision 107: the step Buchungen prüfen */
+.import-review {
+  display: grid;
+  gap: 12px;
+}
+
+.import-review .import-toolbar {
+  margin-bottom: 0;
+}
+
+.import-review > p {
+  margin: 0;
+}
+
+.import-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.import-status-open {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.import-status-done {
+  color: var(--saving);
+}
+
+.import-ticks {
+  color: var(--saving);
+}
+
+.import-duplicate {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 0.9rem;
+}
+
+.import-duplicate-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.multi-filter {
+  position: relative;
+}
+
+.multi-filter-button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.multi-filter-button.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.multi-filter-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  min-width: 240px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+}
+
+.multi-filter-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.multi-filter-option:hover {
+  background: var(--surface-2);
+}
+
+.multi-filter-option.indent {
+  padding-left: 28px;
+}
+
+.multi-filter-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.multi-filter-clear {
+  justify-self: center;
+  margin: 6px 0 2px;
+}
+
+.import-skipped {
+  display: grid;
+  gap: 8px;
+}
+
+.import-skipped-group {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.import-skipped-group summary {
+  cursor: pointer;
+}
+
+.import-skipped-group .import-list {
+  margin-top: 8px;
+}
+
+/* Decision 109: the summary */
+.import-summary {
+  display: grid;
+  gap: 12px;
+}
+
+.import-summary h2,
+.import-summary p {
+  margin: 0;
+}
+
+.import-summary-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-summary-list li {
+  display: grid;
+  gap: 2px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.import-summary-list li:last-child {
+  border-bottom: 0;
+}
+
+.import-rest {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.import-rest legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.import-rest-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.import-rest-option input {
+  margin-top: 3px;
+}
+
+.import-rest-option .hint {
+  display: block;
+}
+
+/* Decision 103: the bar with Zurück and Weiter stays at the bottom of the screen */
+.import-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+}
+
+.import-footer-info {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.import-footer-buttons {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 720px) {
+  .import-footer {
+    bottom: calc(69px + env(safe-area-inset-bottom));
+    padding-bottom: 12px;
+  }
+
+  .import-footer-buttons {
+    width: 100%;
+  }
+
+  .import-footer-buttons button {
+    flex: 1;
+  }
+}
+
+/* Decision 107: what the stage means for the import */
+.import-stage-note {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-3);
 }

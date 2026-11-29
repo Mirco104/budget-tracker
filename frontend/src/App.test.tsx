@@ -69,8 +69,9 @@ describe('App', () => {
     const file = new File(['Transaktionstyp,Buchungsdatum'], 'export.csv', { type: 'text/csv' })
     fireEvent.change(await screen.findByLabelText('CSV-Datei wählen'), { target: { files: [file] } })
     await screen.findByRole('region', { name: 'Datei' })
-    // A choice of the user: the kind filter starts with Variabel
-    fireEvent.change(screen.getByLabelText('Art filtern'), { target: { value: '' } })
+    // A choice of the user: the import goes on to its second step (decision 103)
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+    expect(screen.getByRole('list', { name: 'Schritte' })).toHaveTextContent('2. Regelmäßige Buchungen')
 
     goTo('#/uebersicht')
     expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeInTheDocument()
@@ -84,7 +85,7 @@ describe('App', () => {
 
     goTo('#/transaktionen/import')
     expect(screen.getByRole('heading', { level: 1, name: 'Importieren' })).toBeVisible()
-    expect(screen.getByLabelText('Art filtern')).toHaveValue('')
+    expect(screen.getByText('Schritt 2 von 4')).toBeVisible()
 
     // Abbrechen ends the import; the transactions no longer point to it
     fireEvent.click(screen.getAllByRole('button', { name: 'Abbrechen' })[0])
