@@ -1,6 +1,6 @@
 # Spezifikation: Budget-Tracker (Web-App)
 
-Stand: 04.11.2026 · Basis: Google Sheet "Budget + Investment Planer V1.1.0" · Stack: Java + Spring Boot (REST) und TypeScript + React · MVP: ca. 8 h Arbeitszeit, fertig bis Di 20.10.2026 · Ausbau ab 23.10.2026 siehe Abschnitt 13 · Reale Nutzung mit mehreren Nutzern ab 27.10.2026 siehe Abschnitte 14 bis 16 · Überarbeitung von Bedienung und Design ab 04.11.2026 siehe Abschnitt 17
+Stand: 04.11.2026 · Basis: Google Sheet "Budget + Investment Planer V1.1.0" · Stack: Java + Spring Boot (REST) und TypeScript + React · MVP im Oktober 2026 (ca. 8 h Arbeitszeit) · Ausbau ab 23.10.2026 siehe Abschnitt 13 · Reale Nutzung mit mehreren Nutzern ab 27.10.2026 siehe Abschnitte 14 bis 16 · Überarbeitung von Bedienung und Design ab 04.11.2026 siehe Abschnitt 17
 
 ## 1. Ziel und Scope
 

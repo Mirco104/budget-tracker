@@ -1,8 +1,45 @@
-# budget-tracker
+# Budget-Tracker
 
-Ein kleines Übungsprojekt für Java, Spring Boot, Maven, Vite, React und TypeScript: Soll-Budgets je Kategorie festlegen, Einnahmen und Ausgaben erfassen und im Monats-Dashboard Soll und Ist vergleichen.
+Eine Web-App für das eigene Budget: einen normalen Monat planen, Einnahmen und Ausgaben erfassen oder aus Kontoauszügen importieren und Monat für Monat Plan und Ist vergleichen. Das Projekt begann im Oktober 2026 als kleines MVP und ist heute eine Alpha, die mehrere Personen im Bekanntenkreis nutzen.
 
-Die fachliche Grundlage ist die [Spezifikation](docs/spezifikation.md).
+Java 21 · Spring Boot 4 · PostgreSQL · React · TypeScript · Docker · GitHub Actions
+
+| Übersicht | Planung | Auswertung |
+|---|---|---|
+| [![Übersicht eines abgeschlossenen Monats](docs/images/uebersicht.png)](docs/images/uebersicht.png) | [![Planung eines normalen Monats](docs/images/planung.png)](docs/images/planung.png) | [![Auswertung der letzten 12 Monate](docs/images/auswertung.png)](docs/images/auswertung.png) |
+
+Die Screenshots zeigen die erfundenen Beispieldaten aus dem Profil `sample`.
+
+## Was die App kann
+
+- **Planen:** Einkommen, Fixkosten (auch seltene, z. B. jährliche Zahlungen mit ihrem Monatsanteil), Budgets für variable Kosten und Sparraten. Die App zeigt, was noch nicht verplant ist, und legt für seltene Zahlungen Rücklagen an.
+- **Erfassen:** Buchungen von Hand oder per CSV-Import von C24, N26, Trade Republic, Sparkasse, VR-Bank, Deutscher Bank und PayPal. Der Import erkennt Duplikate, Umbuchungen zwischen eigenen Konten und wiederkehrende Zahlungen und schlägt Kategorien aus der eigenen Historie vor.
+- **Vergleichen:** Die Monatsübersicht zeigt Einnahmen, fixe und variable Ausgaben und Sparen gegen den Plan. Ein Monat wird mit dem Kontostand abgeschlossen.
+- **Auswerten:** Rückblick über einen wählbaren Zeitraum und Vorausschau auf die nächsten Monate.
+- **Mehrere Nutzer:** Anmeldung, Einladung durch einen Admin, getrennte Daten je Nutzer, Datenexport und Kontolöschung.
+
+Die genauen Regeln stehen in der [Spezifikation](docs/spezifikation.md), die Änderungen je Version im [CHANGELOG](CHANGELOG.md).
+
+## Technik und Architektur
+
+- **Backend** (`/backend`): Java 21, Spring Boot 4 (Web, Data JPA, Security), Flyway, PostgreSQL im Betrieb und H2 für Tests und lokale Entwicklung, Bean Validation, springdoc-openapi.
+  - Schichten Controller → Service → Repository; Controller enthalten keine Geschäftslogik.
+  - Alle Berechnungen liegen in reinen Java-Klassen ohne Spring (z. B. `PlanCalculator`, `TermSchedule`, `Fulfillment`, `DashboardCalculator`, `ReserveCalculator`, `MonthClosing`) und sind direkt mit JUnit getestet.
+  - Geld ist immer `BigDecimal` mit Skala 2; das Vorzeichen trennt Einnahmen und Ausgaben.
+  - Jede Entität gehört einem Nutzer, jede Abfrage ist auf den angemeldeten Nutzer beschränkt. Die API gibt nur DTOs (Records) heraus, Fehler kommen als RFC 7807 `ProblemDetail`.
+  - Das Schema entsteht nur aus Flyway-Migrationen; die CI prüft jedes Update mit echten Daten (siehe [CI](#ci)).
+- **Frontend** (`/frontend`): Vite, React, TypeScript (strict), TanStack Query, Recharts, Vitest und Testing Library. Keine UI-Bibliothek: eigene Bausteine, helles und dunkles Design über CSS-Variablen, bedienbar ab 360 px Breite.
+- **Betrieb:** ein Docker-Image mit Backend und Frontend, `docker-compose.yml` mit PostgreSQL und optional Caddy für HTTPS, Skripte für Update, Backup und Wiederherstellung ([docs/betrieb.md](docs/betrieb.md)).
+
+## Vorgehen
+
+Das Projekt entsteht mit [Claude Code](https://claude.com/claude-code) als Coding-Agent. Ich lege fest, was gebaut wird, entscheide über Fachlichkeit und Design und prüfe jedes Ergebnis; der Agent schreibt den größten Teil des Codes. Damit das nachvollziehbar und wartbar bleibt, gilt ein fester Ablauf:
+
+1. **Spezifikation zuerst:** [docs/spezifikation.md](docs/spezifikation.md) ist die Quelle der Wahrheit, mit nummerierten Regeln, User Stories, Arbeitspaketen und einem Entscheidungslog. Größere Änderungen am Design entstehen vorher als klickbarer Mockup.
+2. **Feste Arbeitsregeln:** [CLAUDE.md](CLAUDE.md) hält Stack, Architekturregeln und die Definition of Done fest, an die sich der Agent in jeder Sitzung hält.
+3. **Plan, dann Umsetzung:** Jede Aufgabe beginnt mit einem Plan; für die Rechenklassen kommen die Tests zuerst.
+4. **Kleine Pull Requests:** ein Branch je Feature, Conventional Commits, PR-Beschreibung mit Ziel, Bezug zur Spezifikation und dem, was von Hand geändert wurde.
+5. **CI als Schranke:** Ohne grüne Tests, Lint, Docker-Build und Update-Test wird nichts gemergt.
 
 ## Voraussetzungen
 
@@ -55,8 +92,6 @@ Die Dateien bleiben zwischen zwei Starts erhalten, eigene Änderungen also auch;
 ```bash
 scripts/reset-db.sh sample
 ```
-
-Eine ältere `backend/data/budget.mv.db` wird nicht mehr benutzt und kann gelöscht werden.
 
 ### Anmeldung und erster Admin
 
