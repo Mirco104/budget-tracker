@@ -5150,20 +5150,35 @@ button.stepper-label:hover {
   justify-content: space-between;
 }
 
+.import-plan-title {
+  display: grid;
+  gap: 2px;
+}
+
+.import-plan-title h2 {
+  margin: 0;
+}
+
+.import-plan-title .hint {
+  padding-left: 38px;
+}
+
 .import-plan-toggle {
-  display: flex;
+  display: inline-flex;
   gap: 10px;
   align-items: center;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.import-plan-toggle h2 {
-  margin: 0;
+.import-plan-toggle:hover {
+  background: none;
+  color: var(--primary);
 }
 
 .import-plan-chevron {
@@ -5271,6 +5286,19 @@ button.stepper-label:hover {
 
 .import-review .import-toolbar {
   margin-bottom: 0;
+}
+
+.import-filters {
+  align-items: center;
+}
+
+.import-filter-summary .link-button {
+  margin-left: 8px;
+}
+
+.import-filters .search {
+  flex: 1 1 220px;
+  min-height: 38px;
 }
 
 .import-review > p {
@@ -5481,7 +5509,8 @@ button.stepper-label:hover {
 }
 
 @media (max-width: 720px) {
-  .import-footer {
+  /* Above the tab bar; the setup has none */
+  body:has(.tabs) .import-footer {
     bottom: calc(69px + env(safe-area-inset-bottom));
     padding-bottom: 12px;
   }

@@ -385,7 +385,7 @@ export function ReviewStep({
             </button>
           </p>
 
-          <div className="filters import-filters">
+          <div className="filter-row import-filters">
             <label className="search">
               <input
                 type="search"

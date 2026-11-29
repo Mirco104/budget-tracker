@@ -57,27 +57,30 @@ export function RecurringStep({
       {posts.length > 0 && (
         <section className="card import-plan" aria-labelledby="import-plan-title">
           <div className="import-plan-head">
-            <button
-              type="button"
-              className="import-plan-toggle"
-              aria-expanded={open}
-              aria-controls="import-plan-list"
-              onClick={() => setOpen((v) => !v)}
-            >
-              <span className="import-plan-chevron">
-                <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
+            {/* The heading holds the button, so the button has the heading as its name */}
+            <div className="import-plan-title">
+              <h2 id="import-plan-title">
+                <button
+                  type="button"
+                  className="import-plan-toggle"
+                  aria-expanded={open}
+                  aria-controls="import-plan-list"
+                  onClick={() => setOpen((v) => !v)}
+                >
+                  <span className="import-plan-chevron" aria-hidden="true">
+                    <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} />
+                  </span>
+                  Schon in deiner Planung
+                </button>
+              </h2>
+              <span className="hint">
+                {bookings(rows)} zu {posts.length === 1 ? '1 Posten' : `${posts.length} Posten`} ·{' '}
+                <strong>
+                  {ticked.length} von {posts.length}
+                </strong>{' '}
+                {ticked.length === 1 ? 'wird' : 'werden'} abgehakt
               </span>
-              <span>
-                <h2 id="import-plan-title">Schon in deiner Planung</h2>
-                <span className="hint">
-                  {bookings(rows)} zu {posts.length === 1 ? '1 Posten' : `${posts.length} Posten`} ·{' '}
-                  <strong>
-                    {ticked.length} von {posts.length}
-                  </strong>{' '}
-                  {ticked.length === 1 ? 'wird' : 'werden'} abgehakt
-                </span>
-              </span>
-            </button>
+            </div>
             <span className="import-plan-actions">
               <button type="button" disabled={ticked.length === posts.length} onClick={() => onTick(posts, true)}>
                 Alle abhaken
