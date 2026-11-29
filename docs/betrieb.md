@@ -31,6 +31,10 @@ curl -s http://localhost:8080/actuator/health
 
 Die Antwort ist nur `{"status":"UP"}`, ohne Details.
 
+## Passkeys
+
+Passkeys (US44, Entscheidung 96) funktionieren nur unter der Domain aus `DOMAIN` über HTTPS; `docker-compose.yml` setzt daraus `PASSKEY_RP_ID` (die Domain) und `PASSKEY_ORIGINS` (`https://<DOMAIN>`). Läuft die App unter einer anderen Adresse, etwa hinter einem eigenen Proxy, beide in `.env` setzen. Ein Passkey gehört zu genau dieser Domain: Wechselt sie, gelten alle Passkeys nicht mehr, und alle melden sich wieder mit dem Passwort an und legen ihre Passkeys neu an. Lokal (`npm run dev` oder `./mvnw spring-boot:run`) gehen Passkeys unter `http://localhost:5173` und `http://localhost:8080`, nicht unter `127.0.0.1`; mit Docker ohne `DOMAIN` unter `http://localhost:8080`.
+
 ## Test im Heimnetz ohne HTTPS
 
 Ohne Domain, etwa auf einem PC im Heimnetz, in `.env` setzen:
@@ -40,7 +44,7 @@ SESSION_COOKIE_SECURE=false
 APP_BIND=0.0.0.0
 ```
 
-und ohne Caddy starten: `scripts/update.sh --no-https`. Die App ist dann unter `http://<IP>:8080` erreichbar. Das Session-Cookie geht so unverschlüsselt über das Netz, deshalb nur mit Testdaten.
+und ohne Caddy starten: `scripts/update.sh --no-https`. Die App ist dann unter `http://<IP>:8080` erreichbar. Das Session-Cookie geht so unverschlüsselt über das Netz, deshalb nur mit Testdaten. Passkeys gibt es so nicht, der Browser erlaubt sie nur über HTTPS oder auf `localhost`. Das Cookie für „angemeldet bleiben“ heißt dann `remember` statt `__Host-remember` und ist ebenfalls unverschlüsselt.
 
 ## Update
 
@@ -91,7 +95,7 @@ Das Ziel muss in der EU liegen (Abschnitt 15) und die Kopien dort ebenfalls aufr
 scripts/restore.sh backups/budget-<Datum>.dump
 ```
 
-Das Skript stoppt die App, ersetzt alle Daten in der Datenbank durch den Stand des Dumps und startet die App wieder. Weil die App neu startet, müssen sich alle Nutzer neu anmelden.
+Das Skript stoppt die App, ersetzt alle Daten in der Datenbank durch den Stand des Dumps und startet die App wieder. Weil die App neu startet, müssen sich alle Nutzer neu anmelden, außer auf Geräten mit „Auf diesem Gerät angemeldet bleiben“ (US45); deren Geräte-Token liegt in der Datenbank und gilt nach der Wiederherstellung so, wie es im Dump stand.
 
 Getestet am 02.11.2026 mit Docker Desktop und Testdaten: Backup erstellt und kopiert, eine Transaktion gelöscht, wiederhergestellt; die Transaktion war wieder da. Dumps älter als 7 Tage wurden gelöscht, jüngere blieben.
 

@@ -36,6 +36,7 @@ public class UserAdminService {
     @Transactional
     public UserSummary changeRole(long id, Role role) {
         User admin = currentUser.requireAdmin();
+        currentUser.requireFullLogin();
         if (role == Role.SYSTEM_ADMIN) {
             throw new InvalidFieldException("role", "Die Rolle Systemadmin lässt sich nicht vergeben.");
         }
