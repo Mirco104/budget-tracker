@@ -4,11 +4,18 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 ## 0.5.0-alpha (unveröffentlicht)
 
-Anmeldung mit Passkey.
+Anmeldung mit Passkey, angemeldet bleiben.
 
 ### Neu
 
 - **Anmelden mit Passkey:** Unter Einstellungen › Konto fügst du im Abschnitt „Passkeys“ einen Passkey für dein Gerät hinzu. Danach meldest du dich mit „Mit Passkey anmelden“ per Fingerabdruck, Gesicht oder Geräte-PIN an, ohne E-Mail und Passwort einzutippen. Dein Passwort bleibt gültig. Passkeys lassen sich umbenennen und löschen.
+- **Auf diesem Gerät angemeldet bleiben:** Kreuzt du es auf der Anmeldeseite an (mit Passwort oder Passkey), bleibst du auf diesem Gerät angemeldet, auch wenn du den Browser schließt oder die App neu startet. Das gilt bis zu 14 Tage ohne Nutzung und höchstens 30 Tage. Bitte nicht auf fremden oder geteilten Geräten.
+- **Angemeldete Geräte:** Unter Einstellungen › Konto siehst du die Geräte, die angemeldet bleiben, und meldest einzelne oder alle anderen Geräte ab. Ein abgemeldetes Gerät ist sofort abgemeldet.
+
+### Änderungen
+
+- **Neues Passwort meldet andere Geräte ab:** Änderst du dein Passwort, sind alle anderen Geräte und Sitzungen abgemeldet. Ein Link für ein neues Passwort meldet alle ab.
+- **Noch einmal bestätigen:** Bist du über „angemeldet bleiben“ angemeldet, fragen der Datenexport und die Admin-Aktionen (Rolle ändern, Einladung, Link für ein neues Passwort) einmal nach deinem Passwort oder Passkey.
 
 ## 0.4.0-alpha (25.11.2026)
 
