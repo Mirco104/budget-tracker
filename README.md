@@ -38,7 +38,7 @@ Das Projekt entsteht mit [Claude Code](https://claude.com/claude-code) als Codin
 1. **Spezifikation zuerst:** [docs/spezifikation.md](docs/spezifikation.md) ist die Quelle der Wahrheit, mit nummerierten Regeln, User Stories, Arbeitspaketen und einem Entscheidungslog. Größere Änderungen am Design entstehen vorher als klickbarer Mockup.
 2. **Feste Arbeitsregeln:** [CLAUDE.md](CLAUDE.md) hält Stack, Architekturregeln und die Definition of Done fest, an die sich der Agent in jeder Sitzung hält.
 3. **Plan, dann Umsetzung:** Jede Aufgabe beginnt mit einem Plan; für die Rechenklassen kommen die Tests zuerst.
-4. **Kleine Pull Requests:** ein Branch je Feature, Conventional Commits, PR-Beschreibung mit Ziel, Bezug zur Spezifikation und dem, was von Hand geändert wurde. Bisher über 120 PRs.
+4. **Kleine Pull Requests:** ein Branch je Feature, Conventional Commits, PR-Beschreibung mit Ziel, Bezug zur Spezifikation und dem, was von Hand geändert wurde.
 5. **CI als Schranke:** Ohne grüne Tests, Lint, Docker-Build und Update-Test wird nichts gemergt.
 
 ## Voraussetzungen
@@ -92,8 +92,6 @@ Die Dateien bleiben zwischen zwei Starts erhalten, eigene Änderungen also auch;
 ```bash
 scripts/reset-db.sh sample
 ```
-
-Eine ältere `backend/data/budget.mv.db` wird nicht mehr benutzt und kann gelöscht werden.
 
 ### Anmeldung und erster Admin
 
