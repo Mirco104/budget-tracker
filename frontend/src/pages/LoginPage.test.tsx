@@ -53,7 +53,22 @@ describe('LoginPage', () => {
     expect(JSON.parse(init?.body as string)).toEqual({
       email: 'person-a@example.test',
       password: 'test-only-password',
+      remember: false,
     })
+  })
+
+  // US45: off unless ticked
+  it('sends remember when the box is ticked', async () => {
+    const fetchMock = renderLogin(() => Promise.resolve(new Response(null, { status: 204 })))
+
+    const box = screen.getByRole('checkbox', { name: 'Auf diesem Gerät angemeldet bleiben' })
+    expect(box).not.toBeChecked()
+    expect(screen.getByText(/Nicht auf fremden oder geteilten Geräten/)).toBeInTheDocument()
+    fireEvent.click(box)
+    fillIn('person-a@example.test', 'test-only-password')
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toMatchObject({ remember: true })
   })
 
   it('shows the message of the backend and clears the password', async () => {
@@ -106,9 +121,13 @@ describe('LoginPage', () => {
     expect(options.rpId).toBe('localhost')
     const [url, init] = fetchMock.mock.calls[1]
     expect(url).toBe('/api/auth/passkey')
+    // US45: the answer of the browser next to remember
     expect(JSON.parse(init?.body as string)).toMatchObject({
-      rawId: 'AAE',
-      response: { authenticatorData: 'Ag', clientDataJSON: 'Aw', signature: 'BA', userHandle: 'BQ' },
+      credential: {
+        rawId: 'AAE',
+        response: { authenticatorData: 'Ag', clientDataJSON: 'Aw', signature: 'BA', userHandle: 'BQ' },
+      },
+      remember: false,
     })
     Reflect.deleteProperty(navigator, 'credentials')
   })

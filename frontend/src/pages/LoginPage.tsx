@@ -18,6 +18,8 @@ export function LoginPage({ onSignedIn }: Props = {}) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [forgotten, setForgotten] = useState(false)
+  // US45: off unless ticked
+  const [remember, setRemember] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -27,7 +29,7 @@ export function LoginPage({ onSignedIn }: Props = {}) {
     }
     setError(null)
     try {
-      await login.mutateAsync({ email: email.trim(), password })
+      await login.mutateAsync({ email: email.trim(), password, remember })
       onSignedIn?.()
     } catch (e) {
       setPassword('')
@@ -39,7 +41,7 @@ export function LoginPage({ onSignedIn }: Props = {}) {
   async function handlePasskey() {
     setError(null)
     try {
-      await passkeyLogin.mutateAsync()
+      await passkeyLogin.mutateAsync(remember)
       onSignedIn?.()
     } catch (e) {
       setError(passkeyErrorText(e, 'Anmeldung fehlgeschlagen.'))
@@ -70,6 +72,11 @@ export function LoginPage({ onSignedIn }: Props = {}) {
             aria-invalid={error ? true : undefined}
           />
         </label>
+        <label className="check-field">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          Auf diesem Gerät angemeldet bleiben
+        </label>
+        <span className="hint">Nicht auf fremden oder geteilten Geräten. Gilt bis zu 30 Tage.</span>
         <button type="submit" disabled={login.isPending}>
           Anmelden
         </button>

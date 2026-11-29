@@ -18,6 +18,11 @@ export function login(input: LoginInput): Promise<void> {
   return request<void>('/auth/login', { method: 'POST', body: JSON.stringify(input) })
 }
 
+/** US45: confirms a session from the device token with the password. */
+export function confirmWithPassword(password: string): Promise<void> {
+  return request<void>('/auth/confirm', { method: 'POST', body: JSON.stringify({ password }) })
+}
+
 export function logout(): Promise<void> {
   return request<void>('/auth/logout', { method: 'POST' })
 }

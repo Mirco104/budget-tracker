@@ -1,4 +1,5 @@
 import { Bell } from './components/Bell'
+import { ConfirmLoginHost } from './components/ConfirmLoginDialog'
 import { ChangelogDialog } from './components/ChangelogDialog'
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { AccountsPage } from './pages/AccountsPage'
@@ -80,7 +81,12 @@ function App() {
     )
   }
   if (me.data) {
-    return <SignedIn me={me.data} />
+    return (
+      <>
+        <SignedIn me={me.data} />
+        <ConfirmLoginHost />
+      </>
+    )
   }
   return (
     <SignedOut>
