@@ -78,7 +78,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -t budget-tracker .
+      - name: Build the image
+        # Maven Central answers 429 now and then while the image downloads Maven and the dependencies
+        run: scripts/retry.sh docker build -t budget-tracker .
 
   # Plays an update on the server (spec section 7): start the target branch with test data, then update to
   # this pull request with the same database volume and check that the app starts and the data is unchanged.
@@ -105,12 +107,18 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
+      - name: Build the target branch
+        # Maven Central answers 429 now and then while the image downloads Maven and the dependencies
+        run: pr/scripts/retry.sh docker compose -f base/docker-compose.yml build
       - name: Start the target branch
-        run: docker compose -f base/docker-compose.yml up -d --build --wait --wait-timeout 300
+        run: docker compose -f base/docker-compose.yml up -d --wait --wait-timeout 300
       - name: Create test data
         run: node pr/scripts/update-test.mjs seed snapshot.json
+      - name: Build this pull request
+        # Maven Central answers 429 now and then while the image downloads Maven and the dependencies
+        run: pr/scripts/retry.sh docker compose -f pr/docker-compose.yml build
       - name: Update to this pull request
-        run: docker compose -f pr/docker-compose.yml up -d --build --wait --wait-timeout 300
+        run: docker compose -f pr/docker-compose.yml up -d --wait --wait-timeout 300
       - name: Check the data
         run: node pr/scripts/update-test.mjs check snapshot.json
       - name: Logs
