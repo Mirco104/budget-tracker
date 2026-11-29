@@ -129,30 +129,42 @@ public class PlanService {
         return PlannedItemResponse.from(itemRepository.save(item));
     }
 
-    /** R31: a monthly item from a series found in an import, ticked off like every new item (decision 70). */
+    /**
+     * R31: a monthly item from a series found in an import, ticked off like every new item (decision 70); in stage 1
+     * entered by the user (decision 89, decision 106). Without a batch (no row was stored) it is not undone with an import.
+     */
     @Transactional
     public PlannedItem createMonthlyForImport(
             String name, BigDecimal amount, long categoryId, BankAccount account, LocalDate anchor,
             ImportBatch batch) {
         PlannedItem item = new PlannedItem(currentUser.get(), UUID.randomUUID(), LocalDate.now(clock));
         item.update(name.trim(), amount.setScale(2, RoundingMode.HALF_UP), false, categoryService.findBookable(categoryId),
-                account, RhythmUnit.MONTH, 1, anchor, EntryMode.TICK, false, YearMonth.from(anchor));
-        item.markImported(batch);
+                account, RhythmUnit.MONTH, 1, anchor, importEntryMode(), false, YearMonth.from(anchor));
+        if (batch != null) {
+            item.markImported(batch);
+        }
         return itemRepository.save(item);
     }
 
     /**
      * Decision 67: a monthly saving item created by the import, without category and entered when ticked off (decision
-     * 51); the rows of the import fulfil its terms.
+     * 51; in stage 1 by the user, decision 106); the rows of the import fulfil its terms.
      */
     @Transactional
     public PlannedItem createMonthlySavingForImport(
             String name, BigDecimal amount, BankAccount account, LocalDate anchor, ImportBatch batch) {
         PlannedItem item = new PlannedItem(currentUser.get(), UUID.randomUUID(), LocalDate.now(clock));
         item.update(name.trim(), amount.setScale(2, RoundingMode.HALF_UP), true, null, account, RhythmUnit.MONTH, 1,
-                anchor, EntryMode.TICK, false, YearMonth.from(anchor));
-        item.markImported(batch);
+                anchor, importEntryMode(), false, YearMonth.from(anchor));
+        if (batch != null) {
+            item.markImported(batch);
+        }
         return itemRepository.save(item);
+    }
+
+    // R35, decision 89: in stage 1 the app enters nothing, so an item is entered by the user
+    private EntryMode importEntryMode() {
+        return currentUser.get().getIstStage() == 1 ? EntryMode.MANUAL : EntryMode.TICK;
     }
 
     /**

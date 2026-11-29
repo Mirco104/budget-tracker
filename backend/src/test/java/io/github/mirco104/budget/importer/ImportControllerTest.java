@@ -820,6 +820,52 @@ class ImportControllerTest {
         mockMvc.perform(get("/api/dashboard").param("month", "2026-08")).andExpect(jsonPath("$.incomeTotal").value(0.00));
     }
 
+    // Decision 106: in stage 1 a series is stored without rows, as an item the user enters himself (decision 89)
+    @Test
+    void inStageOneASeriesIsStoredWithoutRowsAsSelfEntered() throws Exception {
+        mockMvc.perform(put("/api/account/stage").contentType(MediaType.APPLICATION_JSON).content("{\"stage\": 1}"))
+                .andExpect(status().isOk());
+        long salary = category(user, "Gehalt/Lohn (netto)");
+        String body = """
+                {"profile":"N26","sources":[{"key":"N26:Hauptkonto","newAccountName":"N26 Hauptkonto"}],
+                "series":[{"startDate":"2026-08-01","amount":2500,"description":"Firma Beispiel · Lohn","categoryId":%d,"source":"N26:Hauptkonto"}],
+                "rows":[]}""".formatted(salary);
+
+        mockMvc.perform(post("/api/imports").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created").value(0));
+        mockMvc.perform(get("/api/plan").param("month", "2026-09"))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].name").value("Firma Beispiel · Lohn"))
+                .andExpect(jsonPath("$.items[0].accountName").value("N26 Hauptkonto"))
+                .andExpect(jsonPath("$.items[0].entryMode").value("MANUAL"));
+        // Nothing was booked, so there is no import to undo
+        mockMvc.perform(get("/api/imports")).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    // Decision 106: a series without a row of the import is created too and undone with the import
+    @Test
+    void aSeriesWithoutARowOfTheImportIsCreatedAndUndoneWithIt() throws Exception {
+        long salary = category(user, "Gehalt/Lohn (netto)");
+        String preview = previewJson(mockMvc, SALARIES);
+        String series = """
+                "series":[{"startDate":"2026-08-01","amount":2500,"description":"Firma Beispiel · Lohn","categoryId":%d,"source":"N26:Hauptkonto"}],"""
+                .formatted(salary);
+        String body = commitBody(preview, entry -> salary, true).replace("\"rows\":[", series + "\"rows\":[");
+
+        String result = mockMvc.perform(post("/api/imports").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.created").value(4))
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(get("/api/plan").param("month", "2026-09"))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].entryMode").value("TICK"));
+
+        long batch = ((Number) JsonPath.read(result, "$.batch.id")).longValue();
+        mockMvc.perform(delete("/api/imports/{id}", batch)).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/plan").param("month", "2026-09")).andExpect(jsonPath("$.items", hasSize(0)));
+    }
+
     @Test
     void aRowFarFromEveryOccurrenceStoresNothing() throws Exception {
         long salary = category(user, "Gehalt/Lohn (netto)");

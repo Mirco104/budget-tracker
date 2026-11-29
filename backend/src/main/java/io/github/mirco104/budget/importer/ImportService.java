@@ -552,8 +552,10 @@ public class ImportService {
     @Transactional
     public ImportResultResponse commit(ImportRequest request) {
         User owner = currentUser.get();
-        // Decision 92: a balance of the file alone may be taken over (stage 1 stores no rows, decision 91)
-        if (request.rows().isEmpty() && request.sources().stream().noneMatch(ImportRequest.SourceMapping::takesBalance)) {
+        // Decision 92: a balance of the file alone may be taken over (stage 1 stores no rows, decision 91); decision 106:
+        // so may series alone
+        if (request.rows().isEmpty() && request.seriesOrEmpty().isEmpty()
+                && request.sources().stream().noneMatch(ImportRequest.SourceMapping::takesBalance)) {
             throw new InvalidFieldException("rows", "Es ist keine Zeile ausgewählt.");
         }
         Map<String, BankAccount> existingAccounts = new HashMap<>();
@@ -675,6 +677,10 @@ public class ImportService {
             }
         }
         if (checked.isEmpty()) {
+            // Decision 106: without a stored row the series are created on their own, outside of an import batch
+            for (int s = 0; s < newSeries.size(); s++) {
+                createSeries(newSeries.get(s), accounts, null);
+            }
             return new ImportResultResponse(null, 0, skipped, 0, List.of());
         }
 
@@ -707,15 +713,15 @@ public class ImportService {
                 replacedAuto++;
             }
             if (c.series() != null) {
-                PlannedItem item = createdSeries.computeIfAbsent(c.series(), index -> {
-                    ImportRequest.NewSeries series = newSeries.get(index);
-                    return series.isSaving()
-                            ? planService.createMonthlySavingForImport(series.description(), series.amount(),
-                                    accounts.get(series.source()), series.startDate(), batch)
-                            : planService.createMonthlyForImport(series.description(), series.amount(),
-                                    series.categoryId(), accounts.get(series.source()), series.startDate(), batch);
-                });
+                PlannedItem item = createdSeries.computeIfAbsent(c.series(),
+                        index -> createSeries(newSeries.get(index), accounts, batch));
                 termService.link(item.getItemKey(), seriesOccurrences.get(c.index()), created.get(i));
+            }
+        }
+        // Decision 106: a series without a row of this import is created as well
+        for (int s = 0; s < newSeries.size(); s++) {
+            if (!createdSeries.containsKey(s)) {
+                createdSeries.put(s, createSeries(newSeries.get(s), accounts, batch));
             }
         }
         // P6: automatic entries of the accounts of the file within its dates that no row replaced
@@ -731,8 +737,16 @@ public class ImportService {
         return new ImportResultResponse(ImportBatchResponse.from(batch), created.size(), skipped, replacedAuto, missing);
     }
 
+    // R31: the monthly item of a new series; decision 67: a saving item without category
+    private PlannedItem createSeries(ImportRequest.NewSeries series, Map<String, BankAccount> accounts, ImportBatch batch) {
+        return series.isSaving()
+                ? planService.createMonthlySavingForImport(series.description(), series.amount(),
+                        accounts.get(series.source()), series.startDate(), batch)
+                : planService.createMonthlyForImport(series.description(), series.amount(),
+                        series.categoryId(), accounts.get(series.source()), series.startDate(), batch);
+    }
+
     // R31: per row index the occurrence of its new series it replaces; 400 for a row without one at most 5 days away.
-    // A series without a row in the import is not created.
     private static Map<Integer, LocalDate> seriesOccurrences(List<ImportRequest.NewSeries> newSeries, List<Checked> checked) {
         Map<Integer, LocalDate> result = new HashMap<>();
         for (int s = 0; s < newSeries.size(); s++) {
