@@ -2,7 +2,15 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
-## 0.5.0-alpha (unveröffentlicht)
+## 0.5.1-alpha (29.11.2026)
+
+Nachbesserung an der Anmeldeseite.
+
+### Änderungen
+
+- **Angemeldet bleiben:** Der Text „Auf diesem Gerät angemeldet bleiben“ steht wieder rechts neben dem Kästchen. Am PC stand er in der Zeile darunter, am Handy war er verschoben.
+
+## 0.5.0-alpha (29.11.2026)
 
 Anmeldung mit Passkey, angemeldet bleiben, Sparziele auf Konten und Verbesserungen am Import.
 
