@@ -56,6 +56,9 @@ class PasswordResetControllerTest {
     @Autowired
     private LoginAttempts loginAttempts;
 
+    @Autowired
+    private io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository;
+
     private User systemAdmin;
     private User admin;
     private User user;
@@ -102,6 +105,25 @@ class PasswordResetControllerTest {
         reset(new MockHttpSession(), token, "another-new-password")
                 .andExpect(status().isGone())
                 .andExpect(jsonPath("$.detail").value("Der Link ist abgelaufen oder wurde schon benutzt."));
+    }
+
+    // US36, US45: a new password from a link signs out every device and session of the account
+    @Test
+    void theLinkSignsOutEveryDeviceOfTheAccount() throws Exception {
+        MockHttpSession phone = new MockHttpSession();
+        anonymous.perform(post("/api/auth/login").session(phone).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"person-c@example.test\", \"password\": \"%s\", \"remember\": true}"
+                                .formatted(TestUsers.PASSWORD)))
+                .andExpect(status().isNoContent());
+        assertThat(deviceTokenRepository.findAll()).hasSize(1);
+
+        MockHttpSession session = new MockHttpSession();
+        reset(session, createLink(admin, user), NEW_PASSWORD).andExpect(status().isOk());
+
+        anonymous.perform(get("/api/auth/me").session(phone)).andExpect(status().isUnauthorized());
+        anonymous.perform(get("/api/auth/me").session(session)).andExpect(status().isOk());
+        assertThat(deviceTokenRepository.findAll()).isEmpty();
     }
 
     @Test

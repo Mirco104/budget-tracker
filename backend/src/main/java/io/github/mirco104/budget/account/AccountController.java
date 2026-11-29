@@ -31,8 +31,8 @@ public class AccountController {
 
     @PutMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void changePassword(@Valid @RequestBody ChangePasswordRequest request) {
-        accountService.changePassword(request);
+    public void changePassword(@Valid @RequestBody ChangePasswordRequest request, HttpServletRequest http) {
+        accountService.changePassword(request, http.getSession(false));
     }
 
     @PutMapping("/display-name")

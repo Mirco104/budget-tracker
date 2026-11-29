@@ -34,6 +34,14 @@ public class AuthController {
         authService.logout(request, response);
     }
 
+    /** US45: confirms a session from a device token before a sensitive call. */
+    @PostMapping("/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirm(
+            @Valid @RequestBody ConfirmRequest confirm, HttpServletRequest request, HttpServletResponse response) {
+        authService.confirm(confirm.password(), request, response);
+    }
+
     @GetMapping("/me")
     public MeResponse me() {
         return authService.me();

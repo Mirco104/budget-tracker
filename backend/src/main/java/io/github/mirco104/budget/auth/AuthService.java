@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.auth;
 
+import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.device.DeviceTokenService;
 import io.github.mirco104.budget.user.AppUserDetails;
 import io.github.mirco104.budget.user.CurrentUser;
@@ -68,6 +69,44 @@ public class AuthService {
         Long userId = ((AppUserDetails) authentication.getPrincipal()).id();
         recordLogin(userId);
         signIn(authentication, Boolean.TRUE.equals(login.remember()), request, response);
+    }
+
+    /**
+     * US45: confirms a session from a device token with the password. 400 on password if it is wrong (counts for the
+     * lock of e-mail and IP, US14), 429 while locked.
+     */
+    @Transactional
+    public void confirm(String password, HttpServletRequest request, HttpServletResponse response) {
+        User user = userRepository.findById(currentUser.details().id()).orElseThrow();
+        String email = user.getEmail();
+        String ip = request.getRemoteAddr();
+        if (loginAttempts.isLocked(email) || loginAttempts.isLockedByIp(ip)) {
+            throw new LoginLockedException();
+        }
+        try {
+            authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(email, password));
+        } catch (AuthenticationException e) {
+            loginAttempts.recordFailure(email);
+            loginAttempts.recordIpFailure(ip);
+            throw new InvalidFieldException("password", "Das Passwort ist falsch.");
+        }
+        loginAttempts.reset(email);
+        loginAttempts.resetIp(ip);
+        confirmed(user, request, response);
+    }
+
+    /**
+     * The session counts as fully signed in from now on (US45). Keeps the device token and the sign-in time of the
+     * session; a new session id because the rights grow.
+     */
+    public void confirmed(User user, HttpServletRequest request, HttpServletResponse response) {
+        request.changeSessionId();
+        AppUserDetails details = AppUserDetails.from(user);
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(details, null, details.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        securityContextRepository.saveContext(context, request, response);
     }
 
     public void logout(HttpServletRequest request, HttpServletResponse response) {
