@@ -6,11 +6,23 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 Importieren in Schritten.
 
+### Neu
+
+- **Importieren in Schritten:** Der Import führt durch vier Schritte: *Konto*, *Regelmäßige Buchungen*, *Buchungen prüfen* und *Übernehmen*. Oben zeigt eine Leiste, wo du bist; unten stehen immer „Zurück“ und „Weiter“.
+- **Zahlen der Datei auf einen Blick:** Der erste Schritt zeigt als Balken, wie viele Buchungen neu, schon importiert oder vorgemerkt sind, mit einem Satz dazu, was mit ihnen passiert. Ein Konto, das die App vom letzten Import kennt, ist als erkannt markiert.
+- **Schon in deiner Planung:** Buchungen, die einen Termin aus deiner Planung erfüllen, stehen in einer einklappbaren Liste und sind zu Beginn alle abgehakt; sie bekommen die Kategorie des Postens. „Alle abhaken“ und „Keine“ gelten für die ganze Liste, aufgeklappt wählst du einzelne Posten ab.
+- **Neue regelmäßige Buchungen speichern:** Eine Buchung, die jeden Monat kommt, speicherst du mit „Als Fixkosten speichern“ (Einkommen: „Als Einkommen speichern“), „Als Sparrate speichern“ oder „Nein“. Das geht jetzt auch in Stufe 1: Nur Plan; dort wird nur der Posten gespeichert, keine Buchung.
+- **Filter mit Mehrfachauswahl:** Beim Prüfen der Buchungen kannst du in jedem Filter mehrere Werte wählen, etwa zwei Kategorien zugleich. Eine Zeile oben zeigt, wie viele Buchungen noch ohne Kategorie sind und wie viele übernommen werden; ein Klick darauf filtert.
+- **Zusammenfassung vor dem Speichern:** Der letzte Schritt sagt, was passiert: wie viele Buchungen in die App kommen, welche Termine abgehakt werden, welche Posten neu in die Planung kommen und was nicht übernommen wird.
+
 ### Änderungen
 
-- **Importieren in Schritten:** Der Import führt durch vier Schritte: Konto, Regelmäßige Buchungen, Buchungen prüfen und Übernehmen. Vor dem Speichern zeigt eine Zusammenfassung, was passiert.
+- **Buchungen ohne Kategorie:** Statt „Fertige übernehmen“ fragt die Zusammenfassung, ob Buchungen ohne Kategorie jetzt übernommen werden oder für später bleiben.
+- **Doppelt gebucht?:** Bei einer Buchung, die du vielleicht schon von Hand eingetragen hast, fragt der Import „Ja, nicht übernehmen“ oder „Nein, beide behalten“.
+- **Nicht importiert:** Buchungen, die nicht übernommen werden können, stehen nach Grund zusammengefasst (schon importiert, vorgemerkt) und lassen sich aufklappen.
+- **Einheitliche Wörter:** Der Import spricht überall von Buchungen, Planung und Abhaken, wie der Rest der App.
 
-## 0.5.0-alpha (unveröffentlicht)
+## 0.5.0-alpha (29.11.2026)
 
 Anmeldung mit Passkey, angemeldet bleiben, Sparziele auf Konten und Verbesserungen am Import.
 
