@@ -8,6 +8,7 @@ import {
 } from '../api/account'
 import { errorText } from '../api/client'
 import type { Me } from '../api/types'
+import { DeviceSettings } from './DeviceSettings'
 import { PasskeySettings } from './PasskeySettings'
 
 type Field = 'displayName' | 'email' | 'password'
@@ -355,6 +356,7 @@ export function AccountSettings({ me }: { me: Me }) {
       <h3>Konto</h3>
       <AccountDetails me={me} />
       <PasskeySettings />
+      <DeviceSettings />
       <ExportButton />
       <DeleteForm />
     </section>

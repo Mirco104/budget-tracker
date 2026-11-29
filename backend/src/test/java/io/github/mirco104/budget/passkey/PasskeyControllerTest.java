@@ -274,6 +274,54 @@ class PasskeyControllerTest {
         assertThat(passkeyRepository.findAll()).isEmpty();
     }
 
+    // US45: a session from the device token confirms with a passkey of its own user only
+    @Test
+    void confirmsASessionFromTheDeviceTokenWithItsOwnPasskey() throws Exception {
+        SoftwarePasskey own = new SoftwarePasskey();
+        add(signedIn(EMAIL), own, "Laptop").andExpect(status().isCreated());
+        SoftwarePasskey foreign = new SoftwarePasskey();
+        add(signedIn(OTHER), foreign, "Fremd").andExpect(status().isCreated());
+        MockHttpSession session = rememberedSession(EMAIL);
+
+        mockMvc.perform(get("/api/account/export").session(session)).andExpect(status().isForbidden());
+        send(session, "/api/auth/passkey/confirm", foreign.signIn(loginChallenge(session)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/account/export").session(session)).andExpect(status().isForbidden());
+
+        send(session, "/api/auth/passkey/confirm", own.signIn(loginChallenge(session)))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/account/export").session(session)).andExpect(status().isOk());
+    }
+
+    @Test
+    void signsInWithAPasskeyAndStaysSignedIn() throws Exception {
+        SoftwarePasskey passkey = new SoftwarePasskey();
+        add(signedIn(EMAIL), passkey, "Laptop").andExpect(status().isCreated());
+        MockHttpSession fresh = new MockHttpSession();
+
+        String header = send(fresh, "/api/auth/passkey",
+                        "{\"credential\": " + passkey.signIn(loginChallenge(fresh)) + ", \"remember\": true}")
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getHeader("Set-Cookie");
+
+        assertThat(header).startsWith("remember=").contains("HttpOnly", "SameSite=Strict");
+    }
+
+    // Signs in with the box ticked, then opens a new session with the cookie only, as after a restart
+    private MockHttpSession rememberedSession(String email) throws Exception {
+        String header = mockMvc.perform(post("/api/auth/login").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"%s\", \"password\": \"%s\", \"remember\": true}"
+                                .formatted(email, TestUsers.PASSWORD)))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getHeader("Set-Cookie");
+        String value = header.substring("remember=".length(), header.indexOf(';'));
+        MockHttpSession session = new MockHttpSession();
+        mockMvc.perform(get("/api/auth/me").session(session).cookie(new jakarta.servlet.http.Cookie("remember", value)))
+                .andExpect(status().isOk());
+        return session;
+    }
+
     private MockHttpSession signedIn(String email) throws Exception {
         MockHttpSession session = new MockHttpSession();
         mockMvc.perform(post("/api/auth/login").session(session).with(csrf())
@@ -319,7 +367,8 @@ class PasskeyControllerTest {
     }
 
     private ResultActions signIn(MockHttpSession session, String body) throws Exception {
-        return send(session, "/api/auth/passkey", body);
+        // US45: the answer of the browser comes as credential, next to remember
+        return send(session, "/api/auth/passkey", "{\"credential\": " + body + "}");
     }
 
     private ResultActions send(MockHttpSession session, String path, String body) throws Exception {

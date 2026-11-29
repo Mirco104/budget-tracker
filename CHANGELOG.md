@@ -4,16 +4,20 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 ## 0.5.0-alpha (unveröffentlicht)
 
-Anmeldung mit Passkey, Sparziele auf Konten und Verbesserungen am Import.
+Anmeldung mit Passkey, angemeldet bleiben, Sparziele auf Konten und Verbesserungen am Import.
 
 ### Neu
 
 - **Anmelden mit Passkey:** Unter Einstellungen › Konto fügst du im Abschnitt „Passkeys“ einen Passkey für dein Gerät hinzu. Danach meldest du dich mit „Mit Passkey anmelden“ per Fingerabdruck, Gesicht oder Geräte-PIN an, ohne E-Mail und Passwort einzutippen. Dein Passwort bleibt gültig. Passkeys lassen sich umbenennen und löschen.
+- **Auf diesem Gerät angemeldet bleiben:** Kreuzt du es auf der Anmeldeseite an (mit Passwort oder Passkey), bleibst du auf diesem Gerät angemeldet, auch wenn du den Browser schließt oder die App neu startet. Das gilt bis zu 14 Tage ohne Nutzung und höchstens 30 Tage. Bitte nicht auf fremden oder geteilten Geräten.
+- **Angemeldete Geräte:** Unter Einstellungen › Konto siehst du die Geräte, die angemeldet bleiben, und meldest einzelne oder alle anderen Geräte ab. Ein abgemeldetes Gerät ist sofort abgemeldet.
 - **Sparziel auf einem Konto:** Ein Sparziel kann auf einem Konto liegen. *Konten* zeigt dann, ob das Konto genug für seine Rücklagen und Sparziele hat. Bezahlst du etwas aus dem Sparziel, schlägt der Buchungsdialog dieses Konto vor.
 - **Alle auf- und zuklappen:** Über der Budget-Tabelle der Übersicht und über Fixkosten und Budgets in der Planung klappt „Alle aufklappen“ alle Kategorien auf einmal auf, „Alle zuklappen“ wieder zu.
 
 ### Änderungen
 
+- **Neues Passwort meldet andere Geräte ab:** Änderst du dein Passwort, sind alle anderen Geräte und Sitzungen abgemeldet. Ein Link für ein neues Passwort meldet alle ab.
+- **Noch einmal bestätigen:** Bist du über „angemeldet bleiben“ angemeldet, fragen der Datenexport und die Admin-Aktionen (Rolle ändern, Einladung, Link für ein neues Passwort) einmal nach deinem Passwort oder Passkey.
 - **Konto mit Rücklage löschen:** Ein Konto ohne Buchungen, auf dem nur eine Rücklage lag, ließ sich nicht löschen (Fehlermeldung). Jetzt wird es gelöscht, und die Rücklage bleibt ohne Konto.
 - **Import bleibt offen:** Wechselst du während eines Imports auf eine andere Seite, bleiben die Vorschau und alle Entscheidungen erhalten. *Transaktionen* zeigt dann „Ein Import ist noch offen“ mit einem Link zurück. Neu laden verwirft den Import wie bisher.
 - **Budget-Vorschläge ausblenden:** In der Einrichtung lässt sich ein Vorschlag aus deinen Buchungen im Schritt *Variable Kosten* neben „Übernehmen“ auch „Ausblenden“.

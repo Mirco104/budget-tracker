@@ -54,6 +54,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.TOO_MANY_REQUESTS, "Anmeldung gesperrt", ex.getMessage());
     }
 
+    @ExceptionHandler(ConfirmRequiredException.class)
+    public ProblemDetail handleConfirmRequired(ConfirmRequiredException ex) {
+        ProblemDetail problem = problem(HttpStatus.FORBIDDEN, "Bestätigung nötig", ex.getMessage());
+        problem.setProperty("code", ConfirmRequiredException.CODE);
+        return problem;
+    }
+
     @ExceptionHandler(BadRequestException.class)
     public ProblemDetail handleBadRequest(BadRequestException ex) {
         return problem(HttpStatus.BAD_REQUEST, BAD_REQUEST_TITLE, ex.getMessage());

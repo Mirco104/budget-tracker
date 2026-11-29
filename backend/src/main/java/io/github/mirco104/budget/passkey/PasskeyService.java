@@ -165,6 +165,43 @@ public class PasskeyService {
      */
     @Transactional
     public void login(String body, HttpServletRequest request, HttpServletResponse response) {
+        JsonNode credential = null;
+        boolean remember = false;
+        try {
+            JsonNode tree = JSON.readTree(body);
+            credential = tree.get("credential");
+            JsonNode rememberNode = tree.get("remember");
+            remember = rememberNode != null && rememberNode.asBoolean(false);
+        } catch (RuntimeException e) {
+            // An unreadable body is not recognised, like a wrong passkey
+        }
+        User user = verify(credential, request, response);
+        // US45: stay signed in on this device, like the password
+        authService.signIn(user, remember, request, response);
+    }
+
+    /**
+     * US45: confirms a session from a device token with a passkey of the signed-in user. The passkey of another user
+     * is not recognised (401), like any other failure.
+     */
+    @Transactional
+    public void confirm(String body, HttpServletRequest request, HttpServletResponse response) {
+        JsonNode credential = null;
+        try {
+            credential = JSON.readTree(body);
+        } catch (RuntimeException e) {
+            // Not recognised below
+        }
+        User user = verify(credential, request, response);
+        if (!user.getId().equals(currentUser.details().id())) {
+            loginAttempts.recordIpFailure(request.getRemoteAddr());
+            throw new InvalidCredentialsException(NOT_RECOGNISED);
+        }
+        authService.confirmed(user, request, response);
+    }
+
+    // The answer of the browser against the challenge in the session: 401 for every failure, 429 for a locked IP
+    private User verify(JsonNode credentialNode, HttpServletRequest request, HttpServletResponse response) {
         String ip = request.getRemoteAddr();
         if (loginAttempts.isLockedByIp(ip)) {
             throw new LoginLockedException();
@@ -173,10 +210,11 @@ public class PasskeyService {
         requestOptions.save(request, response, null);
         User user;
         try {
-            if (options == null) {
-                throw new IllegalStateException("No request options in the session");
+            if (options == null || credentialNode == null) {
+                throw new IllegalStateException("No request options in the session or no credential");
             }
-            PublicKeyCredential<AuthenticatorAssertionResponse> credential = JSON.readValue(body, ASSERTION);
+            PublicKeyCredential<AuthenticatorAssertionResponse> credential =
+                    JSON.treeToValue(credentialNode, ASSERTION);
             PublicKeyCredentialUserEntity entity =
                     operations.authenticate(new RelyingPartyAuthenticationRequest(options, credential));
             user = userRepository.findByPasskeyUserHandle(entity.getId().toBase64UrlString()).orElseThrow();
@@ -185,7 +223,7 @@ public class PasskeyService {
             throw new InvalidCredentialsException(NOT_RECOGNISED);
         }
         loginAttempts.resetIp(ip);
-        authService.signIn(user, request, response);
+        return user;
     }
 
     private Passkey own(Long id) {

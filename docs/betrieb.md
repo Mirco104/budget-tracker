@@ -44,7 +44,7 @@ SESSION_COOKIE_SECURE=false
 APP_BIND=0.0.0.0
 ```
 
-und ohne Caddy starten: `scripts/update.sh --no-https`. Die App ist dann unter `http://<IP>:8080` erreichbar. Das Session-Cookie geht so unverschlüsselt über das Netz, deshalb nur mit Testdaten. Passkeys gibt es so nicht, der Browser erlaubt sie nur über HTTPS oder auf `localhost`.
+und ohne Caddy starten: `scripts/update.sh --no-https`. Die App ist dann unter `http://<IP>:8080` erreichbar. Das Session-Cookie geht so unverschlüsselt über das Netz, deshalb nur mit Testdaten. Passkeys gibt es so nicht, der Browser erlaubt sie nur über HTTPS oder auf `localhost`. Das Cookie für „angemeldet bleiben“ heißt dann `remember` statt `__Host-remember` und ist ebenfalls unverschlüsselt.
 
 ## Update
 
@@ -95,7 +95,7 @@ Das Ziel muss in der EU liegen (Abschnitt 15) und die Kopien dort ebenfalls aufr
 scripts/restore.sh backups/budget-<Datum>.dump
 ```
 
-Das Skript stoppt die App, ersetzt alle Daten in der Datenbank durch den Stand des Dumps und startet die App wieder. Weil die App neu startet, müssen sich alle Nutzer neu anmelden.
+Das Skript stoppt die App, ersetzt alle Daten in der Datenbank durch den Stand des Dumps und startet die App wieder. Weil die App neu startet, müssen sich alle Nutzer neu anmelden, außer auf Geräten mit „Auf diesem Gerät angemeldet bleiben“ (US45); deren Geräte-Token liegt in der Datenbank und gilt nach der Wiederherstellung so, wie es im Dump stand.
 
 Getestet am 02.11.2026 mit Docker Desktop und Testdaten: Backup erstellt und kopiert, eine Transaktion gelöscht, wiederhergestellt; die Transaktion war wieder da. Dumps älter als 7 Tage wurden gelöscht, jüngere blieben.
 

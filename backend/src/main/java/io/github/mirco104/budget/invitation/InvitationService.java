@@ -42,6 +42,7 @@ public class InvitationService {
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         User admin = currentUser.requireAdmin();
+        currentUser.requireFullLogin();
         return invitationRepository.save(new Invitation(token, admin, Instant.now(clock).plus(VALIDITY)));
     }
 

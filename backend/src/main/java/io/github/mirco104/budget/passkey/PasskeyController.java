@@ -62,6 +62,13 @@ public class PasskeyController {
         return passkeyService.loginOptions(request, response);
     }
 
+    /** US45: confirms a session from a device token; the options come from /api/auth/passkey/options. */
+    @PostMapping("/api/auth/passkey/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirm(@RequestBody String body, HttpServletRequest request, HttpServletResponse response) {
+        passkeyService.confirm(body, request, response);
+    }
+
     @PostMapping("/api/auth/passkey")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void login(@RequestBody String body, HttpServletRequest request, HttpServletResponse response) {

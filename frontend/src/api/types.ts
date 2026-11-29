@@ -435,6 +435,18 @@ export interface ProblemDetail {
   status?: number
   detail?: string
   errors?: FieldError[]
+  /** US45: "confirm-required" when a session from the device token must confirm first */
+  code?: string
+}
+
+/** US45: a device that stays signed in; instants are ISO strings. current is this device. */
+export interface Device {
+  id: number
+  label: string
+  createdAt: string
+  lastUsedAt: string
+  expiresAt: string
+  current: boolean
 }
 
 /** A rare expense in the reserve pot. amount is the cost (positive); nextDate is its next term. */
@@ -577,6 +589,8 @@ export interface ChangeEmailInput {
 export interface LoginInput {
   email: string
   password: string
+  /** US45: stay signed in on this device */
+  remember?: boolean
 }
 
 /** US15: the link the admin passes on; expiresAt is an ISO instant. */

@@ -55,6 +55,8 @@ public class AccountService {
     private final ImportBatchRepository importBatchRepository;
     private final Clock clock;
     private final io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository;
+    private final io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository;
+    private final io.github.mirco104.budget.device.DeviceTokenService deviceTokenService;
 
     // 27h: the month closings and the dismissed notifications of the bell
     private final io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository;
@@ -71,8 +73,12 @@ public class AccountService {
             ImportBatchRepository importBatchRepository, PasswordResetRepository passwordResetRepository,
             Clock clock, io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository,
             io.github.mirco104.budget.notification.DismissedNotificationRepository dismissedNotificationRepository,
-            io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository) {
+            io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository,
+            io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository,
+            io.github.mirco104.budget.device.DeviceTokenService deviceTokenService) {
         this.passkeyRepository = passkeyRepository;
+        this.deviceTokenRepository = deviceTokenRepository;
+        this.deviceTokenService = deviceTokenService;
         this.closedMonthRepository = closedMonthRepository;
         this.dismissedNotificationRepository = dismissedNotificationRepository;
         this.passwordResetRepository = passwordResetRepository;
@@ -92,9 +98,12 @@ public class AccountService {
         this.clock = clock;
     }
 
-    /** 400 on currentPassword if it is wrong, on newPassword if it is shorter than 12 characters. */
+    /**
+     * 400 on currentPassword if it is wrong, on newPassword if it is shorter than 12 characters. Signs out every other
+     * device and session (US45); this one stays.
+     */
     @Transactional
-    public void changePassword(ChangePasswordRequest request) {
+    public void changePassword(ChangePasswordRequest request, jakarta.servlet.http.HttpSession session) {
         User user = signedInUser();
         checkPassword(user, request.currentPassword(), "currentPassword");
         if (request.newPassword().length() < UserService.MIN_PASSWORD_LENGTH) {
@@ -102,6 +111,7 @@ public class AccountService {
                     "Das Passwort muss mindestens " + UserService.MIN_PASSWORD_LENGTH + " Zeichen haben.");
         }
         user.changePasswordHash(passwordEncoder.encode(request.newPassword()));
+        deviceTokenService.signOutOthers(user, session);
     }
 
     /** R35: a new stage only changes what the app shows, never data. */
@@ -167,6 +177,8 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public AccountExport export() {
+        // US45: all data of the account, so a session from a device token confirms first
+        currentUser.requireFullLogin();
         User user = signedInUser();
         List<BankAccountExport> bankAccounts = bankAccountRepository.findAllOrdered(user).stream()
                 .map(a -> new BankAccountExport(a.getName(), a.getIban(), a.isDefaultAccount(), a.isArchived()))
@@ -223,6 +235,7 @@ public class AccountService {
         invitationRepository.deleteByCreatedBy(user);
         passwordResetRepository.deleteByUserOrCreatedBy(user);
         passkeyRepository.deleteByOwner(user);
+        deviceTokenRepository.deleteByOwner(user);
         // The bulk deletes cleared the persistence context, so the user is removed by id
         userRepository.deleteById(user.getId());
     }

@@ -100,8 +100,8 @@ export async function addPasskey({ password, label }: { password: string; label:
   return request<Passkey>('/account/passkeys', { method: 'POST', body: JSON.stringify({ label, credential }) })
 }
 
-/** US44: signs in with a passkey of this domain; the browser shows the passkeys it has. */
-export async function signInWithPasskey(): Promise<void> {
+// The answer of the browser to the options of the sign-in, as the backend reads it
+async function assertion() {
   const options = await request<RequestOptionsJson>('/auth/passkey/options', { method: 'POST' })
   const found = (await navigator.credentials.get({
     publicKey: {
@@ -127,7 +127,19 @@ export async function signInWithPasskey(): Promise<void> {
     clientExtensionResults: found.getClientExtensionResults(),
     authenticatorAttachment: found.authenticatorAttachment,
   }
-  return request<void>('/auth/passkey', { method: 'POST', body: JSON.stringify(body) })
+  return body
+}
+
+/** US44: signs in with a passkey of this domain; the browser shows the passkeys it has. US45: remember on request. */
+export async function signInWithPasskey(remember = false): Promise<void> {
+  const credential = await assertion()
+  return request<void>('/auth/passkey', { method: 'POST', body: JSON.stringify({ credential, remember }) })
+}
+
+/** US45: confirms a session from the device token with a passkey of the signed-in user. */
+export async function confirmWithPasskey(): Promise<void> {
+  const credential = await assertion()
+  return request<void>('/auth/passkey/confirm', { method: 'POST', body: JSON.stringify(credential) })
 }
 
 export function fetchPasskeys(): Promise<Passkey[]> {

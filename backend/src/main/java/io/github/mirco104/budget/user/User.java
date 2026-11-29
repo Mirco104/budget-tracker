@@ -57,6 +57,9 @@ public class User {
     @Column(unique = true, length = 100)
     private String passkeyUserHandle;
 
+    // US45: sessions that signed in before this point are ended (decision 102)
+    private Instant signedOutBefore;
+
     protected User() {
     }
 
@@ -120,6 +123,14 @@ public class User {
 
     public void changePasskeyUserHandle(String passkeyUserHandle) {
         this.passkeyUserHandle = passkeyUserHandle;
+    }
+
+    public Instant getSignedOutBefore() {
+        return signedOutBefore;
+    }
+
+    public void signOutBefore(Instant at) {
+        this.signedOutBefore = at;
     }
 
     public Long getId() {
