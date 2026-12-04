@@ -1,0 +1,61 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie erwartet.
+labels: ["typ: fehler"]
+projects: ["Mirco104/3"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke für die Meldung! Bitte **keine echten Kontodaten, IBANs, Namen oder Beträge** eintragen. Screenshots vorher schwärzen oder die Beispieldaten nutzen.
+        Titel: kurz beschreiben, was falsch ist, z. B. „Import bricht bei leerer Zeile ab“.
+  - type: textarea
+    id: actual
+    attributes:
+      label: Was passiert?
+      description: Was siehst du? Fehlermeldung bitte wörtlich.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Was sollte passieren?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: |
+        1. Seite „Import“ öffnen
+        2. Datei von … hochladen
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht unten in der Fußzeile der App, z. B. 0.5.1-alpha.
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Stufe
+      description: Unter Einstellungen zu sehen.
+      options:
+        - Weiß nicht
+        - "Stufe 1: Nur Plan"
+        - "Stufe 2: Kontostand"
+        - "Stufe 3: Buchungen"
+        - "Stufe 4: Buchungen mit Kategorien"
+  - type: input
+    id: source
+    attributes:
+      label: Bank oder Importquelle
+      description: Nur bei Fehlern im Import, z. B. N26, Sparkasse, PayPal.
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot oder weitere Hinweise
+      description: Bild hier hineinziehen. Persönliche Daten vorher schwärzen.
