@@ -5,6 +5,7 @@ import io.github.mirco104.budget.common.ConflictException;
 import io.github.mirco104.budget.common.GoneException;
 import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.common.NotFoundException;
+import io.github.mirco104.budget.device.DeviceTokenService;
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.user.Role;
 import io.github.mirco104.budget.user.User;
@@ -43,11 +44,14 @@ public class PasswordResetService {
     private final LoginAttempts loginAttempts;
     private final CurrentUser currentUser;
     private final Clock clock;
+    private final DeviceTokenService deviceTokenService;
     private final SecureRandom random = new SecureRandom();
 
     public PasswordResetService(
             PasswordResetRepository resetRepository, UserRepository userRepository, PasswordEncoder passwordEncoder,
-            LoginAttempts loginAttempts, CurrentUser currentUser, Clock clock) {
+            LoginAttempts loginAttempts, CurrentUser currentUser, Clock clock,
+            DeviceTokenService deviceTokenService) {
+        this.deviceTokenService = deviceTokenService;
         this.resetRepository = resetRepository;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -63,6 +67,7 @@ public class PasswordResetService {
     @Transactional
     public CreatedLink create(long userId) {
         User admin = currentUser.requireAdmin();
+        currentUser.requireFullLogin();
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("Konto " + userId + " wurde nicht gefunden."));
         if (user.getId().equals(admin.getId())) {
@@ -101,6 +106,8 @@ public class PasswordResetService {
         user.changePasswordHash(passwordEncoder.encode(password));
         userRepository.save(user);
         reset.markUsed(now);
+        // US36, US45: a new password from a link signs out every device and session of the account
+        deviceTokenService.signOutEverywhere(user);
         loginAttempts.reset(user.getEmail());
         return user;
     }

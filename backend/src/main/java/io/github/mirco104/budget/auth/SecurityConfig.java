@@ -17,7 +17,10 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import io.github.mirco104.budget.device.DeviceSessionFilter;
+import io.github.mirco104.budget.device.DeviceTokenService;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 /**
@@ -42,9 +45,12 @@ public class SecurityConfig {
 
     @Bean
     @Order(2)
-    public SecurityFilterChain apiFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain apiFilterChain(HttpSecurity http, DeviceTokenService deviceTokenService)
+            throws Exception {
         http.authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                        // US44: both steps of the sign-in with a passkey
+                        .requestMatchers(HttpMethod.POST, "/api/auth/passkey/options", "/api/auth/passkey").permitAll()
                         // US15: the invited person has no account yet. Admin-only calls check the role in the
                         // service against the database (CurrentUser.requireAdmin), so role changes apply at once.
                         .requestMatchers(HttpMethod.POST, "/api/invitations/*/accept").permitAll()
@@ -70,7 +76,9 @@ public class SecurityConfig {
                                 "Die Anfrage ist nicht erlaubt. Bitte lade die Seite neu.")))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
-                .logout(AbstractHttpConfigurer::disable);
+                .logout(AbstractHttpConfigurer::disable)
+                // US45: ends signed-out sessions and signs in with the device token (decision 102)
+                .addFilterBefore(new DeviceSessionFilter(deviceTokenService), AnonymousAuthenticationFilter.class);
         return http.build();
     }
 

@@ -19,7 +19,31 @@ function csrfToken(): string | undefined {
   return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : undefined
 }
 
+/**
+ * US45: after a sign-in with the device token, sensitive calls answer 403 "confirm-required". The app registers a
+ * handler that asks for the password or a passkey; true means confirmed, so the call is sent once more.
+ */
+type ConfirmHandler = () => Promise<boolean>
+let confirmHandler: ConfirmHandler | null = null
+
+export function setConfirmHandler(handler: ConfirmHandler | null): void {
+  confirmHandler = handler
+}
+
+export const CONFIRM_REQUIRED = 'confirm-required'
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  try {
+    return await send<T>(path, init)
+  } catch (e) {
+    if (e instanceof ApiError && e.problem.code === CONFIRM_REQUIRED && confirmHandler && (await confirmHandler())) {
+      return send<T>(path, init)
+    }
+    throw e
+  }
+}
+
+async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const method = init?.method ?? 'GET'
   const token = method === 'GET' ? undefined : csrfToken()
   let response: Response

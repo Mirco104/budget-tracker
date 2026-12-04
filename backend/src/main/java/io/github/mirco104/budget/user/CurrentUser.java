@@ -1,6 +1,8 @@
 package io.github.mirco104.budget.user;
 
 import org.springframework.security.access.AccessDeniedException;
+import io.github.mirco104.budget.common.ConfirmRequiredException;
+import org.springframework.security.authentication.RememberMeAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -33,6 +35,16 @@ public class CurrentUser {
             throw new AccessDeniedException("Admins only");
         }
         return user;
+    }
+
+    /**
+     * US45, decision 102 (7): after a sign-in with the device token, sensitive calls need the password or a passkey
+     * once more (403 with code confirm-required).
+     */
+    public void requireFullLogin() {
+        if (SecurityContextHolder.getContext().getAuthentication() instanceof RememberMeAuthenticationToken) {
+            throw new ConfirmRequiredException();
+        }
     }
 
     public AppUserDetails details() {
