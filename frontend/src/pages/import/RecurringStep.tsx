@@ -30,6 +30,7 @@ export function RecurringStep({
   onDecline,
   withSeries,
   stageOne,
+  markOpen,
 }: {
   posts: PlannedPost[]
   isTicked: (post: PlannedPost) => boolean
@@ -45,6 +46,8 @@ export function RecurringStep({
   /** Decision 106: in stage 1 during the setup the cards are left out, the setup shows the same suggestions. */
   withSeries: boolean
   stageOne: boolean
+  /** Decision 111: the user tried to go on with undecided series; their cards are marked. */
+  markOpen: boolean
 }) {
   const [open, setOpen] = useState(false)
   const ticked = posts.filter(isTicked)
@@ -161,6 +164,7 @@ export function RecurringStep({
               onReset={() => onReset(s)}
               onDecline={() => onDecline(s)}
               stageOne={stageOne}
+              markOpen={markOpen}
             />
           ))}
         </section>
@@ -189,6 +193,7 @@ function SeriesCard({
   onReset,
   onDecline,
   stageOne,
+  markOpen,
 }: {
   series: ImportSeries
   categories: Category[]
@@ -198,8 +203,10 @@ function SeriesCard({
   onReset: () => void
   onDecline: () => void
   stageOne: boolean
+  markOpen: boolean
 }) {
   const [categoryId, setCategoryId] = useState('')
+  const needs = markOpen && planned === null && !declined
   const suggested = categories.find((c) => c.id === series.categoryId)
   const income = series.amount > 0
   const saving = series.saving === true
@@ -209,7 +216,12 @@ function SeriesCard({
     planned === SAVING ? null : (categories.find((c) => String(c.id) === planned)?.path ?? null)
 
   return (
-    <div className={planned !== null || declined ? 'import-series decided' : 'import-series'} aria-label={label} role="group">
+    <div
+      className={planned !== null || declined ? 'import-series decided' : needs ? 'import-series needs' : 'import-series'}
+      aria-label={label}
+      role="group"
+    >
+      {needs && <p className="import-series-needs">Bitte entscheiden: speichern oder „Nein“</p>}
       <div className="import-series-top">
         <span>
           <strong>{series.description}</strong>

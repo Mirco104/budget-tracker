@@ -403,31 +403,36 @@ export function ReviewStep({
               value={filters.category}
               onChange={(value) => setField('category', value)}
             />
-            <MultiFilter
-              label="Fix oder variabel"
-              allLabel="Fix und variabel"
-              options={IMPORT_KINDS}
-              counts={countsOf('kind', IMPORT_KINDS.map((option) => option.value))}
-              value={filters.kind}
-              onChange={(value) => setField('kind', value)}
-            />
-            <MultiFilter
-              label="Einnahmen oder Ausgaben"
-              allLabel="Einnahmen und Ausgaben"
-              options={DIRECTIONS}
-              counts={countsOf('direction', DIRECTIONS.map((option) => option.value))}
-              value={filters.direction}
-              onChange={(value) => setField('direction', value)}
-            />
-            {accountOptions.length > 1 && (
-              <MultiFilter
-                label="Konto"
-                allLabel="Alle Konten"
-                options={accountOptions}
-                counts={countsOf('account', accountOptions.map((option) => option.value))}
-                value={filters.account}
-                onChange={(value) => setField('account', value)}
-              />
+            {/* Decision 110: stage 3 filters only by search, Zählt als and Übernehmen */}
+            {withCategories && (
+              <>
+                <MultiFilter
+                  label="Fix oder variabel"
+                  allLabel="Fix und variabel"
+                  options={IMPORT_KINDS}
+                  counts={countsOf('kind', IMPORT_KINDS.map((option) => option.value))}
+                  value={filters.kind}
+                  onChange={(value) => setField('kind', value)}
+                />
+                <MultiFilter
+                  label="Einnahmen oder Ausgaben"
+                  allLabel="Einnahmen und Ausgaben"
+                  options={DIRECTIONS}
+                  counts={countsOf('direction', DIRECTIONS.map((option) => option.value))}
+                  value={filters.direction}
+                  onChange={(value) => setField('direction', value)}
+                />
+                {accountOptions.length > 1 && (
+                  <MultiFilter
+                    label="Konto"
+                    allLabel="Alle Konten"
+                    options={accountOptions}
+                    counts={countsOf('account', accountOptions.map((option) => option.value))}
+                    value={filters.account}
+                    onChange={(value) => setField('account', value)}
+                  />
+                )}
+              </>
             )}
             <MultiFilter
               label="Übernehmen"

@@ -12,7 +12,7 @@ import {
 } from '../../api/imports'
 import type { BankAccount, Category } from '../../api/types'
 import { Stepper } from '../../components/ui/Stepper'
-import { formatDate, formatEuro } from '../../format'
+import { formatDate, formatEuro, parseAmountInput } from '../../format'
 import { AccountStep } from './AccountStep'
 import {
   bookings,
@@ -28,6 +28,7 @@ import {
   TRANSFER,
   type PlannedPost,
 } from './importRows'
+import { ImportRow } from './ImportRow'
 import { RecurringStep } from './RecurringStep'
 import { ReviewStep } from './ReviewStep'
 
@@ -63,7 +64,14 @@ export function ImportWizard({
   const activeAccounts = accounts.filter((account) => !account.archived)
   const [step, setStep] = useState<Step>('account')
   const [choices, setChoices] = useState(() => initialChoices(preview, stage, categories))
-  const [balances, setBalances] = useState(() => initialBalances(preview))
+  // Decision 110: in stage 1 the balance of the file is an option and starts unticked
+  const [balances, setBalances] = useState(() => (stage === 1 ? {} : initialBalances(preview)))
+  // Decision 110: in stage 2 a balance per source entered by hand, when the file has none
+  const [manualBalances, setManualBalances] = useState<Record<string, string>>({})
+  // Decision 111: the user tried to go on with undecided series, so their cards are marked
+  const [markOpen, setMarkOpen] = useState(false)
+  // Decision 110: in stage 2 the rows show only on request
+  const [showRows, setShowRows] = useState(false)
   const [sourceAccounts, setSourceAccounts] = useState(() => initialAccounts(preview, activeAccounts))
   // R31: the series the user saves by their lines, with their category or SAVING; and the ones he declined
   const [plannedSeries, setPlannedSeries] = useState<Record<string, string>>({})
@@ -75,10 +83,11 @@ export function ImportWizard({
 
   // Decision 106: in stage 1 during the setup the setup shows the regular bookings, so that step is left out
   const withSeries = !(stageOne && inSetup)
+  // Decision 110: stage 1 and 2 have no step Buchungen prüfen; in stage 2 the first step is about the balance too
   const steps: { value: Step; label: string }[] = [
-    { value: 'account', label: 'Konto' },
+    { value: 'account', label: stage === 2 ? 'Konto & Kontostand' : 'Konto' },
     ...(withSeries ? [{ value: 'recurring' as Step, label: 'Regelmäßige Buchungen' }] : []),
-    ...(stageOne ? [] : [{ value: 'review' as Step, label: 'Buchungen prüfen' }]),
+    ...(stage >= 3 ? [{ value: 'review' as Step, label: 'Buchungen prüfen' }] : []),
     { value: 'summary', label: 'Übernehmen' },
   ]
   const index = steps.findIndex((s) => s.value === step)
@@ -91,6 +100,31 @@ export function ImportWizard({
   const posts = stageOne ? [] : plannedPosts(preview.entries)
   const series = preview.series
   const savedSeries = withSeries ? series.filter((s) => plannedSeries[s.lines.join()] !== undefined) : []
+
+  // Decision 110: the day of the last booking of each source in the file, for a balance entered by hand
+  const lastDates: Record<string, string | null> = Object.fromEntries(
+    preview.sources.map((source) => [
+      source.key,
+      preview.entries
+        .filter((entry) => entry.source === source.key && entry.date !== null)
+        .map((entry) => entry.date as string)
+        .sort()
+        .at(-1) ?? null,
+    ]),
+  )
+  const manualText = (key: string) => (stage === 2 ? (manualBalances[key] ?? '').trim() : '')
+  // Decision 92 and 110: the balance a source takes over, from the file or entered by hand; null for none
+  function balanceOf(source: ImportPreview['sources'][number]): { date: string; amount: number } | null {
+    if (source.balanceAmount !== null) {
+      return balances[source.key] ? { date: source.balanceDate as string, amount: source.balanceAmount } : null
+    }
+    const amount = manualText(source.key) === '' ? null : parseAmountInput(manualText(source.key))
+    const date = lastDates[source.key]
+    return amount !== null && date ? { date, amount } : null
+  }
+  const invalidBalance = preview.sources.some(
+    (source) => source.balanceAmount === null && manualText(source.key) !== '' && parseAmountInput(manualText(source.key)) === null,
+  )
 
   const isTicked = (post: PlannedPost) => post.entries.some((entry) => choiceOf(entry).replace !== false)
 
@@ -106,9 +140,11 @@ export function ImportWizard({
           const value = replacesValue(entry)
           const known = value === SAVING || categories.some((c) => String(c.id) === value)
           const own = known && (withCategories || value === SAVING) && !entry.transfer ? value : ''
+          // Decision 110: in stage 2 only regular rows are taken over, so the tick also switches the row
+          const selected = stage === 2 && entry.status === 'NEW' ? { selected: ticked } : {}
           updated[fingerprint] = ticked
-            ? { ...choice, replace: true, category: choice.category === '' ? own : choice.category }
-            : { ...choice, replace: false, category: choice.category === own ? '' : choice.category }
+            ? { ...choice, ...selected, replace: true, category: choice.category === '' ? own : choice.category }
+            : { ...choice, ...selected, replace: false, category: choice.category === own ? '' : choice.category }
         }
       }
       return updated
@@ -127,7 +163,12 @@ export function ImportWizard({
       const updated = { ...current }
       for (const entry of rows) {
         if (s.lines.includes(entry.line)) {
-          updated[entry.fingerprint as string] = { ...updated[entry.fingerprint as string], category: seriesValue(value) }
+          updated[entry.fingerprint as string] = {
+            ...updated[entry.fingerprint as string],
+            category: seriesValue(value),
+            // Decision 110: in stage 2 the rows of a saved series are taken over
+            ...(stage === 2 && entry.status === 'NEW' ? { selected: true } : {}),
+          }
         }
       }
       return updated
@@ -186,11 +227,9 @@ export function ImportWizard({
       profile: preview.profile,
       sources: preview.sources.map((source) => {
         const chosen = sourceAccounts[source.key]
-        // Decision 92: the balance of the file, when it is taken over
-        const balance =
-          balances[source.key] && source.balanceAmount !== null
-            ? { balanceDate: source.balanceDate as string, balanceAmount: source.balanceAmount }
-            : {}
+        // Decision 92: the balance of the file, when it is taken over; decision 110: or the one entered by hand
+        const own = balanceOf(source)
+        const balance = own ? { balanceDate: own.date, balanceAmount: own.amount } : {}
         return chosen === NEW_ACCOUNT
           ? { key: source.key, newAccountName: source.suggestedName, ...balance }
           : { key: source.key, accountId: Number(chosen), ...balance }
@@ -226,7 +265,10 @@ export function ImportWizard({
   }
 
   const taken = rest === 'finished' ? finished : selected
-  const balanceSources = preview.sources.filter((source) => balances[source.key] && source.balanceAmount !== null)
+  const balanceSources = preview.sources.flatMap((source) => {
+    const balance = balanceOf(source)
+    return balance ? [{ key: source.key, ...balance }] : []
+  })
   const nothingToSave = taken.length === 0 && savedSeries.length === 0 && balanceSources.length === 0
 
   async function handleCommit() {
@@ -274,6 +316,20 @@ export function ImportWizard({
     window.scrollTo?.({ top: 0 })
   }
 
+  // Decision 111: Weiter from Regelmäßige Buchungen only once every new series is decided; else mark the open ones
+  function goOn() {
+    if (step === 'recurring' && undecided > 0) {
+      setMarkOpen(true)
+      window.setTimeout(() => document.querySelector('.import-series.needs')?.scrollIntoView?.({ block: 'center' }), 0)
+      return
+    }
+    go(steps[index + 1].value)
+  }
+
+  // Decision 110: in stage 2 the rows that are not taken over count as variable expenses
+  const restExpenses = rows.filter((entry) => !choiceOf(entry).selected && (entry.amount ?? 0) < 0).length
+  const allRecurring = taken.every(isRecurring)
+
   return (
     <div className="import-wizard">
       <Stepper steps={steps} current={step} onSelect={go} />
@@ -287,6 +343,9 @@ export function ImportWizard({
           onSourceAccount={(key, value) => setSourceAccounts((current) => ({ ...current, [key]: value }))}
           balances={balances}
           onBalance={(key, checked) => setBalances((current) => ({ ...current, [key]: checked }))}
+          manualBalances={manualBalances}
+          onManualBalance={(key, text) => setManualBalances((current) => ({ ...current, [key]: text }))}
+          lastDates={lastDates}
         />
       )}
 
@@ -304,20 +363,27 @@ export function ImportWizard({
           onDecline={(s) => {
             resetSeries(s)
             setDeclinedSeries((current) => [...current, s.lines.join()])
+            // Decision 110: in stage 2 the rows of a declined series count as variable expenses
+            if (stage === 2) {
+              setChoices((current) => {
+                const updated = { ...current }
+                for (const entry of rows) {
+                  if (s.lines.includes(entry.line)) {
+                    updated[entry.fingerprint as string] = { ...updated[entry.fingerprint as string], selected: false }
+                  }
+                }
+                return updated
+              })
+            }
           }}
           withSeries={withSeries}
           stageOne={stageOne}
+          markOpen={markOpen}
         />
       )}
 
       {step === 'review' && (
         <>
-          {stage === 2 && (
-            <p className="import-stage-note">
-              In <strong>Stufe 2: Kontostand</strong> übernimmt der Import nur regelmäßige Buchungen; nur sie stehen auf
-              „Importieren“. Die übrigen Ausgaben zählen über den Kontostand, sonst stünden sie doppelt in der App.
-            </p>
-          )}
           {stage === 3 && (
             <p className="import-stage-note">
               In <strong>Stufe 3: Buchungen</strong> gibt es keine Kategorien. Du wählst nur, was eine Buchung ist:
@@ -341,12 +407,64 @@ export function ImportWizard({
           <h2 id="import-summary-title">Das passiert, wenn du übernimmst</h2>
           <ul className="import-summary-list">
             {stageOne ? (
+              // Decision 110: only what is saved; no reminder of the stage
+              savedSeries.length === 0 &&
+              balanceSources.length === 0 && (
+                <li>
+                  <span className="hint">
+                    {withSeries
+                      ? 'Du hast nichts zum Speichern gewählt. Mit „Zurück“ kannst du regelmäßige Buchungen in deine Planung übernehmen.'
+                      : 'Die regelmäßigen Buchungen der Datei schlägt dir die Einrichtung im nächsten Schritt vor.'}
+                  </span>
+                </li>
+              )
+            ) : stage === 2 ? (
               <li>
-                <strong>Keine Buchung wird gespeichert.</strong>
-                <span className="hint">
-                  In Stufe 1: Nur Plan liefert die Datei nur die Vorschläge für deine Planung.
-                  {!withSeries && ' Die regelmäßigen Buchungen der Datei schlägt dir die Einrichtung im nächsten Schritt vor.'}
+                <span>
+                  <strong>
+                    {allRecurring && taken.length > 0
+                      ? taken.length === 1
+                        ? '1 regelmäßige Buchung wird'
+                        : `${taken.length} regelmäßige Buchungen werden`
+                      : `${bookings(taken.length)} ${taken.length === 1 ? 'wird' : 'werden'}`}{' '}
+                    übernommen
+                  </strong>{' '}
+                  <button
+                    type="button"
+                    className="link-button"
+                    aria-expanded={showRows}
+                    aria-controls="import-stage2-rows"
+                    onClick={() => setShowRows((v) => !v)}
+                  >
+                    {showRows ? 'Buchungen ausblenden' : 'Buchungen ansehen'}
+                  </button>
                 </span>
+                {restExpenses > 0 && (
+                  <span className="hint">
+                    Deine übrigen {restExpenses === 1 ? 'Ausgabe zählt' : `${restExpenses} Ausgaben zählen`} als variable
+                    Ausgaben.
+                  </span>
+                )}
+                {showRows && (
+                  <div className="import-stage2-rows" id="import-stage2-rows">
+                    <p className="hint">Hier kannst du einzelne Buchungen trotzdem übernehmen oder abwählen.</p>
+                    <ul className="import-list" aria-label="Neue Buchungen">
+                      {rows.map((entry) => (
+                        <ImportRow
+                          key={entry.fingerprint}
+                          entry={entry}
+                          choice={choiceOf(entry)}
+                          categories={categories}
+                          suggested={null}
+                          highlighted={false}
+                          outsideFilter={false}
+                          onJumpToPeer={() => undefined}
+                          onChange={(next) => setChoices((current) => ({ ...current, [entry.fingerprint as string]: next }))}
+                        />
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </li>
             ) : (
               <SummaryBookings
@@ -391,12 +509,14 @@ export function ImportWizard({
             {balanceSources.map((source) => (
               <li key={source.key}>
                 <strong>
-                  Kontostand {formatEuro(source.balanceAmount as number)} am {formatDate(source.balanceDate as string)}
+                  Kontostand {formatEuro(source.amount)} am {formatDate(source.date)}
                 </strong>
                 <span className="hint"> wird eingetragen.</span>
               </li>
             ))}
-            <SummarySkipped preview={preview} unselected={rows.length - selected.length} stage={stage} />
+            {!stageOne && (
+              <SummarySkipped preview={preview} unselected={stage === 2 ? 0 : rows.length - selected.length} />
+            )}
           </ul>
 
           {open.length > 0 && (
@@ -437,10 +557,18 @@ export function ImportWizard({
       )}
 
       <div className="import-footer">
-        <span className="import-footer-info">
+        <span
+          className={
+            (step === 'recurring' && undecided > 0) || (step === 'account' && invalidBalance)
+              ? 'import-footer-info warn'
+              : 'import-footer-info'
+          }
+        >
           {step === 'recurring' && undecided > 0
-            ? `${undecided} noch nicht entschieden. Ohne Entscheidung wird nichts gespeichert.`
-            : step === 'review' && open.length > 0
+            ? `${undecided === 1 ? 'Noch 1 regelmäßige Buchung' : `Noch ${undecided} regelmäßige Buchungen`} ohne Entscheidung. Speichere sie oder wähle „Nein“, dann geht es weiter.`
+            : step === 'account' && invalidBalance
+              ? 'Bitte den Kontostand wie 1.234,56 eingeben oder das Feld leeren.'
+              : step === 'review' && open.length > 0
               ? `${bookings(open.length)} ohne Kategorie. Du kannst trotzdem weiter.`
               : step === 'summary'
                 ? 'Letzter Schritt'
@@ -461,7 +589,7 @@ export function ImportWizard({
               {commitLabel}
             </button>
           ) : (
-            <button type="button" className="primary" onClick={() => go(steps[index + 1].value)}>
+            <button type="button" className="primary" disabled={step === 'account' && invalidBalance} onClick={goOn}>
               {steps[index + 1].value === 'summary' ? 'Weiter zur Zusammenfassung' : 'Weiter'}
             </button>
           )}
@@ -506,7 +634,7 @@ function SummaryBookings({
 }
 
 /** Decisions 108 and 109: what is not taken over, by reason. */
-function SummarySkipped({ preview, unselected, stage }: { preview: ImportPreview; unselected: number; stage: number }) {
+function SummarySkipped({ preview, unselected }: { preview: ImportPreview; unselected: number }) {
   const groups = skippedGroups(preview.entries)
   if (groups.length === 0 && unselected === 0) {
     return null
@@ -518,7 +646,7 @@ function SummarySkipped({ preview, unselected, stage }: { preview: ImportPreview
         {[
           ...groups.map((group) => `${group.entries.length} ${group.label}`),
           unselected > 0
-            ? `${unselected} ${unselected === 1 ? 'steht' : 'stehen'} nicht auf „Importieren“${stage === 2 ? ' (zählen über den Kontostand)' : ''}`
+            ? `${unselected} ${unselected === 1 ? 'steht' : 'stehen'} nicht auf „Importieren“`
             : '',
         ]
           .filter(Boolean)

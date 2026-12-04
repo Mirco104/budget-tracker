@@ -5540,3 +5540,77 @@ button.stepper-label:hover {
   border-radius: var(--radius);
   background: var(--surface-3);
 }
+
+/* Decision 110: the balance per stage and the rows of stage 2 */
+.import-balance-card {
+  display: grid;
+  gap: 12px;
+}
+
+.import-balance-card h2 {
+  margin: 0;
+}
+
+.import-balance-field {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.import-balance-input {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.import-balance-input input {
+  width: 180px;
+  font-variant-numeric: tabular-nums;
+}
+
+.import-balance-option summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.import-balance-option .import-balance {
+  margin-top: 10px;
+}
+
+.import-stage2-rows {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.import-stage2-rows p {
+  margin: 0;
+}
+
+/* Decision 111: an undecided series after a click on Weiter */
+.import-series.needs {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 3px var(--warn-soft);
+}
+
+.import-series-needs {
+  margin: 0;
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.import-footer-info.warn {
+  color: var(--warn);
+}
+
+.import-balance-card h2 .hint,
+.import-balance-option summary .hint {
+  font-size: 0.87rem;
+  font-weight: 400;
+}
