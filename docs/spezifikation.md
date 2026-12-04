@@ -1384,9 +1384,10 @@ Karte #208, mit dem Nutzer abgestimmt über ein klickbares Mockup (drei Fassunge
   - *Stufe 3: Buchungen* (Was genau ist rausgegangen?): alle vier Schritte; in *Buchungen prüfen* als Filter nur Suche, „Zählt als“ und „Übernehmen“.
   - *Stufe 4: Buchungen mit Kategorien* (Wofür ist das Geld rausgegangen?): unverändert.
 - **111. Jede neue regelmäßige Buchung wird entschieden (04.12.2026, mit dem Nutzer abgestimmt):** In jeder Stufe geht es aus *Regelmäßige Buchungen* erst weiter, wenn jede Karte gespeichert oder mit „Nein“ abgelehnt ist; vorher steht unten „Noch n regelmäßige Buchungen ohne Entscheidung …“, und „Weiter“ markiert die offenen Karten und springt zur ersten. Bisher galt eine offene Karte als „Nein“.
+- **112. Umbuchung und Sparen als Vorschlag in jeder Stufe (04.12.2026, mit dem Nutzer abgestimmt):** Auch unterhalb von Stufe 4 bietet eine Zeile eine erkannte Umbuchung (R27) oder Sparen (Entscheidung 67) als Knopf „Vorschlag: …“ an, und „Alle Vorschläge übernehmen“ zählt diese Vorschläge (eine unsichere Umbuchung nur über ihren eigenen Knopf, wie bisher). Eine Kategorie wird dort nicht vorgeschlagen, weil die Stufe keine Kategorien kennt (R35). Eine Umbuchung zählt in keiner Rechnung (R27); ohne den Vorschlag stünde sie in Stufe 3 leicht als Ausgabe in der App.
 
 ### 25.2 Arbeitspaket
 
 | AP | Inhalt | Abnahme |
 |---|---|---|
-| 36 | Import in Schritten (Entscheidungen 103 bis 111); Backend: Serie ohne Buchung, in Stufe 1 „selbst anlegen“ | Tests grün, Klickprobe in jeder Stufe |
+| 36 | Import in Schritten (Entscheidungen 103 bis 112); Backend: Serie ohne Buchung, in Stufe 1 „selbst anlegen“ | Tests grün, Klickprobe in jeder Stufe |

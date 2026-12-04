@@ -25,6 +25,7 @@ import {
   replacesValue,
   SAVING,
   skippedGroups,
+  suggestionOf,
   TRANSFER,
   type PlannedPost,
 } from './importRows'
@@ -455,7 +456,7 @@ export function ImportWizard({
                           entry={entry}
                           choice={choiceOf(entry)}
                           categories={categories}
-                          suggested={null}
+                          suggested={suggestionOf(entry, categories, chosenByKey)}
                           highlighted={false}
                           outsideFilter={false}
                           onJumpToPeer={() => undefined}

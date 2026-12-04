@@ -1464,6 +1464,25 @@ describe('ImportPage per Ist stage', () => {
     expect(screen.queryByRole('button', { name: /^Konto filtern/ })).not.toBeInTheDocument()
   })
 
+  // Decision 112: below stage 4 a recognized Umbuchung or Sparen is offered, a category is not
+  it('offers recognized transfers in stage 3 but no categories', async () => {
+    currentMe = me(3, true)
+    renderPage(() =>
+      json({ ...preview, entries: preview.entries.map((e) => (e.line === 5 ? { ...e, transferCertain: true } : e)) }),
+    )
+    await screen.findByRole('link', { name: 'Zu den Transaktionen' })
+    await upload()
+
+    const pocket = row('Auf Pocket')[0]
+    expect(within(row('Spiele Shop')[0]).queryByRole('button', { name: /Vorschlag/ })).not.toBeInTheDocument()
+    expect(within(pocket).getByRole('button', { name: 'Vorschlag: Umbuchung' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (1)' }))
+
+    expect(within(pocket).getByLabelText('Zählt als: Auf Pocket')).toHaveValue('transfer')
+    expect(pocket).toHaveTextContent('Gegenbuchung wird ebenfalls zur Umbuchung')
+    expect(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (0)' })).toBeDisabled()
+  })
+
   it('stores no booking in stage 1 during the setup, only the balance of the file on request', async () => {
     currentMe = me(1)
     const fetchMock = renderPage(() =>

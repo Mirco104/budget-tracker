@@ -46,6 +46,14 @@ export function ImportRow({
   // R35: below stage 4 a row has no category, only its kind
   const withCategories = useShowsCategories()
   const open = withCategories && choice.selected && choice.category === ''
+  // Decision 112: below stage 4 a recognized Umbuchung or Sparen is offered as well, a category is not
+  const offered =
+    suggested !== null &&
+    choice.selected &&
+    choice.category === '' &&
+    (withCategories || suggested.value === TRANSFER || suggested.value === SAVING)
+      ? suggested
+      : null
   const selectable = chosen !== undefined && choice.selected
   // R30: the question of a possible duplicate stays until the user answers it or uses the switch
   const asksDuplicate = entry.duplicateOf !== null && !choice.decided
@@ -157,10 +165,10 @@ export function ImportRow({
             createLabel={`Neue Kategorie für ${description}`}
           />
         )}
-        {suggested && open && (
-          <button type="button" className="chip" onClick={() => onChange({ ...choice, category: suggested.value })}>
-            {suggested.icon && <CategoryIcon icon={suggested.icon} size={14} />}
-            Vorschlag: {suggested.name}
+        {offered && (
+          <button type="button" className="chip" onClick={() => onChange({ ...choice, category: offered.value })}>
+            {offered.icon && <CategoryIcon icon={offered.icon} size={14} />}
+            Vorschlag: {offered.name}
           </button>
         )}
       </span>

@@ -87,9 +87,15 @@ export function ReviewStep({
   const open = selected.filter((entry) => choiceOf(entry).category === '')
   const suggestionFor = (entry: ImportEntry) => suggestionOf(entry, categories, chosenByKey)
   // An uncertain transfer (R27) is only set by its own button, never by the bulk button (code review, 08.11.2026)
-  const withSuggestion = withCategories
-    ? open.filter((entry) => suggestionFor(entry) !== null && !(entry.transfer && !entry.transferCertain))
-    : []
+  // Decision 112: below stage 4 only a recognized Umbuchung or Sparen is a suggestion
+  const withSuggestion = open.filter((entry) => {
+    const suggestion = suggestionFor(entry)
+    return (
+      suggestion !== null &&
+      (withCategories || suggestion.value === TRANSFER || suggestion.value === SAVING) &&
+      !(entry.transfer && !entry.transferCertain)
+    )
+  })
 
   // The value of a row per filter field
   function valueOf(entry: ImportEntry, field: Field): string {
@@ -326,7 +332,7 @@ export function ReviewStep({
             { value: 'skipped', label: `Nicht importiert (${notImported})` },
           ]}
         />
-        {view === 'all' && withCategories && (
+        {view === 'all' && (
           <button type="button" disabled={withSuggestion.length === 0} onClick={acceptSuggestions}>
             Alle Vorschläge übernehmen ({withSuggestion.length})
           </button>
