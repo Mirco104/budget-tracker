@@ -130,6 +130,11 @@ export function ImportPage() {
           <a className="button-link" href={`${ROUTES.setup}/2`}>
             Zurück zur Einrichtung
           </a>
+        ) : me.data?.istStage === 1 ? (
+          // R39: stage 1 has no page Transaktionen
+          <a className="button-link" href={ROUTES.planning}>
+            Zur Planung
+          </a>
         ) : (
           <a className="button-link" href={ROUTES.transactions}>
             Zu den Transaktionen

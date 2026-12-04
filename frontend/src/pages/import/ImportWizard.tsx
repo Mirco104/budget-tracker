@@ -73,9 +73,11 @@ export function ImportWizard({
   const [rest, setRest] = useState<Rest>('all')
   const [error, setError] = useState<string | null>(null)
 
+  // Decision 106: in stage 1 during the setup the setup shows the regular bookings, so that step is left out
+  const withSeries = !(stageOne && inSetup)
   const steps: { value: Step; label: string }[] = [
     { value: 'account', label: 'Konto' },
-    { value: 'recurring', label: 'Regelmäßige Buchungen' },
+    ...(withSeries ? [{ value: 'recurring' as Step, label: 'Regelmäßige Buchungen' }] : []),
     ...(stageOne ? [] : [{ value: 'review' as Step, label: 'Buchungen prüfen' }]),
     { value: 'summary', label: 'Übernehmen' },
   ]
@@ -88,7 +90,6 @@ export function ImportWizard({
   const finished = selected.filter((entry) => !open.includes(entry))
   const posts = stageOne ? [] : plannedPosts(preview.entries)
   const series = preview.series
-  const withSeries = !(stageOne && inSetup)
   const savedSeries = withSeries ? series.filter((s) => plannedSeries[s.lines.join()] !== undefined) : []
 
   const isTicked = (post: PlannedPost) => post.entries.some((entry) => choiceOf(entry).replace !== false)
@@ -344,6 +345,7 @@ export function ImportWizard({
                 <strong>Keine Buchung wird gespeichert.</strong>
                 <span className="hint">
                   In Stufe 1: Nur Plan liefert die Datei nur die Vorschläge für deine Planung.
+                  {!withSeries && ' Die regelmäßigen Buchungen der Datei schlägt dir die Einrichtung im nächsten Schritt vor.'}
                 </span>
               </li>
             ) : (
@@ -492,7 +494,7 @@ function SummaryBookings({
           {[
             withCategories ? `${others - noCategory} mit Kategorie` : `${others} Einnahmen und Ausgaben`,
             transfers > 0 ? `${transfers === 1 ? '1 Umbuchung' : `${transfers} Umbuchungen`} (zählt nicht)` : '',
-            savings > 0 ? `${savings} Sparen` : '',
+            savings > 0 ? `${savings} als Sparen` : '',
             noCategory > 0 ? `${noCategory} ohne Kategorie (stehen auf der Übersicht unter „Ohne Kategorie“)` : '',
           ]
             .filter(Boolean)

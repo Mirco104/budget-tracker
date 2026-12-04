@@ -1362,12 +1362,15 @@ describe('ImportPage per Ist stage', () => {
     await upload({ step: 'account' })
 
     expect(screen.getByLabelText(/Kontostand aus der Datei übernehmen: 1\.234,56/)).toBeChecked()
-    expect(within(screen.getByRole('list', { name: 'Schritte' })).getAllByRole('listitem')).toHaveLength(3)
-    next()
-    // Decision 106: the setup shows the same suggestions, so the cards are left out
-    expect(screen.queryByRole('group', { name: 'Fixkosten „Spiele Shop“' })).not.toBeInTheDocument()
+    // Decision 106: the setup shows the regular bookings itself, so that step is left out
+    expect(within(screen.getByRole('list', { name: 'Schritte' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1. Konto',
+      '2. Übernehmen',
+    ])
     fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+    expect(screen.queryByRole('group', { name: 'Fixkosten „Spiele Shop“' })).not.toBeInTheDocument()
     expect(screen.getByText('Keine Buchung wird gespeichert.')).toBeInTheDocument()
+    expect(screen.getByText(/Die regelmäßigen Buchungen der Datei schlägt dir die Einrichtung im nächsten Schritt vor./)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Für Vorschläge nutzen' }))
 
     await waitFor(() => expect(window.location.hash).toBe('#/einrichtung/2'))
@@ -1381,7 +1384,8 @@ describe('ImportPage per Ist stage', () => {
   it('saves a series as an item in stage 1 outside the setup, without a booking', async () => {
     currentMe = me(1, true)
     const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
-    await screen.findByRole('link', { name: 'Zu den Transaktionen' })
+    // R39: stage 1 has no page Transaktionen
+    expect(await screen.findByRole('link', { name: 'Zur Planung' })).toHaveAttribute('href', '#/planung')
     await upload({ step: 'recurring' })
 
     expect(screen.queryByRole('region', { name: 'Schon in deiner Planung' })).not.toBeInTheDocument()
