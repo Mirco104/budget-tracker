@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke melden
+    url: https://github.com/Mirco104/budget-tracker/security/advisories/new
+    about: Bitte nicht öffentlich als Issue, sondern privat melden.
+  - name: Wie Issues aufgebaut sind
+    url: https://github.com/Mirco104/budget-tracker/blob/main/CONTRIBUTING.md
+    about: Titel, Labels, Board und Ablauf.

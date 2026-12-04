@@ -22,6 +22,14 @@ Importieren in Schritten.
 - **Nicht importiert:** Buchungen, die nicht übernommen werden können, stehen nach Grund zusammengefasst (schon importiert, vorgemerkt) und lassen sich aufklappen.
 - **Einheitliche Wörter:** Der Import spricht überall von Buchungen, Planung und Abhaken, wie der Rest der App.
 
+## 0.5.1-alpha (29.11.2026)
+
+Nachbesserung an der Anmeldeseite.
+
+### Änderungen
+
+- **Angemeldet bleiben:** Der Text „Auf diesem Gerät angemeldet bleiben“ steht wieder rechts neben dem Kästchen. Am PC stand er in der Zeile darunter, am Handy war er verschoben.
+
 ## 0.5.0-alpha (29.11.2026)
 
 Anmeldung mit Passkey, angemeldet bleiben, Sparziele auf Konten und Verbesserungen am Import.

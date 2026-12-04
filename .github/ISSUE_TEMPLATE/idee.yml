@@ -1,0 +1,21 @@
+name: Idee festhalten
+description: Ein Gedanke, der erst geprüft werden muss, bevor er eine Funktion wird.
+labels: ["typ: idee"]
+projects: ["Mirco104/3"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Worum geht es?
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Was müsste man vorher prüfen?
+      description: Offene Fragen, Aufwand, Nutzen.
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risiken
+      description: z. B. Datenschutz, Sicherheit, Aufwand im Betrieb.

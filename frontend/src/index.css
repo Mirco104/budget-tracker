@@ -3414,10 +3414,19 @@ button.item-row {
   background: var(--primary-soft);
   color: var(--primary);
 }
-.check-field {
+.check-field,
+.stacked-form label.check-field {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
+}
+/* the sign-in page makes every input full width; a checkbox keeps its size */
+.check-field input[type='checkbox'],
+.auth-page .stacked-form .check-field input {
+  width: auto;
+  flex: none;
+  margin: 0;
 }
 
 /* --- Erwartet (concept 4.2, AP 27c) --- */

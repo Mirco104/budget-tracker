@@ -1,0 +1,61 @@
+name: Funktion vorschlagen
+description: Etwas Neues oder eine Verbesserung an etwas Bestehendem.
+labels: ["typ: funktion"]
+projects: ["Mirco104/3"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Titel: das gewünschte Ergebnis in einem kurzen Satz, z. B. „Passwort bei der Eingabe anzeigen“.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem aus Nutzersicht
+      description: Wer möchte was und warum?
+      placeholder: Als Nutzer möchte ich …, damit …
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Abnahmekriterien
+      description: Woran erkennt man, dass es fertig ist? Eine Zeile je Punkt.
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Bereich
+      multiple: true
+      options:
+        - Import
+        - Planung
+        - Übersicht und Auswertung
+        - Kategorien
+        - Konto und Anmeldung
+        - Betrieb
+        - Sicherheit
+        - Anderes
+  - type: dropdown
+    id: stages
+    attributes:
+      label: Betroffene Stufen
+      multiple: true
+      options:
+        - Alle
+        - "Stufe 1: Nur Plan"
+        - "Stufe 2: Kontostand"
+        - "Stufe 3: Buchungen"
+        - "Stufe 4: Buchungen mit Kategorien"
+  - type: input
+    id: spec
+    attributes:
+      label: Bezug zur Spezifikation
+      description: Optional, z. B. US33, R27, P5.
+  - type: input
+    id: depends
+    attributes:
+      label: Braucht vorher
+      description: Optional, z. B. #131.
