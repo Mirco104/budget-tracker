@@ -2,6 +2,27 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.6.0-alpha (04.12.2026)
+
+Importieren in Schritten.
+
+### Neu
+
+- **Importieren in Schritten:** Der Import führt durch vier Schritte: *Konto*, *Regelmäßige Buchungen*, *Buchungen prüfen* und *Übernehmen*. Oben zeigt eine Leiste, wo du bist; unten stehen immer „Zurück“ und „Weiter“.
+- **Zahlen der Datei auf einen Blick:** Der erste Schritt zeigt als Balken, wie viele Buchungen neu, schon importiert oder vorgemerkt sind, mit einem Satz dazu, was mit ihnen passiert. Ein Konto, das die App vom letzten Import kennt, ist als erkannt markiert.
+- **Schon in deiner Planung:** Buchungen, die einen Termin aus deiner Planung erfüllen, stehen in einer einklappbaren Liste und sind zu Beginn alle abgehakt; sie bekommen die Kategorie des Postens. „Alle abhaken“ und „Keine“ gelten für die ganze Liste, aufgeklappt wählst du einzelne Posten ab.
+- **Neue regelmäßige Buchungen speichern:** Eine Buchung, die jeden Monat kommt, speicherst du mit „Als Fixkosten speichern“ (Einkommen: „Als Einkommen speichern“), „Als Sparrate speichern“ oder „Nein“. Das geht jetzt auch in Stufe 1: Nur Plan; dort wird nur der Posten gespeichert, keine Buchung. Weiter geht es erst, wenn jede neue regelmäßige Buchung gespeichert oder abgelehnt ist.
+- **Import je Tracking-Stufe:** In Stufe 1 liest der Import nur die regelmäßigen Buchungen; den Kontostand der Datei kannst du optional übernehmen. In Stufe 2 übernimmt er die regelmäßigen Buchungen und auf Wunsch den Kontostand, den du eintragen kannst, wenn die Datei keinen enthält; die einzelnen Buchungen siehst du nur mit „Buchungen ansehen“, die übrigen Ausgaben zählen als variable Ausgaben. In Stufe 3 gibt es weniger Filter; erkannte Umbuchungen und Sparen schlägt der Import dort wie in Stufe 4 vor.
+- **Filter mit Mehrfachauswahl:** Beim Prüfen der Buchungen kannst du in jedem Filter mehrere Werte wählen, etwa zwei Kategorien zugleich. Eine Zeile oben zeigt, wie viele Buchungen noch ohne Kategorie sind und wie viele übernommen werden; ein Klick darauf filtert.
+- **Zusammenfassung vor dem Speichern:** Der letzte Schritt sagt, was passiert: wie viele Buchungen in die App kommen, welche Termine abgehakt werden, welche Posten neu in die Planung kommen und was nicht übernommen wird.
+
+### Änderungen
+
+- **Buchungen ohne Kategorie:** Statt „Fertige übernehmen“ fragt die Zusammenfassung, ob Buchungen ohne Kategorie jetzt übernommen werden oder für später bleiben.
+- **Doppelt gebucht?:** Bei einer Buchung, die du vielleicht schon von Hand eingetragen hast, fragt der Import „Ja, nicht übernehmen“ oder „Nein, beide behalten“.
+- **Nicht importiert:** Buchungen, die nicht übernommen werden können, stehen nach Grund zusammengefasst (schon importiert, vorgemerkt) und lassen sich aufklappen.
+- **Einheitliche Wörter:** Der Import spricht überall von Buchungen, Planung und Abhaken, wie der Rest der App.
+
 ## 0.5.1-alpha (29.11.2026)
 
 Nachbesserung an der Anmeldeseite.

@@ -129,19 +129,35 @@ function renderPage(previewAnswer: () => Promise<Response> = () => json(preview)
   return fetchMock
 }
 
-// The import starts with the kind filter Variabel (ticket #84); most tests look at every row, so they choose Fix und variabel
-async function upload({ allKinds = true }: { allKinds?: boolean } = {}) {
+type Step = 'account' | 'recurring' | 'review'
+
+// Decision 103: the import runs in steps; most tests look at the rows, so they go on to Buchungen prüfen
+async function upload({ step = 'review' }: { step?: Step } = {}) {
   const file = new File(['Transaktionstyp,Buchungsdatum'], 'export.csv', { type: 'text/csv' })
   fireEvent.change(screen.getByLabelText('CSV-Datei wählen'), { target: { files: [file] } })
   await screen.findByRole('region', { name: 'Datei' })
-  const kind = screen.queryByLabelText('Art filtern')
-  if (allKinds && kind) {
-    fireEvent.change(kind, { target: { value: '' } })
+  if (step === 'account') {
+    return
   }
+  next()
+  if (step === 'recurring') {
+    return
+  }
+  next()
+}
+
+function next() {
+  fireEvent.click(screen.getByRole('button', { name: /^Weiter/ }))
+}
+
+// Decision 109: the rows are stored from the summary
+function commitAll(label: string | RegExp = /Buchungen? übernehmen$/) {
+  fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+  fireEvent.click(screen.getByRole('button', { name: label }))
 }
 
 function row(name: string) {
-  return within(screen.getByRole('list', { name: 'Neue Zeilen' })).getAllByRole('listitem', { name })
+  return within(screen.getByRole('list', { name: 'Neue Buchungen' })).getAllByRole('listitem', { name })
 }
 
 function sent(fetchMock: ReturnType<typeof vi.fn>, url: string) {
@@ -149,7 +165,75 @@ function sent(fetchMock: ReturnType<typeof vi.fn>, url: string) {
   return call ? (call[1] as RequestInit) : undefined
 }
 
+function body(fetchMock: ReturnType<typeof vi.fn>) {
+  return JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
+}
+
+// Decision 107: the filters with several values
+function openFilter(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label} filtern:`) }))
+  return screen.getByRole('group', { name: `${label} filtern` })
+}
+
+function closeFilter() {
+  fireEvent.keyDown(document, { key: 'Escape' })
+}
+
+function chooseFilter(label: string, option: string) {
+  fireEvent.click(within(openFilter(label)).getByRole('checkbox', { name: option }))
+  closeFilter()
+}
+
+function filterOptions(label: string) {
+  const options = within(openFilter(label))
+    .getAllByRole('checkbox')
+    .map((box) => `${box.getAttribute('aria-label')} (${box.closest('label')?.querySelector('.multi-filter-count')?.textContent})`)
+  closeFilter()
+  return options
+}
+
+function listed() {
+  return within(screen.getByRole('list', { name: 'Neue Buchungen' }))
+    .queryAllByRole('listitem')
+    .map((item) => item.getAttribute('aria-label'))
+}
+
+const spielSeries = {
+  lines: [3, 4], startDate: '2026-08-01', amount: -4.99, lowest: -4.99, highest: -4.99, description: 'Spiele Shop',
+  source: 'C24:Ausgabenkonto', categoryId: 8,
+}
+
 describe('ImportPage', () => {
+  // Decision 103: the steps of the import
+  it('leads through the steps and back', async () => {
+    renderPage()
+    await upload({ step: 'account' })
+
+    const steps = screen.getByRole('list', { name: 'Schritte' })
+    expect(within(steps).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1. Konto',
+      '2. Regelmäßige Buchungen',
+      '3. Buchungen prüfen',
+      '4. Übernehmen',
+    ])
+    expect(screen.getByText('Schritt 1 von 4')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Andere Datei' })).toBeInTheDocument()
+
+    next()
+    expect(screen.getByRole('region', { name: 'Schon in deiner Planung' })).toBeInTheDocument()
+    next()
+    expect(screen.getByRole('region', { name: 'Buchungen prüfen' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+    expect(screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })).toBeInTheDocument()
+
+    // A done step opens again from the bar, a later one cannot be opened
+    fireEvent.click(within(steps).getByRole('button', { name: '1. Konto' }))
+    expect(screen.getByRole('region', { name: 'Datei' })).toBeInTheDocument()
+    expect(within(steps).queryByRole('button', { name: '4. Übernehmen' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Andere Datei' }))
+    expect(screen.getByLabelText('CSV-Datei wählen')).toBeInTheDocument()
+  })
+
   // Ticket #162, decision 72
   it('offers the chosen category to the open rows with the same description and IBAN', async () => {
     renderPage()
@@ -157,15 +241,15 @@ describe('ImportPage', () => {
     const [first, second] = row('Spiele Shop')
 
     fireEvent.change(within(first).getByRole('combobox', { name: 'Kategorie für Spiele Shop' }), { target: { value: '1' } })
-    const offer = within(first).getByRole('group', { name: 'Gleiche Zeilen wie Spiele Shop' })
-    expect(offer).toHaveTextContent('Auch für 1 weitere Zeile mit „Spiele Shop“ übernehmen?')
+    const offer = within(first).getByRole('group', { name: 'Gleiche Buchungen wie Spiele Shop' })
+    expect(offer).toHaveTextContent('Auch für 1 weitere Buchung mit „Spiele Shop“ übernehmen?')
     expect(within(second).getByRole('combobox', { name: 'Kategorie für Spiele Shop' })).toHaveValue('')
 
     fireEvent.click(within(offer).getByRole('button', { name: 'Übernehmen' }))
 
     expect(within(second).getByRole('combobox', { name: 'Kategorie für Spiele Shop' })).toHaveValue('1')
-    expect(screen.getByRole('status')).toHaveTextContent('1 weitere Zeile „Wohnen“ zugeordnet.')
-    expect(screen.queryByRole('group', { name: 'Gleiche Zeilen wie Spiele Shop' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('1 weitere Buchung „Wohnen“ zugeordnet.')
+    expect(screen.queryByRole('group', { name: 'Gleiche Buchungen wie Spiele Shop' })).not.toBeInTheDocument()
   })
 
   it('lets the offer go with Nein and makes none for a transfer (ticket #162)', async () => {
@@ -175,11 +259,11 @@ describe('ImportPage', () => {
 
     fireEvent.change(within(first).getByRole('combobox', { name: 'Kategorie für Spiele Shop' }), { target: { value: '1' } })
     fireEvent.click(within(first).getByRole('button', { name: 'Nein' }))
-    expect(screen.queryByRole('group', { name: 'Gleiche Zeilen wie Spiele Shop' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Gleiche Buchungen wie Spiele Shop' })).not.toBeInTheDocument()
     expect(within(second).getByRole('combobox', { name: 'Kategorie für Spiele Shop' })).toHaveValue('')
 
     fireEvent.change(within(second).getByRole('combobox', { name: 'Kategorie für Spiele Shop' }), { target: { value: 'transfer' } })
-    expect(screen.queryByRole('group', { name: 'Gleiche Zeilen wie Spiele Shop' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Gleiche Buchungen wie Spiele Shop' })).not.toBeInTheDocument()
   })
 
   it('makes no offer for rows with another IBAN (ticket #162)', async () => {
@@ -199,11 +283,10 @@ describe('ImportPage', () => {
 
     fireEvent.change(within(first).getByRole('combobox', { name: 'Kategorie für Miete' }), { target: { value: '1' } })
 
-    expect(within(first).getByRole('group', { name: 'Gleiche Zeilen wie Miete' })).toHaveTextContent(
-      'Auch für 1 weitere Zeile mit „Miete“ und gleicher IBAN übernehmen?',
+    expect(within(first).getByRole('group', { name: 'Gleiche Buchungen wie Miete' })).toHaveTextContent(
+      'Auch für 1 weitere Buchung mit „Miete“ und gleicher IBAN übernehmen?',
     )
   })
-
 
   it('says so when the file is fully imported already (ticket #161)', async () => {
     const all: ImportPreview = {
@@ -214,9 +297,11 @@ describe('ImportPage', () => {
       ],
     }
     renderPage(() => json(all))
-    await upload()
+    await upload({ step: 'account' })
 
-    expect(screen.getByRole('status')).toHaveTextContent('Diese Datei ist schon vollständig importiert. Es wird nichts übernommen.')
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Diese Datei ist schon vollständig importiert. Es wird keine Buchung übernommen.',
+    )
     expect(screen.queryByRole('button', { name: /übernehmen/ })).not.toBeInTheDocument()
   })
 
@@ -229,17 +314,18 @@ describe('ImportPage', () => {
       ],
     }
     renderPage(() => json(none))
-    await upload()
+    await upload({ step: 'account' })
 
-    expect(screen.getByRole('status')).toHaveTextContent('In dieser Datei gibt es keine Einträge, die noch nicht angelegt sind.')
+    expect(screen.getByRole('status')).toHaveTextContent('In dieser Datei gibt es keine Buchungen, die noch nicht angelegt sind.')
   })
 
   it('shows no such notice while there are new rows (ticket #161)', async () => {
     renderPage()
-    await upload()
+    await upload({ step: 'account' })
 
     expect(screen.queryByText(/schon vollständig importiert/)).not.toBeInTheDocument()
   })
+
   it('names the supported banks, the Sparkasse, the VR-Bank, the Deutsche Bank and PayPal included (decisions 47, 64, 76, 95)', () => {
     renderPage()
 
@@ -248,59 +334,89 @@ describe('ImportPage', () => {
     )
   })
 
-  it('uploads the file as multipart and shows the summary and the accounts of the file', async () => {
+  // Decision 104: the step Konto
+  it('uploads the file as multipart and shows its numbers and accounts in the step Konto', async () => {
     const fetchMock = renderPage()
-    await upload()
+    await upload({ step: 'account' })
 
     const init = sent(fetchMock, '/api/imports/preview')
     expect(init?.body).toBeInstanceOf(FormData)
     expect(new Headers(init?.headers).has('Content-Type')).toBe(false)
-    const summary = screen.getByRole('region', { name: 'Datei' })
-    expect(summary).toHaveTextContent('7 Zeilen: 5 neu, 1 schon importiert, 1 nicht importierbar')
-    expect(within(summary).getByLabelText('„Ausgabenkonto“ in der Datei')).toHaveValue('new')
-    expect(within(summary).getByRole('option', { name: '+ Neues Konto anlegen: C24 Ausgabenkonto' })).toBeInTheDocument()
+    const file = screen.getByRole('region', { name: 'Datei' })
+    expect(file).toHaveTextContent('Die Datei enthält 7 Buchungen. Davon sind 5 neu.')
+    expect(file).toHaveTextContent('5 neu')
+    expect(file).toHaveTextContent('1 schon importiertAus einem früheren Import. Sie werden nicht doppelt angelegt.')
+    expect(file).toHaveTextContent('1 vorgemerktBei der Bank noch nicht gebucht. Sie kommen mit dem nächsten Export.')
+    const accountsCard = screen.getByRole('region', { name: 'Zu welchen Konten gehört die Datei?' })
+    expect(within(accountsCard).getByLabelText('„Ausgabenkonto“ in der Datei')).toHaveValue('new')
+    expect(within(accountsCard).getByRole('option', { name: '+ Neues Konto anlegen: C24 Ausgabenkonto' })).toBeInTheDocument()
+    expect(within(accountsCard).queryByText('Wie beim letzten Import erkannt')).not.toBeInTheDocument()
   })
 
-  // US33: certain suggestions and transfers are preset, uncertain ones are offered, possible duplicates unticked
-  // Decision 46: nothing is preset; every suggestion, also a transfer, is a button next to the field
-  it('presets nothing and offers each suggestion as a button', async () => {
+  it('names an account the source went to last time as recognized', async () => {
+    renderPage(() => json({ ...preview, sources: [{ ...preview.sources[0], accountId: 2 }, preview.sources[1]] }))
+    await upload({ step: 'account' })
+
+    expect(screen.getByLabelText('„Ausgabenkonto“ in der Datei')).toHaveValue('2')
+    expect(screen.getByText('Wie beim letzten Import erkannt')).toBeInTheDocument()
+  })
+
+  // Decision 105: the row of a planned item starts with its category; every other suggestion is a button
+  it('presets only the rows of a planned item and offers every other suggestion as a button', async () => {
     renderPage()
     await upload()
 
     const kino = row('Kino Nord')[0]
-    expect(within(kino).getByLabelText('Kategorie für Kino Nord')).toHaveValue('')
-    expect(within(kino).getByRole('button', { name: /Vorschlag: Freizeit/ })).toBeInTheDocument()
+    expect(within(kino).getByLabelText('Kategorie für Kino Nord')).toHaveValue('8')
+    expect(kino).toHaveTextContent('Hakt „Kino-Abo“ ab (Termin 03.11.2026)')
+    expect(within(kino).queryByRole('button', { name: /Vorschlag/ })).not.toBeInTheDocument()
+    const shop = row('Spiele Shop')[0]
+    expect(within(shop).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('')
+    expect(shop).toHaveTextContent('Kategorie der Bank: Freizeit & Unterhaltung')
     const pocket = row('Auf Pocket')[0]
     expect(within(pocket).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('')
     expect(pocket).toHaveTextContent('Umbuchung erkannt')
     fireEvent.click(within(pocket).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
     expect(within(pocket).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('transfer')
     expect(pocket).toHaveTextContent('Gegenbuchung wird ebenfalls zur Umbuchung')
+    expect(within(row('Spiele Shop')[0]).queryByRole('option', { name: 'Alt' })).not.toBeInTheDocument()
+    // The status line and the bar below count the rows without category
+    expect(screen.getByRole('button', { name: '2 ohne Kategorie' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '4 werden übernommen' })).toBeInTheDocument()
+    expect(screen.getByText('2 Buchungen ohne Kategorie. Du kannst trotzdem weiter.')).toBeInTheDocument()
+  })
+
+  // R30: a possible duplicate asks once and is not imported unless the user says so
+  it('asks about a possible duplicate and imports it only on Nein', async () => {
+    const fetchMock = renderPage()
+    await upload()
+
     const baker = row('Bäcker')[0]
     expect(within(baker).getByLabelText('Bäcker importieren')).not.toBeChecked()
-    expect(baker).toHaveTextContent('Schon von Hand gebucht? „Brötchen“ vom 03.11.2026')
-    expect(within(row('Spiele Shop')[0]).queryByRole('option', { name: 'Alt' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '4 Buchungen übernehmen' })).toBeEnabled()
-    expect(screen.getByText(/3 Zeilen haben keine Kategorie/)).toBeInTheDocument()
+    const question = within(baker).getByRole('group', { name: 'Doppelt? Bäcker' })
+    expect(question).toHaveTextContent('Schon von Hand gebucht? „Brötchen“ vom 03.11.2026')
+    fireEvent.click(within(question).getByRole('button', { name: 'Nein, beide behalten' }))
+
+    expect(within(baker).getByLabelText('Bäcker importieren')).toBeChecked()
+    expect(within(baker).queryByRole('group', { name: 'Doppelt? Bäcker' })).not.toBeInTheDocument()
+    commitAll('5 Buchungen übernehmen')
+    await screen.findByRole('status')
+    expect(body(fetchMock).rows.map((r: { description: string }) => r.description)).toContain('Bäcker')
   })
 
   it('takes over every shown suggestion with one button', async () => {
     renderPage()
     await upload()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (3)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (2)' }))
 
-    expect(within(row('Kino Nord')[0]).getByLabelText('Kategorie für Kino Nord')).toHaveValue('8')
     for (const shop of row('Spiele Shop')) {
       expect(within(shop).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('8')
     }
     expect(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (0)' })).toBeDisabled()
     // Code review 08.11.2026: an uncertain transfer is only set by its own button
-    const pocket = row('Auf Pocket')[0]
-    expect(within(pocket).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('')
-    expect(screen.getByRole('button', { name: '4 Buchungen übernehmen' })).toBeEnabled()
-    fireEvent.click(within(pocket).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
-    expect(screen.getByRole('button', { name: '4 Buchungen übernehmen' })).toBeEnabled()
+    expect(within(row('Auf Pocket')[0]).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('')
+    expect(screen.getByRole('button', { name: '1 ohne Kategorie' })).toBeInTheDocument()
   })
 
   it('names the counterpart of an uncertain transfer', async () => {
@@ -344,41 +460,41 @@ describe('ImportPage', () => {
     Element.prototype.scrollIntoView = vi.fn()
     renderPage(() => json(previewWithPeerInFile()))
     await upload()
-    fireEvent.click(within(row('Kino Nord')[0]).getByRole('button', { name: /Vorschlag: Freizeit/ }))
-    fireEvent.change(screen.getByLabelText('Kategorie filtern'), { target: { value: 'open' } })
+    chooseFilter('Kategorie', 'Ohne Kategorie')
     expect(screen.queryByRole('listitem', { name: 'Kino Nord' })).not.toBeInTheDocument()
 
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: /Gegenbuchung/ }))
 
-    expect(screen.getByLabelText('Kategorie filtern')).toHaveValue('open')
+    expect(screen.getByRole('button', { name: 'Kategorie filtern: Ohne Kategorie' })).toBeInTheDocument()
     expect(row('Kino Nord')[0]).toHaveClass('highlight')
   })
 
-  // R28, US35: a row that replaces a planned occurrence says so and can be unticked
-  it('replaces the found occurrence unless the user unticks it', async () => {
+  // Decision 105: the items of the planning the file fulfils, all ticked at the start
+  it('ticks the term of a planned item off unless the user unticks the item', async () => {
     const fetchMock = renderPage()
-    await upload()
-    const replace = within(row('Kino Nord')[0]).getByRole('checkbox', { name: /erfüllt „Kino-Abo“ vom 03.11.2026/ })
-    expect(replace).toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
+    await upload({ step: 'recurring' })
+    const plan = screen.getByRole('region', { name: 'Schon in deiner Planung' })
+    expect(plan).toHaveTextContent('1 Buchung zu 1 Posten · 1 von 1 wird abgehakt')
+    expect(within(plan).getByRole('button', { name: 'Alle abhaken' })).toBeDisabled()
+
+    next()
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
-    fireEvent.click(screen.getByRole('button', { name: '4 Buchungen übernehmen' }))
+    commitAll('4 Buchungen übernehmen')
     await screen.findByRole('status')
-    let body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-    expect(body.rows[0].replaces).toEqual({ recurringId: 3, date: '2026-11-03' })
+    expect(body(fetchMock).rows[0]).toMatchObject({ categoryId: 8, replaces: { recurringId: 3, date: '2026-11-03' } })
 
     fetchMock.mockClear()
-    await upload()
-    fireEvent.click(within(row('Kino Nord')[0]).getByRole('checkbox', { name: /erfüllt „Kino-Abo“/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
-    fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
-    fireEvent.click(screen.getByRole('button', { name: '4 Buchungen übernehmen' }))
+    await upload({ step: 'recurring' })
+    fireEvent.click(screen.getByRole('button', { name: 'Keine' }))
+    expect(screen.getByRole('region', { name: 'Schon in deiner Planung' })).toHaveTextContent('0 von 1 werden abgehakt')
+    next()
+    expect(within(row('Kino Nord')[0]).getByLabelText('Kategorie für Kino Nord')).toHaveValue('')
+    expect(row('Kino Nord')[0]).not.toHaveTextContent('Hakt')
+    commitAll('4 Buchungen übernehmen')
     await screen.findByRole('status')
-    body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-    expect(body.rows[0]).not.toHaveProperty('replaces')
+    expect(body(fetchMock).rows[0]).not.toHaveProperty('replaces')
   })
 
-  // R28, US33: rows that replace occurrences of the same series are taken over with one click (08.11.2026)
   function rent(line: number, date: string, values: Partial<ImportEntry> = {}): ImportEntry {
     return entry({
       line, fingerprint: String(line).repeat(64), date, amount: -500, description: `Miete ${date}`, suggestionKey: 'miete',
@@ -398,76 +514,54 @@ describe('ImportPage', () => {
     ],
   }
 
-  function matchCard() {
-    return screen.getByRole('region', { name: 'Treffer für „Miete“' })
-  }
-
-  it('takes over every row that replaces an occurrence of the same series', async () => {
+  it('lists the planned items folded and gives the rows of a ticked item its category', async () => {
     const fetchMock = renderPage(() => json(previewWithRent))
-    await upload({ allKinds: false })
+    await upload({ step: 'recurring' })
 
-    expect(matchCard()).toHaveTextContent(
-      '3 Buchungen erfüllen die geplanten Fixkosten „Miete“ (Wohnen) vom 01.01.2026 bis 01.03.2026.',
-    )
-    // A series with a single match has no card
-    expect(screen.queryByRole('region', { name: /Kino-Abo/ })).not.toBeInTheDocument()
-    // Rows that replace an occurrence are Fix, so the start filter Variabel does not show them
-    expect(screen.queryByRole('listitem', { name: 'Miete 2026-01-01' })).not.toBeInTheDocument()
+    const plan = screen.getByRole('region', { name: 'Schon in deiner Planung' })
+    expect(plan).toHaveTextContent('5 Buchungen zu 2 Posten · 2 von 2 werden abgehakt')
+    expect(within(plan).queryByRole('checkbox')).not.toBeInTheDocument()
+    fireEvent.click(within(plan).getByRole('button', { name: /Schon in deiner Planung/ }))
+    const rentItem = within(plan).getByRole('checkbox', { name: '„Miete“ abhaken' })
+    expect(rentItem).toBeChecked()
+    expect(rentItem.closest('label')).toHaveTextContent('Miete · Fixkosten · Wohnen4 Buchungen: 01.01.2026, 01.02.2026, 01.03.2026, 01.04.2026−500,00 €')
 
-    fireEvent.click(within(matchCard()).getByRole('button', { name: 'Alle übernehmen (3)' }))
-
-    expect(matchCard()).toHaveTextContent('Alle 3 erfüllen ihren Termin (Wohnen).')
-    expect(within(matchCard()).queryByRole('button', { name: /Alle übernehmen/ })).not.toBeInTheDocument()
-    fireEvent.click(within(matchCard()).getByRole('button', { name: 'In der Liste zeigen' }))
-    expect(screen.getByLabelText('Art filtern')).toHaveValue('RECURRING')
+    next()
     for (const name of ['Miete 2026-01-01', 'Miete 2026-02-01', 'Miete 2026-03-01']) {
       expect(within(row(name)[0]).getByRole('combobox', { name: `Kategorie für ${name}` })).toHaveValue('1')
+      expect(row(name)[0]).toHaveTextContent('Hakt „Miete“ ab')
     }
-    // The possible duplicate stays unticked, the other series stays open
+    // The possible duplicate stays unticked
     expect(within(row('Miete 2026-04-01')[0]).getByRole('checkbox', { name: 'Miete 2026-04-01 importieren' })).not.toBeChecked()
-    expect(within(row('Kino Nord')[0]).getByRole('combobox', { name: 'Kategorie für Kino Nord' })).toHaveValue('')
 
-    fireEvent.click(within(row('Kino Nord')[0]).getByRole('button', { name: /Vorschlag: Freizeit/ }))
-    fireEvent.click(screen.getByRole('button', { name: '4 Buchungen übernehmen' }))
+    commitAll('4 Buchungen übernehmen')
     await screen.findByRole('status')
-    const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-    expect(body.rows.slice(0, 3)).toEqual([
+    expect(body(fetchMock).rows.slice(0, 3)).toEqual([
       expect.objectContaining({ categoryId: 1, replaces: { recurringId: 5, date: '2026-01-01' } }),
       expect.objectContaining({ categoryId: 1, replaces: { recurringId: 5, date: '2026-02-01' } }),
       expect.objectContaining({ categoryId: 1, replaces: { recurringId: 5, date: '2026-03-01' } }),
     ])
   })
 
-  it('opens the rows of a match again with Zurücknehmen', async () => {
+  it('takes the category back when an item is unticked and keeps one the user chose', async () => {
     renderPage(() => json(previewWithRent))
     await upload()
-    fireEvent.click(within(matchCard()).getByRole('button', { name: 'Alle übernehmen (3)' }))
+    fireEvent.change(within(row('Miete 2026-01-01')[0]).getByLabelText('Kategorie für Miete 2026-01-01'), { target: { value: '8' } })
 
-    fireEvent.click(within(matchCard()).getByRole('button', { name: 'Zurücknehmen' }))
+    fireEvent.click(screen.getByRole('button', { name: '2. Regelmäßige Buchungen' }))
+    const plan = screen.getByRole('region', { name: 'Schon in deiner Planung' })
+    fireEvent.click(within(plan).getByRole('button', { name: /Schon in deiner Planung/ }))
+    fireEvent.click(within(plan).getByRole('checkbox', { name: '„Miete“ abhaken' }))
+    expect(plan).toHaveTextContent('1 von 2 wird abgehakt')
+    expect(within(plan).getByRole('button', { name: 'Alle abhaken' })).toBeEnabled()
 
-    for (const name of ['Miete 2026-01-01', 'Miete 2026-02-01', 'Miete 2026-03-01']) {
-      expect(within(row(name)[0]).getByRole('combobox', { name: `Kategorie für ${name}` })).toHaveValue('')
-      expect(within(row(name)[0]).getByRole('checkbox', { name: /erfüllt „Miete“/ })).toBeChecked()
-    }
-    expect(within(matchCard()).getByRole('button', { name: 'Alle übernehmen (3)' })).toBeInTheDocument()
-    expect(within(matchCard()).queryByRole('button', { name: 'Zurücknehmen' })).not.toBeInTheDocument()
+    next()
+    expect(within(row('Miete 2026-01-01')[0]).getByLabelText('Kategorie für Miete 2026-01-01')).toHaveValue('8')
+    expect(within(row('Miete 2026-02-01')[0]).getByLabelText('Kategorie für Miete 2026-02-01')).toHaveValue('')
+    expect(row('Miete 2026-02-01')[0]).not.toHaveTextContent('Hakt')
   })
 
-  it('counts only the open rows of a match', async () => {
-    renderPage(() => json(previewWithRent))
-    await upload()
-
-    fireEvent.change(within(row('Miete 2026-01-01')[0]).getByRole('combobox', { name: 'Kategorie für Miete 2026-01-01' }), {
-      target: { value: '1' },
-    })
-    fireEvent.click(within(row('Miete 2026-02-01')[0]).getByRole('checkbox', { name: /erfüllt „Miete“/ }))
-
-    fireEvent.click(within(matchCard()).getByRole('button', { name: 'Alle übernehmen (2)' }))
-    expect(within(row('Miete 2026-02-01')[0]).getByRole('checkbox', { name: /erfüllt „Miete“/ })).toBeChecked()
-    expect(within(row('Miete 2026-03-01')[0]).getByRole('combobox', { name: 'Kategorie für Miete 2026-03-01' })).toHaveValue('1')
-  })
-
-  it('asks for a category per row when the category of the series is archived', async () => {
+  it('says when the category of a planned item is archived and leaves the rows open', async () => {
     renderPage(() =>
       json({
         ...previewWithRent,
@@ -476,25 +570,41 @@ describe('ImportPage', () => {
         ),
       }),
     )
-    await upload()
+    await upload({ step: 'recurring' })
+    const plan = screen.getByRole('region', { name: 'Schon in deiner Planung' })
+    fireEvent.click(within(plan).getByRole('button', { name: /Schon in deiner Planung/ }))
 
-    expect(matchCard()).toHaveTextContent('Die Kategorie des Postens ist archiviert; bitte wähle je Zeile eine.')
-    expect(within(matchCard()).queryByRole('button', { name: /Alle übernehmen/ })).not.toBeInTheDocument()
+    expect(plan).toHaveTextContent('Die Kategorie des Postens ist archiviert; wähle sie im nächsten Schritt je Buchung.')
+    next()
+    expect(within(row('Miete 2026-01-01')[0]).getByLabelText('Kategorie für Miete 2026-01-01')).toHaveValue('')
   })
 
-  // Decision 46: big files are taken over in parts; the rest stays in the preview
-  it('takes over the finished rows and keeps the rest', async () => {
+  // Decision 109: the summary, and the rows without category can stay for later
+  it('summarizes the import and leaves the rows without category out on request', async () => {
     const fetchMock = renderPage()
     await upload()
-    fireEvent.click(within(row('Kino Nord')[0]).getByRole('button', { name: /Vorschlag: Freizeit/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Fertige übernehmen (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (2)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('übernommen; die übrigen Zeilen bleiben hier.')
-    const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-    expect(body.rows.map((r: { description: string }) => r.description)).toEqual(['Kino Nord'])
-    expect(screen.queryByRole('listitem', { name: 'Kino Nord' })).not.toBeInTheDocument()
-    expect(row('Spiele Shop')).toHaveLength(2)
-    expect(screen.getByRole('region', { name: 'Datei' })).toHaveTextContent('4 neu, 2 schon importiert')
+    const summary = screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })
+    expect(summary).toHaveTextContent('4 Buchungen kommen in die App')
+    expect(summary).toHaveTextContent('3 mit Kategorie · 1 ohne Kategorie')
+    expect(summary).toHaveTextContent('Termine von 1 Posten deiner Planung werden abgehakt')
+    expect(summary).toHaveTextContent('Nicht übernommen1 schon importiert · 1 vorgemerkt · 1 steht nicht auf „Importieren“')
+    expect(within(summary).getByRole('radio', { name: /Jetzt ohne Kategorie übernehmen/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: '4 Buchungen übernehmen' })).toBeInTheDocument()
+
+    fireEvent.click(within(summary).getByRole('radio', { name: /Jetzt nicht übernehmen/ }))
+    fireEvent.click(screen.getByRole('button', { name: '3 Buchungen übernehmen' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '1 Buchung ohne Kategorie wurde nicht übernommen; importiere die Datei dafür später noch einmal.',
+    )
+    expect(body(fetchMock).rows.map((r: { description: string }) => r.description)).toEqual([
+      'Kino Nord',
+      'Spiele Shop',
+      'Spiele Shop',
+    ])
   })
 
   it('closes the preview with Abbrechen at the top', async () => {
@@ -507,118 +617,121 @@ describe('ImportPage', () => {
     expect(screen.getByLabelText('CSV-Datei wählen')).toBeInTheDocument()
   })
 
-  // R31, code review 08.11.2026: a series is only noted in the preview and created with the import
-  it('notes a suggested series and sends it with the import', async () => {
-    const withSeries: ImportPreview = {
-      ...preview,
-      series: [{ lines: [3, 4], startDate: '2026-08-01', amount: -4.99, lowest: -4.99, highest: -4.99, description: 'Spiele Shop', source: 'C24:Ausgabenkonto', categoryId: 8 }],
-    }
-    const fetchMock = renderPage(() => json(withSeries))
-    await upload({ allKinds: false })
+  // R31, decision 106: a series is only noted and created with the import
+  it('saves a suggested series as Fixkosten and sends it with the import', async () => {
+    const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
+    await upload({ step: 'recurring' })
 
-    const card = screen.getByRole('region', { name: 'Fixkosten „Spiele Shop“' })
-    expect(card).toHaveTextContent('Sieht nach monatlichen Fixkosten aus: „Spiele Shop“, −4,99 € ab 01.08.2026 (2 Buchungen in der Datei).')
-    expect(within(card).getByRole('button', { name: 'Als Fixkosten planen' })).toBeDisabled()
+    const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
+    expect(card).toHaveTextContent('Spiele Shop · monatlich ab 01.08.2026−4,99 € im Monat')
+    expect(card).toHaveTextContent('2 Buchungen in der Datei.')
+    expect(
+      screen.getByText('Noch 1 regelmäßige Buchung ohne Entscheidung. Speichere sie oder wähle „Nein“, dann geht es weiter.'),
+    ).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Als Fixkosten speichern' })).toBeDisabled()
     fireEvent.click(within(card).getByRole('button', { name: /Vorschlag: Freizeit/ }))
-    fireEvent.click(within(card).getByRole('button', { name: 'Als Fixkosten planen' }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Als Fixkosten speichern' }))
 
+    expect(card).toHaveTextContent('Wird als Fixkosten gespeichert · Freizeit')
+    expect(within(card).getByRole('button', { name: 'ändern' })).toBeInTheDocument()
     expect(sent(fetchMock, '/api/recurring-transactions')).toBeUndefined()
-    // Issue #119: no hint text, only the way back
-    expect(within(card).getByRole('button', { name: 'Nicht planen' })).toBeInTheDocument()
-    // Its rows are Fix now, so the start filter Variabel no longer shows them; the card shows them in the list
-    expect(screen.queryByRole('listitem', { name: 'Spiele Shop' })).not.toBeInTheDocument()
-    // The two series rows and Kino Nord (replaces an occurrence)
-    expect(screen.getByText('Davon sind 3 gewählte Zeilen vom Filter ausgeblendet.')).toBeInTheDocument()
-    fireEvent.click(within(card).getByRole('button', { name: 'In der Liste zeigen' }))
-    expect(row('Spiele Shop')).toHaveLength(2)
 
-    fireEvent.click(within(row('Kino Nord')[0]).getByRole('button', { name: /Vorschlag: Freizeit/ }))
-    fireEvent.change(screen.getByLabelText('Art filtern'), { target: { value: '' } })
+    next()
+    for (const shop of row('Spiele Shop')) {
+      expect(within(shop).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('8')
+    }
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+    expect(screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })).toHaveTextContent(
+      '1 Posten wird in deiner Planung gespeichertSpiele Shop: 4,99 € im Monat, Freizeit',
+    )
     fireEvent.click(screen.getByRole('button', { name: '4 Buchungen übernehmen' }))
     await screen.findByRole('status')
 
-    const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-    expect(body.series).toEqual([
+    expect(body(fetchMock).series).toEqual([
       { startDate: '2026-08-01', amount: -4.99, description: 'Spiele Shop', categoryId: 8, source: 'C24:Ausgabenkonto' },
     ])
-    expect(body.rows.map((r: { series?: number }) => r.series)).toEqual([undefined, 0, 0, undefined])
+    expect(body(fetchMock).rows.map((r: { series?: number }) => r.series)).toEqual([undefined, 0, 0, undefined])
     expect(sent(fetchMock, '/api/recurring-transactions')).toBeUndefined()
   })
 
-  it('drops a noted series again and creates nothing on Abbrechen', async () => {
-    const fetchMock = renderPage(() =>
-      json({ ...preview, series: [{ lines: [3, 4], startDate: '2026-08-01', amount: -4.99, lowest: -4.99, highest: -4.99, description: 'Spiele Shop', source: 'C24:Ausgabenkonto', categoryId: 8 }] }),
-    )
-    await upload({ allKinds: false })
-    const card = screen.getByRole('region', { name: 'Fixkosten „Spiele Shop“' })
+  it('opens a saved series again with ändern and creates nothing on Abbrechen', async () => {
+    const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
+    await upload({ step: 'recurring' })
+    const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
     fireEvent.click(within(card).getByRole('button', { name: /Vorschlag: Freizeit/ }))
-    fireEvent.click(within(card).getByRole('button', { name: 'Als Fixkosten planen' }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Als Fixkosten speichern' }))
 
-    expect(screen.queryByRole('listitem', { name: 'Spiele Shop' })).not.toBeInTheDocument()
-    fireEvent.click(within(card).getByRole('button', { name: 'Nicht planen' }))
-    expect(within(card).getByRole('button', { name: 'Als Fixkosten planen' })).toBeInTheDocument()
-    // The rows come back with the category of the series
-    expect(row('Spiele Shop')).toHaveLength(2)
-    expect(within(row('Spiele Shop')[0]).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('8')
+    fireEvent.click(within(card).getByRole('button', { name: 'ändern' }))
+    expect(within(card).getByRole('button', { name: 'Als Fixkosten speichern' })).toBeEnabled()
+    fireEvent.click(within(card).getByRole('button', { name: 'Nein' }))
+    next()
+    // The rows come back without the category of the series
+    expect(within(row('Spiele Shop')[0]).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('')
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Als Fixkosten planen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
     expect(sent(fetchMock, '/api/imports')).toBeUndefined()
-    expect(sent(fetchMock, '/api/recurring-transactions')).toBeUndefined()
     expect(screen.getByLabelText('CSV-Datei wählen')).toBeInTheDocument()
   })
 
-  it('reads the file again after taking over the finished rows of a noted series', async () => {
-    const withSeries: ImportPreview = {
-      ...preview,
-      series: [{ lines: [3, 4], startDate: '2026-08-01', amount: -4.99, lowest: -4.99, highest: -4.99, description: 'Spiele Shop', source: 'C24:Ausgabenkonto', categoryId: 8 }],
-    }
-    let calls = 0
-    const fetchMock = renderPage(() => {
-      calls++
-      return json(calls === 1 ? withSeries : preview)
-    })
-    await upload()
-    const card = screen.getByRole('region', { name: 'Fixkosten „Spiele Shop“' })
-    fireEvent.click(within(card).getByRole('button', { name: /Vorschlag: Freizeit/ }))
-    fireEvent.click(within(card).getByRole('button', { name: 'Als Fixkosten planen' }))
+  // Decision 111: every new series is decided before going on
+  it('goes on from the recurring rows only once every series is decided', async () => {
+    renderPage(() => json({ ...preview, series: [spielSeries] }))
+    await upload({ step: 'recurring' })
+    const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
+    expect(card).not.toHaveTextContent('Bitte entscheiden')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fertige übernehmen (2)' }))
+    next()
 
-    await waitFor(() => expect(calls).toBe(2))
-    const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-    expect(body.series).toHaveLength(1)
-    expect(body.rows.map((r: { series?: number }) => r.series)).toEqual([0, 0])
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Fixkosten „Spiele Shop“' })).not.toBeInTheDocument())
+    expect(screen.getByRole('region', { name: 'Neue regelmäßige Buchungen' })).toBeInTheDocument()
+    expect(card).toHaveTextContent('Bitte entscheiden: speichern oder „Nein“')
+    expect(card).toHaveClass('needs')
+    fireEvent.click(within(card).getByRole('button', { name: 'Nein' }))
+    expect(card).not.toHaveTextContent('Bitte entscheiden')
+    expect(screen.getByText('Schritt 2 von 4')).toBeInTheDocument()
+    next()
+    expect(screen.getByRole('region', { name: 'Buchungen prüfen' })).toBeInTheDocument()
+  })
+
+  it('declines a series with Nein', async () => {
+    const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
+    await upload({ step: 'recurring' })
+    const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Nein' }))
+
+    expect(card).toHaveTextContent('Wird nicht gespeichert. Die Buchungen bleiben variabel.')
+    expect(screen.getByText('Schritt 2 von 4')).toBeInTheDocument()
+    next()
+    commitAll('4 Buchungen übernehmen')
+    await screen.findByRole('status')
+    expect(body(fetchMock)).not.toHaveProperty('series')
   })
 
   describe('saving (decision 67)', () => {
-    const spielSeries = { lines: [3, 4], startDate: '2026-08-01', amount: -4.99, lowest: -4.99, highest: -4.99, description: 'Spiele Shop', source: 'C24:Ausgabenkonto', categoryId: 8 }
-
-    it('plans an expense series as saving and sends its rows as the kind Sparen', async () => {
+    it('saves an expense series as a saving rate and sends its rows as the kind Sparen', async () => {
       const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
-      await upload()
+      await upload({ step: 'recurring' })
 
-      const card = screen.getByRole('region', { name: 'Fixkosten „Spiele Shop“' })
-      fireEvent.click(within(card).getByRole('button', { name: 'Als Sparen planen' }))
+      const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
+      fireEvent.click(within(card).getByRole('button', { name: 'Als Sparrate speichern' }))
 
-      expect(within(card).getByText('Als Sparen vorgemerkt.')).toBeInTheDocument()
+      expect(card).toHaveTextContent('Wird als Sparrate gespeichert')
+      next()
       expect(within(row('Spiele Shop')[0]).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('saving')
-      fireEvent.click(screen.getByRole('button', { name: 'Fertige übernehmen (2)' }))
+      commitAll('4 Buchungen übernehmen')
 
       await waitFor(() => expect(sent(fetchMock, '/api/imports')).toBeDefined())
-      const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-      expect(body.series).toEqual([
+      expect(body(fetchMock).series).toEqual([
         { startDate: '2026-08-01', amount: -4.99, description: 'Spiele Shop', saving: true, source: 'C24:Ausgabenkonto' },
       ])
-      expect(body.rows).toEqual([
+      expect(body(fetchMock).rows.filter((r: { series?: number }) => r.series === 0)).toEqual([
         expect.objectContaining({ categoryId: null, transfer: false, saving: true, series: 0 }),
         expect.objectContaining({ categoryId: null, transfer: false, saving: true, series: 0 }),
       ])
     })
 
-    it('names a series of saving transfers Sparen and offers only to plan it as saving', async () => {
+    it('names a series of saving transfers Sparen and offers only to save it as a saving rate', async () => {
       renderPage(() =>
         json({
           ...preview,
@@ -626,14 +739,15 @@ describe('ImportPage', () => {
           series: [{ ...spielSeries, lines: [5], description: 'Auf Pocket', amount: -100, lowest: -100, highest: -100, categoryId: null, saving: true }],
         }),
       )
-      await upload()
+      await upload({ step: 'recurring' })
 
-      const card = screen.getByRole('region', { name: 'Sparen „Auf Pocket“' })
-      expect(card).toHaveTextContent('Sieht nach monatlichem Sparen aus: „Auf Pocket“')
+      const card = screen.getByRole('group', { name: 'Sparen „Auf Pocket“' })
       expect(within(card).queryByRole('combobox')).not.toBeInTheDocument()
-      expect(within(card).queryByRole('button', { name: 'Als Fixkosten planen' })).not.toBeInTheDocument()
-      expect(within(card).getByRole('button', { name: 'Als Sparen planen' })).toBeInTheDocument()
+      expect(within(card).queryByRole('button', { name: 'Als Fixkosten speichern' })).not.toBeInTheDocument()
+      expect(within(card).getByRole('button', { name: 'Als Sparrate speichern' })).toBeInTheDocument()
       // The row suggests Sparen instead of Umbuchung, and its counterpart becomes a transfer as well
+      fireEvent.click(within(card).getByRole('button', { name: 'Nein' }))
+      next()
       fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Sparen' }))
       expect(within(row('Auf Pocket')[0]).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('saving')
       expect(within(row('Auf Pocket')[0]).getByText('Gegenbuchung wird ebenfalls zur Umbuchung')).toBeInTheDocument()
@@ -644,30 +758,30 @@ describe('ImportPage', () => {
       await upload()
 
       fireEvent.change(within(row('Auf Pocket')[0]).getByLabelText('Kategorie für Auf Pocket'), { target: { value: 'saving' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Fertige übernehmen (1)' }))
+      commitAll('4 Buchungen übernehmen')
 
       await waitFor(() => expect(sent(fetchMock, '/api/imports')).toBeDefined())
-      const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-      expect(body.rows).toEqual([
+      expect(body(fetchMock).rows).toContainEqual(
         expect.objectContaining({ description: 'Auf Pocket', categoryId: null, transfer: false, saving: true, transferPeerId: 77 }),
-      ])
+      )
     })
 
     it('takes over the rows that fulfil a saving item as Sparen', async () => {
       const saving = (line: number, date: string) =>
         rent(line, date, { description: `Notgroschen ${date}`, saving: true, categoryId: null, replaces: { recurringId: 6, date, description: 'Notgroschen', amount: 200, categoryId: null } })
       const fetchMock = renderPage(() => json({ ...preview, entries: [saving(2, '2026-01-03'), saving(3, '2026-02-03')] }))
-      await upload()
+      await upload({ step: 'recurring' })
 
-      const card = screen.getByRole('region', { name: 'Treffer für „Notgroschen“' })
-      expect(card).toHaveTextContent('2 Buchungen erfüllen den geplanten Sparposten „Notgroschen“ (Sparen)')
-      fireEvent.click(within(card).getByRole('button', { name: 'Alle übernehmen (2)' }))
-      expect(card).toHaveTextContent('Alle 2 erfüllen ihren Termin (Sparen).')
-      fireEvent.click(screen.getByRole('button', { name: '2 Buchungen übernehmen' }))
+      const plan = screen.getByRole('region', { name: 'Schon in deiner Planung' })
+      expect(plan).toHaveTextContent('2 Buchungen zu 1 Posten · 1 von 1 wird abgehakt')
+      fireEvent.click(within(plan).getByRole('button', { name: /Schon in deiner Planung/ }))
+      expect(plan).toHaveTextContent('Notgroschen · Sparen')
+      next()
+      expect(within(row('Notgroschen 2026-01-03')[0]).getByLabelText('Kategorie für Notgroschen 2026-01-03')).toHaveValue('saving')
+      commitAll('2 Buchungen übernehmen')
 
       await screen.findByRole('status')
-      const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-      expect(body.rows).toEqual([
+      expect(body(fetchMock).rows).toEqual([
         expect.objectContaining({ categoryId: null, saving: true, replaces: { recurringId: 6, date: '2026-01-03' } }),
         expect.objectContaining({ categoryId: null, saving: true, replaces: { recurringId: 6, date: '2026-02-03' } }),
       ])
@@ -682,13 +796,20 @@ describe('ImportPage', () => {
         series: [{ lines: [3, 4], startDate: '2026-08-01', amount: 2465, lowest: 2410, highest: 2530, description: 'Firma Beispiel', source: 'C24:Ausgabenkonto', categoryId: null }],
       }),
     )
-    await upload()
+    await upload({ step: 'recurring' })
 
-    const card = screen.getByRole('region', { name: 'Einkommen „Firma Beispiel“' })
-    expect(card).toHaveTextContent(
-      'Sieht nach monatlichem Einkommen aus: „Firma Beispiel“, +2.465,00 € ab 01.08.2026 (2 Buchungen in der Datei, schwankt zwischen +2.410,00 € und +2.530,00 €).',
-    )
-    expect(within(card).getByRole('button', { name: 'Als Einkommen planen' })).toBeDisabled()
+    const card = screen.getByRole('group', { name: 'Einkommen „Firma Beispiel“' })
+    expect(card).toHaveTextContent('+2.465,00 € im Monat')
+    expect(card).toHaveTextContent('2 Buchungen in der Datei, schwankt zwischen +2.410,00 € und +2.530,00 €.')
+    expect(within(card).getByRole('button', { name: 'Als Einkommen speichern' })).toBeDisabled()
+    expect(within(card).queryByRole('button', { name: 'Als Sparrate speichern' })).not.toBeInTheDocument()
+  })
+
+  it('says so when the file has no recurring rows', async () => {
+    renderPage(() => json({ ...preview, entries: preview.entries.filter((e) => e.replaces === null) }))
+    await upload({ step: 'recurring' })
+
+    expect(screen.getByText('In dieser Datei gibt es keine regelmäßigen Buchungen. Weiter zum nächsten Schritt.')).toBeInTheDocument()
   })
 
   // Issue #119: the details of a row are folded away; a field the bank does not deliver is left out
@@ -745,22 +866,11 @@ describe('ImportPage', () => {
     expect(within(income).getAllByRole('definition').at(-1)).toHaveTextContent(/^-3,25\s€$/u)
   })
 
-  it('hides an ignored series', async () => {
-    renderPage(() =>
-      json({ ...preview, series: [{ lines: [3, 4], startDate: '2026-08-01', amount: -4.99, lowest: -4.99, highest: -4.99, description: 'Spiele Shop', source: 'C24:Ausgabenkonto', categoryId: null }] }),
-    )
-    await upload()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Ignorieren' }))
-
-    expect(screen.queryByRole('region', { name: 'Fixkosten „Spiele Shop“' })).not.toBeInTheDocument()
-  })
-
   it('offers a new category at the end of the selection', async () => {
     renderPage()
     await upload()
 
-    const select = within(row('Kino Nord')[0]).getByLabelText('Kategorie für Kino Nord')
+    const select = within(row('Spiele Shop')[0]).getByLabelText('Kategorie für Spiele Shop')
     expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Kategorie wählen …',
       'Umbuchung (zählt nicht)',
@@ -832,14 +942,7 @@ describe('ImportPage', () => {
     expect(within(second).getByRole('button', { name: /Vorschlag: Freizeit/ })).toBeInTheDocument()
   })
 
-  // Ticket #84: the same filters as Transaktionen, and the shown rows without category get one category at once
-  function listed() {
-    return within(screen.getByRole('list', { name: 'Neue Zeilen' }))
-      .queryAllByRole('listitem')
-      .map((item) => item.getAttribute('aria-label'))
-  }
-
-  // Decision 74: Einnahmen / Ausgaben as on Transaktionen, Importieren, and "Filter aktualisieren"
+  // Decision 107: Einnahmen / Ausgaben and Übernehmen with several values, and "Filter aktualisieren"
   it('filters by income or expense and by importing, and applies the filters again', async () => {
     renderPage(() =>
       json({
@@ -851,22 +954,21 @@ describe('ImportPage', () => {
       }),
     )
     await upload()
-    const names = (label: string) =>
-      Array.from((screen.getByLabelText(label) as HTMLSelectElement).options).map((option) => option.textContent)
 
-    expect(names('Einnahmen oder Ausgaben filtern')).toEqual(['Einnahmen und Ausgaben', 'Einnahmen (1)', 'Ausgaben (5)'])
-    fireEvent.change(screen.getByLabelText('Einnahmen oder Ausgaben filtern'), { target: { value: 'INCOME' } })
+    expect(filterOptions('Einnahmen oder Ausgaben')).toEqual(['Einnahmen (1)', 'Ausgaben (5)'])
+    chooseFilter('Einnahmen oder Ausgaben', 'Einnahmen')
     expect(listed()).toEqual(['Erstattung'])
     // The kinds of the import apply to income too
-    expect(screen.getByLabelText('Art filtern')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Einnahmen oder Ausgaben filtern'), { target: { value: '' } })
+    expect(screen.getByRole('button', { name: 'Fix oder variabel filtern: Fix und variabel' })).toBeInTheDocument()
+    chooseFilter('Einnahmen oder Ausgaben', 'Einnahmen')
 
     // The possible duplicate is not ticked at the start
-    expect(names('Importieren filtern')).toEqual(['Übernehmen: alle', 'Wird übernommen (5)', 'Wird nicht übernommen (1)'])
-    fireEvent.change(screen.getByLabelText('Importieren filtern'), { target: { value: 'NO' } })
+    expect(filterOptions('Übernehmen')).toEqual(['Wird übernommen (5)', 'Wird nicht übernommen (1)'])
+    chooseFilter('Übernehmen', 'Wird nicht übernommen')
     expect(listed()).toEqual(['Bäcker'])
 
-    fireEvent.change(screen.getByLabelText('Importieren filtern'), { target: { value: 'YES' } })
+    chooseFilter('Übernehmen', 'Wird nicht übernommen')
+    chooseFilter('Übernehmen', 'Wird übernommen')
     fireEvent.click(within(row('Spiele Shop')[0]).getByRole('checkbox', { name: 'Spiele Shop importieren' }))
     // The edited row stays in sight until the filters are applied again
     expect(listed()).toEqual(['Kino Nord', 'Spiele Shop', 'Spiele Shop', 'Auf Pocket', 'Erstattung'])
@@ -876,63 +978,63 @@ describe('ImportPage', () => {
     expect(screen.queryByRole('button', { name: 'Filter aktualisieren' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }))
-    expect(screen.getByLabelText('Importieren filtern')).toHaveValue('')
-    expect(screen.getByLabelText('Einnahmen oder Ausgaben filtern')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Übernehmen filtern: Übernehmen: alle' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Einnahmen oder Ausgaben filtern: Einnahmen und Ausgaben' })).toBeInTheDocument()
   })
 
   it('filters the rows by description and resets the filter', async () => {
     renderPage()
     await upload()
-    expect(screen.queryByRole('region', { name: 'Zuordnen' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Auswahl' })).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Beschreibung suchen'), { target: { value: 'spiele' } })
 
     expect(listed()).toEqual(['Spiele Shop', 'Spiele Shop'])
-    expect(screen.getByText('2 von 5 Zeilen')).toBeInTheDocument()
+    expect(screen.getByText(/^2 von 5 Buchungen/)).toBeInTheDocument()
     // The options show their hits with the other filters; options without a hit are hidden
-    const names = (label: string) =>
-      Array.from((screen.getByLabelText(label) as HTMLSelectElement).options).map((option) => option.textContent)
-    expect(names('Kategorie filtern')).toEqual(['Alle Kategorien', 'Ohne Kategorie (2)'])
-    expect(names('Art filtern')).toEqual(['Fix und variabel', 'Variabel (2)'])
-    expect(names('Konto filtern')).toEqual(['Alle Konten', 'Ausgabenkonto (2)'])
+    expect(filterOptions('Kategorie')).toEqual(['Ohne Kategorie (2)'])
+    expect(filterOptions('Fix oder variabel')).toEqual(['Variabel (2)'])
+    expect(filterOptions('Konto')).toEqual(['Ausgabenkonto (2)'])
     fireEvent.change(within(row('Spiele Shop')[0]).getByLabelText('Kategorie für Spiele Shop'), { target: { value: '8' } })
-    expect(names('Kategorie filtern')).toEqual(['Alle Kategorien', 'Ohne Kategorie (1)', 'Freizeit (1)'])
+    expect(filterOptions('Kategorie')).toEqual(['Ohne Kategorie (1)', 'Freizeit (1)'])
 
     fireEvent.change(screen.getByLabelText('Beschreibung suchen'), { target: { value: 'nichts' } })
-    expect(screen.getByText('Keine Zeilen für diesen Filter.')).toBeInTheDocument()
-    // Back to the start filters: the search is empty and the kind is Variabel again (Kino Nord replaces an occurrence)
+    expect(screen.getByText('Keine Buchungen für diesen Filter.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }))
     expect(screen.getByLabelText('Beschreibung suchen')).toHaveValue('')
-    expect(screen.getByLabelText('Art filtern')).toHaveValue('SINGLE')
-    expect(listed()).toEqual(['Spiele Shop', 'Spiele Shop', 'Auf Pocket', 'Bäcker'])
+    expect(listed()).toEqual(['Kino Nord', 'Spiele Shop', 'Spiele Shop', 'Auf Pocket', 'Bäcker'])
   })
 
-  // After the test of ticket #84: the import starts with Variabel instead of hiding the rows of the cards
-  it('starts with the kind Variabel and offers no reset for the start filters', async () => {
+  // Decision 107: the series cards stand in the step before, so the list starts without a filter
+  it('starts without a filter', async () => {
     renderPage()
-    await upload({ allKinds: false })
+    await upload()
 
-    expect(screen.getByLabelText('Art filtern')).toHaveValue('SINGLE')
-    expect(listed()).toEqual(['Spiele Shop', 'Spiele Shop', 'Auf Pocket', 'Bäcker'])
-    expect(screen.getByText('4 von 5 Zeilen')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Filter zurücksetzen' })).not.toBeInTheDocument()
-    // Kino Nord is chosen but hidden; it is taken over all the same
-    expect(screen.getByText('Davon ist 1 gewählte Zeile vom Filter ausgeblendet.')).toBeInTheDocument()
-
-    fireEvent.change(screen.getByLabelText('Art filtern'), { target: { value: '' } })
     expect(listed()).toHaveLength(5)
+    expect(screen.queryByText(/von 5 Buchungen/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Filter zurücksetzen' })).not.toBeInTheDocument()
     expect(screen.queryByText(/vom Filter ausgeblendet/)).not.toBeInTheDocument()
+  })
+
+  it('says when chosen rows are hidden by the filter', async () => {
+    renderPage()
+    await upload()
+
+    chooseFilter('Fix oder variabel', 'Variabel')
+
+    expect(listed()).toEqual(['Spiele Shop', 'Spiele Shop', 'Auf Pocket', 'Bäcker'])
+    expect(screen.getByText('Davon ist 1 gewählte Buchung vom Filter ausgeblendet; sie wird trotzdem übernommen.')).toBeInTheDocument()
   })
 
   it('keeps an edited row in sight until the filters change', async () => {
     renderPage()
-    await upload({ allKinds: false })
-    fireEvent.change(screen.getByLabelText('Kategorie filtern'), { target: { value: 'open' } })
+    await upload()
+    chooseFilter('Kategorie', 'Ohne Kategorie')
 
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
 
     // The row has a category now, but it stays while it is edited
-    expect(row('Auf Pocket')[0]).toHaveTextContent('passt nicht zum Filter')
+    expect(row('Auf Pocket')[0]).toHaveTextContent('passt nicht mehr zum Filter')
     fireEvent.change(screen.getByLabelText('Beschreibung suchen'), { target: { value: 'a' } })
     expect(screen.queryByRole('listitem', { name: 'Auf Pocket' })).not.toBeInTheDocument()
   })
@@ -940,7 +1042,7 @@ describe('ImportPage', () => {
   it('keeps the filters when jumping to a counterpart and shows a hidden one', async () => {
     Element.prototype.scrollIntoView = vi.fn()
     renderPage(() => json(previewWithPeerInFile()))
-    await upload({ allKinds: false })
+    await upload()
     fireEvent.change(screen.getByLabelText('Beschreibung suchen'), { target: { value: 'pocket' } })
     expect(listed()).toEqual(['Auf Pocket'])
 
@@ -949,35 +1051,45 @@ describe('ImportPage', () => {
     expect(screen.getByLabelText('Beschreibung suchen')).toHaveValue('pocket')
     expect(listed()).toEqual(['Kino Nord', 'Auf Pocket'])
     expect(row('Kino Nord')[0]).toHaveClass('highlight')
-    expect(row('Kino Nord')[0]).toHaveTextContent('passt nicht zum Filter')
+    expect(row('Kino Nord')[0]).toHaveTextContent('passt nicht mehr zum Filter')
   })
 
-  it('filters the rows by the chosen kind, category and source', async () => {
+  it('filters the rows by several kinds, categories and sources', async () => {
     renderPage()
     await upload()
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
 
-    // Umbuchung is no kind but a category option (ticket #84); Kino Nord replaces an occurrence (R28)
-    expect(Array.from((screen.getByLabelText('Art filtern') as HTMLSelectElement).options).map((o) => o.value)).toEqual([
-      '',
-      'RECURRING',
-      'SINGLE',
-    ])
-    fireEvent.change(screen.getByLabelText('Art filtern'), { target: { value: 'RECURRING' } })
+    // Umbuchung is no kind but a category option (ticket #84); Kino Nord ticks a term off (P5)
+    expect(filterOptions('Fix oder variabel')).toEqual(['Fix (1)', 'Variabel (4)'])
+    chooseFilter('Fix oder variabel', 'Fix')
     expect(listed()).toEqual(['Kino Nord'])
-    fireEvent.change(screen.getByLabelText('Art filtern'), { target: { value: 'SINGLE' } })
-    expect(listed()).toEqual(['Spiele Shop', 'Spiele Shop', 'Auf Pocket', 'Bäcker'])
+    chooseFilter('Fix oder variabel', 'Variabel')
+    expect(screen.getByRole('button', { name: 'Fix oder variabel filtern: Fix oder variabel: 2' })).toBeInTheDocument()
+    expect(listed()).toHaveLength(5)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }))
 
-    fireEvent.change(screen.getByLabelText('Art filtern'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('Kategorie filtern'), { target: { value: 'transfer' } })
+    chooseFilter('Kategorie', 'Umbuchung')
     expect(listed()).toEqual(['Auf Pocket'])
+    chooseFilter('Kategorie', 'Ohne Kategorie')
+    expect(listed()).toEqual(['Spiele Shop', 'Spiele Shop', 'Auf Pocket'])
+    fireEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }))
 
-    fireEvent.change(screen.getByLabelText('Kategorie filtern'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('Konto filtern'), { target: { value: 'C24:Pocket Urlaub' } })
+    chooseFilter('Konto', 'Pocket Urlaub')
     expect(listed()).toEqual(['Auf Pocket'])
   })
 
-  // Ticket #136: the selection mode replaces "Den N angezeigten Zeilen ohne Kategorie zuordnen"
+  it('offers the subcategories below their category in the category filter', async () => {
+    renderPage()
+    await upload()
+    fireEvent.change(within(row('Spiele Shop')[0]).getByLabelText('Kategorie für Spiele Shop'), { target: { value: '8' } })
+    fireEvent.change(within(row('Spiele Shop')[0]).getByLabelText('Unterkategorie für Spiele Shop'), { target: { value: '81' } })
+
+    expect(filterOptions('Kategorie')).toEqual(['Ohne Kategorie (2)', 'Freizeit (2)', 'Kino (1)'])
+    chooseFilter('Kategorie', 'Freizeit')
+    expect(listed()).toEqual(['Kino Nord', 'Spiele Shop'])
+  })
+
+  // Ticket #136: the selection mode gives the chosen rows one category
   it('gives the chosen rows one category in the selection mode', async () => {
     const fetchMock = renderPage()
     await upload()
@@ -996,20 +1108,18 @@ describe('ImportPage', () => {
     fireEvent.change(within(bar).getByLabelText('Kategorie für die Auswahl'), { target: { value: '8' } })
     fireEvent.click(within(bar).getByRole('button', { name: 'Zuordnen' }))
 
-    expect(screen.getByText('2 Zeilen „Freizeit“ zugeordnet.')).toBeInTheDocument()
+    expect(screen.getByText('2 Buchungen „Freizeit“ zugeordnet.')).toBeInTheDocument()
     expect(within(first).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('8')
     expect(within(second).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('1')
     expect(within(row('Auf Pocket')[0]).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('8')
-    expect(within(row('Kino Nord')[0]).getByLabelText('Kategorie für Kino Nord')).toHaveValue('')
     expect(bar).toHaveTextContent('0 ausgewählt')
     fireEvent.click(within(bar).getByRole('button', { name: 'Fertig' }))
     expect(screen.queryByRole('region', { name: 'Auswahl' })).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByLabelText('Beschreibung suchen'), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: '3 Buchungen übernehmen' }))
+    commitAll('3 Buchungen übernehmen')
     await waitFor(() => expect(sent(fetchMock, '/api/imports')).toBeDefined())
-    const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-    expect(body.rows.map((r: { categoryId: number | null }) => r.categoryId)).toEqual([8, 1, 8])
+    expect(body(fetchMock).rows.map((r: { categoryId: number | null }) => r.categoryId)).toEqual([8, 1, 8])
   })
 
   // Ticket #160: the whole row is the hit area, the bar stands above the list
@@ -1024,7 +1134,7 @@ describe('ImportPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Auswählen' }))
     const bar = screen.getByRole('region', { name: 'Auswahl' })
-    expect(bar.compareDocumentPosition(screen.getByRole('list', { name: 'Neue Zeilen' }))).toBe(
+    expect(bar.compareDocumentPosition(screen.getByRole('list', { name: 'Neue Buchungen' }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
     fireEvent.click(within(first).getByText('Spiele Shop'))
@@ -1055,32 +1165,31 @@ describe('ImportPage', () => {
     fireEvent.change(within(bar).getByLabelText('Kategorie für die Auswahl'), { target: { value: 'transfer' } })
     fireEvent.click(within(bar).getByRole('button', { name: 'Zuordnen' }))
 
-    expect(screen.getByText('1 Zeile „Umbuchung“ zugeordnet.')).toBeInTheDocument()
+    expect(screen.getByText('1 Buchung „Umbuchung“ zugeordnet.')).toBeInTheDocument()
     expect(within(row('Auf Pocket')[0]).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('transfer')
   })
 
-  it('shows only the rows without category with the filter Ohne Kategorie', async () => {
+  // Ticket #84 and decision 108: the open rows as a quick filter, the rows not imported per reason
+  it('shows the rows without category with the quick filter and the rows not imported per reason', async () => {
     renderPage()
     await upload()
 
-    fireEvent.change(screen.getByLabelText('Kategorie filtern'), { target: { value: 'open' } })
-    expect(screen.getByRole('option', { name: 'Ohne Kategorie (4)' })).toBeInTheDocument()
-    expect(within(screen.getByRole('list', { name: 'Neue Zeilen' })).getAllByRole('listitem')).toHaveLength(4)
+    fireEvent.click(screen.getByRole('button', { name: '3 ohne Kategorie' }))
+    expect(listed()).toEqual(['Spiele Shop', 'Spiele Shop', 'Auf Pocket'])
+    expect(screen.getByRole('button', { name: 'Kategorie filtern: Ohne Kategorie' })).toBeInTheDocument()
+
     fireEvent.click(screen.getByRole('button', { name: 'Nicht importiert (2)' }))
-    const skipped = screen.getByRole('list', { name: 'Nicht importierte Zeilen' })
-    expect(skipped).toHaveTextContent('schon importiert')
-    expect(skipped).toHaveTextContent('vorgemerkt (noch nicht gebucht)')
+    const pending = screen.getByText('1 Buchung ist vorgemerkt').closest('details') as HTMLElement
+    expect(pending).toHaveTextContent('Bei der Bank noch nicht gebucht. Sie kommen mit dem nächsten Export.')
+    const imported = screen.getByText('1 Buchung ist schon importiert').closest('details') as HTMLElement
+    expect(within(imported).getByRole('list', { name: 'schon importiert' })).toHaveTextContent('Alt')
   })
 
   // 08.11.2026: a category for a series can be created in its card
   it('creates a new category in the card of a series', async () => {
-    const withSeries: ImportPreview = {
-      ...preview,
-      series: [{ lines: [3, 4], startDate: '2026-08-01', amount: -4.99, lowest: -4.99, highest: -4.99, description: 'Spiele Shop', source: 'C24:Ausgabenkonto', categoryId: null }],
-    }
-    renderPage(() => json(withSeries))
-    await upload()
-    const card = screen.getByRole('region', { name: 'Fixkosten „Spiele Shop“' })
+    renderPage(() => json({ ...preview, series: [{ ...spielSeries, categoryId: null }] }))
+    await upload({ step: 'recurring' })
+    const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
     const select = within(card).getByLabelText('Kategorie für Fixkosten „Spiele Shop“')
     expect(within(select).getAllByRole('option').at(-1)).toHaveTextContent('+ Neue Kategorie …')
 
@@ -1090,13 +1199,13 @@ describe('ImportPage', () => {
     fireEvent.click(within(created).getByRole('button', { name: 'Anlegen' }))
 
     await waitFor(() => expect(within(card).getByLabelText('Kategorie für Fixkosten „Spiele Shop“')).toHaveValue('50'))
-    expect(within(card).getByRole('button', { name: 'Als Fixkosten planen' })).toBeEnabled()
+    expect(within(card).getByRole('button', { name: 'Als Fixkosten speichern' })).toBeEnabled()
   })
 
   // 08.11.2026: a new account for a source can get an own name; decision 66: in the window "Neues Konto"
   it('creates an account with an own name for a source and sends it with the import', async () => {
     const fetchMock = renderPage()
-    await upload()
+    await upload({ step: 'account' })
     const source = screen.getByLabelText('„Pocket Urlaub“ in der Datei')
 
     fireEvent.change(source, { target: { value: 'new-named' } })
@@ -1113,12 +1222,14 @@ describe('ImportPage', () => {
       role: 'EVERYDAY',
     })
 
+    next()
+    next()
     fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
-    fireEvent.click(screen.getByRole('button', { name: '4 Buchungen übernehmen' }))
+    commitAll('4 Buchungen übernehmen')
 
     await screen.findByRole('status')
-    expect(JSON.parse(String(sent(fetchMock, '/api/imports')?.body)).sources).toEqual([
+    expect(body(fetchMock).sources).toEqual([
       { key: 'C24:Ausgabenkonto', newAccountName: 'C24 Ausgabenkonto' },
       { key: 'C24:Pocket Urlaub', accountId: 7 },
     ])
@@ -1126,7 +1237,7 @@ describe('ImportPage', () => {
 
   it('shows why an account with an own name cannot be created', async () => {
     renderPage()
-    await upload()
+    await upload({ step: 'account' })
 
     fireEvent.change(screen.getByLabelText('„Pocket Urlaub“ in der Datei'), { target: { value: 'new-named' } })
     const created = screen.getByRole('dialog', { name: 'Neues Konto' })
@@ -1139,31 +1250,33 @@ describe('ImportPage', () => {
 
   it('sends the chosen rows with their accounts and shows the result', async () => {
     const fetchMock = renderPage()
-    await upload()
+    await upload({ step: 'account' })
+    fireEvent.change(screen.getByLabelText('„Ausgabenkonto“ in der Datei'), { target: { value: '2' } })
+    next()
+    next()
     fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
-    fireEvent.change(screen.getByLabelText('„Ausgabenkonto“ in der Datei'), { target: { value: '2' } })
-    fireEvent.click(screen.getByRole('button', { name: '4 Buchungen übernehmen' }))
+    commitAll('4 Buchungen übernehmen')
 
     expect(await screen.findByRole('status')).toHaveTextContent('4 Buchungen übernommen.')
     expect(screen.getByRole('link', { name: 'In den Transaktionen ansehen' })).toHaveAttribute(
       'href',
       '#/transaktionen?von=2026-11-04&bis=2026-11-04',
     )
-    const body = JSON.parse(String(sent(fetchMock, '/api/imports')?.body))
-    expect(body.profile).toBe('C24')
-    expect(body.sources).toEqual([
+    const sentBody = body(fetchMock)
+    expect(sentBody.profile).toBe('C24')
+    expect(sentBody.sources).toEqual([
       { key: 'C24:Ausgabenkonto', accountId: 2 },
       { key: 'C24:Pocket Urlaub', newAccountName: 'C24 Pocket Urlaub' },
     ])
-    expect(body.rows).toHaveLength(4)
-    expect(body.rows[0]).toEqual({
+    expect(sentBody.rows).toHaveLength(4)
+    expect(sentBody.rows[0]).toEqual({
       fingerprint: 'a'.repeat(64), source: 'C24:Ausgabenkonto', date: '2026-11-04', amount: -2.99,
       description: 'Kino Nord', counterparty: 'Spiele Shop', bankCategory: null, categoryId: 8, transfer: false,
       replaces: { recurringId: 3, date: '2026-11-03' },
     })
-    expect(body.rows[3]).toMatchObject({ description: 'Auf Pocket', categoryId: null, transfer: true, transferPeerId: 77 })
-    expect(body.rows.map((r: { description: string }) => r.description)).not.toContain('Bäcker')
+    expect(sentBody.rows[3]).toMatchObject({ description: 'Auf Pocket', categoryId: null, transfer: true, transferPeerId: 77 })
+    expect(sentBody.rows.map((r: { description: string }) => r.description)).not.toContain('Bäcker')
   })
 
   it('shows why a file cannot be read', async () => {
@@ -1194,7 +1307,6 @@ describe('ImportPage', () => {
     )
   })
 
-  // R33, US38: the card "Kategorien der Bank"
   describe('subcategories in the import', () => {
     it('offers the subcategories of the chosen category in a row and takes the subcategory', async () => {
       renderPage()
@@ -1233,9 +1345,9 @@ describe('ImportPage', () => {
   })
 })
 
-// Decisions 91 and 92: what the import keeps per stage, and the balance of the file
+// Decisions 91, 92 and 106: what the import keeps per stage, and the balance of the file
 describe('ImportPage per Ist stage', () => {
-  const me = (istStage: number) => ({ id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage, setupDone: false })
+  const me = (istStage: number, setupDone = false) => ({ id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage, setupDone })
 
   beforeEach(() => window.sessionStorage.clear())
 
@@ -1246,42 +1358,203 @@ describe('ImportPage per Ist stage', () => {
     window.sessionStorage.clear()
   })
 
-  it('preselects only recurring rows in stage 2', async () => {
+  // Decision 110: stage 2 takes the regular rows and the balance; the rows show only on request
+  it('takes only the regular rows in stage 2 and shows them on request', async () => {
     currentMe = me(2)
-    renderPage(() =>
-      json({ ...preview, series: [{ lines: [3, 4], startDate: '2026-08-01', amount: -4.99, lowest: -4.99, highest: -4.99, description: 'Spiele Shop', source: 'C24:Ausgabenkonto', categoryId: 8 }] }),
-    )
+    const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
     // the page knows the user (and so the stage) before the file is read
     await screen.findByRole('link', { name: 'Zurück zur Einrichtung' })
-    await upload()
+    await upload({ step: 'account' })
 
-    expect(await screen.findByText(/In Stufe 2 übernimmt der Import nur regelmäßige Buchungen/)).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Schritte' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1. Konto & Kontostand',
+      '2. Regelmäßige Buchungen',
+      '3. Übernehmen',
+    ])
+    expect(screen.getByRole('region', { name: 'Datei' })).toHaveTextContent(
+      'Die App übernimmt aus der Datei die regelmäßigen Buchungen und, wenn du willst, den Kontostand.',
+    )
+    next()
+    const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
+    fireEvent.click(within(card).getByRole('button', { name: /Vorschlag: Freizeit/ }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Als Fixkosten speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+
+    const summary = screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })
     // the row that fulfils a term and the two rows of the series
-    expect(screen.getByRole('button', { name: '3 Buchungen übernehmen' })).toBeInTheDocument()
+    expect(summary).toHaveTextContent('3 regelmäßige Buchungen werden übernommen')
+    expect(summary).toHaveTextContent('Deine übrigen 2 Ausgaben zählen als variable Ausgaben.')
+    expect(within(summary).queryByRole('list', { name: 'Neue Buchungen' })).not.toBeInTheDocument()
+    fireEvent.click(within(summary).getByRole('button', { name: 'Buchungen ansehen' }))
+    const list = within(summary).getByRole('list', { name: 'Neue Buchungen' })
+    expect(within(list).getByRole('checkbox', { name: 'Auf Pocket importieren' })).not.toBeChecked()
+    fireEvent.click(within(list).getByRole('checkbox', { name: 'Auf Pocket importieren' }))
+    expect(summary).toHaveTextContent('4 Buchungen werden übernommen')
+    expect(summary).toHaveTextContent('Deine übrigen Ausgabe zählt als variable Ausgaben.')
+
+    fireEvent.click(screen.getByRole('button', { name: '4 Buchungen übernehmen' }))
+    await screen.findByRole('status')
+    expect(body(fetchMock).rows.map((r: { description: string }) => r.description)).toEqual([
+      'Kino Nord',
+      'Spiele Shop',
+      'Spiele Shop',
+      'Auf Pocket',
+    ])
     // the setup keeps the suggestions of the file for its later steps
     expect(JSON.parse(window.sessionStorage.getItem('setup-import') ?? 'null')).toMatchObject({ rows: 4, recurring: 3 })
   })
 
-  it('stores no booking in stage 1, only the balance of the file', async () => {
+  it('switches the rows of a declined series off in stage 2', async () => {
+    currentMe = me(2)
+    renderPage(() => json({ ...preview, series: [spielSeries] }))
+    await screen.findByRole('link', { name: 'Zurück zur Einrichtung' })
+    await upload({ step: 'recurring' })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })).getByRole('button', { name: 'Nein' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Keine' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+
+    expect(screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })).toHaveTextContent(
+      '0 Buchungen werden übernommen',
+    )
+  })
+
+  // Decision 110: a balance by hand in stage 2 when the file has none, optional
+  it('takes a balance entered by hand in stage 2', async () => {
+    currentMe = me(2, true)
+    const fetchMock = renderPage()
+    await screen.findByRole('link', { name: 'Zu den Transaktionen' })
+    await upload({ step: 'account' })
+
+    const balanceCard = screen.getByRole('region', { name: 'Kontostand (optional)' })
+    const field = within(balanceCard).getByLabelText(/Kontostand am 04\.11\.2026 \(Ausgabenkonto\)/)
+    fireEvent.change(field, { target: { value: '12,345' } })
+    expect(within(balanceCard).getByRole('alert')).toHaveTextContent('Bitte einen Kontostand wie 1.234,56 eingeben.')
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
+    fireEvent.change(field, { target: { value: '1.234,56' } })
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeEnabled()
+    next()
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+
+    expect(screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })).toHaveTextContent(
+      'Kontostand 1.234,56 € am 04.11.2026 wird eingetragen.',
+    )
+    fireEvent.click(screen.getByRole('button', { name: '1 Buchung übernehmen' }))
+    await screen.findByRole('status')
+    expect(body(fetchMock).sources[0]).toEqual({
+      key: 'C24:Ausgabenkonto',
+      newAccountName: 'C24 Ausgabenkonto',
+      balanceDate: '2026-11-04',
+      balanceAmount: 1234.56,
+    })
+    expect(body(fetchMock).sources[1]).toEqual({ key: 'C24:Pocket Urlaub', newAccountName: 'C24 Pocket Urlaub' })
+  })
+
+  // Decision 110: stage 3 filters only by search, Zählt als and Übernehmen
+  it('offers fewer filters in stage 3', async () => {
+    currentMe = me(3, true)
+    renderPage()
+    await screen.findByRole('link', { name: 'Zu den Transaktionen' })
+    await upload()
+
+    expect(screen.getByLabelText('Beschreibung suchen')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Zählt als filtern: Alle Arten' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Übernehmen filtern: Übernehmen: alle' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Fix oder variabel filtern/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Einnahmen oder Ausgaben filtern/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Konto filtern/ })).not.toBeInTheDocument()
+  })
+
+  // Decision 112: below stage 4 a recognized Umbuchung or Sparen is offered, a category is not
+  it('offers recognized transfers in stage 3 but no categories', async () => {
+    currentMe = me(3, true)
+    renderPage(() =>
+      json({ ...preview, entries: preview.entries.map((e) => (e.line === 5 ? { ...e, transferCertain: true } : e)) }),
+    )
+    await screen.findByRole('link', { name: 'Zu den Transaktionen' })
+    await upload()
+
+    const pocket = row('Auf Pocket')[0]
+    expect(within(row('Spiele Shop')[0]).queryByRole('button', { name: /Vorschlag/ })).not.toBeInTheDocument()
+    expect(within(pocket).getByRole('button', { name: 'Vorschlag: Umbuchung' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (1)' }))
+
+    expect(within(pocket).getByLabelText('Zählt als: Auf Pocket')).toHaveValue('transfer')
+    expect(pocket).toHaveTextContent('Gegenbuchung wird ebenfalls zur Umbuchung')
+    expect(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (0)' })).toBeDisabled()
+  })
+
+  it('stores no booking in stage 1 during the setup, only the balance of the file on request', async () => {
     currentMe = me(1)
     const fetchMock = renderPage(() =>
       json({
         ...preview,
         sources: [{ ...preview.sources[0], balanceDate: '2026-11-15', balanceAmount: 1234.56 }],
+        series: [spielSeries],
       }),
     )
     await screen.findByRole('link', { name: 'Zurück zur Einrichtung' })
-    const file = new File(['x'], 'export.csv', { type: 'text/csv' })
-    fireEvent.change(screen.getByLabelText('CSV-Datei wählen'), { target: { files: [file] } })
+    await upload({ step: 'account' })
 
-    expect(await screen.findByText('Keine Buchung wird gespeichert.')).toBeInTheDocument()
-    expect(screen.getByLabelText(/Kontostand aus der Datei übernehmen: 1\.234,56/)).toBeChecked()
+    // Decision 110: a slim step, the balance folded and unticked
+    expect(screen.getByRole('region', { name: 'Datei' })).not.toHaveTextContent('Die Datei enthält')
+    const balance = screen.getByLabelText(/Kontostand aus der Datei übernehmen: 1\.234,56/)
+    expect(balance).not.toBeChecked()
+    fireEvent.click(balance)
+    // Decision 106: the setup shows the regular bookings itself, so that step is left out
+    expect(within(screen.getByRole('list', { name: 'Schritte' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1. Konto',
+      '2. Übernehmen',
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+    expect(screen.queryByRole('group', { name: 'Fixkosten „Spiele Shop“' })).not.toBeInTheDocument()
+    const summary = screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })
+    expect(summary).toHaveTextContent('Kontostand 1.234,56 € am 15.11.2026 wird eingetragen.')
+    expect(summary).not.toHaveTextContent('Keine Buchung wird gespeichert')
     fireEvent.click(screen.getByRole('button', { name: 'Für Vorschläge nutzen' }))
 
     await waitFor(() => expect(window.location.hash).toBe('#/einrichtung/2'))
-    expect(JSON.parse(String(sent(fetchMock, '/api/imports')?.body))).toEqual({
+    expect(body(fetchMock)).toEqual({
       profile: 'C24',
       sources: [{ key: 'C24:Ausgabenkonto', newAccountName: 'C24 Ausgabenkonto', balanceDate: '2026-11-15', balanceAmount: 1234.56 }],
+      rows: [],
+    })
+  })
+
+  it('says when nothing is chosen in stage 1 outside the setup', async () => {
+    currentMe = me(1, true)
+    renderPage(() => json({ ...preview, series: [spielSeries] }))
+    await screen.findByRole('link', { name: 'Zur Planung' })
+    await upload({ step: 'recurring' })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })).getByRole('button', { name: 'Nein' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+
+    expect(screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })).toHaveTextContent(
+      'Du hast nichts zum Speichern gewählt. Mit „Zurück“ kannst du regelmäßige Buchungen in deine Planung übernehmen.',
+    )
+  })
+
+  it('saves a series as an item in stage 1 outside the setup, without a booking', async () => {
+    currentMe = me(1, true)
+    const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
+    // R39: stage 1 has no page Transaktionen
+    expect(await screen.findByRole('link', { name: 'Zur Planung' })).toHaveAttribute('href', '#/planung')
+    await upload({ step: 'recurring' })
+
+    expect(screen.queryByRole('region', { name: 'Schon in deiner Planung' })).not.toBeInTheDocument()
+    const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
+    fireEvent.click(within(card).getByRole('button', { name: /Vorschlag: Freizeit/ }))
+    fireEvent.click(within(card).getByRole('button', { name: 'Als Fixkosten speichern' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('1 Posten in deiner Planung gespeichert.')
+    expect(body(fetchMock)).toEqual({
+      series: [{ startDate: '2026-08-01', amount: -4.99, description: 'Spiele Shop', categoryId: 8, source: 'C24:Ausgabenkonto' }],
+      profile: 'C24',
+      sources: [
+        { key: 'C24:Ausgabenkonto', newAccountName: 'C24 Ausgabenkonto' },
+        { key: 'C24:Pocket Urlaub', newAccountName: 'C24 Pocket Urlaub' },
+      ],
       rows: [],
     })
   })
