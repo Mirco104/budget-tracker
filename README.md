@@ -41,6 +41,10 @@ Das Projekt entsteht mit [Claude Code](https://claude.com/claude-code) als Codin
 4. **Kleine Pull Requests:** ein Branch je Feature, Conventional Commits, PR-Beschreibung mit Ziel, Bezug zur Spezifikation und dem, was von Hand geändert wurde.
 5. **CI als Schranke:** Ohne grüne Tests, Lint, Docker-Build und Update-Test wird nichts gemergt.
 
+## Mitmachen und Fehler melden
+
+Fehler, Wünsche und Ideen kommen als [Issue](https://github.com/Mirco104/budget-tracker/issues/new/choose) über eines von drei Formularen. Was gerade geplant ist und umgesetzt wird, zeigt das Board [Budget-Tracker Kanban](https://github.com/users/Mirco104/projects/3). Wie Issues aufgebaut sind und was Labels, Status und Milestones bedeuten, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Voraussetzungen
 
 - JDK 21 oder neuer
