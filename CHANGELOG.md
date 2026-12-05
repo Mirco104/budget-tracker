@@ -2,6 +2,12 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.6.1-alpha (unveröffentlicht)
+
+### Änderungen
+
+- **Datum kurz nach Mitternacht:** Beim Wechsel der Tracking-Stufe und beim Stichtag des Imports galt das heutige Datum kurz nach Mitternacht fälschlich als „in der Zukunft“. Die App rechnet jetzt auch hier mit deutscher Zeit.
+
 ## 0.6.0-alpha (04.12.2026)
 
 Importieren in Schritten.
