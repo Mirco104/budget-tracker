@@ -21,7 +21,7 @@ begin
     for t in
         select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'
     loop
-        if t.table_name in ('users', 'flyway_schema_history', 'category_target', 'recurring_exceptions',
+        if t.table_name in ('users', 'flyway_schema_history',
                             'passkeys', 'device_tokens', 'password_resets', 'invitations') then
             continue;
         end if;
@@ -34,10 +34,6 @@ begin
     end loop;
 end
 $$;
-
--- Tables without owner_id, through their parent
-delete from category_target where category_id not in (select id from category);
-delete from recurring_exceptions where recurring_id not in (select id from recurring_transactions);
 
 -- Of every account: passkeys belong to the production domain, device tokens and open links do not apply here
 delete from passkeys;

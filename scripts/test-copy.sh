@@ -52,7 +52,7 @@ main() {
   docker compose stop app
   docker compose up -d --wait db
   docker compose exec -T db psql -U budget -d budget -q -X -v ON_ERROR_STOP=1 \
-    -c 'drop schema public cascade' -c 'create schema public'
+    -c 'set client_min_messages = warning' -c 'drop schema public cascade' -c 'create schema public'
   docker compose exec -T db pg_restore -U budget -d budget --no-owner --exit-on-error < "$work/filtered.dump"
   docker compose up -d app
 
