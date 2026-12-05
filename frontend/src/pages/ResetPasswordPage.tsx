@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { errorText } from '../api/client'
 import { useResetPassword } from '../api/passwordResets'
+import { PasswordInput } from '../components/ui/PasswordInput'
 
 interface Props {
   token: string
@@ -41,8 +42,7 @@ export function ResetPasswordPage({ token, onDone }: Props) {
       <form className="stacked-form" noValidate onSubmit={handleSubmit}>
         <label>
           Neues Passwort
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -50,7 +50,7 @@ export function ResetPasswordPage({ token, onDone }: Props) {
         </label>
         <label>
           Passwort wiederholen
-          <input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+          <PasswordInput autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
         </label>
         <button type="submit" disabled={reset.isPending}>
           Passwort speichern

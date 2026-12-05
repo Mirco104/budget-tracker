@@ -10,6 +10,7 @@ import {
 } from '../api/passkeys'
 import type { Passkey } from '../api/types'
 import { formatDateTime } from '../format'
+import { PasswordInput } from './ui/PasswordInput'
 
 function AddForm({ onDone, onCancel }: { onDone: (message: string) => void; onCancel: () => void }) {
   const add = useAddPasskey()
@@ -41,8 +42,7 @@ function AddForm({ onDone, onCancel }: { onDone: (message: string) => void; onCa
       </label>
       <label>
         Passwort zur Bestätigung
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

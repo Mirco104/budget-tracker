@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useLogin } from '../api/auth'
 import { passkeyErrorText, passkeysSupported, useSignInWithPasskey } from '../api/passkeys'
+import { PasswordInput } from '../components/ui/PasswordInput'
 
 interface Props {
   /** Called after a successful sign-in, e.g. to leave the invitation page (ticket #133). */
@@ -64,8 +65,7 @@ export function LoginPage({ onSignedIn }: Props = {}) {
         </label>
         <label>
           Passwort
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
