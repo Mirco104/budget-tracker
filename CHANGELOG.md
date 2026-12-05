@@ -2,6 +2,12 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.7.0-alpha (unveröffentlicht)
+
+### Neu
+
+- **Passwort anzeigen:** Jedes Passwortfeld hat rechts ein Auge. Ein Klick darauf zeigt das eingetippte Passwort, ein zweiter verbirgt es wieder; so fallen Tippfehler auf, besonders am Handy. Beim Absenden ist das Passwort wieder verborgen.
+
 ## 0.6.1-alpha (05.12.2026)
 
 ### Änderungen

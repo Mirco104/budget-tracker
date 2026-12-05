@@ -10,6 +10,7 @@ import { errorText } from '../api/client'
 import type { Me } from '../api/types'
 import { DeviceSettings } from './DeviceSettings'
 import { PasskeySettings } from './PasskeySettings'
+import { PasswordInput } from './ui/PasswordInput'
 
 type Field = 'displayName' | 'email' | 'password'
 
@@ -104,8 +105,7 @@ function EmailForm({ current, onDone, onCancel }: EditProps & { current: string 
       </label>
       <label>
         Passwort zur Bestätigung
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -148,8 +148,7 @@ function PasswordForm({ onDone, onCancel }: EditProps) {
     <form className="stacked-form" aria-label="Passwort ändern" noValidate onSubmit={handleSubmit}>
       <label>
         Bisheriges Passwort
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="current-password"
           value={currentPassword}
           onChange={(e) => setCurrentPassword(e.target.value)}
@@ -157,8 +156,7 @@ function PasswordForm({ onDone, onCancel }: EditProps) {
       </label>
       <label>
         Neues Passwort (mindestens 12 Zeichen)
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="new-password"
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
@@ -166,8 +164,7 @@ function PasswordForm({ onDone, onCancel }: EditProps) {
       </label>
       <label>
         Neues Passwort wiederholen
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="new-password"
           value={repeat}
           onChange={(e) => setRepeat(e.target.value)}
@@ -330,8 +327,7 @@ function DeleteForm() {
       <p className="hint">Löscht dein Konto und alle deine Daten. Exportiere sie vorher, wenn du sie behalten willst.</p>
       <label>
         Passwort
-        <input
-          type="password"
+        <PasswordInput
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

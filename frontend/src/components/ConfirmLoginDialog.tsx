@@ -3,6 +3,7 @@ import { confirmWithPassword } from '../api/auth'
 import { errorText, setConfirmHandler } from '../api/client'
 import { confirmWithPasskey, passkeyErrorText, passkeysSupported, usePasskeys } from '../api/passkeys'
 import { Dialog } from './ui/Dialog'
+import { PasswordInput } from './ui/PasswordInput'
 
 interface Props {
   onConfirmed: () => void
@@ -61,8 +62,7 @@ export function ConfirmLoginDialog({ onConfirmed, onCancel }: Props) {
         </p>
         <label>
           Passwort
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

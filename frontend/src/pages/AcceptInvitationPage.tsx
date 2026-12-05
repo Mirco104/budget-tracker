@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { errorText } from '../api/client'
 import { useAcceptInvitation } from '../api/invitations'
 import { LoginPage } from './LoginPage'
+import { PasswordInput } from '../components/ui/PasswordInput'
 
 interface Props {
   token: string
@@ -78,8 +79,7 @@ function Register({ token, onAccepted, onSignIn }: Props & { onSignIn: () => voi
         </label>
         <label>
           Passwort
-          <input
-            type="password"
+          <PasswordInput
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -87,7 +87,7 @@ function Register({ token, onAccepted, onSignIn }: Props & { onSignIn: () => voi
         </label>
         <label>
           Passwort wiederholen
-          <input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+          <PasswordInput autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
         </label>
         <button type="submit" disabled={accept.isPending}>
           Konto anlegen
