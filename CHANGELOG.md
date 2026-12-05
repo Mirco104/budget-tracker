@@ -8,6 +8,10 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 - **Passwort anzeigen:** Jedes Passwortfeld hat rechts ein Auge. Ein Klick darauf zeigt das eingetippte Passwort, ein zweiter verbirgt es wieder; so fallen Tippfehler auf, besonders am Handy. Beim Absenden ist das Passwort wieder verborgen.
 
+### Änderungen
+
+- **Kopfzeile im lokalen Modus:** Bei einem Fenster um 1000 px Breite war die Kopfzeile mit dem Abzeichen „Beispieldaten (sample)“ zu breit; der Avatar wurde abgeschnitten und unten erschien eine Scrollleiste. Stehen die Reiter oben, zeigt das Abzeichen jetzt nur den kurzen Namen (z. B. „sample“), die Erklärung steht beim Darüberfahren.
+
 ## 0.6.1-alpha (05.12.2026)
 
 ### Änderungen

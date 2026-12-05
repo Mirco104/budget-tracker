@@ -4036,6 +4036,16 @@ button.account-open:hover {
     padding: 0 8px;
   }
 }
+/* Ticket #228: with the tabs in the header the long local mode badge never fits next to them (the avatar stuck out of
+   the header, from 1001 px out of the window); the badge shows its short name, the title keeps the explanation */
+@media (min-width: 721px) {
+  .mode-long {
+    display: none;
+  }
+  .mode-short {
+    display: inline;
+  }
+}
 .bell-button {
   position: relative;
   width: 44px;
