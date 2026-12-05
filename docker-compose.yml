@@ -34,12 +34,15 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_DISPLAY_NAME: ${ADMIN_DISPLAY_NAME:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      # Only the test environment sets APP_MODE=test (badge "Testumgebung", #227); see .env.test.example
+      APP_MODE: ${APP_MODE:-}
       # Passkeys (US44) work only on the domain of Caddy; without DOMAIN only on http://localhost:8080
       PASSKEY_RP_ID: ${PASSKEY_RP_ID:-${DOMAIN:-localhost}}
       PASSKEY_ORIGINS: ${PASSKEY_ORIGINS:-https://${DOMAIN:-localhost},http://localhost:8080}
-    # Only reachable from this machine (and Caddy) unless APP_BIND=0.0.0.0, e.g. to test in the home network
+    # Only reachable from this machine (and Caddy) unless APP_BIND=0.0.0.0, e.g. to test in the home network;
+    # the test environment uses APP_PORT=8081
     ports:
-      - "${APP_BIND:-127.0.0.1}:8080:8080"
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:8080"
 
   caddy:
     image: caddy:2.11.9-alpine
