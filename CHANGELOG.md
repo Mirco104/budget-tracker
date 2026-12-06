@@ -8,6 +8,8 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 - **Auswertung je Stufe:** Die Auswertung gibt es jetzt in jeder Tracking-Stufe; jede Stufe schaltet eine Unterseite mehr frei. *Plan* (ab Stufe 1) zeigt deinen geplanten Monat mit Kacheln und Sankey, den Plan aufs Jahr gerechnet (jede Kategorie klappt zu ihren Posten auf), die nächsten 12 Monate und die Kosten, die nicht jeden Monat kommen, mit dem Stand der Rücklage. *Rückblick* (ab Stufe 2) zeigt deinen Durchschnittsmonat mit Vergleich zu den Monaten davor, Monat für Monat, Plan und Ist (verfehlt in Orange), das Geld auf deinen Konten und „Gut zu wissen“ mit der Rechnung hinter dem ⓘ. *Ausgaben* (ab Stufe 3) zeigt, wohin dein Geld geht, nach Wochentag, im Lauf des Monats mit wählbarem Vergleichsmonat und die größten Einzelausgaben. *Kategorien* (Stufe 4) klappt jede Kategorie zu Kennzahlen, Verlauf mit Budget und den neuesten Buchungen auf.
 
+- **Von der Auswertung in die Transaktionen:** Unter den Buchungen einer Kategorie, bei Ausgaben wie bei Einnahmen, öffnet „In Transaktionen ansehen“ die Transaktionen schon gefiltert auf den Zeitraum, die Kategorie (auch „Ohne Kategorie“) und Einnahmen bzw. Ausgaben.
+
 ### Änderungen
 
 - **Vorausschau:** Die Unterseite *Vorausschau* der Auswertung ist im *Plan* aufgegangen; alte Lesezeichen öffnen den Plan.
