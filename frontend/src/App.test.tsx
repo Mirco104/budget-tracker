@@ -101,9 +101,9 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeInTheDocument()
   })
 
-  // R39: stage 1 hides Transaktionen and Auswertung; their address leads to the overview
+  // R39, R41: stage 1 hides Transaktionen, its address leads to the overview; the Auswertung stays
   it('hides the pages a stage does not need', async () => {
-    window.location.hash = '#/auswertung'
+    window.location.hash = '#/transaktionen'
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => (url === '/api/auth/me' ? json({ ...me, istStage: 1 }) : new Promise(() => {}))),
@@ -112,7 +112,7 @@ describe('App', () => {
     await screen.findByRole('navigation', { name: 'Hauptnavigation' })
 
     expect(screen.queryByRole('link', { name: 'Transaktionen' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Auswertung' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Auswertung' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Planung' })).toBeInTheDocument()
     await waitFor(() => expect(window.location.hash).toBe('#/uebersicht'))
   })
@@ -250,7 +250,7 @@ describe('App', () => {
     expect(screen.getByText('Lade Auswertung …')).toBeInTheDocument()
     // Transforming Recharts for the first import takes a while in the test environment
     await waitFor(
-      () => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/history\?from=.*&to=.*$/), expect.anything()),
+      () => expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/evaluation\?from=.*&to=.*$/), expect.anything()),
       { timeout: 15000 },
     )
     // The first import of Recharts can take longer than 5 s when the whole suite runs in parallel
@@ -353,11 +353,11 @@ describe('App', () => {
   it('marks the Auswertung tab on its sub pages', async () => {
     await renderApp()
 
-    goTo('#/auswertung/vorausschau')
+    goTo('#/auswertung/plan')
 
     const tab = screen.getByRole('link', { name: 'Auswertung' })
     expect(tab).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByRole('link', { name: 'Vorausschau' }, { timeout: 15000 })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Plan' }, { timeout: 15000 })).toHaveAttribute(
       'aria-current',
       'page',
     )
