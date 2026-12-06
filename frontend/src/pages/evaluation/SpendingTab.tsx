@@ -5,6 +5,7 @@ import { useSpending } from '../../api/evaluation'
 import type { IstStage, SpendingData } from '../../api/types'
 import { Loading } from '../../components/ui/Loading'
 import { currentMonth, formatAmount, formatDate, formatEuro, formatMonth, formatPercent, formatWholeNumber } from '../../format'
+import { TOOLTIP, valueAxis } from './chart'
 import { Card, NextStageHint, Tile } from './common'
 import { CountedMonthsHint } from './period'
 import { countedMonths, monthCount, type MonthPeriod } from './periodChoice'
@@ -72,7 +73,7 @@ function SpendingContent({ data, stage, months, compare, onCompare }: {
           <thead>
             <tr>
               <th>Gegenseite</th>
-              {stage === 4 && <th className="optional">meist</th>}
+              {stage === 4 && <th className="optional" title="Die Kategorie mit den meisten Buchungen dieser Gegenseite">Kategorie</th>}
               <th className="number">Buchungen</th>
               <th className="number">Summe (€)</th>
               <th className="number">Ø pro Monat (€)</th>
@@ -132,7 +133,7 @@ function SpendingContent({ data, stage, months, compare, onCompare }: {
       </div>
 
       <Card title="Größte Einzelausgaben" note="Ohne Fixkosten. Gut, um Ausreißer zu erkennen.">
-        <table className="history" aria-label="Größte Einzelausgaben">
+        <table className="history date-first" aria-label="Größte Einzelausgaben">
           <tbody>
             {data.largest.map((e) => (
               <tr key={e.id}>
@@ -160,12 +161,17 @@ function Course({ data }: { data: SpendingData }) {
       <ResponsiveContainer width="100%" height={200}>
         <LineChart data={course.days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="day" fontSize={12} />
-          <YAxis tickFormatter={formatWholeNumber} fontSize={12} width={56} />
-          <Tooltip formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => `${label}. Tag`} />
+          <XAxis dataKey="day" fontSize={12} ticks={[1, 5, 10, 15, 20, 25, 30]} interval={0} />
+          <YAxis
+            {...valueAxis([...course.days.flatMap((d) => [d.average, d.compare]), course.budgets])}
+            tickFormatter={formatWholeNumber}
+            fontSize={12}
+            width={56}
+          />
+          <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => `${label}. Tag`} />
           <Legend itemSorter={null} />
-          <Line dataKey="average" name="Ø der Monate" stroke="var(--plan-budget)" strokeWidth={2} dot={false} />
-          <Line dataKey="compare" name={name} stroke="var(--plan-fixed)" strokeWidth={2} dot={false} />
+          <Line dataKey="average" name="Ø der Monate" stroke="var(--plan-rest)" strokeWidth={2} strokeDasharray="6 3" dot={false} />
+          <Line dataKey="compare" name={name} stroke="var(--plan-budget)" strokeWidth={2} dot={false} />
           {course.budgets !== null && course.budgets > 0 && (
             <ReferenceLine
               y={course.budgets}

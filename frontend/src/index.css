@@ -5668,6 +5668,10 @@ button.stepper-label:hover {
   gap: 8px 16px;
   margin-bottom: 12px;
 }
+/* The text shrinks before the action wraps, so a switch stays at the top right however long the note is */
+.eval-card-head > div:first-child {
+  flex: 1 1 320px;
+}
 .eval-card-head h3 {
   margin: 0;
 }
@@ -5766,7 +5770,8 @@ button.stepper-label:hover {
 }
 .plan-actual li {
   display: grid;
-  grid-template-columns: minmax(110px, 1fr) minmax(80px, 1.2fr) auto;
+  /* Fixed outer columns, so the bars of all rows start and end at the same place */
+  grid-template-columns: 150px minmax(80px, 1fr) 118px;
   align-items: center;
   gap: 12px;
 }
@@ -5814,7 +5819,12 @@ button.stepper-label:hover {
   font-size: 0.85rem;
 }
 .insight strong {
-  font-size: 1.15rem;
+  margin: 2px 0;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.insight > span:not(.row-note):not(.insight-title) {
+  font-size: 0.9rem;
 }
 .weekdays {
   display: flex;
@@ -5889,6 +5899,10 @@ button.stepper-label:hover {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* A list of bookings: a narrow date, then the name */
+.date-first td:first-child {
+  width: 7.5rem;
+}
 .category-bookings-title {
   margin: 12px 0 4px;
 }
@@ -5912,6 +5926,38 @@ button.stepper-label:hover {
 @media (max-width: 600px) {
   .evaluation .optional {
     display: none;
+  }
+  /* All four sub pages fit next to each other at 360 px instead of the last one being cut off */
+  .evaluation .subtabs {
+    gap: 0;
+  }
+  .evaluation .subtabs a {
+    padding: 0 8px;
+  }
+  /* Two tiles per row instead of a long column */
+  .eval-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .eval-tile {
+    padding: 10px 12px;
+  }
+  .eval-tile dd {
+    font-size: 1.15rem;
+  }
+  /* A category name breaks between syllables ("Lebens-mittel"), not after any letter; the icon gives way to it */
+  .eval-table .history-category-name {
+    overflow-wrap: normal;
+    hyphens: auto;
+  }
+  .eval-table .history-category-name .category-icon {
+    display: none;
+  }
+  .category-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .date-first td:first-child {
+    width: 5.5rem;
   }
   .plan-actual li {
     grid-template-columns: 1fr auto;

@@ -212,7 +212,9 @@ export function FlowSankey({ total, sources, groups, label, empty }: SankeyProps
       links.push({ source: at, target: nodes.length - 1, value: child.value })
     }
   }
-  const height = Math.max(260, (nodes.length - (withSources ? sources.length : 0)) * 26, sources.length * 30)
+  // Room for every label: the right column holds all parts, so its count sets the height (labels at least 18 px apart)
+  const parts = flows.reduce((sum, flow) => sum + flow.children.filter((c) => c.value > 0).length, 0)
+  const height = Math.max(260, (parts + flows.length) * 22, flows.length * 40, sources.length * 34)
   return (
     <div className="plan-sankey" role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={height}>
@@ -220,7 +222,7 @@ export function FlowSankey({ total, sources, groups, label, empty }: SankeyProps
           data={{ nodes, links }}
           node={(props: SankeyNodeProps) => <Node {...props} />}
           link={(props: SankeyLinkProps) => <Link {...props} />}
-          nodePadding={12}
+          nodePadding={18}
           nodeWidth={12}
           // Fixed order without crossings; "Nicht verplant" stays next to the groups instead of moving to the right edge
           sort={false}
@@ -228,7 +230,7 @@ export function FlowSankey({ total, sources, groups, label, empty }: SankeyProps
           align="left"
           margin={{ top: withSources ? 24 : 8, right: 190, bottom: 8, left: withSources ? 210 : 140 }}
         >
-          <Tooltip formatter={(value) => formatEuro(Number(value))} />
+          <Tooltip separator=": " formatter={(value) => formatEuro(Number(value))} />
         </Sankey>
       </ResponsiveContainer>
     </div>

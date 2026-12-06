@@ -24,6 +24,8 @@ import {
   formatWholeNumber,
   shiftMonth,
 } from '../../format'
+import { TOOLTIP, valueAxis } from './chart'
+import { ROUTES } from '../../router'
 import { Card, MonthLabel, Tile } from './common'
 
 /** R43, R44: the Rückblick of the chosen period. */
@@ -148,8 +150,9 @@ function MonthByMonth({ data }: { data: EvaluationData }) {
           <BarChart data={data.history} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="month" tickFormatter={formatMonthShort} fontSize={12} />
-            <YAxis tickFormatter={formatWholeNumber} fontSize={12} width={56} />
+            <YAxis {...valueAxis(data.history.flatMap((m) => [m.income, m.expenses]))} tickFormatter={formatWholeNumber} fontSize={12} width={56} />
             <Tooltip
+              {...TOOLTIP}
               formatter={(value) => formatEuro(Number(value))}
               labelFormatter={(label) => formatMonth(String(label))}
               cursor={{ fill: 'var(--surface-3)', opacity: 0.6 }}
@@ -216,6 +219,17 @@ function PlanAndActual({ data, stage }: { data: EvaluationData; stage: IstStage 
     },
     { label: 'Sparen', area: plan.saving, color: 'var(--saving)', text: 'wie geplant gespart', higherIsBetter: true },
   ]
+  // Without any plan there is nothing to compare: a hint instead of rows with "Plan 0,00 €"
+  if (rows.every(({ area }) => area.plan === 0)) {
+    return (
+      <Card title="Plan und Ist" note="Wie nah du im Schnitt an deinem Plan liegst.">
+        <p className="hint">
+          In diesem Zeitraum war noch nichts geplant. Sobald du in der <a href={ROUTES.planning}>Planung</a> Einkommen
+          und Kosten einträgst, siehst du hier, wie nah du daran liegst.
+        </p>
+      </Card>
+    )
+  }
   return (
     <Card title="Plan und Ist" note="Wie nah du im Schnitt an deinem Plan liegst.">
       <ul className="plan-actual">
@@ -285,8 +299,8 @@ function Accounts({ data }: { data: EvaluationData }) {
           <LineChart data={data.history} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="month" tickFormatter={formatMonthShort} fontSize={12} />
-            <YAxis tickFormatter={formatWholeNumber} fontSize={12} width={56} />
-            <Tooltip formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => formatMonth(String(label))} />
+            <YAxis {...valueAxis(data.history.map((m) => m.balance))} tickFormatter={formatWholeNumber} fontSize={12} width={56} />
+            <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => formatMonth(String(label))} />
             <Line dataKey="balance" name="Summe der Konten" stroke="var(--primary)" strokeWidth={2} dot={{ r: 3 }} />
           </LineChart>
         </ResponsiveContainer>
@@ -295,7 +309,7 @@ function Accounts({ data }: { data: EvaluationData }) {
         <thead>
           <tr>
             <th>Konto</th>
-            <th className="number">Ende {formatMonthShort(shiftMonth(first, -1))}</th>
+            <th className="number optional">Ende {formatMonthShort(shiftMonth(first, -1))}</th>
             <th className="number">Ende {formatMonthShort(last)}</th>
             <th className="number">Veränderung</th>
           </tr>
@@ -304,11 +318,11 @@ function Accounts({ data }: { data: EvaluationData }) {
           {data.accounts.map((account) => (
             <tr key={account.id}>
               <td>{account.name}</td>
-              <td className="number">{formatAmount(account.start)}</td>
-              <td className="number">{formatAmount(account.end)}</td>
-              <td className={`number${account.change < 0 ? ' negative' : account.change > 0 ? ' positive' : ''}`}>
+              <td className="number nowrap optional">{formatEuro(account.start)}</td>
+              <td className="number nowrap">{formatEuro(account.end)}</td>
+              <td className={`number nowrap${account.change < 0 ? ' negative' : account.change > 0 ? ' positive' : ''}`}>
                 {account.change > 0 ? '+' : account.change < 0 ? '−' : ''}
-                {formatAmount(Math.abs(account.change))}
+                {formatEuro(Math.abs(account.change))}
               </td>
             </tr>
           ))}
@@ -334,16 +348,16 @@ function insightText(i: Insight): InsightText {
       return {
         title: 'Sparquote',
         value: formatPercent(i.share),
-        line: `du hast in ${i.count} von ${i.count2} Monaten gespart`,
+        line: `in ${i.count} von ${i.count2} Monaten gespart`,
         note: `Ø ${euro(i.amount)} im Monat, zusammen ${euro(i.amount2)}`,
         formula: 'Ø gespart ÷ Ø Einnahmen',
       }
     case 'FIXED_SHARE':
       return {
         title: 'Fixkosten',
-        value: `${formatPercent(i.share)} deines Einkommens`,
-        line: `Ø ${euro(i.amount)} im Monat sind fest verplant`,
-        note: 'Miete, Versicherungen, Abos und alles mit Termin',
+        value: formatPercent(i.share),
+        line: `deines Einkommens, Ø ${euro(i.amount)} im Monat`,
+        note: 'fest verplant: Miete, Versicherungen, Abos und alles mit Termin',
         formula: 'Ø Fixkosten ÷ Ø Einnahmen',
       }
     case 'MOST_EXPENSIVE_MONTH':
@@ -351,7 +365,7 @@ function insightText(i: Insight): InsightText {
         title: 'Teuerster Monat',
         value: i.month ? formatMonth(i.month) : '–',
         line: `${euro(i.amount)} Ausgaben`,
-        note: i.month2 ? `sparsamster: ${formatMonth(i.month2)} mit ${euro(i.amount2)}` : '',
+        note: i.month2 ? `Sparsamster: ${formatMonth(i.month2)} mit ${euro(i.amount2)}` : '',
         formula: 'Monat mit der höchsten Summe der Ausgaben',
       }
     case 'FIXED_INCREASE':
@@ -365,8 +379,8 @@ function insightText(i: Insight): InsightText {
     case 'VARIABLE_VS_BUDGETS':
       return {
         title: 'Variabel ausgegeben',
-        value: `${formatPercent(i.share)} deiner Budgets`,
-        line: `Ø ${euro(i.amount)} von ${euro(i.amount2)} im Monat`,
+        value: formatPercent(i.share),
+        line: `deiner Budgets, Ø ${euro(i.amount)} von ${euro(i.amount2)} im Monat`,
         note: `in ${i.count} von ${i.count2} Monaten unter der Summe der Budgets`,
         formula: 'Ø variable Kosten ÷ Ø Summe der Budgets',
       }

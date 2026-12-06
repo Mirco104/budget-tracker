@@ -19,6 +19,7 @@ import {
   formatWholeNumber,
 } from '../../format'
 import { rhythmLabel } from '../../labels'
+import { TOOLTIP, valueAxis } from './chart'
 import { Card, MonthLabel, NextStageHint, Tile } from './common'
 
 /** R42: the plan of the current month, per year, the next 12 months and the costs that do not come every month. */
@@ -92,8 +93,8 @@ function YearTable({ data }: { data: PlanYearData }) {
           <thead>
             <tr>
               <th>Kategorie</th>
-              <th className="number">im Monat (€)</th>
-              <th className="number">im Jahr (€)</th>
+              <th className="number">Im Monat (€)</th>
+              <th className="number">Im Jahr (€)</th>
               <th className="optional">Anteil am Einkommen</th>
             </tr>
           </thead>
@@ -112,7 +113,7 @@ function YearTable({ data }: { data: PlanYearData }) {
                         </span>
                       </button>
                       <span className="row-note">
-                        {category.items.length} {category.items.length === 1 ? 'Posten' : 'Posten'}
+                        {category.items.length} Posten
                       </span>
                     </th>
                     <td className="number">{formatAmount(category.monthly)}</td>
@@ -163,46 +164,53 @@ function ForecastCard({ data }: { data: PlanYearData }) {
       title="Die nächsten 12 Monate"
       note="Geplante Einnahmen und alles, was rausgeht: Fixkosten an ihren Terminen, Budgets und Sparen. Die Spitzen sind Kosten, die nicht jeden Monat kommen."
     >
-      <div className="history-chart" role="img" aria-label="Diagramm geplante Einnahmen und Ausgaben der nächsten 12 Monate">
-        <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={data.forecast} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="month" tickFormatter={formatMonthShort} fontSize={12} />
-            <YAxis tickFormatter={formatWholeNumber} fontSize={12} width={56} />
-            <Tooltip
-              formatter={(value) => formatEuro(Number(value))}
-              labelFormatter={(label) => formatMonth(String(label))}
-              cursor={{ fill: 'var(--surface-3)', opacity: 0.6 }}
-            />
-            <Legend itemSorter={null} />
-            <Bar dataKey="plannedIncome" name="Einnahmen" fill="var(--income)" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="plannedOut" name="Ausgaben und Sparen" fill="var(--plan-fixed)" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
-      <details className="eval-details">
-        <summary>Als Tabelle</summary>
-        <table className="history" aria-label="Die nächsten 12 Monate">
-          <thead>
-            <tr>
-              <th>Monat</th>
-              <th className="number">Einnahmen (€)</th>
-              <th className="number">Ausgaben und Sparen (€)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.forecast.map((m) => (
-              <tr key={m.month}>
-                <th scope="row">
-                  <MonthLabel month={m.month} />
-                </th>
-                <td className="number">{formatAmount(m.plannedIncome)}</td>
-                <td className="number">{formatAmount(m.plannedOut)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+      {data.forecast.every((m) => m.plannedIncome === 0 && m.plannedOut === 0) ? (
+        <p className="hint">Noch nichts geplant.</p>
+      ) : (
+        <>
+          <div className="history-chart" role="img" aria-label="Diagramm geplante Einnahmen und Ausgaben der nächsten 12 Monate">
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={data.forecast} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="month" tickFormatter={formatMonthShort} fontSize={12} />
+                <YAxis {...valueAxis(data.forecast.flatMap((m) => [m.plannedIncome, m.plannedOut]))} tickFormatter={formatWholeNumber} fontSize={12} width={56} />
+                <Tooltip
+                  {...TOOLTIP}
+                  formatter={(value) => formatEuro(Number(value))}
+                  labelFormatter={(label) => formatMonth(String(label))}
+                  cursor={{ fill: 'var(--surface-3)', opacity: 0.6 }}
+                />
+                <Legend itemSorter={null} />
+                <Bar dataKey="plannedIncome" name="Einnahmen" fill="var(--income)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="plannedOut" name="Ausgaben und Sparen" fill="var(--plan-fixed)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <details className="eval-details">
+            <summary>Als Tabelle</summary>
+            <table className="history" aria-label="Die nächsten 12 Monate">
+              <thead>
+                <tr>
+                  <th>Monat</th>
+                  <th className="number">Einnahmen (€)</th>
+                  <th className="number">Ausgaben und Sparen (€)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.forecast.map((m) => (
+                  <tr key={m.month}>
+                    <th scope="row">
+                      <MonthLabel month={m.month} />
+                    </th>
+                    <td className="number">{formatAmount(m.plannedIncome)}</td>
+                    <td className="number">{formatAmount(m.plannedOut)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        </>
+      )}
     </Card>
   )
 }
@@ -246,10 +254,10 @@ function Reserves({ data }: { data: ReserveData }) {
         <thead>
           <tr>
             <th>Posten</th>
-            <th>fällig</th>
+            <th>Fällig</th>
             <th className="number">Betrag (€)</th>
-            <th className="number optional">pro Monat (€)</th>
-            <th className="reserve-progress">zurückgelegt</th>
+            <th className="number optional">Pro Monat (€)</th>
+            <th className="reserve-progress">Zurückgelegt</th>
           </tr>
         </thead>
         <tbody>
