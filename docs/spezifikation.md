@@ -1442,8 +1442,8 @@ Mit dem Nutzer abgestimmt am 05. und 06.12.2026 über ein klickbares Mockup (dre
 | GET | `/api/evaluation?from=&to=` | Rückblick und Kategorien (R43, R44, R46); ohne Parameter die 12 Monate vor `H`, Prüfung wie `/api/history` (400) |
 | GET | `/api/evaluation/spending?from=&to=&compare=` | Ausgaben (R45); `compare` ein gezählter Monat des Zeitraums, ohne ihn `H` |
 | GET | `/api/evaluation/bookings?from=&to=&category=&kind=` | die 8 neuesten Buchungen einer Rechenkategorie (`category` Id oder `none` für ohne Kategorie, `kind` `expense` oder `income`) und ihre Zahl (R46) |
-| GET | `/api/evaluation/plan` | Plan aufs Jahr gerechnet (R42) |
-| GET | `/api/reserves` | wie bisher, dazu `reserveTotal` und je Monat `plannedIncome` und `plannedOut` (R42) |
+| GET | `/api/evaluation/plan` | Plan aufs Jahr gerechnet mit Anteilen der Gruppen und Summen, dazu die nächsten 12 Monate mit `plannedIncome` und `plannedOut` je Monat (R42) |
+| GET | `/api/reserves` | wie bisher, dazu `reserveTotal` (Summe der Beträge, R42) |
 
 `/api/history` bleibt unverändert.
 
@@ -1454,4 +1454,21 @@ Mit dem Nutzer abgestimmt am 05. und 06.12.2026 über ein klickbares Mockup (dre
 | 37 | Auswertung je Stufe (R41 bis R46, US46, Entscheidungen 115 bis 122): `EvaluationCalculator` und `SpendingCalculator` (Tests zuerst), Prognose in `ReserveCalculator`, Endpunkte, Unterseiten *Plan*, *Rückblick*, *Ausgaben*, *Kategorien* | Unit-, Integrations- und Frontend-Tests grün |
 
 ### 26.5 Entscheidungen beim Umsetzen (06.12.2026, ohne Rückfrage getroffen, zur Prüfung im PR)
+
+| # | Entscheidung | Grund |
+|---|---|---|
+| E1 | Die nächsten 12 Monate (geplante Einnahmen und Ausgaben) liefert `/api/evaluation/plan`, nicht `/api/reserves`; `/api/reserves` bekommt nur `reserveTotal`. Die Rechnung steht in der Klasse `PlanYear`. | Gehört zum Plan des Monats, eine Anfrage weniger; die Vorschau aus `/api/reserves` nutzen andere Seiten unverändert. |
+| E2 | `/api/evaluation/plan` liefert auch die Anteile von Fixkosten und Budgets am Einkommen, die Zahl der Budgets und die Summen im Monat und im Jahr. | Die Seite rechnet nichts (CLAUDE.md). |
+| E3 | Im Sankey des Rückblicks stehen alle Kategorien mit Ø fix > 0 und in Stufe 4 alle mit Ø variabel > 0, ohne Sammelknoten; nur Stufe 3 fasst nach sechs Gegenseiten zusammen (R45). Die Einnahmen stehen nur bei mehr als einer Kategorie einzeln links. | Wie im Sankey der Planung; Kategorien sind wenige, Gegenseiten viele. |
+| E4 | „Geld auf den Konten“ zählt nur Konten, die nicht archiviert sind. | Ein archiviertes Konto ist abgeschlossen und würde die Liste nur füllen. |
+| E5 | „Fixkosten gestiegen“ vergleicht je Posten (gleicher Schlüssel über Fassungen) den Monatsanteil im Plan des ersten und des letzten gezählten Monats; „neu oder teurer“ sind die Posten, deren Anteil gestiegen ist. „Größte Veränderung“ trägt den Unterschied mit Vorzeichen. | Genaueste Lesart von R44. |
+| E6 | In Stufe 2 zählt das variabel Ausgegebene aus den Kontoständen (R36) auch in den Vergleichsmonaten davor. | Sonst wäre der Vergleich schief. |
+| E7 | Kategorien: „Davon fix“ zeigt Ø fix in Euro statt einen Anteil, „Anteil“ ist ein Balken ohne Prozentzahl. Höchster und niedrigster Monat werden aus der Liste der Monate gewählt. | Kein Rechnen im Frontend; der Balken zeigt die Größenordnung. |
+| E8 | „Alle n Buchungen in Transaktionen ansehen“ öffnet die Transaktionen des Zeitraums ab dem ersten gezählten Monat, ohne Filter auf die Kategorie. | Die Adresse der Transaktionen kennt bisher keinen Kategorie-Filter; ein solcher wäre eine eigene Änderung. |
+| E9 | Neueste Buchungen einer Kategorie: Ausgaben sind ihre negativen, Einnahmen ihre positiven Buchungen; eine Kategorie eines anderen Nutzers im Parameter ist 404 (R15). | Einfach und eindeutig. |
+| E10 | Vergleichsmonat in „Im Lauf des Monats“: zur Wahl stehen der laufende Monat und die gezählten Monate des Zeitraums, neueste zuerst; liegt die Wahl nach einem Wechsel des Zeitraums außerhalb, gilt wieder der laufende Monat. Ein anderer Monat ist 400. | R45. |
+| E11 | Plan und Ist: Die Legende heißt „Plan, Ø der Monate“. | R43 rechnet mit dem Plan, der im jeweiligen Monat galt, nicht mit dem heutigen. |
+| E12 | Der Hinweis auf die nächste Stufe hat einen Link „Stufe ändern“ zu Einstellungen › Einrichtung. Der Text der Einstellung zur Stufe nennt nur noch Transaktionen als ausgeblendet. | R41, R39 geändert. |
+| E13 | Version 0.9.0-alpha. | 0.8.0-alpha ist schon getaggt (Betrieb, „Version“). |
+
 
