@@ -73,9 +73,28 @@ export const IMPORT_ROUTE = '#/transaktionen/import'
 /** The section "Erwartet" of the transaction list (concept 4.2). */
 export const EXPECTED_ROUTE = '#/transaktionen/erwartet'
 
-/** "#/transaktionen?von=2026-11-01&bis=2026-11-30": the transaction list with a period, e.g. after an import. */
-export function transactionsPeriodHref(from: string, to: string): string {
-  return `${ROUTES.transactions}?von=${from}&bis=${to}`
+/**
+ * A filter of the transaction list in the address bar (R46): a category id or "ohne" (R37), and the direction
+ * Einnahmen or Ausgaben.
+ */
+export interface TransactionsLinkFilter {
+  category?: number | null
+  direction?: 'income' | 'expense'
+}
+
+/**
+ * "#/transaktionen?von=2026-11-01&bis=2026-11-30": the transaction list with a period, e.g. after an import; with a
+ * filter also "&kategorie=12" (or "ohne") and "&art=ausgaben" (or "einnahmen").
+ */
+export function transactionsPeriodHref(from: string, to: string, filter?: TransactionsLinkFilter): string {
+  let href = `${ROUTES.transactions}?von=${from}&bis=${to}`
+  if (filter && filter.category !== undefined) {
+    href += `&kategorie=${filter.category === null ? 'ohne' : filter.category}`
+  }
+  if (filter?.direction) {
+    href += `&art=${filter.direction === 'income' ? 'einnahmen' : 'ausgaben'}`
+  }
+  return href
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -86,23 +105,32 @@ export function useTransactionsRoute(): {
   importPage: boolean
   expected: boolean
   period: { from: string; to: string } | null
+  /** The category filter value of the list ("without" for "ohne"), '' without */
+  category: string
+  /** The direction filter value of the list (INCOME or EXPENSE), '' without */
+  direction: string
 } {
   const hash = useHash()
+  const none = { period: null, category: '', direction: '' }
   if (hash === IMPORT_ROUTE) {
-    return { hash, importPage: true, expected: false, period: null }
+    return { hash, importPage: true, expected: false, ...none }
   }
   if (hash === EXPECTED_ROUTE) {
-    return { hash, importPage: false, expected: true, period: null }
+    return { hash, importPage: false, expected: true, ...none }
   }
   const query = hash.split('?')[1]
   if (!query) {
-    return { hash, importPage: false, expected: false, period: null }
+    return { hash, importPage: false, expected: false, ...none }
   }
   const params = new URLSearchParams(query)
   const from = params.get('von') ?? ''
   const to = params.get('bis') ?? ''
   const period = ISO_DATE.test(from) && ISO_DATE.test(to) && from <= to ? { from, to } : null
-  return { hash, importPage: false, expected: false, period }
+  const rawCategory = params.get('kategorie') ?? ''
+  const category = rawCategory === 'ohne' ? 'without' : /^\d+$/.test(rawCategory) ? rawCategory : ''
+  const art = params.get('art')
+  const direction = art === 'einnahmen' ? 'INCOME' : art === 'ausgaben' ? 'EXPENSE' : ''
+  return { hash, importPage: false, expected: false, period, category, direction }
 }
 
 /** The sub page of the Auswertung in the address bar; null when none is chosen (the stage picks one, R41). */

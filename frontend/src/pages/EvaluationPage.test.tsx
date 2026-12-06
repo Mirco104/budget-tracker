@@ -332,7 +332,7 @@ describe('EvaluationPage', () => {
     expect(missed).toHaveClass('negative')
     expect(screen.getByText('1 von 2 Monaten unter den Budgets')).toBeInTheDocument()
     const accounts = screen.getByRole('table', { name: 'Konten' })
-    expect(within(accounts).getByText('+1.400,00')).toBeInTheDocument()
+    expect(within(accounts).getByText('+1.400,00 €')).toBeInTheDocument()
   })
 
   it('names the change against the months before', async () => {
@@ -357,10 +357,10 @@ describe('EvaluationPage', () => {
     renderPage(4)
 
     expect(await screen.findByText('Gut zu wissen')).toBeInTheDocument()
-    expect(screen.getByText('du hast in 2 von 2 Monaten gespart')).toBeInTheDocument()
+    expect(screen.getByText('in 2 von 2 Monaten gespart')).toBeInTheDocument()
     const cards = screen.getByRole('list', { name: 'Gut zu wissen' })
     expect(within(cards).getByText('November 2026')).toBeInTheDocument()
-    expect(screen.getByText('sparsamster: Oktober 2026 mit 1.800,00 €')).toBeInTheDocument()
+    expect(screen.getByText('Sparsamster: Oktober 2026 mit 1.800,00 €')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Erklärung: Sparquote' }))
     expect(screen.getByRole('tooltip')).toHaveTextContent('Ø gespart ÷ Ø Einnahmen')
   })
@@ -393,7 +393,7 @@ describe('EvaluationPage', () => {
     expect(screen.getByText('Median 40,00 €')).toBeInTheDocument()
     expect(within(screen.getByRole('table', { name: 'Gegenseiten' })).getByText('Supermarkt Nord')).toBeInTheDocument()
     // Stage 3 has no category column
-    expect(screen.queryByText('meist')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: 'Gegenseiten' })).queryByText('Kategorie')).not.toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Größte Einzelausgaben' })).toBeInTheDocument()
     expect(screen.getByText(/Mit Kategorien an deinen Buchungen \(Stufe 4\)/)).toBeInTheDocument()
 
@@ -420,7 +420,7 @@ describe('EvaluationPage', () => {
     expect(await within(table).findByText('Supermarkt Nord')).toBeInTheDocument()
     expect(within(table).getByText('Alle 9 Buchungen in Transaktionen ansehen →')).toHaveAttribute(
       'href',
-      '#/transaktionen?von=2026-10-01&bis=2026-11-30',
+      '#/transaktionen?von=2026-10-01&bis=2026-11-30&kategorie=7&art=ausgaben',
     )
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/evaluation/bookings?from=2025-12&to=2026-11&category=7&kind=expense',
@@ -437,6 +437,28 @@ describe('EvaluationPage', () => {
 
     expect(screen.getByText('Einnahmen je Kategorie')).toBeInTheDocument()
     expect(within(screen.getByRole('table', { name: 'Kategorien' })).getByText('Gehalt/Lohn (netto)')).toBeInTheDocument()
+  })
+
+  // R46: an income category opens like an expense category, with the link into Transaktionen filtered on it
+  it('opens an income category with its bookings and the filtered link', async () => {
+    window.location.hash = '#/auswertung/kategorien'
+    const fetchMock = renderPage(4)
+
+    await screen.findByRole('table', { name: 'Kategorien' })
+    fireEvent.click(screen.getByRole('button', { name: 'Einnahmen' }))
+    const table = screen.getByRole('table', { name: 'Kategorien' })
+    fireEvent.click(within(table).getByRole('button', { name: /Gehalt\/Lohn/ }))
+
+    expect(await within(table).findByText('Alle 9 Buchungen in Transaktionen ansehen →')).toHaveAttribute(
+      'href',
+      '#/transaktionen?von=2026-10-01&bis=2026-11-30&kategorie=15&art=einnahmen',
+    )
+    // Without sign like the sums of the table
+    expect(within(table).getByText('80,00 €')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/evaluation/bookings?from=2025-12&to=2026-11&category=15&kind=income',
+      expect.anything(),
+    )
   })
 
   // R41: the period stays while switching between the sub pages

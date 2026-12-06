@@ -19,6 +19,7 @@ import { Loading } from '../../components/ui/Loading'
 import { Segmented } from '../../components/ui/Segmented'
 import { formatAmount, formatDate, formatEuro, formatMonth, formatMonthShort, formatWholeNumber } from '../../format'
 import { transactionsPeriodHref } from '../../router'
+import { TOOLTIP, valueAxis } from './chart'
 import { Card } from './common'
 import type { MonthPeriod } from './periodChoice'
 
@@ -42,7 +43,7 @@ export function CategoriesTab({ data, period }: { data: EvaluationData; period: 
   return (
     <Card
       title={side === 'expense' ? 'Ausgaben je Kategorie' : 'Einnahmen je Kategorie'}
-      note={`${n === 1 ? '1 Monat' : `${n} Monate`} · Fixkosten und variable Kosten zusammen · Unterkategorien zählen bei ihrer Kategorie mit · Klick auf eine Kategorie zeigt sie im Detail`}
+      note={`${n === 1 ? '1 Monat' : `${n} Monate`}${side === 'expense' ? ' · Fixkosten und variable Kosten zusammen' : ''} · Unterkategorien zählen bei ihrer Kategorie mit · Klick auf eine Kategorie zeigt sie im Detail`}
       action={
         <Segmented
           label="Art"
@@ -69,9 +70,9 @@ export function CategoriesTab({ data, period }: { data: EvaluationData; period: 
               <th className="number">Ø pro Monat (€)</th>
               <th className="optional">Anteil</th>
               <th className="number optional" title="Ø pro Monat ggü. dem Ø der gleich vielen Monate davor">
-                ggü. davor
+                Ggü. davor
               </th>
-              {side === 'expense' && <th className="number optional">im Budget</th>}
+              {side === 'expense' && <th className="number optional">Im Budget</th>}
             </tr>
           </thead>
           <tbody>
@@ -192,40 +193,47 @@ function CategoryDetail({ line, side, period }: { line: EvaluationCategory; side
           </div>
         )}
       </dl>
-      <CategoryChart line={line} />
+      <CategoryChart line={line} side={side} />
       <Bookings line={line} side={side} period={period} />
     </div>
   )
 }
 
-function CategoryChart({ line }: { line: EvaluationCategory }) {
+function CategoryChart({ line, side }: { line: EvaluationCategory; side: Side }) {
   const withBudget = line.months.some((m) => m.budget !== null)
+  // Income in petrol, expenses in blue (CLAUDE.md colors)
+  const color = side === 'income' ? 'var(--income)' : 'var(--plan-budget)'
   return (
     <div className="history-chart small" role="img" aria-label={`Diagramm ${line.name} je Monat`}>
       <ResponsiveContainer width="100%" height={180}>
         <ComposedChart data={line.months} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
           <XAxis dataKey="month" tickFormatter={formatMonthShort} fontSize={12} />
-          <YAxis tickFormatter={formatWholeNumber} fontSize={12} width={56} />
-          <Tooltip formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => formatMonth(String(label))} />
+          <YAxis
+            {...valueAxis(line.months.flatMap((m) => [m.amount, m.budget]))}
+            tickFormatter={formatWholeNumber}
+            fontSize={12}
+            width={56}
+          />
+          <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => formatMonth(String(label))} />
           <Bar dataKey="amount" name="Betrag" radius={[4, 4, 0, 0]}>
             {line.months.map((m) => (
               <Cell
                 key={m.month}
                 // R46: a month whose variable part is over its budget in orange
-                fill={m.budget !== null && m.variable !== null && m.variable > m.budget ? 'var(--warn)' : 'var(--plan-budget)'}
+                fill={m.budget !== null && m.variable !== null && m.variable > m.budget ? 'var(--warn)' : color}
               />
             ))}
           </Bar>
           {withBudget && (
-            <Line type="stepAfter" dataKey="budget" name="Budget" stroke="var(--plan-fixed)" strokeDasharray="4 4" dot={false} connectNulls={false} />
+            <Line type="stepAfter" dataKey="budget" name="Budget" stroke="var(--ink)" strokeWidth={1.5} strokeDasharray="5 4" dot={false} connectNulls={false} />
           )}
           <ReferenceLine y={line.average} stroke="var(--muted)" label={{ value: 'Ø', position: 'insideTopLeft', fontSize: 11 }} />
         </ComposedChart>
       </ResponsiveContainer>
       <p className="eval-legend">
         <span>
-          <i style={{ background: 'var(--plan-budget)' }} />
+          <i style={{ background: color }} />
           Betrag im Monat
         </span>
         {withBudget && (
@@ -259,7 +267,7 @@ function Bookings({ line, side, period }: { line: EvaluationCategory; side: Side
       <h4 className="category-bookings-title">
         Buchungen <span className="hint">{data.count} im Zeitraum, neueste zuerst</span>
       </h4>
-      <table className="history" aria-label={`Buchungen ${line.name}`}>
+      <table className="history date-first" aria-label={`Buchungen ${line.name}`}>
         <tbody>
           {data.bookings.map((b) => (
             <tr key={b.id}>
@@ -268,14 +276,24 @@ function Bookings({ line, side, period }: { line: EvaluationCategory; side: Side
                 {b.counterparty || b.description}
                 {b.fix && <span className="badge">fix</span>}
               </td>
-              <td className="number">{formatEuro(b.amount)}</td>
+              {/* Without sign like the sums of the table: the side says whether it is income or expense */}
+              <td className="number nowrap">{formatEuro(Math.abs(b.amount))}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {data.count > data.bookings.length && (
-        <a className="more-link" href={transactionsPeriodHref(`${first}-01`, `${period.to}-${String(lastDay).padStart(2, '0')}`)}>
-          Alle {data.count} Buchungen in Transaktionen ansehen →
+      {data.count > 0 && (
+        // R46: Transaktionen with the period, the category (or "Ohne Kategorie") and Einnahmen or Ausgaben
+        <a
+          className="more-link"
+          href={transactionsPeriodHref(`${first}-01`, `${period.to}-${String(lastDay).padStart(2, '0')}`, {
+            category: line.id,
+            direction: side,
+          })}
+        >
+          {data.count > data.bookings.length
+            ? `Alle ${data.count} Buchungen in Transaktionen ansehen →`
+            : 'In Transaktionen ansehen →'}
         </a>
       )}
     </>
