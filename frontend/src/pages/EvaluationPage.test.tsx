@@ -1,121 +1,235 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ForecastMonth, HistoryData, HistoryMonth, ReserveData } from '../api/types'
+import type {
+  EvaluationData,
+  EvaluationMonth,
+  IstStage,
+  Plan,
+  PlanYearData,
+  ReserveData,
+  SpendingData,
+} from '../api/types'
 import { EvaluationPage } from './EvaluationPage'
 
-const forecastMonths = ['2026-11', '2026-12', '2027-01', '2027-02', '2027-03', '2027-04',
-  '2027-05', '2027-06', '2027-07', '2027-08', '2027-09', '2027-10']
+// Fictional values (spec section 12), shaped like the backend responses. Today is 5 December 2026.
 
-// Fictional values of fixture F1 (spec section 12), shaped like the backend response.
-const salary = { id: 15, name: 'Gehalt/Lohn (netto)', icon: 'wallet', amount: 3000 }
-const months: HistoryMonth[] = ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07',
-  '2026-08', '2026-09'].map((month) =>
-  month === '2026-09'
-    ? {
-        month,
-        income: 3000,
-        expenses: 1914,
-        surplus: 1086,
-        incomeCategories: [salary],
-        expenseCategories: [
-          { id: 1, name: 'Wohnen', icon: 'home', amount: 900 },
-          { id: 7, name: 'Lebensmittel', icon: 'cart', amount: 999 },
-          { id: 8, name: 'Freizeit', icon: 'music', amount: 15 },
-        ],
-      }
-    : { month, income: 3000, expenses: 915, surplus: 2085, incomeCategories: [], expenseCategories: [] },
-)
-
-const history: HistoryData = {
-  from: '2025-11',
-  to: '2026-10',
-  months: 9,
-  averageIncome: 3000,
-  averageExpenses: 1026,
-  averageSurplus: 1974,
-  total: { income: 27000, expenses: 9234, surplus: 17766 },
-  history: months,
-  incomeByCategory: [{ id: 15, name: 'Gehalt/Lohn (netto)', icon: 'wallet', total: 3000, average: 333.33, monthsWithAmount: 1 }],
-  expensesByCategory: [
-    { id: 7, name: 'Lebensmittel', icon: 'cart', total: 999, average: 111, monthsWithAmount: 1 },
-    { id: 1, name: 'Wohnen', icon: 'home', total: 900, average: 100, monthsWithAmount: 1 },
-    { id: 8, name: 'Freizeit', icon: 'music', total: 15, average: 1.67, monthsWithAmount: 1 },
-  ],
-}
-
-const emptyHistory: HistoryData = {
-  from: '2025-11',
-  to: '2026-10',
-  months: 0,
+const plan: Plan = {
+  month: '2026-12',
+  income: 3000,
+  fixed: 1200,
+  budgets: 800,
+  saving: 300,
+  unplanned: 700,
+  savingRate: 10,
+  planTotal: 2000,
   averageIncome: null,
-  averageExpenses: null,
-  averageSurplus: null,
-  total: null,
-  history: [],
-  incomeByCategory: [],
-  expensesByCategory: [],
-}
-
-const outlook: ReserveData = {
-  month: '2026-11',
-  monthlyReserve: 20,
-  reserveBalance: 20,
-  reserves: [
-    { itemId: 2, description: 'Haftpflicht', categoryName: 'Versicherungen', amount: 240, rhythmUnit: 'MONTH', rhythmCount: 12, nextDate: '2027-10-15', monthly: 20, saved: 20, ratesLeft: 11 },
+  minimumIncome: null,
+  averageMonths: 0,
+  categories: [
+    { group: 'FIXED', categoryId: 1, categoryName: 'Wohnen', total: 1200 },
+    { group: 'BUDGET', categoryId: 7, categoryName: 'Lebensmittel', total: 800 },
   ],
-  forecast: forecastMonths.map((month, i): ForecastMonth =>
-    i === 0
-      ? {
-          month,
-          total: 1100,
-          fromReserves: 0,
-          entries: [
-            { kind: 'PLANNED', id: null, itemId: 1, description: 'Miete', date: '2026-11-01', amount: 900, fromReserves: false },
-            { kind: 'SINGLE', id: 7, itemId: null, description: 'Strom', date: '2026-11-02', amount: 200, fromReserves: false },
-          ],
-        }
-      : i === 11
-        ? {
-            month,
-            total: 1155,
-            fromReserves: 240,
-            entries: [
-              { kind: 'PLANNED', id: null, itemId: 2, description: 'Haftpflicht', date: '2027-10-15', amount: 240, fromReserves: true },
-            ],
-          }
-        : { month, total: 915, fromReserves: 0, entries: [] },
-  ),
+  items: [],
 }
 
-// Fictional: two rare expenses, the next one due in two months, one due this month
-const twoReserves: ReserveData = {
-  ...outlook,
-  monthlyReserve: 58.36,
-  reserveBalance: 338.36,
+const planYear: PlanYearData = {
+  month: '2026-12',
+  income: 3000,
+  fixedShare: 40,
+  budgetShare: 26.7,
+  budgetCount: 1,
+  monthly: 2000,
+  yearly: 24000,
+  categories: [
+    {
+      id: 1,
+      name: 'Wohnen',
+      icon: 'home',
+      monthly: 1200,
+      yearly: 14400,
+      share: 40,
+      items: [
+        { id: 11, name: 'Miete', amount: 1100, rhythmUnit: 'MONTH', rhythmCount: 1, monthly: 1100, yearly: 13200 },
+        { id: 12, name: 'Hausrat', amount: 1200, rhythmUnit: 'MONTH', rhythmCount: 12, monthly: 100, yearly: 1200 },
+      ],
+    },
+    {
+      id: 7,
+      name: 'Lebensmittel',
+      icon: 'cart',
+      monthly: 800,
+      yearly: 9600,
+      share: 26.7,
+      items: [{ id: 13, name: 'Lebensmittel', amount: 800, rhythmUnit: null, rhythmCount: null, monthly: 800, yearly: 9600 }],
+    },
+  ],
+  forecast: Array.from({ length: 12 }, (_, i) => ({
+    month: `${i === 0 ? 2026 : 2027}-${String(i === 0 ? 12 : i).padStart(2, '0')}`,
+    plannedIncome: 3000,
+    plannedOut: 2300,
+  })),
+}
+
+const reserves: ReserveData = {
+  month: '2026-12',
+  monthlyReserve: 100,
+  reserveBalance: 400,
+  reserveTotal: 1200,
   reserves: [
-    { itemId: 4, description: 'Grundsteuer', categoryName: 'Wohnen', amount: 60, rhythmUnit: 'MONTH', rhythmCount: 3, nextDate: '2026-11-15', monthly: 20, saved: 60, ratesLeft: 0 },
-    { itemId: 3, description: 'Rundfunkbeitrag', categoryName: 'Wohnen', amount: 55.08, rhythmUnit: 'MONTH', rhythmCount: 3, nextDate: '2027-01-15', monthly: 18.36, saved: 18.36, ratesLeft: 2 },
-    { itemId: 2, description: 'Kfz-Versicherung', categoryName: 'Mobilität', amount: 480, rhythmUnit: 'MONTH', rhythmCount: 12, nextDate: '2027-03-15', monthly: 40, saved: 440, ratesLeft: 1 },
+    {
+      itemId: 12,
+      description: 'Hausrat',
+      categoryName: 'Wohnen',
+      amount: 1200,
+      rhythmUnit: 'MONTH',
+      rhythmCount: 12,
+      nextDate: '2027-08-01',
+      monthly: 100,
+      saved: 400,
+      ratesLeft: 8,
+    },
+  ],
+  forecast: [],
+}
+
+function month(m: string, values: Partial<EvaluationMonth> = {}): EvaluationMonth {
+  return { month: m, income: 3000, expenses: 1800, fixed: 1200, variable: 600, saving: 300, rest: 900, balance: 5000, ...values }
+}
+
+const evaluation: EvaluationData = {
+  from: '2025-12',
+  to: '2026-11',
+  months: 2,
+  requestedMonths: 12,
+  averages: { income: 3000, expenses: 1900, fixed: 1200, variable: 700, saving: 300, rest: 800, savingRate: 10 },
+  previous: null,
+  history: [month('2026-10'), month('2026-11', { expenses: 2000, variable: 800, rest: 700, balance: 5700 })],
+  plan: {
+    income: { plan: 3000, actual: 3000, monthsInPlan: 2, missed: false, difference: 0 },
+    fixed: { plan: 1200, actual: 1200, monthsInPlan: 2, missed: false, difference: 0 },
+    variable: { plan: 608, actual: 700, monthsInPlan: 1, missed: true, difference: 92 },
+    saving: { plan: 300, actual: 300, monthsInPlan: 2, missed: false, difference: 0 },
+  },
+  accounts: [{ id: 1, name: 'Girokonto', start: 4300, end: 5700, change: 1400 }],
+  flows: {
+    income: [{ name: 'Gehalt/Lohn (netto)', average: 3000 }],
+    fixed: [{ name: 'Wohnen', average: 1200 }],
+    variable: [{ name: 'Lebensmittel', average: 700 }],
+  },
+  income: [
+    {
+      id: 15,
+      name: 'Gehalt/Lohn (netto)',
+      icon: 'wallet',
+      total: 6000,
+      average: 3000,
+      monthsWithAmount: 2,
+      averageFixed: null,
+      averageVariable: null,
+      change: null,
+      budgetMonths: null,
+      monthsWithBudget: null,
+      averageBudget: null,
+      months: [
+        { month: '2026-10', amount: 3000, variable: null, budget: null },
+        { month: '2026-11', amount: 3000, variable: null, budget: null },
+      ],
+    },
+  ],
+  expenses: [
+    {
+      id: 1,
+      name: 'Wohnen',
+      icon: 'home',
+      total: 2400,
+      average: 1200,
+      monthsWithAmount: 2,
+      averageFixed: 1200,
+      averageVariable: 0,
+      change: null,
+      budgetMonths: null,
+      monthsWithBudget: null,
+      averageBudget: null,
+      months: [
+        { month: '2026-10', amount: 1200, variable: 0, budget: null },
+        { month: '2026-11', amount: 1200, variable: 0, budget: null },
+      ],
+    },
+    {
+      id: 7,
+      name: 'Lebensmittel',
+      icon: 'cart',
+      total: 1400,
+      average: 700,
+      monthsWithAmount: 2,
+      averageFixed: 0,
+      averageVariable: 700,
+      change: 12,
+      budgetMonths: 1,
+      monthsWithBudget: 2,
+      averageBudget: 650,
+      months: [
+        { month: '2026-10', amount: 600, variable: 600, budget: 650 },
+        { month: '2026-11', amount: 800, variable: 800, budget: 650 },
+      ],
+    },
+  ],
+  insights: [
+    { type: 'SAVING_RATE', label: null, amount: 300, amount2: 600, share: 10, count: 2, count2: 2, month: null, month2: null, date: null, names: [] },
+    { type: 'MOST_EXPENSIVE_MONTH', label: null, amount: 2000, amount2: 1800, share: null, count: null, count2: null, month: '2026-11', month2: '2026-10', date: null, names: [] },
   ],
 }
 
-const emptyOutlook: ReserveData = {
-  month: '2026-11',
-  monthlyReserve: 0,
-  reserveBalance: 0,
-  reserves: [],
-  forecast: forecastMonths.map((month) => ({ month, total: 0, fromReserves: 0, entries: [] })),
+const spending: SpendingData = {
+  months: 2,
+  count: 3,
+  perMonth: 2,
+  total: 130,
+  average: 43.33,
+  median: 40,
+  weekdays: [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, total: day === 6 ? 90 : day === 1 ? 40 : 0, share: day === 6 ? 69.2 : day === 1 ? 30.8 : 0 })),
+  topWeekday: 6,
+  shareUntil15: 61.5,
+  counterparties: [
+    { name: 'Supermarkt Nord', count: 2, total: 120, averagePerMonth: 60, categoryName: 'Lebensmittel' },
+    { name: 'Bäckerei', count: 1, total: 10, averagePerMonth: 5, categoryName: 'Lebensmittel' },
+  ],
+  largest: [
+    { id: 3, date: '2026-11-07', amount: 80, counterparty: 'Supermarkt Nord', categoryName: 'Lebensmittel' },
+    { id: 2, date: '2026-10-05', amount: 40, counterparty: 'Supermarkt Nord', categoryName: 'Lebensmittel' },
+  ],
+  smallCount: 0,
+  smallTotal: 0,
+  course: {
+    month: '2026-12',
+    running: true,
+    budgets: 800,
+    days: Array.from({ length: 31 }, (_, i) => ({ day: i + 1, average: 2 * (i + 1), compare: i < 5 ? i : null })),
+  },
 }
 
-function renderPage(historyData: HistoryData | (() => Promise<Response>) = history, reserveData = outlook) {
+function json(body: unknown, status = 200) {
+  return Promise.resolve(new Response(JSON.stringify(body), { status }))
+}
+
+function renderPage(stage: IstStage = 4, overrides: { evaluation?: EvaluationData } = {}) {
   const fetchMock = vi.fn((url: string) => {
-    if (url.startsWith('/api/history')) {
-      return typeof historyData === 'function'
-        ? historyData()
-        : Promise.resolve(new Response(JSON.stringify(historyData), { status: 200 }))
+    if (url === '/api/auth/me') {
+      return json({ id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: stage, setupDone: true })
     }
-    return Promise.resolve(new Response(JSON.stringify(reserveData), { status: 200 }))
+    if (url.startsWith('/api/evaluation/plan')) return json(planYear)
+    if (url.startsWith('/api/evaluation/spending')) return json(spending)
+    if (url.startsWith('/api/evaluation/bookings')) {
+      return json({
+        count: 9,
+        bookings: [{ id: 5, date: '2026-11-07', description: 'Einkauf', counterparty: 'Supermarkt Nord', amount: -80, fix: false }],
+      })
+    }
+    if (url.startsWith('/api/evaluation')) return json(overrides.evaluation ?? evaluation)
+    if (url.startsWith('/api/plan')) return json(plan)
+    if (url.startsWith('/api/reserves')) return json(reserves)
+    return new Promise<Response>(() => {})
   })
   vi.stubGlobal('fetch', fetchMock)
   render(
@@ -133,14 +247,14 @@ function goTo(hash: string) {
   })
 }
 
-function tile(label: string) {
-  return screen.getByText(label, { selector: 'dt' }).nextSibling as HTMLElement
+async function nav() {
+  return screen.findByRole('navigation', { name: 'Auswertung' })
 }
 
 describe('EvaluationPage', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(2026, 10, 5))
+    vi.setSystemTime(new Date(2026, 11, 5))
     window.location.hash = '#/auswertung'
   })
 
@@ -149,328 +263,191 @@ describe('EvaluationPage', () => {
     window.location.hash = ''
   })
 
-  // Decision 29: two sub pages with their own address (US29)
-  it('has the sub pages Rückblick and Vorausschau with their own addresses', async () => {
-    renderPage()
+  // R41: every stage unlocks one more sub page; each has its own address
+  it('shows all four sub pages in stage 4 and opens the Rückblick', async () => {
+    renderPage(4)
 
-    const nav = screen.getByRole('navigation', { name: 'Auswertung' })
-    expect(within(nav).getByRole('link', { name: 'Rückblick' })).toHaveAttribute('href', '#/auswertung/rueckblick')
-    expect(within(nav).getByRole('link', { name: 'Rückblick' })).toHaveAttribute('aria-current', 'page')
-    expect(within(nav).getByRole('link', { name: 'Vorausschau' })).toHaveAttribute('href', '#/auswertung/vorausschau')
-    expect(within(nav).getByRole('link', { name: 'Kategorien' })).toHaveAttribute('href', '#/auswertung/kategorien')
-    expect(await screen.findByRole('table', { name: 'Rückblick' })).toBeInTheDocument()
+    const links = within(await nav()).getAllByRole('link')
+    expect(links.map((l) => l.textContent)).toEqual(['Plan', 'Rückblick', 'Ausgaben', 'Kategorien'])
+    expect(within(await nav()).getByRole('link', { name: 'Ausgaben' })).toHaveAttribute('href', '#/auswertung/ausgaben')
+    expect(within(await nav()).getByRole('link', { name: 'Rückblick' })).toHaveAttribute('aria-current', 'page')
+    expect(await screen.findByText('Dein durchschnittlicher Monat')).toBeInTheDocument()
   })
 
-  // R14: default the 12 months before the current month
-  it('looks back over the last 12 completed months by default', async () => {
-    const fetchMock = renderPage()
+  it('shows only the Plan in stage 1 with a hint on the next stage', async () => {
+    renderPage(1)
 
-    await screen.findByRole('table', { name: 'Rückblick' })
-    expect(fetchMock).toHaveBeenCalledWith('/api/history?from=2025-11&to=2026-10', expect.anything())
-    expect(screen.getByRole('button', { name: 'Letzte 12 Monate' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('November 2025 – Oktober 2026')).toBeInTheDocument()
-    expect(tile('Ø Einnahmen')).toHaveTextContent('3.000,00 €')
-    expect(tile('Ø Ausgaben')).toHaveTextContent('1.026,00 €')
-    expect(tile('Ø Überschuss')).toHaveTextContent('1.974,00 €')
-    // Decision 34: euros only
-    expect(screen.queryByRole('button', { name: '%' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Dein Plan aufs Jahr gerechnet')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Auswertung' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Trägst du deinen Kontostand ein \(Stufe 2\)/)).toBeInTheDocument()
   })
 
-  it('names how many months count when the first entry is later', async () => {
-    renderPage()
+  it('opens the start page when the stage does not have the chosen one', async () => {
+    window.location.hash = '#/auswertung/kategorien'
+    renderPage(2)
 
-    expect(await screen.findByText('Es zählen 9 Monate von 12, weil es erst ab Januar 2026 Einträge gibt.')).toBeInTheDocument()
+    const links = within(await nav()).getAllByRole('link')
+    expect(links.map((l) => l.textContent)).toEqual(['Plan', 'Rückblick'])
+    expect(within(await nav()).getByRole('link', { name: 'Rückblick' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it.each([
-    ['Letzte 3 Monate', '/api/history?from=2026-08&to=2026-10'],
-    ['Letzte 6 Monate', '/api/history?from=2026-05&to=2026-10'],
-    ['Jahr 2025', '/api/history?from=2025-01&to=2025-12'],
-    ['2026 bisher', '/api/history?from=2026-01&to=2026-10'],
-  ])('loads the quick choice %s', async (label, url) => {
-    const fetchMock = renderPage()
-    await screen.findByRole('table', { name: 'Rückblick' })
+  // R41: the former Vorausschau is part of the Plan
+  it('opens the Plan for the address of the former Vorausschau', async () => {
+    window.location.hash = '#/auswertung/vorausschau'
+    renderPage(3)
 
-    fireEvent.click(screen.getByRole('button', { name: label }))
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(url, expect.anything()))
-    expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(await nav()).getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('offers no "this year so far" in January', async () => {
-    vi.setSystemTime(new Date(2027, 0, 10))
-    renderPage()
+  // R42
+  it('shows the plan tiles, the year per category with its items, the next 12 months and the reserves', async () => {
+    window.location.hash = '#/auswertung/plan'
+    renderPage(4)
 
-    await screen.findByRole('table', { name: 'Rückblick' })
-    expect(screen.getByRole('button', { name: 'Jahr 2026' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '2027 bisher' })).not.toBeInTheDocument()
+    expect(await screen.findByText('40 % vom Einkommen')).toBeInTheDocument()
+    expect(screen.getByText('26,7 % in 1 Budget')).toBeInTheDocument()
+    expect(screen.getByText('Sparquote 10 %')).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: 'Plan aufs Jahr' })
+    expect(within(table).getByText('14.400,00')).toBeInTheDocument()
+    expect(within(table).queryByText('Miete')).not.toBeInTheDocument()
+    fireEvent.click(within(table).getByRole('button', { name: /Wohnen/ }))
+    expect(within(table).getByText('Miete')).toBeInTheDocument()
+    expect(within(table).getByText('1.200,00 € jährlich')).toBeInTheDocument()
+    expect(screen.getByText('Die nächsten 12 Monate')).toBeInTheDocument()
+    expect(await screen.findByText('400,00 € von 1.200,00 € zurückgelegt')).toBeInTheDocument()
+    expect(screen.getByText('Jeden Monat legst du 100,00 € dafür zurück')).toBeInTheDocument()
   })
 
-  it('looks back over a free period from month to month', async () => {
-    const fetchMock = renderPage()
-    await screen.findByRole('table', { name: 'Rückblick' })
+  // R43
+  it('shows the averages, the months, Plan und Ist with a missed area in orange and the accounts', async () => {
+    renderPage(4)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zeitraum …' }))
-    expect(screen.getByLabelText('Von')).toHaveValue('2025-11')
-    expect(screen.getByLabelText('Bis')).toHaveValue('2026-10')
-    expect(screen.getByLabelText('Bis')).toHaveAttribute('max', '2026-10')
-    fireEvent.change(screen.getByLabelText('Von'), { target: { value: '2024-01' } })
-    fireEvent.change(screen.getByLabelText('Bis'), { target: { value: '2024-12' } })
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/history?from=2024-01&to=2024-12', expect.anything()))
+    expect(await screen.findByText('Es zählen 2 Monate von 12, weil es erst ab Oktober 2026 Buchungen gibt.')).toBeInTheDocument()
+    expect(screen.getByText('Ø Einnahmen')).toBeInTheDocument()
+    expect(screen.getByText('Sparquote 10 %')).toBeInTheDocument()
+    // Without the months before there is no comparison line
+    expect(screen.queryByText(/ggü\./)).not.toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'Monat für Monat' })).toBeInTheDocument()
+    const missed = screen.getByText('92,00 € über Plan')
+    expect(missed).toHaveClass('negative')
+    expect(screen.getByText('1 von 2 Monaten unter den Budgets')).toBeInTheDocument()
+    const accounts = screen.getByRole('table', { name: 'Konten' })
+    expect(within(accounts).getByText('+1.400,00')).toBeInTheDocument()
   })
 
-  it('shows the message of a rejected period', async () => {
-    renderPage(() =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify({ status: 400, errors: [{ field: 'to', message: '„Bis“ darf nicht vor „Von“ liegen.' }] }),
-          { status: 400 },
-        ),
+  it('names the change against the months before', async () => {
+    renderPage(4, {
+      evaluation: {
+        ...evaluation,
+        previous: {
+          months: 12,
+          averages: { ...evaluation.averages!, savingRate: 8 },
+          changes: { income: 0, expenses: 5, rest: -3 },
+        },
+      },
+    })
+
+    expect(await screen.findByText('gleich wie in den 12 Monaten davor')).toBeInTheDocument()
+    expect(screen.getByText('+5 % ggü. den 12 Monaten davor')).toHaveClass('negative')
+    expect(screen.getByText('−3 % ggü. den 12 Monaten davor')).toHaveClass('negative')
+  })
+
+  // R44
+  it('words the cards of "Gut zu wissen" with their formula behind the info symbol', async () => {
+    renderPage(4)
+
+    expect(await screen.findByText('Gut zu wissen')).toBeInTheDocument()
+    expect(screen.getByText('du hast in 2 von 2 Monaten gespart')).toBeInTheDocument()
+    const cards = screen.getByRole('list', { name: 'Gut zu wissen' })
+    expect(within(cards).getByText('November 2026')).toBeInTheDocument()
+    expect(screen.getByText('sparsamster: Oktober 2026 mit 1.800,00 €')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Erklärung: Sparquote' }))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Ø gespart ÷ Ø Einnahmen')
+  })
+
+  it('explains a period without a counted month', async () => {
+    renderPage(4, {
+      evaluation: { ...evaluation, months: 0, averages: null, plan: null, history: [], accounts: [], insights: [] },
+    })
+
+    expect(await screen.findByText(/noch keinen Monat mit Buchungen/)).toBeInTheDocument()
+    expect(screen.queryByText('Dein durchschnittlicher Monat')).not.toBeInTheDocument()
+  })
+
+  it('asks for the period of the new request', async () => {
+    const fetchMock = renderPage(4)
+    await screen.findByText('Dein durchschnittlicher Monat')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Letzte 3 Monate' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/evaluation?from=2026-09&to=2026-11', expect.anything()))
+  })
+
+  // R45
+  it('shows the spending with counterparties, weekdays, the course and the largest expenses', async () => {
+    window.location.hash = '#/auswertung/ausgaben'
+    const fetchMock = renderPage(3)
+
+    expect(await screen.findByText('Samstag')).toBeInTheDocument()
+    expect(screen.getByText('69,2 % deiner variablen Ausgaben')).toBeInTheDocument()
+    expect(screen.getByText('Median 40,00 €')).toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: 'Gegenseiten' })).getByText('Supermarkt Nord')).toBeInTheDocument()
+    // Stage 3 has no category column
+    expect(screen.queryByText('meist')).not.toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'Größte Einzelausgaben' })).toBeInTheDocument()
+    expect(screen.getByText(/Mit Kategorien an deinen Buchungen \(Stufe 4\)/)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Vergleichen mit'), { target: { value: '2026-10' } })
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/evaluation/spending?from=2025-12&to=2026-11&compare=2026-10',
+        expect.anything(),
       ),
     )
-
-    expect(await screen.findByText(/„Bis“ darf nicht vor „Von“ liegen\./)).toBeInTheDocument()
   })
 
-  it('shows a chart and a table per month with Ø and total', async () => {
-    renderPage()
-
-    expect(await screen.findByRole('img', { name: 'Diagramm Einnahmen und Ausgaben je Monat' })).toBeInTheDocument()
-    const table = screen.getByRole('table', { name: 'Rückblick' })
-    const rows = within(table).getAllByRole('row')
-    // header, 9 months, Ø, Gesamt
-    expect(rows).toHaveLength(12)
-    expect(within(table).getByRole('row', { name: /^Ø/ })).toHaveTextContent('3.000,001.026,001.974,00')
-    expect(within(table).getByRole('row', { name: /Gesamt/ })).toHaveTextContent('27.000,009.234,0017.766,00')
-  })
-
-  // US13: a month opens with its income and expenses per category, with icon
-  it('opens a month with its categories and icons', async () => {
-    renderPage()
-    const table = await screen.findByRole('table', { name: 'Rückblick' })
-
-    const september = within(table).getByRole('button', { name: /September 2026/ })
-    expect(september).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(september)
-
-    expect(september).toHaveAttribute('aria-expanded', 'true')
-    const wohnen = within(table).getByText('Wohnen').closest('tr') as HTMLElement
-    expect(wohnen).toHaveTextContent('900,00')
-    expect(wohnen.querySelector('.category-icon')).toHaveAttribute('data-icon', 'home')
-    expect(within(table).getByText('Gehalt/Lohn (netto)').closest('tr')).toHaveTextContent('3.000,00')
-
-    fireEvent.click(september)
-    expect(within(table).queryByText('Wohnen')).not.toBeInTheDocument()
-  })
-
-  it('marks all rows of a month while the mouse is over one of them', async () => {
-    renderPage()
-    const table = await screen.findByRole('table', { name: 'Rückblick' })
-    const row = within(table).getByRole('button', { name: /September 2026/ }).closest('tr') as HTMLElement
-
-    fireEvent.mouseEnter(row)
-    expect(row).toHaveClass('highlighted')
-    fireEvent.mouseLeave(row)
-    expect(row).not.toHaveClass('highlighted')
-  })
-
-  it('shows "–" and a hint without a counted month', async () => {
-    renderPage(emptyHistory)
-
-    expect(await screen.findByText(/noch keinen Monat mit Einträgen/)).toBeInTheDocument()
-    expect(tile('Ø Ausgaben')).toHaveTextContent('–')
-    expect(screen.queryByRole('table', { name: 'Rückblick' })).not.toBeInTheDocument()
-  })
-
-  // R14: the outlook starts at the current month and has no look back
-  it('shows the reserves with a sentence, tiles and a card per rare expense', async () => {
-    window.location.hash = '#/auswertung/vorausschau'
-    const fetchMock = renderPage()
-
-    expect(await screen.findByText('Ab November 2026, dem aktuellen Monat.')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith('/api/reserves', expect.anything())
-    expect(fetchMock).not.toHaveBeenCalledWith(expect.stringMatching(/history/), expect.anything())
-    expect(screen.getByRole('link', { name: 'Vorausschau' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByText('Leg jeden Monat 20,00 € beiseite. Davon bezahlst du 1 seltene Ausgabe: „Haftpflicht“ im Oktober 2027 (240,00 €).'))
-      .toBeInTheDocument()
-    expect(tile('Jeden Monat beiseitelegen')).toHaveTextContent('20,00 €')
-    expect(tile('Sollte zurückgelegt sein')).toHaveTextContent('20,00 €')
-    const card = within(screen.getByRole('list', { name: 'Seltene Ausgaben' })).getByRole('listitem')
-    expect(card).toHaveTextContent('Haftpflicht')
-    expect(card).toHaveTextContent('jährlich')
-    expect(card).toHaveTextContent('240,00 € · fällig am 15.10.2027')
-    expect(card).toHaveTextContent('20,00 € von 240,00 €')
-    expect(card).toHaveTextContent('noch 11 Raten à 20,00 €')
-  })
-
-  // Decision 37: the sentence names the count and only the next rare expense
-  it('names the next of several rare expenses and the rates left of each', async () => {
-    window.location.hash = '#/auswertung/vorausschau'
-    renderPage(history, twoReserves)
-
-    expect(await screen.findByText('Leg jeden Monat 58,36 € beiseite. Davon bezahlst du 3 seltene Ausgaben, als Nächstes „Grundsteuer“ im November 2026 (60,00 €).'))
-      .toBeInTheDocument()
-    const cards = within(screen.getByRole('list', { name: 'Seltene Ausgaben' })).getAllByRole('listitem')
-    expect(cards.map((card) => card.querySelector('.reserve-rest')?.textContent?.replace(/\s/g, ' '))).toEqual(
-      ['diesen Monat fällig', 'noch 2 Raten à 18,36 €', 'noch 1 Rate à 40,00 €'])
-  })
-
-  // Decision 37: the forecast is built like the look back, the part from the reserves marked
-  it('shows the forecast as a chart and a table with the part from the reserves', async () => {
-    window.location.hash = '#/auswertung/vorausschau'
-    renderPage()
-
-    expect(await screen.findByRole('img', { name: 'Diagramm Vorschau: Ausgaben je Monat, der Teil aus den Rücklagen blau' }))
-      .toBeInTheDocument()
-    const forecast = screen.getByRole('table', { name: 'Vorschau 12 Monate' })
-    expect(within(forecast).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(
-      ['Monat', 'Ausgaben (€)', 'davon aus den Rücklagen (€)'])
-    expect(within(forecast).getAllByRole('row')).toHaveLength(13)
-    const november = within(forecast).getByRole('button', { name: /November 2026/ }).closest('tr') as HTMLElement
-    expect(within(november).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['1.100,00', '–'])
-    const october = within(forecast).getByRole('button', { name: /Oktober 2027/ }).closest('tr') as HTMLElement
-    expect(within(october).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['1.155,00', '240,00'])
-  })
-
-  it('opens a forecast month with its expenses and marks those from the reserves', async () => {
-    window.location.hash = '#/auswertung/vorausschau'
-    renderPage()
-    const forecast = await screen.findByRole('table', { name: 'Vorschau 12 Monate' })
-
-    fireEvent.click(within(forecast).getByRole('button', { name: /November 2026/ }))
-    const strom = within(forecast).getByText(/Strom/).closest('tr') as HTMLElement
-    expect(strom).toHaveTextContent('02.11.2026')
-    expect(within(strom).getAllByRole('cell').slice(1).map((cell) => cell.textContent)).toEqual(['200,00', ''])
-
-    fireEvent.click(within(forecast).getByRole('button', { name: /Oktober 2027/ }))
-    const haftpflicht = within(forecast).getByText('Haftpflicht', { selector: '.forecast-entry *' }).closest('tr') as HTMLElement
-    expect(within(haftpflicht).getAllByRole('cell').slice(1).map((cell) => cell.textContent)).toEqual(['240,00', '240,00'])
-  })
-
-  it('marks a forecast month while the mouse is over it', async () => {
-    window.location.hash = '#/auswertung/vorausschau'
-    renderPage()
-    const forecast = await screen.findByRole('table', { name: 'Vorschau 12 Monate' })
-    const row = within(forecast).getByText('Dezember 2026').closest('tr') as HTMLElement
-
-    fireEvent.mouseEnter(row)
-    expect(row).toHaveClass('highlighted')
-    fireEvent.mouseLeave(row)
-    expect(row).not.toHaveClass('highlighted')
-  })
-
-  it('explains an outlook without rare expenses', async () => {
-    window.location.hash = '#/auswertung/vorausschau'
-    renderPage(history, emptyOutlook)
-
-    expect(await screen.findByText(/Keine seltenen Ausgaben in den nächsten 12 Monaten/)).toBeInTheDocument()
-    expect(screen.queryByText(/Leg jeden Monat/)).not.toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Seltene Ausgaben' })).not.toBeInTheDocument()
-    expect(screen.getByRole('table', { name: 'Vorschau 12 Monate' })).toBeInTheDocument()
-  })
-
-  // Decision 37: an info symbol explains the reserves, the tiles and the forecast
-  it('explains the reserves with info symbols', async () => {
-    window.location.hash = '#/auswertung/vorausschau'
-    renderPage()
-
-    const general = await screen.findByRole('button', { name: 'Erklärung: Rücklagen' })
-    fireEvent.click(general)
-    expect(screen.getByRole('tooltip')).toHaveTextContent(/nur alle 3, 6 oder 12 Monate/)
-    expect(screen.getByRole('tooltip')).toHaveTextContent(/was du tatsächlich zurückgelegt hast, kennt sie nicht/)
-    fireEvent.keyDown(general, { key: 'Escape' })
-
-    for (const label of ['Jeden Monat beiseitelegen', 'Sollte zurückgelegt sein', 'Vorschau 12 Monate']) {
-      expect(screen.getByRole('button', { name: `Erklärung: ${label}` })).toBeInTheDocument()
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Erklärung: Sollte zurückgelegt sein' }))
-    expect(screen.getByRole('tooltip')).toHaveTextContent(/Sollwert, kein Kontostand/)
-    fireEvent.pointerDown(document.body)
-    fireEvent.click(screen.getByRole('button', { name: 'Erklärung: Vorschau 12 Monate' }))
-    expect(screen.getByRole('tooltip')).toHaveTextContent(/Blau ist der Teil/)
-  })
-
-  // --- Kategorien (R34, US39, decision 77) ---
-
-  it('shows each category with sum, average and months with an amount', async () => {
+  // R46
+  it('opens a category with its numbers and its newest bookings', async () => {
     window.location.hash = '#/auswertung/kategorien'
-    renderPage()
+    const fetchMock = renderPage(4)
 
     const table = await screen.findByRole('table', { name: 'Kategorien' })
-    expect(screen.getByRole('link', { name: 'Kategorien' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('button', { name: 'Ausgaben' })).toHaveAttribute('aria-pressed', 'true')
-    const rows = within(table).getAllByRole('row')
-    // header, 3 categories, Gesamt
-    expect(rows).toHaveLength(5)
-    expect(rows[1]).toHaveTextContent('Lebensmittel')
-    expect(rows[1]).toHaveTextContent('in 1 von 9 Monaten')
-    expect(rows[1]).toHaveTextContent('999,00111,00')
-    expect(rows[1].querySelector('.category-icon')).toHaveAttribute('data-icon', 'cart')
-    expect(rows[3]).toHaveTextContent('15,001,67')
-    expect(within(table).getByRole('row', { name: /Gesamt/ })).toHaveTextContent('9.234,001.026,00')
-    // Bars relative to the largest category, display only
-    expect(within(rows[1]).getByTestId('progress').firstElementChild).toHaveStyle({ width: '100%' })
-    expect(within(rows[2]).getByTestId('progress').firstElementChild).toHaveStyle({ width: '90.09009009009009%' })
+    expect(within(table).getByText('1/2')).toBeInTheDocument()
+    expect(within(table).getByText('+12 %')).toHaveClass('negative')
+    fireEvent.click(within(table).getByRole('button', { name: /Lebensmittel/ }))
+
+    expect(within(table).getByText('1 von 2 Monaten')).toBeInTheDocument()
+    expect(await within(table).findByText('Supermarkt Nord')).toBeInTheDocument()
+    expect(within(table).getByText('Alle 9 Buchungen in Transaktionen ansehen →')).toHaveAttribute(
+      'href',
+      '#/transaktionen?von=2026-10-01&bis=2026-11-30',
+    )
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/evaluation/bookings?from=2025-12&to=2026-11&category=7&kind=expense',
+      expect.anything(),
+    )
   })
 
-  it('shows the months of the chosen category, the first one by default', async () => {
+  it('switches the categories to the income', async () => {
     window.location.hash = '#/auswertung/kategorien'
-    renderPage()
+    renderPage(4)
 
-    expect(await screen.findByRole('img', { name: 'Diagramm Lebensmittel je Monat' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Lebensmittel' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Ø 111,00 € pro Monat')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByText('Wohnen').closest('tr') as HTMLElement)
-
-    expect(screen.getByRole('img', { name: 'Diagramm Wohnen je Monat' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Wohnen' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Lebensmittel' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByText('Ø 100,00 € pro Monat')).toBeInTheDocument()
-  })
-
-  it('switches to the income per category', async () => {
-    window.location.hash = '#/auswertung/kategorien'
-    renderPage()
     await screen.findByRole('table', { name: 'Kategorien' })
-
     fireEvent.click(screen.getByRole('button', { name: 'Einnahmen' }))
 
-    const table = screen.getByRole('table', { name: 'Kategorien' })
-    expect(within(table).getAllByRole('row')).toHaveLength(3)
-    expect(within(table).getByText('Gehalt/Lohn (netto)').closest('tr')).toHaveTextContent('3.000,00333,33')
-    expect(within(table).getByRole('row', { name: /Gesamt/ })).toHaveTextContent('27.000,003.000,00')
-    expect(screen.getByRole('img', { name: 'Diagramm Gehalt/Lohn (netto) je Monat' })).toBeInTheDocument()
+    expect(screen.getByText('Einnahmen je Kategorie')).toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: 'Kategorien' })).getByText('Gehalt/Lohn (netto)')).toBeInTheDocument()
   })
 
-  it('keeps the period when switching between look back and categories', async () => {
-    const fetchMock = renderPage()
-    await screen.findByRole('table', { name: 'Rückblick' })
-    fireEvent.click(screen.getByRole('button', { name: 'Letzte 3 Monate' }))
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith('/api/history?from=2026-08&to=2026-10', expect.anything()),
-    )
+  // R41: the period stays while switching between the sub pages
+  it('keeps the period when switching between Rückblick and Kategorien', async () => {
+    const fetchMock = renderPage(4)
+    await screen.findByText('Dein durchschnittlicher Monat')
+    fireEvent.click(screen.getByRole('button', { name: 'Letzte 6 Monate' }))
 
     goTo('#/auswertung/kategorien')
 
-    expect(await screen.findByRole('table', { name: 'Kategorien' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Letzte 3 Monate' })).toHaveAttribute('aria-pressed', 'true')
-  })
-
-  it('explains categories without a counted month or without an entry', async () => {
-    window.location.hash = '#/auswertung/kategorien'
-    renderPage(emptyHistory)
-
-    expect(await screen.findByText(/noch keinen Monat mit Einträgen/)).toBeInTheDocument()
-    expect(screen.queryByRole('table', { name: 'Kategorien' })).not.toBeInTheDocument()
-  })
-
-  it('says when a period has no expenses with a category', async () => {
-    window.location.hash = '#/auswertung/kategorien'
-    renderPage({ ...history, expensesByCategory: [] })
-
-    expect(await screen.findByText('In diesem Zeitraum gibt es keine Ausgaben mit Kategorie.')).toBeInTheDocument()
-    expect(screen.queryByRole('table', { name: 'Kategorien' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Letzte 6 Monate' })).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/evaluation?from=2026-06&to=2026-11', expect.anything()))
   })
 })

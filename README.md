@@ -15,7 +15,7 @@ Die Screenshots zeigen die erfundenen Beispieldaten aus dem Profil `sample`.
 - **Planen:** Einkommen, Fixkosten (auch seltene, z. B. jährliche Zahlungen mit ihrem Monatsanteil), Budgets für variable Kosten und Sparraten. Die App zeigt, was noch nicht verplant ist, und legt für seltene Zahlungen Rücklagen an.
 - **Erfassen:** Buchungen von Hand oder per CSV-Import von C24, N26, Trade Republic, Sparkasse, VR-Bank, Deutscher Bank und PayPal. Der Import erkennt Duplikate, Umbuchungen zwischen eigenen Konten und wiederkehrende Zahlungen und schlägt Kategorien aus der eigenen Historie vor.
 - **Vergleichen:** Die Monatsübersicht zeigt Einnahmen, fixe und variable Ausgaben und Sparen gegen den Plan. Ein Monat wird mit dem Kontostand abgeschlossen.
-- **Auswerten:** Rückblick über einen wählbaren Zeitraum und Vorausschau auf die nächsten Monate.
+- **Auswerten:** je Tracking-Stufe mehr: der Plan aufs Jahr und die nächsten 12 Monate, ab Stufe 2 der Rückblick mit Plan und Ist, ab Stufe 3 die Ausgaben, in Stufe 4 jede Kategorie im Detail.
 - **Mehrere Nutzer:** Anmeldung, Einladung durch einen Admin, getrennte Daten je Nutzer, Datenexport und Kontolöschung.
 
 Die genauen Regeln stehen in der [Spezifikation](docs/spezifikation.md), die Änderungen je Version im [CHANGELOG](CHANGELOG.md).

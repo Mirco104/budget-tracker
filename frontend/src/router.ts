@@ -13,12 +13,16 @@ export const ROUTES = {
 
 export type Page = keyof typeof ROUTES
 
-/** Sub pages of the Auswertung (decision 29); "#/auswertung" alone shows the look back. */
+/** R41: sub pages of the Auswertung in their order; each stage unlocks one more. */
 export const EVALUATION_ROUTES = {
+  plan: '#/auswertung/plan',
   history: '#/auswertung/rueckblick',
-  outlook: '#/auswertung/vorausschau',
+  spending: '#/auswertung/ausgaben',
   categories: '#/auswertung/kategorien',
 } as const
+
+/** R41: the former Vorausschau is part of the Plan now. */
+const FORMER_OUTLOOK_ROUTE = '#/auswertung/vorausschau'
 
 export type EvaluationPage = keyof typeof EVALUATION_ROUTES
 
@@ -101,9 +105,12 @@ export function useTransactionsRoute(): {
   return { hash, importPage: false, expected: false, period }
 }
 
-/** The sub page of the Auswertung in the address bar; the look back unless another one is chosen. */
-export function useEvaluationPage(): EvaluationPage {
+/** The sub page of the Auswertung in the address bar; null when none is chosen (the stage picks one, R41). */
+export function useEvaluationPage(): EvaluationPage | null {
   const hash = useHash()
+  if (hash === FORMER_OUTLOOK_ROUTE) {
+    return 'plan'
+  }
   const match = (Object.keys(EVALUATION_ROUTES) as EvaluationPage[]).find((page) => EVALUATION_ROUTES[page] === hash)
-  return match ?? 'history'
+  return match ?? null
 }

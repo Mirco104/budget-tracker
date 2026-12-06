@@ -108,3 +108,10 @@ export function shiftMonth(month: string, delta: number): string {
 export function formatIban(iban: string): string {
   return iban.replace(/(.{4})(?=.)/g, '$1 ')
 }
+
+const percent = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 1 })
+
+/** 28.7 -> "28,7 %", 5 -> "5 %"; the value is already a percentage from the backend. */
+export function formatPercent(value: number | null): string {
+  return value === null ? EMPTY : `${percent.format(value)} %`
+}

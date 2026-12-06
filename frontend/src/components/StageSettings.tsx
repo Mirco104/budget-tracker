@@ -43,7 +43,7 @@ export function StageSettings({ me }: { me: Me }) {
       <h2>Wie genau verfolgst du dein Geld?</h2>
       <p className="hint">
         Deine Daten bleiben bei jedem Wechsel erhalten. Beim Wechsel aus Stufe 1 fragt die App, was sie ab dann eintragen
-        soll. In Stufe 1 sind die Seiten Transaktionen und Auswertung ausgeblendet.
+        soll. In Stufe 1 ist die Seite Transaktionen ausgeblendet; die Auswertung zeigt je Stufe mehr.
       </p>
       <StageChoice
         value={me.istStage}

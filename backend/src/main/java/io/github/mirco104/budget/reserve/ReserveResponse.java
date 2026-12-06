@@ -7,13 +7,14 @@ import java.util.List;
 
 /**
  * Outlook from a month on (R14, spec section 5): the reserve pot and the forecast. monthlyReserve and
- * reserveBalance sum the reserve pot. forecast has exactly 12 months (the
+ * reserveBalance sum the reserve pot, reserveTotal the amounts of its items (R42). forecast has exactly 12 months (the
  * month and the following 11). Amounts in reserves and forecast are costs, so positive. The look back is in {@link HistoryResponse} (decision 29).
  */
 public record ReserveResponse(
         String month,
         BigDecimal monthlyReserve,
         BigDecimal reserveBalance,
+        BigDecimal reserveTotal,
         List<ReserveLine> reserves,
         List<ForecastMonth> forecast) {
 

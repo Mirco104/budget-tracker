@@ -1,0 +1,367 @@
+package io.github.mirco104.budget.evaluation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+import io.github.mirco104.budget.evaluation.EvaluationCalculator.AccountSpan;
+import io.github.mirco104.budget.evaluation.EvaluationCalculator.Booking;
+import io.github.mirco104.budget.evaluation.EvaluationCalculator.FixedChange;
+import io.github.mirco104.budget.evaluation.EvaluationCalculator.Input;
+import io.github.mirco104.budget.evaluation.EvaluationCalculator.PlanMonth;
+import io.github.mirco104.budget.evaluation.EvaluationCalculator.Saved;
+import io.github.mirco104.budget.evaluation.EvaluationResponse.CategoryLine;
+import io.github.mirco104.budget.evaluation.EvaluationResponse.Insight;
+import io.github.mirco104.budget.evaluation.EvaluationResponse.Month;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Rules R43, R44 and R46 from docs/spezifikation.md, section 26: Rückblick, Gut zu wissen and Kategorien. */
+class EvaluationCalculatorTest {
+
+    private static final YearMonth SEPTEMBER = YearMonth.of(2026, 9);
+    private static final YearMonth OCTOBER = YearMonth.of(2026, 10);
+    private static final YearMonth NOVEMBER = YearMonth.of(2026, 11);
+
+    private static final long FOOD = 1;
+    private static final long HOME = 2;
+    private static final long SALARY = 3;
+
+    private static BigDecimal money(String value) {
+        return new BigDecimal(value);
+    }
+
+    private static Booking booking(String date, String amount, Long category, boolean fix, String counterparty) {
+        String name = category == null ? null : category == FOOD ? "Lebensmittel" : category == HOME ? "Wohnen" : "Gehalt";
+        return new Booking(LocalDate.parse(date), money(amount), category, name, null, fix, counterparty);
+    }
+
+    private static PlanMonth plan(String income, String fixed, String budgets, String saving, String foodBudget) {
+        Map<Long, BigDecimal> budgetByCategory = new HashMap<>();
+        if (foodBudget != null) {
+            budgetByCategory.put(FOOD, money(foodBudget));
+        }
+        return new PlanMonth(money(income), money(fixed), money(budgets), money(saving), budgetByCategory);
+    }
+
+    // October and November 2026: salary 3000, rent 1000 (fix), food variable, saving 200 and 100
+    private static List<Booking> bookings() {
+        List<Booking> list = new ArrayList<>();
+        list.add(booking("2026-10-01", "3000.00", SALARY, true, "Arbeitgeber"));
+        list.add(booking("2026-10-02", "-1000.00", HOME, true, "Vermieter"));
+        list.add(booking("2026-10-05", "-300.00", FOOD, false, "Supermarkt"));
+        list.add(booking("2026-10-06", "-5.00", FOOD, false, "Bäcker"));
+        list.add(booking("2026-11-01", "3000.00", SALARY, true, "Arbeitgeber"));
+        list.add(booking("2026-11-02", "-1000.00", HOME, true, "Vermieter"));
+        list.add(booking("2026-11-05", "-500.00", FOOD, false, "Supermarkt"));
+        // A refund lowers the food expenses of November (R2)
+        list.add(booking("2026-11-20", "50.00", FOOD, false, "Supermarkt"));
+        return list;
+    }
+
+    private static Input input(int stage, List<Booking> bookings, YearMonth firstEntry) {
+        return new Input(stage, OCTOBER, NOVEMBER, firstEntry, bookings,
+                List.of(new Saved(LocalDate.parse("2026-10-28"), money("200.00")),
+                        new Saved(LocalDate.parse("2026-11-28"), money("100.00"))),
+                Map.of(),
+                Map.of(OCTOBER, plan("3000.00", "1000.00", "400.00", "150.00", "350.00"),
+                        NOVEMBER, plan("3000.00", "1000.00", "400.00", "150.00", "400.00")),
+                Map.of(OCTOBER, money("5000.00"), NOVEMBER, money("6000.00")),
+                List.of(new AccountSpan(7, "Girokonto", money("4500.00"), money("6000.00"))),
+                List.of());
+    }
+
+    private static EvaluationResponse calculate(Input input) {
+        return EvaluationCalculator.calculate(input);
+    }
+
+    @Test
+    void monthsWithFixedVariableSavedAndRest() {
+        EvaluationResponse result = calculate(input(4, bookings(), OCTOBER));
+
+        assertThat(result.months()).isEqualTo(2);
+        assertThat(result.history())
+                .extracting(Month::month, Month::income, Month::expenses, Month::fixed, Month::variable, Month::saving,
+                        Month::rest, Month::balance)
+                .containsExactly(
+                        tuple("2026-10", money("3000.00"), money("1305.00"), money("1000.00"), money("305.00"),
+                                money("200.00"), money("1495.00"), money("5000.00")),
+                        tuple("2026-11", money("3000.00"), money("1450.00"), money("1000.00"), money("450.00"),
+                                money("100.00"), money("1450.00"), money("6000.00")));
+    }
+
+    @Test
+    void averagesAndSavingRate() {
+        EvaluationResponse result = calculate(input(4, bookings(), OCTOBER));
+
+        EvaluationResponse.Averages averages = result.averages();
+        assertThat(averages.income()).isEqualByComparingTo("3000.00");
+        assertThat(averages.expenses()).isEqualByComparingTo("1377.50");
+        assertThat(averages.fixed()).isEqualByComparingTo("1000.00");
+        assertThat(averages.variable()).isEqualByComparingTo("377.50");
+        assertThat(averages.saving()).isEqualByComparingTo("150.00");
+        assertThat(averages.rest()).isEqualByComparingTo("1472.50");
+        // 150 / 3000
+        assertThat(averages.savingRate()).isEqualByComparingTo("5.0");
+    }
+
+    @Test
+    void theFixedPartOfACategoryIsAtMostItsExpenses() {
+        // A refund of 900 on the rent: I = 100, V = 1000, fix = min(100, 1000)
+        List<Booking> list = new ArrayList<>(bookings());
+        list.add(booking("2026-10-15", "900.00", HOME, false, "Vermieter"));
+
+        EvaluationResponse result = calculate(input(4, list, OCTOBER));
+
+        assertThat(result.history().get(0).fixed()).isEqualByComparingTo("100.00");
+        assertThat(result.history().get(0).expenses()).isEqualByComparingTo("405.00");
+    }
+
+    @Test
+    void stageTwoAddsTheVariableSpendingFromTheBalances() {
+        Input base = input(2, bookings(), OCTOBER);
+        Input stageTwo = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
+                Map.of(OCTOBER, money("700.00")), base.plans(), base.balances(), base.accounts(), base.fixedChanges());
+
+        EvaluationResponse result = calculate(stageTwo);
+
+        assertThat(result.history().get(0).variable()).isEqualByComparingTo("1005.00");
+        assertThat(result.history().get(0).expenses()).isEqualByComparingTo("2005.00");
+        // November without a balance counts only its bookings
+        assertThat(result.history().get(1).variable()).isEqualByComparingTo("450.00");
+    }
+
+    @Test
+    void onlyMonthsFromTheFirstEntryCount() {
+        EvaluationResponse result = calculate(input(4, bookings(), NOVEMBER));
+
+        assertThat(result.months()).isEqualTo(1);
+        assertThat(result.requestedMonths()).isEqualTo(2);
+        assertThat(result.history()).extracting(Month::month).containsExactly("2026-11");
+        assertThat(result.previous()).isNull();
+    }
+
+    @Test
+    void comparisonWithTheMonthsBefore() {
+        // August and September 2026 are the two months before; September has food 400, August nothing
+        List<Booking> list = new ArrayList<>(bookings());
+        list.add(booking("2026-08-01", "3000.00", SALARY, true, "Arbeitgeber"));
+        list.add(booking("2026-09-01", "3000.00", SALARY, true, "Arbeitgeber"));
+        list.add(booking("2026-09-05", "-400.00", FOOD, false, "Supermarkt"));
+
+        EvaluationResponse result = calculate(input(4, list, YearMonth.of(2026, 8)));
+
+        EvaluationResponse.Comparison previous = result.previous();
+        assertThat(previous.months()).isEqualTo(2);
+        assertThat(previous.averages().income()).isEqualByComparingTo("3000.00");
+        assertThat(previous.averages().expenses()).isEqualByComparingTo("200.00");
+        assertThat(previous.changes().income()).isZero();
+        // (1377.50 - 200) / 200 = 588.75 %
+        assertThat(previous.changes().expenses()).isEqualTo(589);
+        // Food: 377.50 per month against 200 before
+        CategoryLine food = result.expenses().stream().filter(line -> Long.valueOf(FOOD).equals(line.id())).findFirst()
+                .orElseThrow();
+        assertThat(food.change()).isEqualTo(89);
+    }
+
+    @Test
+    void noComparisonWhenAMonthBeforeDoesNotCount() {
+        EvaluationResponse result = calculate(input(4, bookings(), SEPTEMBER));
+
+        assertThat(result.previous()).isNull();
+    }
+
+    @Test
+    void planAndActualPerArea() {
+        EvaluationResponse result = calculate(input(4, bookings(), OCTOBER));
+
+        EvaluationResponse.PlanVsActual plan = result.plan();
+        assertThat(plan.income().plan()).isEqualByComparingTo("3000.00");
+        assertThat(plan.income().monthsInPlan()).isEqualTo(2);
+        assertThat(plan.income().missed()).isFalse();
+        assertThat(plan.fixed().monthsInPlan()).isEqualTo(2);
+        // Variable 305 and 450 against budgets 400: one month in plan, Ø 377.50 is below 400
+        assertThat(plan.variable().monthsInPlan()).isEqualTo(1);
+        assertThat(plan.variable().missed()).isFalse();
+        // Saving 200 and 100 against 150: one month, Ø 150 equals the plan
+        assertThat(plan.saving().monthsInPlan()).isEqualTo(1);
+        assertThat(plan.saving().missed()).isFalse();
+    }
+
+    @Test
+    void aMissedAreaHasItsDifference() {
+        List<Booking> list = new ArrayList<>(bookings());
+        list.add(booking("2026-10-25", "-300.00", FOOD, false, "Supermarkt"));
+
+        EvaluationResponse result = calculate(input(4, list, OCTOBER));
+
+        // Ø variable (605 + 450) / 2 = 527.50 against 400
+        assertThat(result.plan().variable().missed()).isTrue();
+        assertThat(result.plan().variable().difference()).isEqualByComparingTo("127.50");
+    }
+
+    @Test
+    void categoriesWithFixedVariableBudgetAndMonths() {
+        EvaluationResponse result = calculate(input(4, bookings(), OCTOBER));
+
+        assertThat(result.expenses())
+                .extracting(CategoryLine::name, CategoryLine::total, CategoryLine::average,
+                        CategoryLine::averageFixed, CategoryLine::averageVariable)
+                .containsExactly(
+                        tuple("Wohnen", money("2000.00"), money("1000.00"), money("1000.00"), money("0.00")),
+                        tuple("Lebensmittel", money("755.00"), money("377.50"), money("0.00"), money("377.50")));
+        CategoryLine food = result.expenses().get(1);
+        // 305 ≤ 350 in October, 450 > 400 in November
+        assertThat(food.budgetMonths()).isEqualTo(1);
+        assertThat(food.monthsWithBudget()).isEqualTo(2);
+        assertThat(food.averageBudget()).isEqualByComparingTo("375.00");
+        assertThat(food.months())
+                .extracting(EvaluationResponse.CategoryMonth::month, EvaluationResponse.CategoryMonth::amount,
+                        EvaluationResponse.CategoryMonth::budget)
+                .containsExactly(tuple("2026-10", money("305.00"), money("350.00")),
+                        tuple("2026-11", money("450.00"), money("400.00")));
+        assertThat(result.expenses().get(0).budgetMonths()).isNull();
+        assertThat(result.income()).extracting(CategoryLine::name, CategoryLine::average)
+                .containsExactly(tuple("Gehalt", money("3000.00")));
+    }
+
+    @Test
+    void bookingsWithoutCategoryHaveTheirOwnLine() {
+        List<Booking> list = new ArrayList<>(bookings());
+        list.add(booking("2026-10-09", "-30.00", null, false, "Kartenzahlung"));
+
+        EvaluationResponse result = calculate(input(4, list, OCTOBER));
+
+        assertThat(result.expenses()).extracting(CategoryLine::id, CategoryLine::name)
+                .contains(tuple(null, "Ohne Kategorie"));
+    }
+
+    @Test
+    void accountsAndBalances() {
+        EvaluationResponse result = calculate(input(4, bookings(), OCTOBER));
+
+        assertThat(result.accounts()).extracting(EvaluationResponse.AccountLine::name,
+                        EvaluationResponse.AccountLine::start, EvaluationResponse.AccountLine::end,
+                        EvaluationResponse.AccountLine::change)
+                .containsExactly(tuple("Girokonto", money("4500.00"), money("6000.00"), money("1500.00")));
+    }
+
+    @Test
+    void flowsForTheSankey() {
+        EvaluationResponse result = calculate(input(3, bookings(), OCTOBER));
+
+        EvaluationResponse.Flows flows = result.flows();
+        assertThat(flows.income()).extracting(EvaluationResponse.Flow::name, EvaluationResponse.Flow::average)
+                .containsExactly(tuple("Gehalt", money("3000.00")));
+        assertThat(flows.fixed()).extracting(EvaluationResponse.Flow::name, EvaluationResponse.Flow::average)
+                .containsExactly(tuple("Wohnen", money("1000.00")));
+        // Stage 3: the variable costs by counterparty (gross), the rest up to Ø variable as "Weitere Gegenseiten"
+        assertThat(flows.variable()).extracting(EvaluationResponse.Flow::name, EvaluationResponse.Flow::average)
+                .containsExactly(tuple("Supermarkt", money("400.00")), tuple("Bäcker", money("2.50")));
+    }
+
+    @Test
+    void variableFlowsByCategoryInStageFour() {
+        EvaluationResponse result = calculate(input(4, bookings(), OCTOBER));
+
+        assertThat(result.flows().variable()).extracting(EvaluationResponse.Flow::name)
+                .containsExactly("Lebensmittel");
+    }
+
+    @Test
+    void variableFlowsAreEmptyInStageTwo() {
+        EvaluationResponse result = calculate(input(2, bookings(), OCTOBER));
+
+        assertThat(result.flows().variable()).isEmpty();
+    }
+
+    private static Insight insight(EvaluationResponse result, String type) {
+        return result.insights().stream().filter(i -> i.type().equals(type)).findFirst().orElse(null);
+    }
+
+    @Test
+    void insightsOfStageTwo() {
+        Input base = input(2, bookings(), OCTOBER);
+        Input withChange = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(),
+                base.savings(), base.variableFromBalance(), base.plans(), base.balances(), base.accounts(),
+                List.of(new FixedChange("Miete", money("950.00"), money("1000.00")),
+                        new FixedChange("Musik-Abo", BigDecimal.ZERO, money("13.00")),
+                        new FixedChange("Zeitung", money("20.00"), BigDecimal.ZERO)));
+
+        EvaluationResponse result = calculate(withChange);
+
+        assertThat(result.insights()).extracting(Insight::type).containsExactly(
+                "SAVING_RATE", "FIXED_SHARE", "MOST_EXPENSIVE_MONTH", "FIXED_INCREASE", "VARIABLE_VS_BUDGETS");
+        Insight saving = insight(result, "SAVING_RATE");
+        assertThat(saving.share()).isEqualByComparingTo("5.0");
+        assertThat(saving.count()).isEqualTo(2);
+        assertThat(saving.amount2()).isEqualByComparingTo("300.00");
+        Insight expensive = insight(result, "MOST_EXPENSIVE_MONTH");
+        assertThat(expensive.month()).isEqualTo("2026-11");
+        assertThat(expensive.month2()).isEqualTo("2026-10");
+        Insight increase = insight(result, "FIXED_INCREASE");
+        // 1013 - 970
+        assertThat(increase.amount()).isEqualByComparingTo("43.00");
+        assertThat(increase.amount2()).isEqualByComparingTo("516.00");
+        assertThat(increase.names()).containsExactly("Miete", "Musik-Abo");
+        Insight variable = insight(result, "VARIABLE_VS_BUDGETS");
+        // 377.50 / 400
+        assertThat(variable.share()).isEqualByComparingTo("94.4");
+        assertThat(variable.count()).isEqualTo(1);
+    }
+
+    @Test
+    void insightsOfStageThreeFromTheVariableExpenses() {
+        EvaluationResponse result = calculate(input(3, bookings(), OCTOBER));
+
+        assertThat(result.insights()).extracting(Insight::type).containsExactly(
+                "SAVING_RATE", "FIXED_SHARE", "MOST_EXPENSIVE_MONTH", "LARGEST_EXPENSE", "TOP_COUNTERPARTY",
+                "SMALL_AMOUNTS");
+        Insight largest = insight(result, "LARGEST_EXPENSE");
+        assertThat(largest.amount()).isEqualByComparingTo("500.00");
+        assertThat(largest.label()).isEqualTo("Supermarkt");
+        assertThat(largest.date()).isEqualTo("2026-11-05");
+        Insight top = insight(result, "TOP_COUNTERPARTY");
+        assertThat(top.label()).isEqualTo("Supermarkt");
+        assertThat(top.count()).isEqualTo(2);
+        Insight small = insight(result, "SMALL_AMOUNTS");
+        assertThat(small.count()).isEqualTo(1);
+        assertThat(small.amount()).isEqualByComparingTo("5.00");
+        assertThat(small.amount2()).isEqualByComparingTo("2.50");
+    }
+
+    @Test
+    void insightsOfStageFourWithBudgetAndChange() {
+        List<Booking> list = new ArrayList<>(bookings());
+        list.add(booking("2026-08-01", "3000.00", SALARY, true, "Arbeitgeber"));
+        list.add(booking("2026-09-01", "3000.00", SALARY, true, "Arbeitgeber"));
+        list.add(booking("2026-09-05", "-400.00", FOOD, false, "Supermarkt"));
+        list.add(booking("2026-08-02", "-1000.00", HOME, true, "Vermieter"));
+        list.add(booking("2026-09-02", "-1000.00", HOME, true, "Vermieter"));
+
+        EvaluationResponse result = calculate(input(4, list, YearMonth.of(2026, 8)));
+
+        Insight change = insight(result, "BIGGEST_CHANGE");
+        assertThat(change.label()).isEqualTo("Lebensmittel");
+        assertThat(change.amount()).isEqualByComparingTo("177.50");
+        Insight budget = insight(result, "BUDGET_MISSED_MOST");
+        assertThat(budget.label()).isEqualTo("Lebensmittel");
+        assertThat(budget.count()).isEqualTo(1);
+        assertThat(budget.count2()).isEqualTo(2);
+    }
+
+    @Test
+    void withoutCountedMonthsEverythingIsEmpty() {
+        EvaluationResponse result = calculate(input(4, List.of(), null));
+
+        assertThat(result.months()).isZero();
+        assertThat(result.history()).isEmpty();
+        assertThat(result.averages()).isNull();
+        assertThat(result.insights()).isEmpty();
+    }
+}
