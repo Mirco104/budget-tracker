@@ -161,7 +161,7 @@ docker compose down        # Container entfernen, Daten bleiben im Volume
 docker compose down -v     # auch die kopierten Daten löschen
 ```
 
-Alle Befehle im Ordner der Testumgebung ausführen; dort gilt das Projekt `budget-tracker-test` aus der `.env`. Die Testumgebung belegt Arbeitsspeicher, deshalb läuft sie nur, solange sie gebraucht wird. Für sie gibt es kein Backup und keinen Cron: `scripts/backup.sh` und `scripts/update.sh` gehören nur in den Ordner der Produktion.
+Alle Befehle im Ordner der Testumgebung ausführen; dort gilt das Projekt `budget-tracker-test` aus der `.env`. Die Testumgebung belegt Arbeitsspeicher, deshalb läuft sie nur, solange sie gebraucht wird. Für sie gibt es kein Backup und keinen Cron: `scripts/backup.sh` und `scripts/update.sh` gehören nur in den Ordner der Produktion und brechen bei `APP_MODE=test` ab. `APP_BIND` bleibt `127.0.0.1`; mit einem anderen Wert brechen die Testskripte ab, denn die Testumgebung läuft über HTTP und Docker gibt Ports an der Firewall vorbei frei.
 
 ## HTTPS lokal ausprobieren
 

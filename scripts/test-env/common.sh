@@ -28,6 +28,11 @@ compose_project() {
 [ "$(env_value APP_MODE)" = test ] || fail "In .env fehlt APP_MODE=test. Diese Skripte laufen nur in der Testumgebung."
 test_project=$(env_value COMPOSE_PROJECT_NAME)
 [ -n "$test_project" ] || fail "In .env fehlt COMPOSE_PROJECT_NAME (z. B. budget-tracker-test)."
+# Real data over plain HTTP: only reachable on this server (SSH tunnel); Docker ports bypass the firewall
+case "$(env_value APP_BIND)" in
+  "" | 127.0.0.1 | localhost) ;;
+  *) fail "APP_BIND=$(env_value APP_BIND) in .env. Die Testumgebung lauscht nur auf 127.0.0.1 (Zugang per SSH-Tunnel)." ;;
+esac
 
 # Production: another folder with another compose project, and not a test environment itself
 prod_dir=$(env_value PROD_DIR)

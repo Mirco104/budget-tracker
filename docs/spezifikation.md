@@ -913,7 +913,7 @@ Umsetzung der Entscheidungen 18 bis 24, nach AP 12d und 13. Das Benutzersystem (
 - Testumgebung auf dem Produktivserver (Entscheidung 114): eigener Clone und eigenes Compose-Projekt, nur per SSH-Tunnel erreichbar, nur ausgewählte Konten aus der Produktion, die dabei nur gelesen wird (`docs/betrieb.md`, *Testumgebung*).
 
 **Betrieb (jede Plattform muss das erfüllen):**
-- Nur HTTPS (z. B. über einen Reverse Proxy mit automatischen Zertifikaten); HTTP leitet um.
+- Nur HTTPS (z. B. über einen Reverse Proxy mit automatischen Zertifikaten); HTTP leitet um. Ausnahme ist die Testumgebung auf dem Produktivserver (Entscheidung 114): Sie lauscht nur auf `127.0.0.1` und ist nur über den verschlüsselten SSH-Tunnel erreichbar; die Testskripte brechen bei einem anderen `APP_BIND` ab.
 - Tägliches Backup der Datenbank (`pg_dump`), mindestens 7 Tage aufbewahrt, nicht nur auf demselben Server; die Wiederherstellung ist einmal getestet und beschrieben.
 - Updates: neues Image bauen, Migrationen laufen beim Start (Flyway); vor einem Update ein Backup.
 - Logs ohne Beträge, Beschreibungen, Passwörter und Tokens.
@@ -921,7 +921,7 @@ Umsetzung der Entscheidungen 18 bis 24, nach AP 12d und 13. Das Benutzersystem (
 
 **Sicherheit:**
 - Passwörter nur als Hash (BCrypt oder Argon2), mindestens 12 Zeichen.
-- Session-Cookie `HttpOnly`, `Secure`, `SameSite=Lax`; CSRF-Schutz für schreibende Aufrufe; Ablauf nach 30 Tagen ohne Nutzung. Im Betrieb (Profil `postgres`, Docker-Image) ist `Secure` an; nur die lokale Entwicklung und ein Test im Heimnetz über HTTP schalten es ab (`SESSION_COOKIE_SECURE=false`).
+- Session-Cookie `HttpOnly`, `Secure`, `SameSite=Lax`; CSRF-Schutz für schreibende Aufrufe; Ablauf nach 30 Tagen ohne Nutzung. Im Betrieb (Profil `postgres`, Docker-Image) ist `Secure` an; nur die lokale Entwicklung, ein Test im Heimnetz über HTTP und die Testumgebung hinter dem SSH-Tunnel (Entscheidung 114) schalten es ab (`SESSION_COOKIE_SECURE=false`).
 - Sperre nach 5 fehlgeschlagenen Anmeldungen in 15 Minuten (US14).
 - „Angemeldet bleiben“ (US45, Entscheidung 102) nur auf Wunsch: Cookie `__Host-remember` (`HttpOnly`, `Secure`, `SameSite=Strict`), in der Datenbank nur der Hash, neuer Wert bei jeder Nutzung, 14 Tage ohne Nutzung bzw. höchstens 30 Tage gültig, widerrufbar pro Gerät; heikle Aktionen verlangen danach eine erneute Bestätigung.
 - Passkeys (US44, Entscheidung 96) nur mit Prüfung der Person; gespeichert wird nur der öffentliche Schlüssel.

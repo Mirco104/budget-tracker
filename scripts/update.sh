@@ -6,6 +6,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Not in the test environment (#227): its data is a copy, and it has no backups and no git branch to pull
+if [ -f .env ] && tr -d '\r' < .env | grep -qE "^APP_MODE=[\"']?test[\"']?$"; then
+  echo "Abbruch: In dieser .env steht APP_MODE=test. In der Testumgebung gelten scripts/test-update.sh und scripts/test-copy.sh." >&2
+  exit 1
+fi
+
 profile=(--profile https)
 case "${1:-}" in
   "") ;;
