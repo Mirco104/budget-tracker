@@ -756,6 +756,10 @@ Geklärt am 05.12.2026 (Ticket #205):
 
 113. **Passwort anzeigen (Ticket #205):** Jedes Passwortfeld (Anmelden, Einladung annehmen, neues Passwort über den Link, *Einstellungen › Konto* mit Passwort und E-Mail ändern und Konto löschen, Passkey hinzufügen, erneute Bestätigung nach US45) hat am rechten Rand einen Knopf mit einem Auge, der das Passwort anzeigt und wieder verbirgt. Er ist ein echter Knopf (per Tastatur erreichbar) mit der Beschriftung „Passwort anzeigen“ beziehungsweise „Passwort verbergen“. Zu Beginn und nach jedem Absenden des Formulars ist das Passwort verborgen. Jedes Feld schaltet für sich; der Baustein ist `PasswordInput` in `src/components/ui/`.
 
+Geklärt am 05.12.2026 (Ticket #227, mit dem Nutzer abgestimmt):
+
+114. **Testumgebung auf dem Produktivserver (Ticket #227):** Für Tests mit einem beliebigen Branch und echten Daten läuft auf dem Server bei Bedarf eine zweite Installation: ein eigener Clone (z. B. `/opt/budget-tracker-test`) mit eigener `.env` (Vorlage `.env.test.example`) und eigenem Compose-Projekt `budget-tracker-test`, damit eigener Datenbank, eigenem Volume, eigenem Netz und eigenem Datenbank-Passwort. Die Test-App greift nie auf die Datenbank der Produktion zu; nur das Skript `scripts/test-copy.sh` liest sie mit `pg_dump`. Die Testumgebung lauscht nur auf `127.0.0.1:8081` und ist nur per SSH-Tunnel erreichbar (vorerst keine Subdomain und kein VPN). `scripts/test-update.sh <branch>` startet einen beliebigen Branch, ohne Backup. Kopiert werden nur die Konten, deren E-Mail in `TEST_COPY_ACCOUNTS` steht, mit ihren echten Passwörtern (sonst wären die Finanzdaten frei zugänglich); die übrigen Konten entfernt das Skript in einer Wegwerf-Datenbank ohne Netzwerk, ihre Daten erreichen die Testumgebung nie. Passkeys (an die Domain gebunden), Geräte-Tokens, Einladungen und Links zum Zurücksetzen kommen nicht mit, Sitzungen ebenfalls nicht. Systemadmin der Testumgebung ist das Konto aus ihrer `ADMIN_EMAIL` (US25). Die Oberfläche zeigt das Abzeichen „Testumgebung (test)“ wie den lokalen Modus (Abschnitt 15). Die Testumgebung hat keine Backups und läuft nur, solange sie gebraucht wird.
+
 ## 12. Testfixtures F1, F2 und Sonderfall Einnahmen = 0
 
 Alle Zahlen sind erfunden und durchgerechnet. Sie dienen als End-to-End-Test für `DashboardCalculator` und `ReserveCalculator` (ergänzend zu den Fällen aus Abschnitt 7).
@@ -903,12 +907,13 @@ Umsetzung der Entscheidungen 18 bis 24, nach AP 12d und 13. Das Benutzersystem (
 **Auslieferung (Entscheidung 21):**
 - Ein Docker-Image: mehrstufiger Build (Frontend bauen, Backend bauen), Spring Boot liefert das Frontend aus, läuft als Nicht-root-Nutzer.
 - `docker-compose.yml` mit App und PostgreSQL; die Datenbank liegt in einem benannten Volume. Optional (Profil `https`) Caddy als Reverse Proxy mit automatischen Zertifikaten; die App lauscht dann nur lokal.
-- Konfiguration und Secrets (Datenbank-Passwort, erster Admin) nur über Umgebungsvariablen; im Repo nur `.env.example` mit Platzhaltern.
+- Konfiguration und Secrets (Datenbank-Passwort, erster Admin) nur über Umgebungsvariablen; im Repo nur `.env.example` (und `.env.test.example` für die Testumgebung) mit Platzhaltern.
 - Health-Check über Spring Boot Actuator (`/actuator/health`, nur Status nach außen).
-- Lokaler Modus (Ticket #82): `GET /api/health` liefert neben `status` das Feld `mode` mit dem lokalen Profil (`dev` oder `sample`, Entscheidung 35), ohne Anmeldung; im Betrieb (`postgres`) und in den Tests ist es `null`. Die Oberfläche zeigt einen lokalen Modus neben dem Namen der App als orangefarbenes Abzeichen ("Entwicklung (dev)", "Beispieldaten (sample)", am Handy und immer, wenn die Reiter in der Kopfzeile stehen, nur `dev` bzw. `sample`, damit die Kopfzeile ins Fenster passt, Ticket #228) und vor dem Titel des Browser-Tabs (`[sample] Budget-Tracker`), auch auf der Anmeldeseite.
+- Lokaler Modus und Testumgebung (Tickets #82, #227): `GET /api/health` liefert neben `status` das Feld `mode`, ohne Anmeldung: das lokale Profil (`dev` oder `sample`, Entscheidung 35), sonst `test`, wenn `APP_MODE=test` gesetzt ist (Testumgebung auf dem Server, Entscheidung 114; kein Spring-Profil, weil `test` das Profil der automatischen Tests ist); im Betrieb (`postgres`) und in den Tests ist es `null`. Die Oberfläche zeigt den Modus neben dem Namen der App als orangefarbenes Abzeichen ("Entwicklung (dev)", "Beispieldaten (sample)", "Testumgebung (test)", am Handy und immer, wenn die Reiter in der Kopfzeile stehen, nur `dev`, `sample` bzw. `test`, damit die Kopfzeile ins Fenster passt, Ticket #228) und vor dem Titel des Browser-Tabs (`[sample] Budget-Tracker`), auch auf der Anmeldeseite.
+- Testumgebung auf dem Produktivserver (Entscheidung 114): eigener Clone und eigenes Compose-Projekt, nur per SSH-Tunnel erreichbar, nur ausgewählte Konten aus der Produktion, die dabei nur gelesen wird (`docs/betrieb.md`, *Testumgebung*).
 
 **Betrieb (jede Plattform muss das erfüllen):**
-- Nur HTTPS (z. B. über einen Reverse Proxy mit automatischen Zertifikaten); HTTP leitet um.
+- Nur HTTPS (z. B. über einen Reverse Proxy mit automatischen Zertifikaten); HTTP leitet um. Ausnahme ist die Testumgebung auf dem Produktivserver (Entscheidung 114): Sie lauscht nur auf `127.0.0.1` und ist nur über den verschlüsselten SSH-Tunnel erreichbar; die Testskripte brechen bei einem anderen `APP_BIND` ab.
 - Tägliches Backup der Datenbank (`pg_dump`), mindestens 7 Tage aufbewahrt, nicht nur auf demselben Server; die Wiederherstellung ist einmal getestet und beschrieben.
 - Updates: neues Image bauen, Migrationen laufen beim Start (Flyway); vor einem Update ein Backup.
 - Logs ohne Beträge, Beschreibungen, Passwörter und Tokens.
@@ -916,7 +921,7 @@ Umsetzung der Entscheidungen 18 bis 24, nach AP 12d und 13. Das Benutzersystem (
 
 **Sicherheit:**
 - Passwörter nur als Hash (BCrypt oder Argon2), mindestens 12 Zeichen.
-- Session-Cookie `HttpOnly`, `Secure`, `SameSite=Lax`; CSRF-Schutz für schreibende Aufrufe; Ablauf nach 30 Tagen ohne Nutzung. Im Betrieb (Profil `postgres`, Docker-Image) ist `Secure` an; nur die lokale Entwicklung und ein Test im Heimnetz über HTTP schalten es ab (`SESSION_COOKIE_SECURE=false`).
+- Session-Cookie `HttpOnly`, `Secure`, `SameSite=Lax`; CSRF-Schutz für schreibende Aufrufe; Ablauf nach 30 Tagen ohne Nutzung. Im Betrieb (Profil `postgres`, Docker-Image) ist `Secure` an; nur die lokale Entwicklung, ein Test im Heimnetz über HTTP und die Testumgebung hinter dem SSH-Tunnel (Entscheidung 114) schalten es ab (`SESSION_COOKIE_SECURE=false`).
 - Sperre nach 5 fehlgeschlagenen Anmeldungen in 15 Minuten (US14).
 - „Angemeldet bleiben“ (US45, Entscheidung 102) nur auf Wunsch: Cookie `__Host-remember` (`HttpOnly`, `Secure`, `SameSite=Strict`), in der Datenbank nur der Hash, neuer Wert bei jeder Nutzung, 14 Tage ohne Nutzung bzw. höchstens 30 Tage gültig, widerrufbar pro Gerät; heikle Aktionen verlangen danach eine erneute Bestätigung.
 - Passkeys (US44, Entscheidung 96) nur mit Prüfung der Person; gespeichert wird nur der öffentliche Schlüssel.

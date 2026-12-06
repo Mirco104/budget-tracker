@@ -50,4 +50,21 @@ class HealthControllerTest {
         assertThat(HealthController.mode(postgres)).isNull();
         assertThat(HealthController.mode(test)).isNull();
     }
+
+    @Test
+    void theTestEnvironmentOnTheServerHasTheModeTest() {
+        MockEnvironment testEnvironment = new MockEnvironment().withProperty("app.mode", "test");
+        testEnvironment.setActiveProfiles("postgres");
+        assertThat(HealthController.mode(testEnvironment)).isEqualTo("test");
+    }
+
+    @Test
+    void anyOtherAppModeGivesNoMode() {
+        MockEnvironment empty = new MockEnvironment().withProperty("app.mode", "");
+        empty.setActiveProfiles("postgres");
+        MockEnvironment other = new MockEnvironment().withProperty("app.mode", "production");
+        other.setActiveProfiles("postgres");
+        assertThat(HealthController.mode(empty)).isNull();
+        assertThat(HealthController.mode(other)).isNull();
+    }
 }

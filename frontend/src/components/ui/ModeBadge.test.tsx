@@ -32,6 +32,17 @@ describe('ModeBadge', () => {
     expect(await screen.findByText('Entwicklung (dev)')).toBeInTheDocument()
   })
 
+  it('names the test environment on the server', async () => {
+    renderBadge({ status: 'UP', mode: 'test' })
+
+    const label = await screen.findByText('Testumgebung (test)')
+    expect(label.parentElement).toHaveAttribute(
+      'title',
+      'Testumgebung: Kopie ausgewählter Konten, nicht die echte App.',
+    )
+    expect(document.title).toBe('[test] Budget-Tracker')
+  })
+
   it('shows nothing in production', async () => {
     const { container } = renderBadge({ status: 'UP', mode: null })
 

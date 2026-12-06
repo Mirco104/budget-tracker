@@ -12,10 +12,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/health")
 public class HealthController {
 
-    /** The local profiles of decision 35; only these are named, production and tests stay without a mode. */
-    static final List<String> LOCAL_MODES = List.of("dev", "sample");
+    /** The local profiles of decision 35; only these are named, other profiles (production, tests) give no mode. */
+    static final List<String> LOCAL_PROFILES = List.of("dev", "sample");
 
-    /** {@code mode} is the local profile (ticket #82), so the app shows which database it uses; null in production. */
+    /** The test environment on the server (decision 114) sets APP_MODE=test; no Spring profile, "test" is the JUnit one. */
+    static final String TEST_ENVIRONMENT = "test";
+
+    /**
+     * {@code mode} names a database that is not the real one (ticket #82, #227): a local profile or the test
+     * environment; null in production.
+     */
     public record HealthResponse(String status, String mode) {
     }
 
@@ -30,10 +36,14 @@ public class HealthController {
         return new HealthResponse("UP", mode(environment));
     }
 
-    /** The active local profile; without an active profile the default one applies (dev, decision 35). */
+    /**
+     * The active local profile (without an active profile the default one, dev, decision 35), otherwise "test" when
+     * {@code app.mode} says so; any other value of {@code app.mode} gives no mode.
+     */
     static String mode(Environment environment) {
         String[] active = environment.getActiveProfiles();
         String[] profiles = active.length > 0 ? active : environment.getDefaultProfiles();
-        return Arrays.stream(profiles).filter(LOCAL_MODES::contains).findFirst().orElse(null);
+        return Arrays.stream(profiles).filter(LOCAL_PROFILES::contains).findFirst()
+                .orElse(TEST_ENVIRONMENT.equals(environment.getProperty("app.mode", "").trim()) ? TEST_ENVIRONMENT : null);
     }
 }

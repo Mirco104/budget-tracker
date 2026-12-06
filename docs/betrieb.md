@@ -99,6 +99,70 @@ Das Skript stoppt die App, ersetzt alle Daten in der Datenbank durch den Stand d
 
 Getestet am 02.11.2026 mit Docker Desktop und Testdaten: Backup erstellt und kopiert, eine Transaktion gelöscht, wiederhergestellt; die Transaktion war wieder da. Dumps älter als 7 Tage wurden gelöscht, jüngere blieben.
 
+## Testumgebung
+
+Für Tests mit einem beliebigen Branch und echten Daten läuft auf demselben Server bei Bedarf eine zweite Installation (Ticket #227, Entscheidung 114). Sie hat einen eigenen Ordner, ein eigenes Compose-Projekt `budget-tracker-test` und damit eine eigene Datenbank, ein eigenes Volume und ein eigenes Netz. Die Test-App kennt weder Adresse noch Passwort der Produktionsdatenbank. Nur `scripts/test-copy.sh` liest die Produktion, und zwar ausschließlich mit `pg_dump`.
+
+### Einrichten
+
+```bash
+git clone https://github.com/Mirco104/budget-tracker.git /opt/budget-tracker-test
+cd /opt/budget-tracker-test
+cp .env.test.example .env
+```
+
+In `.env` jeden Platzhalter ersetzen:
+- `DB_PASSWORD`: ein eigenes Passwort, nicht das der Produktion.
+- `ADMIN_EMAIL`: am besten deine eigene E-Mail, die auch in `TEST_COPY_ACCOUNTS` steht. Das Konto aus `ADMIN_EMAIL` ist in der Testumgebung Systemadmin, jeder andere kopierte Systemadmin wird dort Admin.
+- `PROD_DIR`: der Ordner der Produktion, z. B. `/opt/budget-tracker`.
+- `TEST_COPY_ACCOUNTS`: die E-Mails der Konten, die kopiert werden, durch Komma getrennt.
+
+`COMPOSE_PROJECT_NAME=budget-tracker-test`, `APP_MODE=test` und `APP_PORT=8081` bleiben stehen. Ohne `APP_MODE=test` brechen beide Skripte ab, ebenso wenn `PROD_DIR` auf denselben Ordner oder dasselbe Compose-Projekt zeigt.
+
+### Starten und Branch wechseln
+
+```bash
+scripts/test-update.sh feat/mein-branch
+```
+
+Das Skript holt den Branch (`git fetch`, `git checkout --detach origin/<branch>`) und startet ihn mit `docker compose up -d --build`. Es macht kein Backup und startet kein Caddy. Ein Branch, der älter ist als die Testumgebung, wird abgelehnt (er würde auf Port 8080 starten); dort erst `main` hineinmergen. Die Migrationen des Branches laufen beim Start auf der Test-Datenbank.
+
+### Konten aus der Produktion kopieren
+
+```bash
+scripts/test-copy.sh
+```
+
+Das Skript ersetzt alle Daten der Testumgebung:
+
+1. Es liest die Produktion mit `pg_dump`, während diese weiterläuft.
+2. Es spielt den Dump in eine Wegwerf-Datenbank ohne Netzwerk ein und löscht dort alle Konten, die nicht in `TEST_COPY_ACCOUNTS` stehen, mit ihren Daten. Passkeys, Geräte für „angemeldet bleiben“, Einladungen und Links zum Zurücksetzen löscht es für alle Konten. Danach prüft es, dass keine Zeile auf gelöschte Daten zeigt.
+3. Es leert die Test-Datenbank, spielt das Ergebnis ein und startet die Test-App neu.
+
+Die Daten der übrigen Konten erreichen die Testumgebung so nie. Die kopierten Konten melden sich mit ihrem echten Passwort an. Passkeys gelten nur für die Domain der Produktion; in der Testumgebung legt man sie bei Bedarf neu an.
+
+Bricht das Skript mit „Tabelle … ist im Filter nicht berücksichtigt“ ab, hat eine neue Migration eine Tabelle ohne `owner_id` angelegt. Dann muss `scripts/test-env/filter-accounts.sql` sie behandeln, bevor wieder kopiert werden kann.
+
+### Zugriff per SSH-Tunnel
+
+Die Testumgebung lauscht nur auf `127.0.0.1:8081` und ist von außen nicht erreichbar. Vom eigenen Rechner aus:
+
+```bash
+ssh -L 8081:localhost:8081 <nutzer>@<server>
+```
+
+Solange die Verbindung offen ist, ist die Testumgebung unter `http://localhost:8081` erreichbar. Am Handy geht das mit einer SSH-App, die Ports weiterleiten kann (z. B. Termius); unter iOS bricht der Tunnel oft ab, sobald die App im Hintergrund ist. Neben dem Namen der App steht das Abzeichen „Testumgebung (test)“, im Browser-Tab `[test]`. Das Session-Cookie ist hier nicht `Secure` (`SESSION_COOKIE_SECURE=false`), weil der Tunnel die Verbindung verschlüsselt.
+
+### Stoppen
+
+```bash
+docker compose stop        # anhalten, Daten bleiben
+docker compose down        # Container entfernen, Daten bleiben im Volume
+docker compose down -v     # auch die kopierten Daten löschen
+```
+
+Alle Befehle im Ordner der Testumgebung ausführen; dort gilt das Projekt `budget-tracker-test` aus der `.env`. Die Testumgebung belegt Arbeitsspeicher, deshalb läuft sie nur, solange sie gebraucht wird. Für sie gibt es kein Backup und keinen Cron: `scripts/backup.sh` und `scripts/update.sh` gehören nur in den Ordner der Produktion und brechen bei `APP_MODE=test` ab. `APP_BIND` bleibt `127.0.0.1`; mit einem anderen Wert brechen die Testskripte ab, denn die Testumgebung läuft über HTTP und Docker gibt Ports an der Firewall vorbei frei.
+
 ## HTTPS lokal ausprobieren
 
 Mit `DOMAIN=localhost` nutzt Caddy eine eigene lokale Zertifizierungsstelle statt Let's Encrypt (der Browser warnt, `curl -k` geht):

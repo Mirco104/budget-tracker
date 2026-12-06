@@ -2,7 +2,13 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
-## 0.7.0-alpha (unveröffentlicht)
+## 0.8.0-alpha (unveröffentlicht)
+
+### Neu
+
+- **Testumgebung:** Eine Testumgebung auf dem Server zeigt neben dem Namen der App das orangefarbene Abzeichen „Testumgebung (test)“ und im Browser-Tab `[test]`. So verwechselt niemand sie mit der echten App.
+
+## 0.7.0-alpha (05.12.2026)
 
 ### Neu
 
