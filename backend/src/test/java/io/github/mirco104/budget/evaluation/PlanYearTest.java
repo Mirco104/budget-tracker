@@ -55,6 +55,12 @@ class PlanYearTest {
 
         assertThat(result.month()).isEqualTo("2026-12");
         assertThat(result.income()).isEqualByComparingTo("3000.00");
+        // Fixed 800 + 60 + 10 = 870 of 3000; budgets 400 of 3000 in one budget
+        assertThat(result.fixedShare()).isEqualByComparingTo("29.0");
+        assertThat(result.budgetShare()).isEqualByComparingTo("13.3");
+        assertThat(result.budgetCount()).isEqualTo(1);
+        assertThat(result.monthly()).isEqualByComparingTo("1270.00");
+        assertThat(result.yearly()).isEqualByComparingTo("15240.00");
         assertThat(result.categories())
                 .extracting(YearCategory::name, YearCategory::monthly, YearCategory::yearly, YearCategory::share)
                 .containsExactly(

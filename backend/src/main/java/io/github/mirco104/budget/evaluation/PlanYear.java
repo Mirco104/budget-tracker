@@ -52,12 +52,14 @@ public final class PlanYear {
             }
         }
         List<YearCategory> categories = new ArrayList<>();
+        BigDecimal[] total = {BigDecimal.ZERO};
         byCategory.forEach((id, list) -> {
             BigDecimal exact = BigDecimal.ZERO;
             List<YearItem> lines = new ArrayList<>();
             for (Item item : list) {
                 BigDecimal share = PlanCalculator.exactShare(item.amount(), item.unit(), item.count());
                 exact = exact.add(share);
+                total[0] = total[0].add(share);
                 lines.add(new YearItem(item.id(), item.name(), money(item.amount().abs()), item.unit(), item.count(),
                         money(share), money(share.multiply(TWELVE))));
             }
@@ -89,7 +91,13 @@ public final class PlanYear {
             }
             forecast.add(new PlannedMonth(m.toString(), money(income), money(out)));
         }
-        return new PlanYearResponse(month.toString(), plan.income(), categories, forecast);
+        int budgetCount = (int) items.stream()
+                .filter(item -> PlanCalculator.validIn(item.data(), month)
+                        && PlanCalculator.groupOf(item.data()) == PlanCalculator.Group.BUDGET)
+                .count();
+        return new PlanYearResponse(month.toString(), plan.income(), SpendingCalculator.share(plan.fixed(), plan.income()),
+                SpendingCalculator.share(plan.budgets(), plan.income()), budgetCount, money(total[0]),
+                money(total[0].multiply(TWELVE)), categories, forecast);
     }
 
     private static BigDecimal money(BigDecimal value) {
