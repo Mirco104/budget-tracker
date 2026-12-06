@@ -5927,3 +5927,9 @@ button.stepper-label:hover {
     padding: 14px;
   }
 }
+.eval-table th[scope='row'] button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}

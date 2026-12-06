@@ -169,6 +169,7 @@ function Course({ data }: { data: SpendingData }) {
           {course.budgets !== null && course.budgets > 0 && (
             <ReferenceLine
               y={course.budgets}
+              ifOverflow="extendDomain"
               stroke="var(--muted)"
               strokeDasharray="4 4"
               label={{ value: 'Summe der Budgets', position: 'insideTopRight', fontSize: 11, fill: 'var(--muted)' }}

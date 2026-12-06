@@ -226,7 +226,7 @@ export function FlowSankey({ total, sources, groups, label, empty }: SankeyProps
           sort={false}
           iterations={0}
           align="left"
-          margin={{ top: withSources ? 24 : 8, right: 190, bottom: 8, left: 140 }}
+          margin={{ top: withSources ? 24 : 8, right: 190, bottom: 8, left: withSources ? 210 : 140 }}
         >
           <Tooltip formatter={(value) => formatEuro(Number(value))} />
         </Sankey>

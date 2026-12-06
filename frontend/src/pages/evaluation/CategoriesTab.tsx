@@ -218,11 +218,27 @@ function CategoryChart({ line }: { line: EvaluationCategory }) {
             ))}
           </Bar>
           {withBudget && (
-            <Line dataKey="budget" name="Budget" stroke="var(--plan-fixed)" strokeDasharray="4 4" dot={false} connectNulls={false} />
+            <Line type="stepAfter" dataKey="budget" name="Budget" stroke="var(--plan-fixed)" strokeDasharray="4 4" dot={false} connectNulls={false} />
           )}
           <ReferenceLine y={line.average} stroke="var(--muted)" label={{ value: 'Ø', position: 'insideTopLeft', fontSize: 11 }} />
         </ComposedChart>
       </ResponsiveContainer>
+      <p className="eval-legend">
+        <span>
+          <i style={{ background: 'var(--plan-budget)' }} />
+          Betrag im Monat
+        </span>
+        {withBudget && (
+          <>
+            <span>
+              <i style={{ background: 'var(--warn)' }} />
+              variabler Teil über dem Budget
+            </span>
+            <span>– – Budget</span>
+          </>
+        )}
+        <span>— Ø pro Monat</span>
+      </p>
     </div>
   )
 }
