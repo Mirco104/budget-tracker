@@ -231,7 +231,7 @@ export function FlowSankey({ total, sources, groups, label, empty }: SankeyProps
           align="left"
           margin={{ top: withSources ? 24 : 8, right: 190, bottom: 8, left: withSources ? 210 : 140 }}
         >
-          <Tooltip {...TOOLTIP} itemStyle={{ color: 'var(--ink)' }} formatter={(value) => formatEuro(Number(value))} />
+          <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} />
         </Sankey>
       </ResponsiveContainer>
     </div>

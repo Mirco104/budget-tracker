@@ -1159,8 +1159,43 @@ th.number {
   box-sizing: border-box;
 }
 
-/* A mouse click focuses the chart for keyboard use; the outline stays only for keyboard focus */
-.history-chart :focus:not(:focus-visible) {
+/*
+ * One color rule for every chart (Recharts). Recharts brings its own inline colors that ignore light and dark mode:
+ * a white tooltip box, text in the color of the series (black when a bar has a color per bar), grey axis labels and a
+ * light grid. Here text always wears the text colors on the surface; the series colors stay on the marks.
+ * !important only where Recharts sets inline styles.
+ */
+.recharts-default-tooltip {
+  border: 1px solid var(--line) !important;
+  border-radius: 12px;
+  background-color: var(--surface) !important;
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+}
+.recharts-tooltip-label {
+  margin-bottom: 2px !important;
+  color: var(--ink) !important;
+  font-weight: 600;
+}
+.recharts-tooltip-item {
+  color: var(--ink) !important;
+}
+.recharts-legend-item-text {
+  color: var(--ink) !important;
+}
+.recharts-cartesian-axis-tick-value {
+  fill: var(--muted);
+}
+.recharts-cartesian-grid line {
+  stroke: var(--line);
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: var(--line-strong);
+}
+/* A mouse click focuses a chart for keyboard use; the outline stays only for keyboard focus */
+.recharts-wrapper:focus:not(:focus-visible),
+.recharts-wrapper :focus:not(:focus-visible) {
   outline: none;
 }
 
