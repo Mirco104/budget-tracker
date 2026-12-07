@@ -17,7 +17,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 - **Vorausschau:** Die Unterseite *Vorausschau* der Auswertung ist im *Plan* aufgegangen; alte Lesezeichen öffnen den Plan.
 - **Lesbare Diagramme:** Der Kasten beim Überfahren eines Diagramms hatte einen weißen Hintergrund, der Monat war darauf kaum zu lesen, und im Sankey und bei den Kategorien stand dunkle Schrift auf dunklem Grund. Alle Diagramme nehmen jetzt für Kästen, Beschriftungen, Achsen und Hilfslinien die Farben des hellen bzw. dunklen Modus an. Ein Klick in den Sankey zeigt keinen weißen Rahmen mehr.
 
-## 0.8.0-alpha (unveröffentlicht)
+## 0.8.0-alpha (06.12.2026)
 
 ### Neu
 

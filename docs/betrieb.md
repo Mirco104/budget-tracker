@@ -67,9 +67,12 @@ Die App hat eine Version nach SemVer mit Vorabkennung (Ticket #129, Entscheidung
 
 Eine neue Version:
 
-1. In `CHANGELOG.md` einen neuen Abschnitt `## <Version> (<Datum>)` oben anlegen (Ticket #159); die App zeigt ihn beim Klick auf die Version. Bis dahin kommt jede für Nutzer sichtbare Änderung in den Abschnitt der aktuellen Version. Jeder Abschnitt teilt seine Punkte in `### Neu` (neue Funktionen) und `### Änderungen` (Änderungen und Korrekturen an Bestehendem), in dieser Reihenfolge; eine Gruppe ohne Punkte entfällt. Die App zeigt die beiden Gruppen mit eigener Überschrift.
+1. In `CHANGELOG.md` einen neuen Abschnitt `## <Version> (unveröffentlicht)` oben anlegen (Ticket #159); die App zeigt ihn beim Klick auf die Version. Bis zum Release kommt jede für Nutzer sichtbare Änderung in diesen Abschnitt. Jeder Abschnitt teilt seine Punkte in `### Neu` (neue Funktionen) und `### Änderungen` (Änderungen und Korrekturen an Bestehendem), in dieser Reihenfolge; eine Gruppe ohne Punkte entfällt. Die App zeigt die beiden Gruppen mit eigener Überschrift.
 2. Die Version in `frontend/package.json` (dazu `npm install --package-lock-only` für `package-lock.json`) und in `backend/pom.xml` gleich setzen; die CI prüft das (`node scripts/check-version.mjs`).
-3. Nach dem Merge auf `main` setzt die GitHub Action *Release tag* (`.github/workflows/release-tag.yml`) das Tag `v<Version>` auf den Merge-Commit, wenn es noch nicht existiert. Sie läuft bei jeder Änderung von `frontend/package.json` (oder der Action selbst) auf `main` und lässt sich unter *Actions* auch von Hand starten.
+3. **Vor dem Merge auf `main`** „(unveröffentlicht)“ durch das Datum ersetzen: `## <Version> (TT.MM.JJJJ)`. Der Merge ist das Release. Solange der Abschnitt „(unveröffentlicht)“ heißt, zeigt die CI im Pull Request eine Warnung „Version noch unveröffentlicht“, und die Vorlage für Pull Requests (`.github/pull_request_template.md`) erinnert in der Liste „Vor dem Merge“ daran.
+4. Nach dem Merge setzt die GitHub Action *Release tag* (`.github/workflows/release-tag.yml`) das Tag `v<Version>` auf den Merge-Commit, wenn es noch nicht existiert **und der Abschnitt ein Datum hat** (`check-version.mjs --released`). Fehlt das Datum, schlägt die Action fehl und setzt kein Tag; ein Commit auf `main`, der das Datum nachträgt, startet sie erneut (sie läuft bei Änderungen an `frontend/package.json`, `CHANGELOG.md` oder an sich selbst) und setzt das Tag dann auf diesen Commit. Von Hand startet man sie unter *Actions*.
+
+Mehrere Pull Requests vor einem Release teilen sich die unveröffentlichte Version; nur der Pull Request, der veröffentlicht, trägt das Datum ein. Ein Tag wird nie verschoben oder gelöscht: Ist eine Version mit Fehler getaggt, folgt eine neue Version (letzte Zahl + 1).
 
 Neue Funktionen erhöhen die mittlere Zahl, reine Fehlerbehebungen die letzte.
 
