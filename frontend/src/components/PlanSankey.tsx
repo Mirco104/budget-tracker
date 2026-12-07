@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ResponsiveContainer, Sankey, Tooltip, type SankeyLinkProps, type SankeyNodeProps } from 'recharts'
 import type { Plan, PlanGroup } from '../api/types'
 import { formatEuro } from '../format'
+import { TOOLTIP } from '../pages/evaluation/chart'
 
 export type FlowKind = 'income' | 'fixed' | 'budget' | 'saving' | 'rest'
 type Kind = FlowKind | 'total'
@@ -230,7 +231,7 @@ export function FlowSankey({ total, sources, groups, label, empty }: SankeyProps
           align="left"
           margin={{ top: withSources ? 24 : 8, right: 190, bottom: 8, left: withSources ? 210 : 140 }}
         >
-          <Tooltip separator=": " formatter={(value) => formatEuro(Number(value))} />
+          <Tooltip {...TOOLTIP} itemStyle={{ color: 'var(--ink)' }} formatter={(value) => formatEuro(Number(value))} />
         </Sankey>
       </ResponsiveContainer>
     </div>

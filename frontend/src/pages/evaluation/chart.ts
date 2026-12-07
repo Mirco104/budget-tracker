@@ -29,8 +29,20 @@ export function valueAxis(values: (number | null | undefined)[]): { ticks: numbe
   return { ticks, domain: [ticks[0], ticks[ticks.length - 1]] }
 }
 
-/** Tooltip "Einnahmen: 1.800,00 €" in the order of the bars, not sorted by name. */
+/**
+ * Tooltip "Einnahmen: 1.800,00 €" in the order of the bars, not sorted by name; colors from the theme, so the month
+ * stays readable in light and dark mode (the default box is white and takes the page's text color).
+ */
 export const TOOLTIP = {
   separator: ': ',
   itemSorter: () => 0,
+  contentStyle: {
+    background: 'var(--surface)',
+    border: '1px solid var(--line)',
+    borderRadius: 12,
+    boxShadow: 'var(--shadow)',
+    fontSize: '0.85rem',
+  },
+  labelStyle: { color: 'var(--ink)', fontWeight: 600, marginBottom: 2 },
+  cursor: { fill: 'var(--surface-2)', stroke: 'var(--line-strong)' },
 } as const
