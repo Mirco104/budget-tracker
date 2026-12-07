@@ -45,6 +45,7 @@ function renderDialog(
   answer: (url: string) => Promise<Response> = () => json({}),
   bankAccounts: BankAccount[] = [],
   suggestion: BookingSuggestion = { categoryId: null, certain: false },
+  onOpen?: (id: number) => void,
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method === 'DELETE') {
@@ -81,6 +82,7 @@ function renderDialog(
         defaultDate="2026-10-18"
         onClose={onClose}
         onDone={onDone}
+        onOpen={onOpen}
       />
     </QueryClientProvider>,
   )
@@ -351,6 +353,27 @@ describe('BookingDialog', () => {
     renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, auto: false, fix: false })
 
     expect(screen.getByLabelText('Kategorie')).toHaveValue('transfer')
+  })
+
+  // Ticket #238: the counterpart of a transfer opens with a click; without one the name and IBAN of the import show
+  it('shows the counterpart of a transfer and opens it', () => {
+    const onOpen = vi.fn()
+    renderDialog(
+      { ...kino, amount: -200, categoryId: null, categoryName: null, transfer: true,
+        counterpart: { id: 9, date: '2026-10-21', amount: 200, accountName: 'Tagesgeld' } },
+      undefined, undefined, undefined, onOpen,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^Tagesgeld · 21\.10\.2026 · \+200,00\s€$/ }))
+    expect(onOpen).toHaveBeenCalledWith(9)
+    expect(screen.queryByText(/gelten für beide/)).not.toBeInTheDocument()
+  })
+
+  it('names the other account of a transfer that is not in the app', () => {
+    renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, counterpart: null,
+      counterparty: 'Person A', counterpartyIban: 'DE89370400440532013000' })
+
+    expect(screen.getByText('Gegenkonto, nicht in der App: Person A · DE89 3704 0044 0532 0130 00')).toBeInTheDocument()
   })
 
   it('shows a general server error in the dialog', async () => {
