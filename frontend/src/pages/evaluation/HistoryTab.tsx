@@ -4,8 +4,6 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -22,10 +20,10 @@ import {
   formatMonthShort,
   formatPercent,
   formatWholeNumber,
-  shiftMonth,
 } from '../../format'
 import { TOOLTIP, valueAxis } from './chart'
 import { ROUTES } from '../../router'
+import { AccountsCard } from './AccountsCard'
 import { Card, MonthLabel, Tile } from './common'
 
 /** R43, R44: the Rückblick of the chosen period. */
@@ -73,7 +71,7 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
 
       <div className="eval-grid">
         {data.plan && <PlanAndActual data={data} stage={stage} />}
-        {data.accounts.length > 0 && <Accounts data={data} />}
+        {data.accounts.length > 0 && <AccountsCard data={data} />}
       </div>
 
       {data.insights.length > 0 && (
@@ -284,50 +282,6 @@ function PlanAndActual({ data, stage }: { data: EvaluationData; stage: IstStage 
           Plan verfehlt
         </span>
       </p>
-    </Card>
-  )
-}
-
-/** R43: the sum of all accounts at the end of each month and per account the change over the period. */
-function Accounts({ data }: { data: EvaluationData }) {
-  const first = data.history[0].month
-  const last = data.history[data.history.length - 1].month
-  return (
-    <Card title="Dein Geld auf den Konten" note="Summe aller Konten am Monatsende.">
-      <div className="history-chart small" role="img" aria-label="Diagramm Summe aller Konten am Monatsende">
-        <ResponsiveContainer width="100%" height={160}>
-          <LineChart data={data.history} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="month" tickFormatter={formatMonthShort} fontSize={12} />
-            <YAxis {...valueAxis(data.history.map((m) => m.balance))} tickFormatter={formatWholeNumber} fontSize={12} width={56} />
-            <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => formatMonth(String(label))} />
-            <Line dataKey="balance" name="Summe der Konten" stroke="var(--primary)" strokeWidth={2} dot={{ r: 3 }} />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-      <table className="history" aria-label="Konten">
-        <thead>
-          <tr>
-            <th>Konto</th>
-            <th className="number optional">Ende {formatMonthShort(shiftMonth(first, -1))}</th>
-            <th className="number">Ende {formatMonthShort(last)}</th>
-            <th className="number">Veränderung</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.accounts.map((account) => (
-            <tr key={account.id}>
-              <td>{account.name}</td>
-              <td className="number nowrap optional">{formatEuro(account.start)}</td>
-              <td className="number nowrap">{formatEuro(account.end)}</td>
-              <td className={`number nowrap${account.change < 0 ? ' negative' : account.change > 0 ? ' positive' : ''}`}>
-                {account.change > 0 ? '+' : account.change < 0 ? '−' : ''}
-                {formatEuro(Math.abs(account.change))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </Card>
   )
 }

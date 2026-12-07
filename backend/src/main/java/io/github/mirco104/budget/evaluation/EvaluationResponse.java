@@ -36,10 +36,13 @@ public record EvaluationResponse(
     public record Changes(Integer income, Integer expenses, Integer rest) {
     }
 
-    /** A counted month (R43); balance is the sum of the app balances of all accounts at its end (P11). */
+    /**
+     * A counted month (R43); balance is the sum of the accounts with a balance from the bank at its end (E22, null
+     * without one), balanceGap the sum of their gaps between its end and the end of the next month (null without).
+     */
     public record Month(
             String month, BigDecimal income, BigDecimal expenses, BigDecimal fixed, BigDecimal variable,
-            BigDecimal saving, BigDecimal rest, BigDecimal balance) {
+            BigDecimal saving, BigDecimal rest, BigDecimal balance, BigDecimal balanceGap) {
     }
 
     /** Plan und Ist per area (R43). */
@@ -50,8 +53,18 @@ public record EvaluationResponse(
     public record Area(BigDecimal plan, BigDecimal actual, int monthsInPlan, boolean missed, BigDecimal difference) {
     }
 
-    /** An account with its app balance before the first counted month, at the end of the last and the change. */
-    public record AccountLine(long id, String name, BigDecimal start, BigDecimal end, BigDecimal change) {
+    /**
+     * E22 (R43): an account with its balance before the first counted month, at the end of the last and the change
+     * (null without a balance from the bank); statements is the number of its balances, checks the pairs of balances
+     * in the period, gaps and gapTotal (without sign, null without a gap) the check; months per counted month.
+     */
+    public record AccountLine(
+            long id, String name, BigDecimal start, BigDecimal end, BigDecimal change, int statements, int checks,
+            int gaps, BigDecimal gapTotal, List<AccountMonth> months) {
+    }
+
+    /** E22: an account at the end of a counted month: entered marks a balance from the bank dated in the month. */
+    public record AccountMonth(String month, BigDecimal balance, boolean entered, BigDecimal gap) {
     }
 
     /** The Sankey of the average month (R43): income per category, fixed per category, variable per stage. */

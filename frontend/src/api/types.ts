@@ -655,8 +655,10 @@ export interface EvaluationMonth {
   variable: number
   saving: number
   rest: number
-  /** Sum of the app balances of all accounts at the end of the month (P11). */
+  /** E22: sum of the accounts with a balance from the bank at the end of the month (null without one). */
   balance: number | null
+  /** E22: sum of their gaps between the end of this month and of the next (null without a gap). */
+  balanceGap: number | null
 }
 
 /** Plan und Ist of one area (R43). */
@@ -668,12 +670,29 @@ export interface PlanArea {
   difference: number
 }
 
+/** E22: an account at the end of a counted month; entered marks a balance from the bank dated in the month. */
+export interface EvaluationAccountMonth {
+  month: string
+  balance: number | null
+  entered: boolean
+  gap: number | null
+}
+
+/**
+ * E22 (R43): start, end and change are null without a balance from the bank (the account does not count); checks is
+ * the number of pairs of balances in the period, gaps and gapTotal (without sign) the check.
+ */
 export interface EvaluationAccount {
   id: number
   name: string
-  start: number
-  end: number
-  change: number
+  start: number | null
+  end: number | null
+  change: number | null
+  statements: number
+  checks: number
+  gaps: number
+  gapTotal: number | null
+  months: EvaluationAccountMonth[]
 }
 
 export interface EvaluationFlow {

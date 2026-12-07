@@ -94,7 +94,7 @@ const reserves: ReserveData = {
 }
 
 function month(m: string, values: Partial<EvaluationMonth> = {}): EvaluationMonth {
-  return { month: m, income: 3000, expenses: 1800, fixed: 1200, variable: 600, saving: 300, rest: 900, balance: 5000, ...values }
+  return { month: m, income: 3000, expenses: 1800, fixed: 1200, variable: 600, saving: 300, rest: 900, balance: 5000, balanceGap: null, ...values }
 }
 
 const evaluation: EvaluationData = {
@@ -104,14 +104,45 @@ const evaluation: EvaluationData = {
   requestedMonths: 12,
   averages: { income: 3000, expenses: 1900, fixed: 1200, variable: 700, saving: 300, rest: 800, savingRate: 10 },
   previous: null,
-  history: [month('2026-10'), month('2026-11', { expenses: 2000, variable: 800, rest: 700, balance: 5700 })],
+  history: [month('2026-10', { balanceGap: 140 }), month('2026-11', { expenses: 2000, variable: 800, rest: 700, balance: 5700 })],
   plan: {
     income: { plan: 3000, actual: 3000, monthsInPlan: 2, missed: false, difference: 0 },
     fixed: { plan: 1200, actual: 1200, monthsInPlan: 2, missed: false, difference: 0 },
     variable: { plan: 608, actual: 700, monthsInPlan: 1, missed: true, difference: 92 },
     saving: { plan: 300, actual: 300, monthsInPlan: 2, missed: false, difference: 0 },
   },
-  accounts: [{ id: 1, name: 'Girokonto', start: 4300, end: 5700, change: 1400 }],
+  accounts: [
+    {
+      id: 1,
+      name: 'Girokonto',
+      start: 4300,
+      end: 5700,
+      change: 1400,
+      statements: 2,
+      checks: 1,
+      gaps: 1,
+      gapTotal: 140,
+      months: [
+        { month: '2026-10', balance: 5000, entered: true, gap: 140 },
+        { month: '2026-11', balance: 5700, entered: true, gap: null },
+      ],
+    },
+    {
+      id: 2,
+      name: 'Kreditkarte',
+      start: null,
+      end: null,
+      change: null,
+      statements: 0,
+      checks: 0,
+      gaps: 0,
+      gapTotal: null,
+      months: [
+        { month: '2026-10', balance: null, entered: false, gap: null },
+        { month: '2026-11', balance: null, entered: false, gap: null },
+      ],
+    },
+  ],
   flows: {
     income: [{ name: 'Gehalt/Lohn (netto)', average: 3000 }],
     fixed: [{ name: 'Wohnen', average: 1200 }],
@@ -229,6 +260,31 @@ function renderPage(stage: IstStage = 4, overrides: { evaluation?: EvaluationDat
     if (url.startsWith('/api/evaluation')) return json(overrides.evaluation ?? evaluation)
     if (url.startsWith('/api/plan')) return json(plan)
     if (url.startsWith('/api/reserves')) return json(reserves)
+    if (url === '/api/accounts') {
+      return json([
+        {
+          role: 'EVERYDAY',
+          total: 0,
+          accounts: [
+            {
+              id: 2,
+              name: 'Kreditkarte',
+              iban: null,
+              role: 'EVERYDAY',
+              defaultAccount: false,
+              archived: false,
+              balance: -280,
+              statementDate: null,
+              statementAmount: null,
+              lowerLimitMode: 'OFF',
+              lowerLimit: null,
+              belowLimit: false,
+            },
+          ],
+        },
+      ])
+    }
+    if (url.startsWith('/api/bank-accounts')) return json([])
     return new Promise<Response>(() => {})
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -333,6 +389,23 @@ describe('EvaluationPage', () => {
     expect(screen.getByText('1 von 2 Monaten unter den Budgets')).toBeInTheDocument()
     const accounts = screen.getByRole('table', { name: 'Konten' })
     expect(within(accounts).getByText('+1.400,00 €')).toBeInTheDocument()
+  })
+
+  // E22
+  it('shows the check of each account and opens the account window for one without a balance', async () => {
+    renderPage(4)
+
+    const accounts = await screen.findByRole('table', { name: 'Konten' })
+    expect(within(accounts).getByText('1 Lücke, zusammen 140,00 €')).toBeInTheDocument()
+    expect(within(accounts).getByText('kein Kontostand, zählt nicht mit')).toBeInTheDocument()
+    expect(screen.getByText('Lücke: Buchungen gehen nicht auf')).toBeInTheDocument()
+
+    fireEvent.click(within(accounts).getByRole('button', { name: 'Kontostand eintragen' }))
+
+    // The window of the page Konten, with the end of the last month as the day of the balance
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByDisplayValue('Kreditkarte')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Stichtag des Kontostands')).toHaveValue('2026-11-30')
   })
 
   it('names the change against the months before', async () => {

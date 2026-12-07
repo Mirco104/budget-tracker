@@ -5979,3 +5979,41 @@ button.stepper-label:hover {
   gap: 6px;
   text-align: left;
 }
+
+/* E22: Geld auf den Konten in the Auswertung */
+.balance-chart {
+  position: relative;
+}
+.balance-chooser {
+  position: absolute;
+  z-index: 30;
+}
+.balance-chooser .row-menu {
+  top: 4px;
+  right: auto;
+  left: 0;
+  transform: translateX(-50%);
+  min-width: 240px;
+}
+.balance-chooser .menu-head {
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+}
+.balance-chooser .menu-item small {
+  display: block;
+  font-size: 0.8rem;
+}
+.balance-chooser .menu-item {
+  text-align: left;
+}
+.eval-legend i.gap {
+  width: 16px;
+  height: 0;
+  border-top: 2px dashed var(--warn);
+  border-radius: 0;
+  vertical-align: middle;
+}
+.account-check {
+  display: block;
+  font-size: 0.8rem;
+}

@@ -92,6 +92,14 @@ export function bookingDateFor(month: string): string {
   return today.startsWith(month) ? today : `${month}-01`
 }
 
+/** E22: the day for a balance of a "YYYY-MM" month: its last day, today in the current month. */
+export function balanceDateFor(month: string): string {
+  const [year, m] = month.split('-').map(Number)
+  const last = `${month}-${String(new Date(year, m, 0).getDate()).padStart(2, '0')}`
+  const today = todayIso()
+  return last > today ? today : last
+}
+
 /** Today as "YYYY-MM-DD" in local time. */
 export function todayIso(): string {
   const today = new Date()

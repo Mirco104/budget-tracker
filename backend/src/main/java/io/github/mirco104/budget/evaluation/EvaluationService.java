@@ -102,7 +102,7 @@ public class EvaluationService {
         List<YearMonth> counted = EvaluationCalculator.countedMonths(period.from(), period.to(), firstEntry);
         if (counted.isEmpty()) {
             return EvaluationCalculator.calculate(new EvaluationCalculator.Input(stage, period.from(), period.to(),
-                    firstEntry, List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of()));
+                    firstEntry, List.of(), List.of(), Map.of(), Map.of(), List.of(), List.of()));
         }
         // One query from the start of the months before the period (the comparison, R43) to its end
         YearMonth queryFrom = period.from().minusMonths(period.length());
@@ -136,23 +136,13 @@ public class EvaluationService {
                     PlanCalculator.categoryTotals(data, m, Group.BUDGET)));
         }
 
-        // P11: the balances at the end of the month before the first counted month and at the end of every counted one
-        List<LocalDate> days = new ArrayList<>();
-        days.add(counted.get(0).minusMonths(1).atEndOfMonth());
-        counted.forEach(m -> days.add(m.atEndOfMonth()));
-        List<AccountOverviewService.AccountBalances> accountBalances = accountOverviewService.balances(days);
-        Map<YearMonth, BigDecimal> balances = new LinkedHashMap<>();
-        for (YearMonth m : counted) {
-            balances.put(m, accountBalances.stream().map(a -> a.balances().get(m.atEndOfMonth()))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add));
-        }
-        List<AccountSpan> accounts = accountBalances.stream()
-                .map(a -> new AccountSpan(a.id(), a.name(), a.balances().get(days.get(0)),
-                        a.balances().get(days.get(days.size() - 1))))
+        // E22 (R43): the accounts with their balances from the bank and bookings; the calculator counts from them
+        List<AccountSpan> accounts = accountOverviewService.histories().stream()
+                .map(a -> new AccountSpan(a.id(), a.name(), a.statements(), a.entries()))
                 .toList();
 
         return EvaluationCalculator.calculate(new EvaluationCalculator.Input(stage, period.from(), period.to(),
-                firstEntry, bookings, savings, fromBalance, plans, balances, accounts,
+                firstEntry, bookings, savings, fromBalance, plans, accounts,
                 fixedChanges(items, counted.get(0), counted.get(counted.size() - 1))));
     }
 

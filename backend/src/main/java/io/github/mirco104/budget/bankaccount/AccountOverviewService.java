@@ -109,27 +109,23 @@ public class AccountOverviewService {
                 entriesByAccount().getOrDefault(account.getId(), List.of()), day);
     }
 
-    /** An account with its app balance at the end of each of the given days (P11). */
-    public record AccountBalances(long id, String name, Map<LocalDate, BigDecimal> balances) {
+    /** E22 (R43): an account with all its balances from the bank and all its bookings. */
+    public record AccountHistory(
+            long id, String name, List<AccountBalance.Statement> statements, List<AccountBalance.Entry> entries) {
     }
 
-    /** R43: the app balances of the accounts that are not archived at the end of each day, from one query. */
+    /** E22 (R43): the accounts that are not archived with their balances and bookings, from one query each. */
     @Transactional(readOnly = true)
-    public List<AccountBalances> balances(List<LocalDate> days) {
+    public List<AccountHistory> histories() {
         Map<Long, List<AccountBalance.Entry>> entries = entriesByAccount();
         Map<Long, List<BankStatement>> statements = statementRepository.findByOwnerOrderByDateAsc(currentUser.get())
                 .stream().collect(Collectors.groupingBy(s -> s.getAccount().getId()));
         return accountRepository.findAllOrdered(currentUser.get()).stream()
                 .filter(account -> !account.isArchived())
-                .map(account -> {
-                    Map<LocalDate, BigDecimal> balances = new java.util.LinkedHashMap<>();
-                    for (LocalDate day : days) {
-                        BankStatement last = lastOnOrBefore(statements.get(account.getId()), day);
-                        balances.put(day, AccountBalance.balance(last == null ? null : last.statement(),
-                                entries.getOrDefault(account.getId(), List.of()), day));
-                    }
-                    return new AccountBalances(account.getId(), account.getName(), balances);
-                })
+                .map(account -> new AccountHistory(account.getId(), account.getName(),
+                        statements.getOrDefault(account.getId(), List.of()).stream().map(BankStatement::statement)
+                                .toList(),
+                        entries.getOrDefault(account.getId(), List.of())))
                 .toList();
     }
 

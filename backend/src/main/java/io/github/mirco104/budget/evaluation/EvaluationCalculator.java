@@ -1,6 +1,8 @@
 package io.github.mirco104.budget.evaluation;
 
+import io.github.mirco104.budget.bankaccount.AccountBalance;
 import io.github.mirco104.budget.evaluation.EvaluationResponse.AccountLine;
+import io.github.mirco104.budget.evaluation.EvaluationResponse.AccountMonth;
 import io.github.mirco104.budget.evaluation.EvaluationResponse.Area;
 import io.github.mirco104.budget.evaluation.EvaluationResponse.Averages;
 import io.github.mirco104.budget.evaluation.EvaluationResponse.CategoryLine;
@@ -66,8 +68,9 @@ public final class EvaluationCalculator {
                 BigDecimal.ZERO, Map.of());
     }
 
-    /** An account with its app balance before the first counted month and at the end of the last (P11). */
-    public record AccountSpan(long id, String name, BigDecimal start, BigDecimal end) {
+    /** E22 (R43): an account that is not archived with its balances from the bank and all its bookings. */
+    public record AccountSpan(
+            long id, String name, List<AccountBalance.Statement> statements, List<AccountBalance.Entry> entries) {
     }
 
     /** A fixed item with its monthly share in the plan of the first and of the last counted month (R44). */
@@ -76,12 +79,12 @@ public final class EvaluationCalculator {
 
     /**
      * Everything the rules need. bookings and savings cover the period and the months before it (for the
-     * comparison); variableFromBalance is R36 per month (stage 2 only); plans and balances per counted month.
+     * comparison); variableFromBalance is R36 per month (stage 2 only); plans per counted month.
      */
     public record Input(
             int stage, YearMonth from, YearMonth to, YearMonth firstEntryMonth, List<Booking> bookings,
             List<Saved> savings, Map<YearMonth, BigDecimal> variableFromBalance, Map<YearMonth, PlanMonth> plans,
-            Map<YearMonth, BigDecimal> balances, List<AccountSpan> accounts, List<FixedChange> fixedChanges) {
+            List<AccountSpan> accounts, List<FixedChange> fixedChanges) {
     }
 
     /** One month calculated from the bookings (R43): per category its expenses, fixed part and income. */
@@ -124,16 +127,22 @@ public final class EvaluationCalculator {
                         change(averages.expenses(), previousAverages.expenses()),
                         change(averages.rest(), previousAverages.rest())));
 
-        List<Month> history = months.stream()
-                .map(m -> new Month(m.month().toString(), money(m.income()), money(m.expenses()), money(m.fixed()),
-                        money(m.variable()), money(m.saving()), money(m.rest()),
-                        input.balances().get(m.month()) == null ? null : money(input.balances().get(m.month()))))
-                .toList();
+        List<AccountLine> accounts = accountLines(input.accounts(), counted);
+        List<Month> history = new ArrayList<>();
+        for (int i = 0; i < months.size(); i++) {
+            MonthData m = months.get(i);
+            int index = i;
+            List<AccountMonth> ofMonth = accounts.stream().filter(a -> a.statements() > 0)
+                    .map(a -> a.months().get(index)).toList();
+            BigDecimal balance = ofMonth.isEmpty() ? null
+                    : ofMonth.stream().map(AccountMonth::balance).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal gap = ofMonth.stream().map(AccountMonth::gap).filter(Objects::nonNull)
+                    .reduce(BigDecimal::add).orElse(null);
+            history.add(new Month(m.month().toString(), money(m.income()), money(m.expenses()), money(m.fixed()),
+                    money(m.variable()), money(m.saving()), money(m.rest()), balance == null ? null : money(balance),
+                    gap == null ? null : money(gap)));
+        }
         PlanVsActual plan = planVsActual(input, months, averages);
-        List<AccountLine> accounts = input.accounts().stream()
-                .map(a -> new AccountLine(a.id(), a.name(), money(a.start()), money(a.end()),
-                        money(a.end().subtract(a.start()))))
-                .toList();
 
         List<CategoryLine> expenseLines = expenseLines(input, months, previousMonths, names);
         List<CategoryLine> incomeLines = incomeLines(months, previousMonths, names);
@@ -526,5 +535,57 @@ public final class EvaluationCalculator {
             Booking b = id == null ? null : latest.get(id);
             return b == null ? null : b.icon();
         }
+    }
+
+    /**
+     * E22 (R43): per account the balance from the nearest balance from the bank at the end of the month before the
+     * first counted month and of every counted month, the gaps and the check. A gap lies in the section between two
+     * month ends that holds the day of its older balance; the check counts the pairs of balances whose older one lies
+     * in the period (from the end of the month before the first counted month up to the end of the last).
+     */
+    private static List<AccountLine> accountLines(List<AccountSpan> spans, List<YearMonth> counted) {
+        List<LocalDate> days = new ArrayList<>();
+        days.add(counted.get(0).minusMonths(1).atEndOfMonth());
+        counted.forEach(m -> days.add(m.atEndOfMonth()));
+        LocalDate first = days.get(0);
+        LocalDate last = days.get(days.size() - 1);
+        List<AccountLine> lines = new ArrayList<>();
+        for (AccountSpan span : spans) {
+            List<AccountBalance.Statement> statements = span.statements();
+            Map<YearMonth, BigDecimal> gapByMonth = new HashMap<>();
+            BigDecimal gapTotal = null;
+            int gaps = 0;
+            for (AccountBalance.Gap gap : AccountBalance.gaps(statements, span.entries())) {
+                if (gap.after().isBefore(first) || !gap.after().isBefore(last)) {
+                    continue;
+                }
+                LocalDate start = days.stream().filter(d -> !d.isAfter(gap.after())).reduce((a, b) -> b).orElseThrow();
+                gapByMonth.merge(YearMonth.from(start), gap.amount(), BigDecimal::add);
+                gapTotal = (gapTotal == null ? BigDecimal.ZERO : gapTotal).add(gap.amount().abs());
+                gaps++;
+            }
+            List<LocalDate> dates = statements.stream().map(AccountBalance.Statement::date).sorted().toList();
+            int checks = 0;
+            for (int i = 0; i + 1 < dates.size(); i++) {
+                if (!dates.get(i).isBefore(first) && dates.get(i).isBefore(last)) {
+                    checks++;
+                }
+            }
+            List<AccountMonth> months = new ArrayList<>();
+            for (YearMonth m : counted) {
+                BigDecimal balance = AccountBalance.fromNearest(statements, span.entries(), m.atEndOfMonth());
+                boolean entered = dates.stream().anyMatch(d -> YearMonth.from(d).equals(m));
+                BigDecimal gap = gapByMonth.get(m);
+                months.add(new AccountMonth(m.toString(), balance == null ? null : money(balance), entered,
+                        gap == null ? null : money(gap)));
+            }
+            BigDecimal startBalance = AccountBalance.fromNearest(statements, span.entries(), first);
+            BigDecimal endBalance = AccountBalance.fromNearest(statements, span.entries(), last);
+            lines.add(new AccountLine(span.id(), span.name(), startBalance == null ? null : money(startBalance),
+                    endBalance == null ? null : money(endBalance),
+                    startBalance == null ? null : money(endBalance.subtract(startBalance)), statements.size(), checks,
+                    gaps, gapTotal == null ? null : money(gapTotal), months));
+        }
+        return lines;
     }
 }

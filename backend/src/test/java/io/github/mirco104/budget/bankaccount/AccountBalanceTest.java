@@ -151,4 +151,51 @@ class AccountBalanceTest {
         assertThat(period.differences()).isEmpty();
         assertThat(period.to()).isNull();
     }
+
+    private static Statement statement(String date, String amount) {
+        return new Statement(LocalDate.parse(date), new BigDecimal(amount));
+    }
+
+    @Test
+    void fromTheNearestBalanceBackwardsAndAfterTheNewestForwards() {
+        // E22 (R43): before a balance it counts back from the next one, after the newest it counts on (P11)
+        List<Statement> statements = List.of(statement("2026-11-10", "2000"), statement("2026-11-02", "3000"));
+
+        // 31.10.: 3000 on 2.11. minus the booking of 1.11.
+        assertThat(AccountBalance.fromNearest(statements, ENTRIES, LocalDate.parse("2026-10-31")))
+                .isEqualByComparingTo("500.00");
+        assertThat(AccountBalance.fromNearest(statements, ENTRIES, LocalDate.parse("2026-11-02")))
+                .isEqualByComparingTo("3000.00");
+        // 5.11.: back from 2000 on 10.11. (the booking of 10.11. is in it), not on from 3000
+        assertThat(AccountBalance.fromNearest(statements, ENTRIES, LocalDate.parse("2026-11-05")))
+                .isEqualByComparingTo("2040.10");
+        assertThat(AccountBalance.fromNearest(statements, ENTRIES, LocalDate.parse("2026-11-30")))
+                .isEqualByComparingTo("2000.00");
+    }
+
+    @Test
+    void withoutABalanceThereIsNothingToCountFrom() {
+        assertThat(AccountBalance.fromNearest(List.of(), ENTRIES, LocalDate.parse("2026-11-30"))).isNull();
+    }
+
+    @Test
+    void aGapWhereTheBookingsBetweenTwoBalancesDoNotAddUp() {
+        List<Statement> statements = List.of(statement("2026-11-10", "2000"), statement("2026-10-27", "100"),
+                statement("2026-11-02", "3000"));
+
+        // 27.10. -> 2.11.: 100 - 50 + 2500 = 2550, the bank says 3000; 2.11. -> 10.11.: 3000 - 900 - 40.10 = 2059.90
+        assertThat(AccountBalance.gaps(statements, ENTRIES))
+                .containsExactly(
+                        new AccountBalance.Gap(LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-02"),
+                                new BigDecimal("450.00")),
+                        new AccountBalance.Gap(LocalDate.parse("2026-11-02"), LocalDate.parse("2026-11-10"),
+                                new BigDecimal("-59.90")));
+    }
+
+    @Test
+    void noGapWhenTheBookingsAddUp() {
+        List<Statement> statements = List.of(statement("2026-11-02", "3000"), statement("2026-11-10", "2059.90"));
+
+        assertThat(AccountBalance.gaps(statements, ENTRIES)).isEmpty();
+    }
 }

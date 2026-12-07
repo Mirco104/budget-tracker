@@ -9,6 +9,9 @@ import io.github.mirco104.budget.evaluation.EvaluationCalculator.FixedChange;
 import io.github.mirco104.budget.evaluation.EvaluationCalculator.Input;
 import io.github.mirco104.budget.evaluation.EvaluationCalculator.PlanMonth;
 import io.github.mirco104.budget.evaluation.EvaluationCalculator.Saved;
+import io.github.mirco104.budget.bankaccount.AccountBalance;
+import io.github.mirco104.budget.evaluation.EvaluationResponse.AccountLine;
+import io.github.mirco104.budget.evaluation.EvaluationResponse.AccountMonth;
 import io.github.mirco104.budget.evaluation.EvaluationResponse.CategoryLine;
 import io.github.mirco104.budget.evaluation.EvaluationResponse.Insight;
 import io.github.mirco104.budget.evaluation.EvaluationResponse.Month;
@@ -71,10 +74,28 @@ class EvaluationCalculatorTest {
                 Map.of(),
                 Map.of(OCTOBER, plan("3000.00", "1000.00", "400.00", "150.00", "350.00"),
                         NOVEMBER, plan("3000.00", "1000.00", "400.00", "150.00", "400.00")),
-                Map.of(OCTOBER, money("5000.00"), NOVEMBER, money("6000.00")),
-                List.of(new AccountSpan(7, "Girokonto", money("4500.00"), money("6000.00"))),
+                ACCOUNTS,
                 List.of());
     }
+
+    private static AccountBalance.Statement statement(String date, String amount) {
+        return new AccountBalance.Statement(LocalDate.parse(date), money(amount));
+    }
+
+    private static AccountBalance.Entry entry(String date, String amount) {
+        return new AccountBalance.Entry(LocalDate.parse(date), money(amount));
+    }
+
+    /** E22: a checked account, one without a balance and one with a single balance after the period. */
+    private static final List<AccountSpan> ACCOUNTS = List.of(
+            new AccountSpan(7, "Girokonto",
+                    List.of(statement("2026-11-30", "8600.00"), statement("2026-10-31", "6000.00")),
+                    List.of(entry("2026-10-01", "3000.00"), entry("2026-10-02", "-1000.00"),
+                            entry("2026-10-20", "-200.00"), entry("2026-11-01", "3000.00"),
+                            entry("2026-11-25", "-500.00"))),
+            new AccountSpan(8, "Tagesgeld", List.of(), List.of(entry("2026-10-15", "-900.00"))),
+            new AccountSpan(9, "Kreditkarte", List.of(statement("2026-12-15", "-300.00")),
+                    List.of(entry("2026-11-10", "-50.00"), entry("2026-12-01", "-20.00"))));
 
     private static EvaluationResponse calculate(Input input) {
         return EvaluationCalculator.calculate(input);
@@ -90,9 +111,9 @@ class EvaluationCalculatorTest {
                         Month::rest, Month::balance)
                 .containsExactly(
                         tuple("2026-10", money("3000.00"), money("1305.00"), money("1000.00"), money("305.00"),
-                                money("200.00"), money("1495.00"), money("5000.00")),
+                                money("200.00"), money("1495.00"), money("5770.00")),
                         tuple("2026-11", money("3000.00"), money("1450.00"), money("1000.00"), money("450.00"),
-                                money("100.00"), money("1450.00"), money("6000.00")));
+                                money("100.00"), money("1450.00"), money("8320.00")));
     }
 
     @Test
@@ -126,7 +147,7 @@ class EvaluationCalculatorTest {
     void stageTwoAddsTheVariableSpendingFromTheBalances() {
         Input base = input(2, bookings(), OCTOBER);
         Input stageTwo = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
-                Map.of(OCTOBER, money("700.00")), base.plans(), base.balances(), base.accounts(), base.fixedChanges());
+                Map.of(OCTOBER, money("700.00")), base.plans(), base.accounts(), base.fixedChanges());
 
         EvaluationResponse result = calculate(stageTwo);
 
@@ -242,13 +263,52 @@ class EvaluationCalculatorTest {
     }
 
     @Test
-    void accountsAndBalances() {
+    void accountsCountBackFromTheNearestBalance() {
         EvaluationResponse result = calculate(input(4, bookings(), OCTOBER));
 
-        assertThat(result.accounts()).extracting(EvaluationResponse.AccountLine::name,
-                        EvaluationResponse.AccountLine::start, EvaluationResponse.AccountLine::end,
-                        EvaluationResponse.AccountLine::change)
-                .containsExactly(tuple("Girokonto", money("4500.00"), money("6000.00"), money("1500.00")));
+        // E22: Girokonto back from 6000 on 31.10., the gap of +100 lies after it; Tagesgeld has no balance and does
+        // not count; Kreditkarte back from its only balance after the period, not checked
+        assertThat(result.accounts()).extracting(AccountLine::name, AccountLine::start, AccountLine::end,
+                        AccountLine::change, AccountLine::statements, AccountLine::checks, AccountLine::gaps,
+                        AccountLine::gapTotal)
+                .containsExactly(
+                        tuple("Girokonto", money("4200.00"), money("8600.00"), money("4400.00"), 2, 1, 1,
+                                money("100.00")),
+                        tuple("Tagesgeld", null, null, null, 0, 0, 0, null),
+                        tuple("Kreditkarte", money("-230.00"), money("-280.00"), money("-50.00"), 1, 0, 0, null));
+        assertThat(result.accounts().get(0).months())
+                .extracting(AccountMonth::month, AccountMonth::balance, AccountMonth::entered, AccountMonth::gap)
+                .containsExactly(tuple("2026-10", money("6000.00"), true, money("100.00")),
+                        tuple("2026-11", money("8600.00"), true, null));
+        assertThat(result.accounts().get(1).months()).extracting(AccountMonth::balance).containsOnlyNulls();
+        assertThat(result.history()).extracting(Month::balanceGap).containsExactly(money("100.00"), null);
+    }
+
+    @Test
+    void gapsOfOneSectionAddUpAndCountWithoutSign() {
+        AccountSpan two = new AccountSpan(7, "Girokonto",
+                List.of(statement("2026-10-31", "100.00"), statement("2026-11-10", "150.00"),
+                        statement("2026-11-20", "130.00")),
+                List.of());
+        Input base = input(4, bookings(), OCTOBER);
+        Input withGaps = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
+                base.variableFromBalance(), base.plans(), List.of(two), base.fixedChanges());
+
+        EvaluationResponse result = calculate(withGaps);
+
+        assertThat(result.accounts()).extracting(AccountLine::checks, AccountLine::gaps, AccountLine::gapTotal)
+                .containsExactly(tuple(2, 2, money("70.00")));
+        // +50 after 31.10. and -20 after 10.11. both lie between the ends of October and November
+        assertThat(result.history()).extracting(Month::balanceGap).containsExactly(money("30.00"), null);
+    }
+
+    @Test
+    void withoutAnyBalanceTheMonthsHaveNoSum() {
+        Input base = input(4, bookings(), OCTOBER);
+        Input none = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
+                base.variableFromBalance(), base.plans(), List.of(ACCOUNTS.get(1)), base.fixedChanges());
+
+        assertThat(calculate(none).history()).extracting(Month::balance).containsOnlyNulls();
     }
 
     @Test
@@ -288,7 +348,7 @@ class EvaluationCalculatorTest {
     void insightsOfStageTwo() {
         Input base = input(2, bookings(), OCTOBER);
         Input withChange = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(),
-                base.savings(), base.variableFromBalance(), base.plans(), base.balances(), base.accounts(),
+                base.savings(), base.variableFromBalance(), base.plans(), base.accounts(),
                 List.of(new FixedChange("Miete", money("950.00"), money("1000.00")),
                         new FixedChange("Musik-Abo", BigDecimal.ZERO, money("13.00")),
                         new FixedChange("Zeitung", money("20.00"), BigDecimal.ZERO),

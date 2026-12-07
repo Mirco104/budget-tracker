@@ -10,6 +10,8 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 - **Von der Auswertung in die Transaktionen:** Unter den Buchungen einer Kategorie, bei Ausgaben wie bei Einnahmen, öffnet „In Transaktionen ansehen“ die Transaktionen schon gefiltert auf den Zeitraum, die Kategorie (auch „Ohne Kategorie“) und Einnahmen bzw. Ausgaben.
 
+- **Geld auf den Konten genauer:** Die Karte im *Rückblick* rechnet vom nächsten eingetragenen Kontostand zurück, statt vor dem ersten Kontostand bei 0 zu beginnen; so läuft die Linie nach einem Import älterer Buchungen nicht mehr ins Minus. Wo die Buchungen zwischen zwei Kontoständen nicht aufgehen, zeigt die Linie eine orange Lücke mit dem Betrag, und die Tabelle prüft jedes Konto. Ein Konto ohne Kontostand zählt nicht mit. Umschalter *Summe / Je Konto*; ein Klick ins Diagramm öffnet das Konto (in der Summe nach Auswahl) mit dem Monatsende als Stichtag.
+
 ### Änderungen
 
 - **Vorausschau:** Die Unterseite *Vorausschau* der Auswertung ist im *Plan* aufgegangen; alte Lesezeichen öffnen den Plan.
