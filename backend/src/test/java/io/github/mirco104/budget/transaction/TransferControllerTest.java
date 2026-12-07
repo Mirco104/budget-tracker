@@ -215,6 +215,9 @@ class TransferControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.amount").value(-200.00))
                 .andExpect(jsonPath("$.transferPeerAccountName").value("Tagesgeld"))
+                // Ticket #238: the pair of 27f3 is the counterpart the dialog opens
+                .andExpect(jsonPath("$.counterpart.accountName").value("Tagesgeld"))
+                .andExpect(jsonPath("$.counterpart.amount").value(200.0))
                 .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(json, "$.id")).longValue();
         mockMvc.perform(get("/api/transactions").param("month", "2026-10"))

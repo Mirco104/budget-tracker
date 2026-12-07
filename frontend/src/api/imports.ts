@@ -135,6 +135,9 @@ export interface ImportRequest {
     categoryId: number | null
     transfer: boolean
     transferPeerId?: number
+    /** Ticket #238: the IBAN of the other side and the fingerprint of the counterpart in the same file. */
+    counterpartyIban?: string
+    transferPeerFingerprint?: string
     replaces?: { recurringId: number; date: string }
     /** R31: the index of the new series in series whose occurrence the row replaces. */
     series?: number

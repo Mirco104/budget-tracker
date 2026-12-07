@@ -1279,6 +1279,38 @@ describe('ImportPage', () => {
     expect(sentBody.rows.map((r: { description: string }) => r.description)).not.toContain('Bäcker')
   })
 
+  // Ticket #238: the IBAN of the other side and the counterpart in the same file go with the row
+  it('sends the IBAN and the fingerprint of a counterpart in the same file', async () => {
+    const withPeer: ImportPreview = {
+      ...preview,
+      entries: preview.entries.map((e) =>
+        e.line === 5
+          ? {
+              ...e,
+              transferPeerId: null,
+              transferPeer: { line: 3, date: '2026-11-04', description: 'Spiele Shop', amount: 100, accountName: 'Ausgabenkonto' },
+              details: { counterpartyIban: 'DE89370400440532013000', purpose: null, kind: null, valueDate: null, mandateId: null, creditorId: null, charges: null },
+            }
+          : e,
+      ),
+    }
+    const fetchMock = renderPage(() => json(withPeer))
+    await upload({ step: 'account' })
+    fireEvent.change(screen.getByLabelText('„Ausgabenkonto“ in der Datei'), { target: { value: '2' } })
+    next()
+    next()
+    fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
+    fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
+    commitAll('4 Buchungen übernehmen')
+
+    expect(await screen.findByRole('status')).toHaveTextContent('4 Buchungen übernommen.')
+    const sentBody = body(fetchMock)
+    expect(sentBody.rows[3]).toMatchObject({
+      description: 'Auf Pocket', transfer: true, counterpartyIban: 'DE89370400440532013000', transferPeerFingerprint: 'b'.repeat(64),
+    })
+    expect(sentBody.rows[0].transferPeerFingerprint).toBeUndefined()
+  })
+
   it('shows why a file cannot be read', async () => {
     renderPage(() =>
       json({ status: 400, errors: [{ field: 'file', message: 'Das Format der Datei ist unbekannt.' }] }, 400),

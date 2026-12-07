@@ -26,7 +26,22 @@ public record TransactionResponse(
         Long savingGoalId,
         boolean saving,
         Long transferPeerId,
-        String transferPeerAccountName) {
+        String transferPeerAccountName,
+        Counterpart counterpart,
+        String counterparty,
+        String counterpartyIban) {
+
+    /**
+     * Ticket #238: the other side of a transfer, the pair of 27f3 or the counterpart of an import, so the dialog can
+     * open it.
+     */
+    public record Counterpart(Long id, LocalDate date, BigDecimal amount, String accountName) {
+
+        static Counterpart of(Transaction other) {
+            return other == null ? null
+                    : new Counterpart(other.getId(), other.getDate(), other.getAmount(), other.getAccount().getName());
+        }
+    }
 
     public static TransactionResponse from(Transaction transaction, boolean fix) {
         return from(transaction, fix, null);
@@ -56,6 +71,11 @@ public record TransactionResponse(
                 transaction.getSavingGoal() == null ? null : transaction.getSavingGoal().getId(),
                 transaction.isSaving(),
                 transaction.getTransferPeer() == null ? null : transaction.getTransferPeer().getId(),
-                transaction.getTransferPeer() == null ? null : transaction.getTransferPeer().getAccount().getName());
+                transaction.getTransferPeer() == null ? null : transaction.getTransferPeer().getAccount().getName(),
+                // Ticket #238: only a transfer shows its other side; without one in the app the name and IBAN of the import
+                transaction.isTransfer() ? Counterpart.of(transaction.getTransferPeer() != null
+                        ? transaction.getTransferPeer() : transaction.getTransferCounterpart()) : null,
+                transaction.isTransfer() ? transaction.getCounterparty() : null,
+                transaction.isTransfer() ? transaction.getCounterpartyIban() : null);
     }
 }

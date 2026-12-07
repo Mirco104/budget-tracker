@@ -84,6 +84,12 @@ public class TransactionController {
         return transactionService.categorize(request.ids(), request.categoryId());
     }
 
+    /** Ticket #238: one booking of the user (404 for another user's, R15). */
+    @GetMapping("/{id}")
+    public TransactionResponse get(@PathVariable long id) {
+        return transactionService.find(id);
+    }
+
     @PutMapping("/{id}")
     public TransactionResponse update(@PathVariable long id, @Valid @RequestBody TransactionRequest request) {
         return transactionService.update(id, request);

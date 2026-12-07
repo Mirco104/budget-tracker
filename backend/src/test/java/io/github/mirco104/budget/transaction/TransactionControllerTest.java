@@ -385,6 +385,20 @@ class TransactionControllerTest {
                 .andExpect(jsonPath("$[?(@.id == %d)].categoryName".formatted(booking)).value(contains("Freizeit")));
     }
 
+    // Ticket #238: one booking by id, e.g. the counterpart opened from the dialog; another user's is 404 (R15)
+    @Test
+    void returnsOneBookingAndHidesAnotherUsersBooking() throws Exception {
+        long id = create(body("-12", "Kino", "2026-10-05", categoryId("Freizeit")));
+        mockMvc.perform(get("/api/transactions/{id}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Kino"))
+                .andExpect(jsonPath("$.counterpart").isEmpty());
+
+        User other = TestUsers.create(userService, "person-c@example.test");
+        TestUsers.mockMvcFor(context, other).perform(get("/api/transactions/{id}", id))
+                .andExpect(status().isNotFound());
+    }
+
     // R15: another user's booking in the body is 400
     @Test
     void categorizeRejectsAnotherUsersBooking() throws Exception {
