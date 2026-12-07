@@ -773,6 +773,10 @@ Geklärt am 05. und 06.12.2026 (Auswertung, mit dem Nutzer abgestimmt über Mock
 121. **Kategorien aufklappbar:** Eine Zeile klappt zu Kennzahlen, Verlauf und Buchungen auf; die Detailkarte darunter entfällt (R46).
 122. **Vergleich mit der Zahl der Monate:** „+5 % ggü. den 12 Monaten davor“, bei 0 % „gleich wie in den 12 Monaten davor“; ohne Zeitraum davor entfällt die Zeile. *Im Lauf des Monats* vergleicht mit einem wählbaren Monat, Vorgabe der laufende bis heute (R43, R45).
 
+Geklärt am 07.12.2026 (Ticket #234, mit dem Nutzer abgestimmt; Einzelheiten im Nachtlauf ohne Rückfrage entschieden, zur Prüfung im PR):
+
+123. **Umbuchung von außerhalb der App (Ticket #234, ergänzt 27f3):** Eine neue Umbuchung und eine neue Buchung der Art Sparen bieten bei „Von Konto“ wie bei „Auf Konto“ „nicht in der App“ an. Dann entsteht nur eine Buchung: der Eingang (positiv) auf dem Zielkonto, ohne Gegenbuchung. Beide Seiten „nicht in der App“ geht nicht: Mit „Von Konto: nicht in der App“ bietet „Auf Konto“ nur eigene Konten an, vorbelegt mit dem Standardkonto. Die Richtung einer neuen Umbuchung folgt aus den Konten, deshalb zeigt der Dialog dort keinen Schalter Ausgabe / Einnahme mehr (Ausgang vom Konto „Von“, außer von außerhalb der App); ein Satz unter „Auf Konto“ sagt, was gebucht wird („nur der Eingang“, „nur der Ausgang“, „Ausgang und Eingang als Paar“). Eine gespeicherte Umbuchung zeigt wie bisher nur „Konto“ und den Schalter. Wird die Art wieder eine Einnahme oder Ausgabe, gilt wieder das Standardkonto. Das Backend bleibt unverändert, weil es eine einzelne Umbuchung mit positivem Betrag schon kennt. Sparen von außerhalb auf ein Spar- oder Depotkonto zählt nicht als „gespart“, weil nur Geld von einem Alltagskonto gespart ist (Entscheidung 119, P1); auf ein Alltagskonto gebucht, würde es das Gesparte mindern, darum ist dort Umbuchung die passende Art.
+
 ## 12. Testfixtures F1, F2 und Sonderfall Einnahmen = 0
 
 Alle Zahlen sind erfunden und durchgerechnet. Sie dienen als End-to-End-Test für `DashboardCalculator` und `ReserveCalculator` (ergänzend zu den Fällen aus Abschnitt 7).
