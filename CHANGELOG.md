@@ -2,7 +2,7 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
-## 0.9.0-alpha (unveröffentlicht)
+## 0.9.0-alpha (07.12.2026)
 
 ### Neu
 
