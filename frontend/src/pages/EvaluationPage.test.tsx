@@ -372,6 +372,15 @@ describe('EvaluationPage', () => {
     expect(screen.getByText('Die nächsten 12 Monate')).toBeInTheDocument()
     expect(await screen.findByText('400,00 € von 1.200,00 € zurückgelegt')).toBeInTheDocument()
     expect(screen.getByText('Jeden Monat legst du 100,00 € dafür zurück')).toBeInTheDocument()
+    // The reserves are grouped by due month, collapsed until a month is opened
+    const reserveTable = screen.getByRole('table', { name: 'Kosten, die nicht jeden Monat kommen' })
+    const august = within(reserveTable).getByRole('button', { name: /August 2027/ })
+    expect(august).toHaveAttribute('aria-expanded', 'false')
+    expect(within(reserveTable).queryByText('Hausrat')).not.toBeInTheDocument()
+    fireEvent.click(august)
+    expect(august).toHaveAttribute('aria-expanded', 'true')
+    expect(within(reserveTable).getByText('Hausrat')).toBeInTheDocument()
+    expect(within(reserveTable).getByText('jährlich, am 01.08.2027')).toBeInTheDocument()
   })
 
   // R43

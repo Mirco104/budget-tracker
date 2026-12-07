@@ -12,6 +12,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import {
   currentMonth,
   formatAmount,
+  formatDate,
   formatEuro,
   formatMonth,
   formatMonthShort,
@@ -215,7 +216,7 @@ function ForecastCard({ data }: { data: PlanYearData }) {
   )
 }
 
-/** R42, P8: the reserves with the total progress and per item due month, amount, rate and amount set aside. */
+/** R42, P8: the reserves with the total progress and, per due month and item, amount, rate and amount set aside. */
 function ReservesCard() {
   const { data, isPending, error } = useReserves()
   return (
@@ -230,7 +231,28 @@ function ReservesCard() {
   )
 }
 
+/** The reserve items grouped by the month they are due next, in date order; a month row opens to its items. */
 function Reserves({ data }: { data: ReserveData }) {
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  function toggle(month: string) {
+    const next = new Set(open)
+    if (next.has(month)) {
+      next.delete(month)
+    } else {
+      next.add(month)
+    }
+    setOpen(next)
+  }
+  const groups: { month: string; lines: ReserveData['reserves'] }[] = []
+  for (const line of [...data.reserves].sort((a, b) => a.nextDate.localeCompare(b.nextDate))) {
+    const month = line.nextDate.slice(0, 7)
+    const group = groups.at(-1)
+    if (group?.month === month) {
+      group.lines.push(line)
+    } else {
+      groups.push({ month, lines: [line] })
+    }
+  }
   if (data.reserves.length === 0) {
     return (
       <p className="hint">
@@ -253,33 +275,58 @@ function Reserves({ data }: { data: ReserveData }) {
       <table className="history eval-table" aria-label="Kosten, die nicht jeden Monat kommen">
         <thead>
           <tr>
-            <th>Posten</th>
-            <th>Fällig</th>
+            <th>Fällig / Posten</th>
             <th className="number">Betrag (€)</th>
             <th className="number optional">Pro Monat (€)</th>
             <th className="reserve-progress">Zurückgelegt</th>
           </tr>
         </thead>
         <tbody>
-          {data.reserves.map((line) => (
-            <tr key={line.itemId}>
-              <td>
-                {line.description}
-                <span className="row-note">{rhythmLabel(line.rhythmUnit, line.rhythmCount)}</span>
-              </td>
-              <td className="nowrap">
-                <MonthLabel month={line.nextDate.slice(0, 7)} />
-              </td>
-              <td className="number">{formatAmount(line.amount)}</td>
-              <td className="number optional">{formatAmount(line.monthly)}</td>
-              <td className="reserve-progress">
-                <ProgressBar value={line.amount > 0 ? line.saved / line.amount : 0} />
-                <span className="row-note">
-                  {formatEuro(line.saved)} von {formatEuro(line.amount)}
-                </span>
-              </td>
-            </tr>
-          ))}
+          {groups.map(({ month, lines }) => {
+            const expanded = open.has(month)
+            const amount = lines.reduce((sum, line) => sum + line.amount, 0)
+            const monthly = lines.reduce((sum, line) => sum + line.monthly, 0)
+            const saved = lines.reduce((sum, line) => sum + line.saved, 0)
+            return (
+              <Fragment key={month}>
+                <tr className="history-month expandable" onClick={() => toggle(month)}>
+                  <th scope="row">
+                    <button type="button" aria-expanded={expanded}>
+                      <span aria-hidden="true">{expanded ? '▾' : '▸'}</span> <MonthLabel month={month} />
+                    </button>
+                    <span className="row-note">{lines.length === 1 ? '1 Posten' : `${lines.length} Posten`}</span>
+                  </th>
+                  <td className="number">{formatAmount(amount)}</td>
+                  <td className="number optional">{formatAmount(monthly)}</td>
+                  <td className="reserve-progress">
+                    <ProgressBar value={amount > 0 ? saved / amount : 0} />
+                    <span className="row-note">
+                      {formatEuro(saved)} von {formatEuro(amount)}
+                    </span>
+                  </td>
+                </tr>
+                {expanded &&
+                  lines.map((line) => (
+                    <tr key={line.itemId} className="history-category">
+                      <td>
+                        {line.description}
+                        <span className="row-note">
+                          {rhythmLabel(line.rhythmUnit, line.rhythmCount)}, am {formatDate(line.nextDate)}
+                        </span>
+                      </td>
+                      <td className="number">{formatAmount(line.amount)}</td>
+                      <td className="number optional">{formatAmount(line.monthly)}</td>
+                      <td className="reserve-progress">
+                        <ProgressBar value={line.amount > 0 ? line.saved / line.amount : 0} />
+                        <span className="row-note">
+                          {formatEuro(line.saved)} von {formatEuro(line.amount)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+              </Fragment>
+            )
+          })}
         </tbody>
       </table>
     </>
