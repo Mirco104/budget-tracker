@@ -952,6 +952,14 @@ th.number {
   color: var(--primary-hover);
 }
 
+/* Ticket #238: the counterpart in the booking dialog reads as part of its sentence */
+.booking-counterpart .link-button {
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+  text-align: start;
+}
+
 /* One field with the unit switch inside its frame */
 .unit-input {
   display: flex;

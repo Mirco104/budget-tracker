@@ -132,7 +132,15 @@ public record ImportRequest(
             // R31: the index of the new series in "series" whose occurrence the row replaces
             Integer series,
 
-            Boolean saving) {
+            Boolean saving,
+
+            // Ticket #238: the IBAN of the other side, kept with the booking
+            @Size(max = 34)
+            String counterpartyIban,
+
+            // Ticket #238: the fingerprint of the counterpart in the same file; both sides then point to each other
+            @Size(max = 64)
+            String transferPeerFingerprint) {
 
         public boolean isSaving() {
             return Boolean.TRUE.equals(saving);

@@ -11,6 +11,11 @@ export function fetchTransactionsBetween(from: string, to: string): Promise<Tran
   return request<Transaction[]>(`/transactions?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)
 }
 
+/** Ticket #238: one booking, e.g. the counterpart of a transfer. */
+export function fetchTransaction(id: number): Promise<Transaction> {
+  return request<Transaction>(`/transactions/${id}`)
+}
+
 export function createTransaction(input: TransactionInput): Promise<Transaction> {
   return request<Transaction>('/transactions', { method: 'POST', body: JSON.stringify(input) })
 }
