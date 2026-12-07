@@ -396,11 +396,12 @@ describe('EvaluationPage', () => {
     renderPage(4)
 
     const accounts = await screen.findByRole('table', { name: 'Konten' })
-    expect(within(accounts).getByText('1 Lücke, zusammen 140,00 €')).toBeInTheDocument()
-    expect(within(accounts).getByText('kein Kontostand, zählt nicht mit')).toBeInTheDocument()
+    // The check stands in its own column and, for narrow screens, below the name (CSS shows one of them)
+    expect(within(accounts).getAllByText('1 Lücke, zusammen 140,00 €')).toHaveLength(2)
+    expect(within(accounts).getAllByText('kein Kontostand, zählt nicht mit')).toHaveLength(2)
     expect(screen.getByText('Lücke: Buchungen gehen nicht auf')).toBeInTheDocument()
 
-    fireEvent.click(within(accounts).getByRole('button', { name: 'Kontostand eintragen' }))
+    fireEvent.click(within(accounts).getAllByRole('button', { name: 'Kontostand eintragen' })[0])
 
     // The window of the page Konten, with the end of the last month as the day of the balance
     const dialog = await screen.findByRole('dialog')

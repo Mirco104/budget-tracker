@@ -69,10 +69,10 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
 
       <MonthByMonth data={data} />
 
-      <div className="eval-grid">
-        {data.plan && <PlanAndActual data={data} stage={stage} />}
-        {data.accounts.length > 0 && <AccountsCard data={data} />}
-      </div>
+      {/* Own rows (E22): the account card grows with the accounts and would stretch a card beside it */}
+      {data.accounts.length > 0 && <AccountsCard data={data} />}
+
+      {data.plan && <PlanAndActual data={data} stage={stage} />}
 
       {data.insights.length > 0 && (
         <Card title="Gut zu wissen" note="Was in deinen Zahlen auffällt, aus dem gewählten Zeitraum.">

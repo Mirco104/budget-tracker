@@ -6014,6 +6014,24 @@ button.stepper-label:hover {
   vertical-align: middle;
 }
 .account-check {
-  display: block;
+  display: none;
   font-size: 0.8rem;
+}
+.account-check-column {
+  font-size: 0.85rem;
+}
+@media (min-width: 900px) {
+  /* Plan und Ist has its own row (E22): the four areas in two columns */
+  .plan-actual {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 40px;
+  }
+}
+@media (max-width: 600px) {
+  .account-check {
+    display: block;
+  }
+  .account-check-column {
+    display: none;
+  }
 }
