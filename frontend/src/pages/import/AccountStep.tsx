@@ -148,8 +148,9 @@ export function AccountStep({
         <section className="card import-file" aria-label="Datei">
           <h2>{preview.profileLabel}</h2>
           <p>
-            Die App liest aus der Datei nur die <strong>regelmäßigen Buchungen</strong> für deine Planung. Es wird keine
-            Buchung gespeichert.
+            {/* Ticket #207: the import names the stage and what it means for the import */}
+            In <strong>Stufe 1: Nur Plan</strong> liest die App aus der Datei nur die regelmäßigen Buchungen für deine
+            Planung. Es wird keine Buchung gespeichert.
           </p>
         </section>
         {accountsCard}
@@ -163,8 +164,8 @@ export function AccountStep({
         <section className="card import-file" aria-label="Datei">
           <h2>{preview.profileLabel}</h2>
           <p>
-            Die App übernimmt aus der Datei die <strong>regelmäßigen Buchungen</strong> und, wenn du willst, den{' '}
-            <strong>Kontostand</strong>.
+            In <strong>Stufe 2: Kontostand</strong> übernimmt die App aus der Datei die regelmäßigen Buchungen und, wenn
+            du willst, den Kontostand. Die übrigen Ausgaben zählen als variable Ausgaben.
           </p>
           {nothingNew}
         </section>
