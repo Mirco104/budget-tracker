@@ -417,6 +417,57 @@ describe('BookingDialog', () => {
     })
   })
 
+  // Ticket #234: money from an account not kept in the app is only the incoming booking on the target
+  it('books a transfer from outside the app as the incoming booking on the target', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '80' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Von Person A' } })
+    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'transfer' } })
+    const source = await screen.findByLabelText('Von Konto')
+    expect(screen.queryByRole('group', { name: 'Art' })).not.toBeInTheDocument()
+    fireEvent.change(source, { target: { value: 'outside' } })
+    const target = screen.getByLabelText('Auf Konto')
+    // Both sides outside the app is not possible: the target offers only own accounts
+    expect(within(target).queryByRole('option', { name: 'nicht in der App' })).not.toBeInTheDocument()
+    expect(target).toHaveValue('1')
+    fireEvent.change(target, { target: { value: '2' } })
+    expect(screen.getByText('Gebucht wird nur der Eingang auf diesem Konto.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    const body = sent(fetchMock, 'POST')!.body as Record<string, unknown>
+    expect(body).toMatchObject({ amount: 80, transfer: true, accountId: 2 })
+    expect(body.targetAccountId).toBeUndefined()
+  })
+
+  it('books Sparen from outside the app on the default account when no target is chosen', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '50' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Geschenk' } })
+    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'saving' } })
+    fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: 'outside' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({ amount: 50, transfer: true, saving: true, accountId: 1 })
+  })
+
+  it('goes back to an own account when the category is no transfer any more', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Kino' } })
+    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'transfer' } })
+    fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: 'outside' } })
+    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: '6' } })
+
+    expect(screen.getByRole('group', { name: 'Art' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Konto')).toHaveValue('1')
+    expect(within(screen.getByLabelText('Konto')).queryByRole('option', { name: 'nicht in der App' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({ amount: -12, categoryId: 6 })
+  })
+
   // 27f4 (decision 60): the payment of the term of a rare item shows its reserve and can be taken out of it
   it('shows the tick of the reserve and sends noReserve when it is unticked', async () => {
     plan = { items: [kfz] }

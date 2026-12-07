@@ -47,6 +47,8 @@ const QUICK_PICKS = 4
 
 /** The value of the category field for a transfer (R27). */
 const TRANSFER = 'transfer'
+/** Ticket #234: the value of "Von Konto" for money that comes from an account not kept in the app. */
+const OUTSIDE = 'outside'
 /** The value of the category field for the kind Sparen (P1): a transfer to a savings or depot account. */
 const SAVING = 'saving'
 /** The value of a field that opens the name field for a new category or account (08.11.2026). */
@@ -159,6 +161,10 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
 
   function chooseCategory(value: string) {
     setCategoryId(value)
+    // Ticket #234: only a transfer or Sparen may come from outside the app
+    if (value !== TRANSFER && value !== SAVING && accountId === OUTSIDE) {
+      setAccountId('')
+    }
   }
 
   // 27f4: choosing a reserve suggests its linked account (ticket #145: a goal its account); the user may set the
@@ -176,6 +182,24 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   // The field shows once the accounts are loaded, so a second account can be created here (08.11.2026)
   const defaultAccount = bankAccounts.find((a) => a.defaultAccount)
   const sourceAccount = accountId === '' ? String(defaultAccount?.id ?? '') : accountId
+  // 27f3, ticket #234: a new transfer names both sides; its direction follows from them, so the kind switch is hidden.
+  // From outside the app it is only the incoming booking on the target, which then is an own account.
+  const newTransfer = transfer && !entry && bankAccounts.length > 0
+  const fromOutside = newTransfer && accountId === OUTSIDE
+  const shownKind: Kind = newTransfer ? (fromOutside ? 'income' : 'expense') : kind
+  const targetAccount = targetAccountId === '' ? String(defaultAccount?.id ?? '') : targetAccountId
+
+  function chooseSource(value: string) {
+    setAccountId(value)
+    // The target may not be the source
+    const source = value === '' ? String(defaultAccount?.id ?? '') : value
+    if (value === OUTSIDE && targetAccountId === '') {
+      // From outside the target must be an own account: the default account until another is chosen
+      setTargetAccountId(String(defaultAccount?.id ?? ''))
+    } else if (source === targetAccountId) {
+      setTargetAccountId('')
+    }
+  }
   const reserveAccountId = pots.find((pot) => `pot:${pot.itemKey}` === paidFrom)?.reserveAccountId
   const reserveAccount = bankAccounts.find((a) => a.id === reserveAccountId)
 
@@ -204,9 +228,11 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   function save(): Promise<unknown> {
     const parsed = parseAmountInput(amount) ?? 0
     const common = {
-      amount: kind === 'expense' ? -parsed : parsed,
+      amount: shownKind === 'expense' ? -parsed : parsed,
       description: description.trim(),
-      ...(accountId === '' ? {} : { accountId: Number(accountId) }),
+      ...(fromOutside
+        ? { accountId: Number(targetAccount) }
+        : accountId === '' ? {} : { accountId: Number(accountId) }),
     }
     const linked = term && !entry && !transfer ? { replaces: { itemId: term.itemId, date: term.date } } : {}
     const reserve =
@@ -218,7 +244,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
             !fromReserve && kind === 'expense' && wasFromReserve
             ? { noReserve: true }
             : {}
-    const target = !entry && targetAccountId !== '' ? { targetAccountId: Number(targetAccountId) } : {}
+    const target = !entry && !fromOutside && targetAccountId !== '' ? { targetAccountId: Number(targetAccountId) } : {}
     const single = transfer
       ? { ...common, date, transfer: true, ...(saving ? { saving: true } : {}), ...target }
       : { ...common, categoryId: Number(categoryId), date, ...linked, ...reserve }
@@ -269,11 +295,13 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   return (
     <Dialog title={title} onClose={onClose}>
       <form className="booking-form" noValidate onSubmit={handleSubmit}>
-        <Segmented label="Art" options={KINDS} value={kind} onChange={setKind} className="booking-kind" />
+        {!newTransfer && (
+          <Segmented label="Art" options={KINDS} value={kind} onChange={setKind} className="booking-kind" />
+        )}
 
         <div className={errors.amount ? 'amount-field invalid' : 'amount-field'}>
-          <span className={kind === 'income' ? 'amount-sign positive' : 'amount-sign'} aria-hidden="true">
-            {kind === 'income' ? '+' : '−'}
+          <span className={shownKind === 'income' ? 'amount-sign positive' : 'amount-sign'} aria-hidden="true">
+            {shownKind === 'income' ? '+' : '−'}
           </span>
           <input
             className="amount-input"
@@ -423,11 +451,13 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
 
         {bankAccounts.length > 0 && (
           <div className="field">
-            <span id="booking-account-label">{transfer && !entry ? 'Von Konto' : 'Konto'}</span>
+            <span id="booking-account-label">{newTransfer ? 'Von Konto' : 'Konto'}</span>
             <AccountSelect
               labelledBy="booking-account-label"
               value={accountId}
-              onChange={setAccountId}
+              onChange={newTransfer ? chooseSource : setAccountId}
+              empty={newTransfer ? 'nicht in der App' : undefined}
+              emptyValue={OUTSIDE}
               invalid={errors.accountId !== undefined}
             />
             {errors.accountId && <span className="error">{errors.accountId}</span>}
@@ -435,16 +465,23 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
         )}
 
         {/* 27f3: a new transfer names its target; then both bookings are made, edited and deleted together */}
-        {transfer && !entry && bankAccounts.length > 0 && (
+        {newTransfer && (
           <div className="field">
             <span id="booking-target-label">Auf Konto</span>
             <AccountSelect
               labelledBy="booking-target-label"
               value={targetAccountId}
               onChange={setTargetAccountId}
-              empty="nicht in der App"
+              empty={fromOutside ? undefined : 'nicht in der App'}
               exclude={sourceAccount}
             />
+            <span className="hint">
+              {fromOutside
+                ? 'Gebucht wird nur der Eingang auf diesem Konto.'
+                : targetAccountId === ''
+                  ? 'Gebucht wird nur der Ausgang vom Konto oben.'
+                  : 'Gebucht werden Ausgang und Eingang als Paar.'}
+            </span>
           </div>
         )}
         {entry?.transferPeerAccountName && (
