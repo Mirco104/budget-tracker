@@ -230,6 +230,15 @@ export function AccountsCard({ data }: { data: EvaluationData }) {
   }
 
   const anyGap = gaps.length > 0;
+  const gapCount = data.accounts.reduce((sum, a) => sum + a.gaps, 0);
+  const withoutBalance = data.accounts.length - counted.length;
+  const issues = [
+    gapCount > 0 && (gapCount === 1 ? "1 Lücke" : `${gapCount} Lücken`),
+    withoutBalance > 0 &&
+      (withoutBalance === 1
+        ? "1 Konto ohne Kontostand"
+        : `${withoutBalance} Konten ohne Kontostand`),
+  ].filter((text): text is string => typeof text === "string");
   return (
     <Card
       title="Dein Geld auf den Konten"
@@ -453,63 +462,72 @@ export function AccountsCard({ data }: { data: EvaluationData }) {
           </p>
         </div>
       )}
-      <table className="history" aria-label="Konten">
-        <thead>
-          <tr>
-            <th>Konto</th>
-            <th className="number optional">
-              Ende {formatMonthShort(shiftMonth(first, -1))}
-            </th>
-            <th className="number">Ende {formatMonthShort(last)}</th>
-            <th className="number">Veränderung</th>
-            <th className="account-check-column">Prüfung</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.accounts.map((account) => {
-            const check =
-              account.statements === 0 ? (
-                <>
-                  <span className="negative">
-                    kein Kontostand, zählt nicht mit
-                  </span>{" "}
-                  <button
-                    type="button"
-                    className="link-button"
-                    onClick={() => open(account.id, last)}
+      {/* Closed by default; the summary names what the check found, so nothing important is hidden */}
+      <details className="eval-details">
+        <summary>
+          Je Konto als Tabelle
+          {issues.length > 0 && (
+            <span className="negative"> · {issues.join(" · ")}</span>
+          )}
+        </summary>
+        <table className="history" aria-label="Konten">
+          <thead>
+            <tr>
+              <th>Konto</th>
+              <th className="number optional">
+                Ende {formatMonthShort(shiftMonth(first, -1))}
+              </th>
+              <th className="number">Ende {formatMonthShort(last)}</th>
+              <th className="number">Veränderung</th>
+              <th className="account-check-column">Prüfung</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.accounts.map((account) => {
+              const check =
+                account.statements === 0 ? (
+                  <>
+                    <span className="negative">
+                      kein Kontostand, zählt nicht mit
+                    </span>{" "}
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => open(account.id, last)}
+                    >
+                      Kontostand eintragen
+                    </button>
+                  </>
+                ) : (
+                  checkText(account)
+                );
+              return (
+                <tr key={account.id}>
+                  <td>
+                    {account.name}
+                    {/* On a narrow screen the check stands below the name instead of in its own column */}
+                    <span className="account-check">{check}</span>
+                  </td>
+                  <td className="number nowrap optional">
+                    {account.start === null ? "–" : formatEuro(account.start)}
+                  </td>
+                  <td className="number nowrap">
+                    {account.end === null ? "–" : formatEuro(account.end)}
+                  </td>
+                  <td
+                    className={`number nowrap${account.change !== null && account.change < 0 ? " negative" : account.change !== null && account.change > 0 ? " positive" : ""}`}
                   >
-                    Kontostand eintragen
-                  </button>
-                </>
-              ) : (
-                checkText(account)
+                    {account.change === null
+                      ? "–"
+                      : `${account.change > 0 ? "+" : account.change < 0 ? "−" : ""}${formatEuro(Math.abs(account.change))}`}
+                  </td>
+                  <td className="account-check-column">{check}</td>
+                </tr>
               );
-            return (
-              <tr key={account.id}>
-                <td>
-                  {account.name}
-                  {/* On a narrow screen the check stands below the name instead of in its own column */}
-                  <span className="account-check">{check}</span>
-                </td>
-                <td className="number nowrap optional">
-                  {account.start === null ? "–" : formatEuro(account.start)}
-                </td>
-                <td className="number nowrap">
-                  {account.end === null ? "–" : formatEuro(account.end)}
-                </td>
-                <td
-                  className={`number nowrap${account.change !== null && account.change < 0 ? " negative" : account.change !== null && account.change > 0 ? " positive" : ""}`}
-                >
-                  {account.change === null
-                    ? "–"
-                    : `${account.change > 0 ? "+" : account.change < 0 ? "−" : ""}${formatEuro(Math.abs(account.change))}`}
-                </td>
-                <td className="account-check-column">{check}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            })}
+          </tbody>
+        </table>
+      </details>
       {editing && (
         <EditAccount
           id={editing.id}

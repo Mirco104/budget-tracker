@@ -396,6 +396,9 @@ describe('EvaluationPage', () => {
     renderPage(4)
 
     const accounts = await screen.findByRole('table', { name: 'Konten' })
+    // The table is closed by default; its summary names what the check found
+    expect(accounts.closest('details')).not.toHaveAttribute('open')
+    expect(screen.getByText('· 1 Lücke · 1 Konto ohne Kontostand')).toBeInTheDocument()
     // The check stands in its own column and, for narrow screens, below the name (CSS shows one of them)
     expect(within(accounts).getAllByText('1 Lücke, zusammen 140,00 €')).toHaveLength(2)
     expect(within(accounts).getAllByText('kein Kontostand, zählt nicht mit')).toHaveLength(2)
