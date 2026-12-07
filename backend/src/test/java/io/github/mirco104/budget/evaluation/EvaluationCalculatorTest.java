@@ -291,7 +291,11 @@ class EvaluationCalculatorTest {
                 base.savings(), base.variableFromBalance(), base.plans(), base.balances(), base.accounts(),
                 List.of(new FixedChange("Miete", money("950.00"), money("1000.00")),
                         new FixedChange("Musik-Abo", BigDecimal.ZERO, money("13.00")),
-                        new FixedChange("Zeitung", money("20.00"), BigDecimal.ZERO)));
+                        new FixedChange("Zeitung", money("20.00"), BigDecimal.ZERO),
+                        // Two items of the same name count as one line
+                        new FixedChange("Handy", BigDecimal.ZERO, money("8.00")),
+                        new FixedChange("Handy", BigDecimal.ZERO, money("8.00")),
+                        new FixedChange("Strom", BigDecimal.ZERO, money("5.00"))));
 
         EvaluationResponse result = calculate(withChange);
 
@@ -305,10 +309,12 @@ class EvaluationCalculatorTest {
         assertThat(expensive.month()).isEqualTo("2026-11");
         assertThat(expensive.month2()).isEqualTo("2026-10");
         Insight increase = insight(result, "FIXED_INCREASE");
-        // 1013 - 970
-        assertThat(increase.amount()).isEqualByComparingTo("43.00");
-        assertThat(increase.amount2()).isEqualByComparingTo("516.00");
-        assertThat(increase.names()).containsExactly("Miete", "Musik-Abo");
+        // 1034 - 970
+        assertThat(increase.amount()).isEqualByComparingTo("64.00");
+        assertThat(increase.amount2()).isEqualByComparingTo("768.00");
+        // E21: the three that rose most (Miete +50, Handy +16, Musik-Abo +13) and how many rose in all
+        assertThat(increase.names()).containsExactly("Miete", "Handy", "Musik-Abo");
+        assertThat(increase.count()).isEqualTo(4);
         Insight variable = insight(result, "VARIABLE_VS_BUDGETS");
         // 377.50 / 400
         assertThat(variable.share()).isEqualByComparingTo("94.4");

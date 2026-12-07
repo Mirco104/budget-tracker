@@ -365,6 +365,26 @@ describe('EvaluationPage', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('Ø gespart ÷ Ø Einnahmen')
   })
 
+  // E21: the card names at most three items, cut when long, and how many rose in all
+  it('keeps the card "Fixkosten gestiegen" short', async () => {
+    renderPage(4, {
+      evaluation: {
+        ...evaluation,
+        insights: [{
+          type: 'FIXED_INCREASE', label: null, amount: 541.85, amount2: 6502.2, share: null, count: 16, count2: null,
+          month: null, month2: null, date: null,
+          names: ['Putzfrau', 'Bausparkasse Bausparvertrag Sparrate 75,00 EUR', 'KFZ-Versicherung'],
+        }],
+      },
+    })
+
+    expect(await screen.findByText('+541,85 € im Monat')).toBeInTheDocument()
+    expect(
+      screen.getByText('16 Posten neu oder teurer, am meisten Putzfrau, Bausparkasse Bausparvertrag… und KFZ-Versicherung'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('6.502,20 € mehr im Jahr')).toBeInTheDocument()
+  })
+
   it('explains a period without a counted month', async () => {
     renderPage(4, {
       evaluation: { ...evaluation, months: 0, averages: null, plan: null, history: [], accounts: [], insights: [] },

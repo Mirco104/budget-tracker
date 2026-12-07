@@ -395,10 +395,15 @@ public final class EvaluationCalculator {
         BigDecimal after = input.fixedChanges().stream().map(FixedChange::after).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal increase = after.subtract(before);
         if (increase.signum() > 0) {
-            List<String> names = input.fixedChanges().stream().filter(c -> c.after().compareTo(c.before()) > 0)
-                    .map(FixedChange::name).toList();
+            // E21: items of the same name as one line; the three that rose most and how many rose in all
+            Map<String, BigDecimal> rise = new LinkedHashMap<>();
+            input.fixedChanges().forEach(c -> rise.merge(c.name(), c.after().subtract(c.before()), BigDecimal::add));
+            List<String> raised = rise.entrySet().stream().filter(e -> e.getValue().signum() > 0)
+                    .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed()
+                            .thenComparing(Map.Entry.comparingByKey()))
+                    .map(Map.Entry::getKey).toList();
             cards.add(card("FIXED_INCREASE", null, money(increase), money(increase.multiply(BigDecimal.valueOf(12))),
-                    null, null, null, null, null, null, names));
+                    null, raised.size(), null, null, null, null, raised.subList(0, Math.min(3, raised.size()))));
         }
         if (stage == 2 && plan.variable().plan().signum() > 0) {
             cards.add(card("VARIABLE_VS_BUDGETS", null, averages.variable(), plan.variable().plan(),

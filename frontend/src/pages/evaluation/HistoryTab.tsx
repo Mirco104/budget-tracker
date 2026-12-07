@@ -372,7 +372,7 @@ function insightText(i: Insight): InsightText {
       return {
         title: 'Fixkosten gestiegen',
         value: `+${euro(i.amount)} im Monat`,
-        line: i.names.length > 0 ? `neu oder teurer: ${i.names.join(', ')}` : '',
+        line: risenLine(i.names, i.count ?? i.names.length),
         note: `${euro(i.amount2)} mehr im Jahr`,
         formula: 'Fixkosten im Plan des letzten Monats minus die im Plan des ersten',
       }
@@ -425,6 +425,25 @@ function insightText(i: Insight): InsightText {
         formula: 'Kategorie mit den wenigsten Monaten im Budget',
       }
   }
+}
+
+/** E21: a long item name (e.g. from a bank import) is cut, display only. */
+function shortName(name: string): string {
+  return name.length > 28 ? `${name.slice(0, 27).trimEnd()}…` : name
+}
+
+/** E21: "am meisten: Miete, Handy und Strom" plus how many more rose; at most three names come from the backend. */
+function risenLine(names: string[], count: number): string {
+  if (names.length === 0) {
+    return ''
+  }
+  const shown = names.map(shortName)
+  const list = shown.length === 1 ? shown[0] : `${shown.slice(0, -1).join(', ')} und ${shown[shown.length - 1]}`
+  const more = count - names.length
+  if (more <= 0) {
+    return `neu oder teurer: ${list}`
+  }
+  return `${count} Posten neu oder teurer, am meisten ${list}`
 }
 
 function InsightCard({ insight }: { insight: Insight }) {
