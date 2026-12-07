@@ -9,8 +9,8 @@ import { CategoryPicker } from './CategoryPicker'
 import { usePlan } from '../api/plan'
 import { useBookingSuggestion } from '../api/suggestions'
 import { useCreateTransaction, useDeleteTransaction, useTransactions, useUpdateTransaction } from '../api/transactions'
-import type { Category, TermRef, Transaction } from '../api/types'
-import { formatDate, formatEuro, parseAmountInput } from '../format'
+import type { Category, TermRef, Transaction, TransferCounterpart } from '../api/types'
+import { formatDate, formatEuro, formatIban, formatSigned, parseAmountInput } from '../format'
 import { CategoryIcon } from './ui/CategoryIcon'
 import { Dialog } from './ui/Dialog'
 import { Segmented } from './ui/Segmented'
@@ -33,6 +33,8 @@ interface Props {
    * booking is linked to the term when it is saved.
    */
   term?: (TermRef & { name: string; amount: number; categoryId: number | null; accountId: number }) | null
+  /** Ticket #238: opens another booking in this dialog, e.g. the counterpart of a transfer. */
+  onOpen?: (id: number) => void
 }
 
 const KINDS: { value: Kind; label: string }[] = [
@@ -68,6 +70,11 @@ function useDebounced<T>(value: T, delay: number): T {
 }
 
 /** The categories last used with the sign, newest first, without archived ones and transfers (display only). */
+// Ticket #238: "Tagesgeld · 05.10.2026 · +200,00 €"
+function counterpartText(counterpart: TransferCounterpart): string {
+  return `${counterpart.accountName} · ${formatDate(counterpart.date)} · ${formatSigned(counterpart.amount)}`
+}
+
 function lastUsed(recent: Transaction[], categories: Category[], kind: Kind): Category[] {
   const result: Category[] = []
   const sorted = [...recent].sort((a, b) => b.date.localeCompare(a.date))
@@ -91,7 +98,7 @@ function lastUsed(recent: Transaction[], categories: Category[], kind: Kind): Ca
  * account. Only real bookings (P1); regular payments are planned items on the planning page (section 19.6). Delete is
  * in the dialog and asks once more.
  */
-export function BookingDialog({ categories: loaded, entry, defaultDate, onClose, onDone, term = null }: Props) {
+export function BookingDialog({ categories: loaded, entry, defaultDate, onClose, onDone, term = null, onOpen }: Props) {
   // R35: below stage 4 a booking gets no category, only its kind
   const withCategories = useShowsCategories()
   // Already loaded on the transactions page; the overview loads it when the dialog opens
@@ -484,9 +491,26 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
             </span>
           </div>
         )}
-        {entry?.transferPeerAccountName && (
+        {/* Ticket #238: the other side of a transfer; a click opens it (the pair of 27f3 changes together) */}
+        {entry?.transfer && entry.counterpart && (
+          <p className="hint booking-counterpart">
+            Gegenbuchung:{' '}
+            {onOpen ? (
+              <button type="button" className="link-button" onClick={() => onOpen(entry.counterpart!.id)}>
+                {counterpartText(entry.counterpart)}
+              </button>
+            ) : (
+              counterpartText(entry.counterpart)
+            )}
+            {entry.transferPeerId != null && <> · Betrag, Beschreibung und Löschen gelten für beide.</>}
+          </p>
+        )}
+        {entry?.transfer && !entry.counterpart && (entry.counterparty || entry.counterpartyIban) && (
           <p className="hint">
-            Gegenbuchung auf {entry.transferPeerAccountName}: Betrag, Beschreibung und Löschen gelten für beide.
+            Gegenkonto, nicht in der App:{' '}
+            {[entry.counterparty, entry.counterpartyIban ? formatIban(entry.counterpartyIban) : null]
+              .filter(Boolean)
+              .join(' · ')}
           </p>
         )}
 

@@ -267,6 +267,61 @@ class ImportControllerTest {
                 .containsEntry("accountName", "Pocket Urlaub");
     }
 
+    // Ticket #238 (decision 124): both sides of a transfer in the same file point to each other, for display only
+    @Test
+    void twoSidesOfTheFileShowEachOtherAsCounterpart() throws Exception {
+        String file = BankCsvTest.C24 + "Umbuchung,02.11.2026,,\"100,00 €\",,,,Von Ausgabenkonto,,1000000001,Ausgabenkonto,,,\n";
+        String preview = previewJson(mockMvc, file);
+        commit(mockMvc, preview, entry -> category(user, "Wohnen"), true).andExpect(status().isCreated());
+
+        String list = mockMvc.perform(get("/api/transactions").param("month", "2026-11"))
+                .andReturn().getResponse().getContentAsString();
+        Map<String, Object> out = JsonPath.<List<Map<String, Object>>>read(list,
+                "$[?(@.transfer == true && @.amount < 0)]").getFirst();
+        Map<String, Object> in = JsonPath.<List<Map<String, Object>>>read(list,
+                "$[?(@.transfer == true && @.amount > 0)]").getFirst();
+        assertThat(JsonPath.<Object>read(out, "$.counterpart.id")).isEqualTo(in.get("id"));
+        assertThat(JsonPath.<Object>read(in, "$.counterpart.id")).isEqualTo(out.get("id"));
+        assertThat(JsonPath.<Object>read(in, "$.counterpart.accountName")).isEqualTo("C24 Pocket Urlaub");
+        assertThat(JsonPath.<Object>read(in, "$.counterpart.date")).isEqualTo("2026-11-02");
+        // Display only: unlike the pair of 27f3, each side stays on its own
+        assertThat(in.get("transferPeerId")).isNull();
+
+        // Deleting one side leaves the other without a counterpart
+        mockMvc.perform(delete("/api/transactions/{id}", ((Number) out.get("id")).longValue()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/transactions/{id}", ((Number) in.get("id")).longValue()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.amount").value(100.0))
+                .andExpect(jsonPath("$.counterpart").isEmpty());
+    }
+
+    // Ticket #238: an imported transfer keeps the IBAN of the other side; undoing the import clears the pointer of a
+    // stored transfer that stays
+    @Test
+    void anImportedTransferKeepsTheIbanAndTheUndoClearsTheCounterpart() throws Exception {
+        long stored = idOf(bookTransfer(mockMvc, -500, "Umbuchung", "2026-01-02", null));
+        String preview = previewJson(mockMvc, BankCsvTest.TRADE_REPUBLIC);
+        Map<String, Object> incoming = JsonPath.<List<Map<String, Object>>>read(preview, "$.entries[?(@.line == 4)]").getFirst();
+        String iban = JsonPath.read(incoming, "$.details.counterpartyIban");
+        assertThat(iban).isNotBlank();
+
+        String result = commit(mockMvc, preview, entry -> category(user, "Investitionen"), true)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        mockMvc.perform(get("/api/transactions").param("month", "2026-01"))
+                .andExpect(jsonPath("$[?(@.transfer == true && @.amount == 500.0)].counterpartyIban").value(iban))
+                .andExpect(jsonPath("$[?(@.transfer == false)].counterpartyIban",
+                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.nullValue())));
+        mockMvc.perform(get("/api/transactions/{id}", stored))
+                .andExpect(jsonPath("$.counterpart.amount").value(500.0));
+
+        mockMvc.perform(delete("/api/imports/{id}", ((Number) JsonPath.read(result, "$.batch.id")).longValue()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/transactions/{id}", stored))
+                .andExpect(jsonPath("$.transfer").value(true))
+                .andExpect(jsonPath("$.counterpart").isEmpty());
+    }
+
     @Test
     void aStoredCounterpartBecomesATransfer() throws Exception {
         long wohnen = category(user, "Wohnen");
@@ -282,6 +337,16 @@ class ImportControllerTest {
                 .containsEntry("accountName", "Girokonto").containsEntry("line", null).containsEntry("amount", -500.0);
 
         commit(mockMvc, preview, entry -> category(user, "Investitionen"), true).andExpect(status().isCreated());
+        // Ticket #238: the stored side and the new row point to each other
+        String list = mockMvc.perform(get("/api/transactions").param("month", "2026-01"))
+                .andReturn().getResponse().getContentAsString();
+        Map<String, Object> created = JsonPath.<List<Map<String, Object>>>read(list,
+                "$[?(@.transfer == true && @.amount == 500.0)]").getFirst();
+        mockMvc.perform(get("/api/transactions/{id}", stored))
+                .andExpect(jsonPath("$.counterpart.id").value(created.get("id")))
+                .andExpect(jsonPath("$.counterpart.accountName").value(created.get("accountName")));
+        assertThat(((Number) JsonPath.read(created, "$.counterpart.id")).longValue()).isEqualTo(stored);
+
         mockMvc.perform(get("/api/transactions").param("month", "2026-01"))
                 .andExpect(jsonPath("$[?(@.description == 'Aufs Depot')].transfer").value(true))
                 .andExpect(jsonPath("$[?(@.description == 'Aufs Depot')].imported").value(false))
@@ -1089,14 +1154,24 @@ class ImportControllerTest {
         }
         List<String> rows = new ArrayList<>();
         List<Map<String, Object>> entries = JsonPath.read(preview, "$.entries[?(@.status == 'NEW' || @.status == 'POSSIBLE_DUPLICATE')]");
+        Map<Object, Object> fingerprintByLine = new java.util.HashMap<>();
+        entries.forEach(entry -> fingerprintByLine.put(entry.get("line"), entry.get("fingerprint")));
         for (Map<String, Object> entry : entries) {
             boolean transfer = Boolean.TRUE.equals(entry.get("transfer"));
             Long categoryId = transfer ? null : category.apply(entry);
+            // Ticket #238: like the page, the IBAN of the other side and the counterpart in the same file
+            @SuppressWarnings("unchecked")
+            Map<String, Object> details = (Map<String, Object>) entry.get("details");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> peer = (Map<String, Object>) entry.get("transferPeer");
+            Object peerFingerprint = transfer && peer != null ? fingerprintByLine.get(peer.get("line")) : null;
             rows.add(("{\"fingerprint\":%s,\"source\":%s,\"date\":%s,\"amount\":%s,\"description\":%s,"
-                    + "\"counterparty\":%s,\"bankCategory\":%s,\"categoryId\":%s,\"transfer\":%s%s}").formatted(
+                    + "\"counterparty\":%s,\"bankCategory\":%s,\"counterpartyIban\":%s,"
+                    + "\"transferPeerFingerprint\":%s,\"categoryId\":%s,\"transfer\":%s%s}").formatted(
                     quote(entry.get("fingerprint")), quote(entry.get("source")), quote(entry.get("date")),
                     entry.get("amount"), quote(entry.get("description")), quote(entry.get("counterparty")),
-                    quote(entry.get("bankCategory")), categoryId, transfer,
+                    quote(entry.get("bankCategory")), quote(details == null ? null : details.get("counterpartyIban")),
+                    quote(peerFingerprint), categoryId, transfer,
                     entry.get("transferPeerId") == null ? "" : ",\"transferPeerId\":" + entry.get("transferPeerId")));
         }
         return "{\"profile\":%s,\"sources\":[%s],\"rows\":[%s]}".formatted(

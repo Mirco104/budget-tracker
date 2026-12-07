@@ -94,6 +94,15 @@ public class TransactionService {
                 .toList();
     }
 
+    /** Ticket #238: one booking, e.g. the counterpart of a transfer opened from the dialog; another user's is 404. */
+    @Transactional(readOnly = true)
+    public TransactionResponse find(long id) {
+        Transaction transaction = findTransaction(id);
+        LocalDate date = transaction.getDate();
+        return TransactionResponse.from(transaction, termService.fixIds(date, date).contains(id),
+                termService.reserveTerms(date, date).get(id));
+    }
+
     @Transactional
     public TransactionResponse create(TransactionRequest request) {
         checkAmount(request.amount());
@@ -142,6 +151,9 @@ public class TransactionService {
         // R27: a transfer fulfils no term
         if (transaction.isTransfer()) {
             termRepository.findByTransaction(transaction).ifPresent(termRepository::delete);
+        } else {
+            // Ticket #238: only a transfer shows a counterpart
+            unlinkCounterpart(transaction);
         }
         return TransactionResponse.from(transaction, termService.fixIds(transaction.getDate(), transaction.getDate()).contains(id));
     }
@@ -182,6 +194,7 @@ public class TransactionService {
     public void delete(long id) {
         Transaction transaction = findTransaction(id);
         termRepository.findByTransaction(transaction).ifPresent(term -> term.link(null));
+        unlinkCounterpart(transaction);
         // 27f3: both sides of a transfer pair go together
         Transaction peer = transaction.getTransferPeer();
         if (peer != null) {
@@ -191,6 +204,13 @@ public class TransactionService {
             transactionRepository.delete(peer);
         }
         transactionRepository.delete(transaction);
+    }
+
+    // Ticket #238: the pointers between a booking and the counterpart of an import go on both sides
+    private void unlinkCounterpart(Transaction transaction) {
+        transactionRepository.findByTransferCounterpart(transaction).forEach(t -> t.setTransferCounterpart(null));
+        transaction.setTransferCounterpart(null);
+        transactionRepository.flush();
     }
 
     // P8: an expense may be paid from the reserve pot of a rare item or from a saving goal, not from both

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { fetchTransaction } from '../api/transactions'
 import type { Category, Transaction } from '../api/types'
 import { BookingDialog } from './BookingDialog'
 import { Toast } from './ui/Toast'
@@ -14,10 +15,21 @@ export function useBookingDialog({ categories, defaultDate }: Options) {
   const [entry, setEntry] = useState<Transaction | null | undefined>(undefined)
   const [toast, setToast] = useState<string | null>(null)
 
+  // Ticket #238: the counterpart of a transfer opens in place of the booking (it may lie in another month)
+  async function open(id: number) {
+    try {
+      setEntry(await fetchTransaction(id))
+    } catch {
+      setToast('Die Gegenbuchung konnte nicht geladen werden.')
+    }
+  }
+
   const element = (
     <>
       {entry !== undefined && categories && (
         <BookingDialog
+          // A new key starts the dialog with the values of the opened booking
+          key={entry?.id ?? 'new'}
           categories={categories}
           entry={entry}
           defaultDate={defaultDate}
@@ -26,6 +38,7 @@ export function useBookingDialog({ categories, defaultDate }: Options) {
             setEntry(undefined)
             setToast(message)
           }}
+          onOpen={(id) => void open(id)}
         />
       )}
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
