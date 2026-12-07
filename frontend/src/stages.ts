@@ -1,5 +1,5 @@
 import type { IstStage } from './api/types'
-import type { Page } from './router'
+import type { EvaluationPage, Page } from './router'
 
 /** R35: the four Ist stages with their name (display texts only). */
 export const STAGES: { stage: IstStage; name: string }[] = [
@@ -42,12 +42,18 @@ export function stageName(stage: IstStage): string {
   return STAGES[stage - 1].name
 }
 
-/** R39: the pages a stage hides from the navigation. */
+/** R39, R41: the pages a stage hides from the navigation; the Auswertung is there in every stage. */
 export function hiddenPages(stage: IstStage): Page[] {
-  return stage === 1 ? ['transactions', 'evaluation'] : []
+  return stage === 1 ? ['transactions'] : []
 }
 
-/** R39: Auswertung › Kategorien only in stage 4. */
-export function showsCategoryAnalysis(stage: IstStage): boolean {
-  return stage === 4
+/** R41: the sub pages of the Auswertung a stage shows, in their order; stage n has the first n. */
+export function evaluationPages(stage: IstStage): EvaluationPage[] {
+  const all: EvaluationPage[] = ['plan', 'history', 'spending', 'categories']
+  return all.slice(0, stage)
+}
+
+/** R41: the sub page shown when none is chosen or the stage does not have the chosen one. */
+export function evaluationStart(stage: IstStage): EvaluationPage {
+  return stage === 1 ? 'plan' : 'history'
 }

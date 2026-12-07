@@ -178,6 +178,7 @@ public class ReserveCalculator {
         List<ReserveLine> reserves = new ArrayList<>();
         BigDecimal monthlyReserve = BigDecimal.ZERO;
         BigDecimal reserveBalance = BigDecimal.ZERO;
+        BigDecimal reserveTotal = BigDecimal.ZERO;
         for (SeriesData s : expenseSeries) {
             int interval = s.count();
             Optional<LocalDate> next = s.rare()
@@ -193,6 +194,7 @@ public class ReserveCalculator {
             BigDecimal saved = monthly.multiply(BigDecimal.valueOf(Math.max(0, interval - monthsUntilDue)));
             monthlyReserve = monthlyReserve.add(monthly);
             reserveBalance = reserveBalance.add(saved);
+            reserveTotal = reserveTotal.add(cost);
             reserves.add(new ReserveLine(
                     s.id(), s.description(), s.categoryName(), cost, s.unit(), s.count(), next.get(),
                     money(monthly), money(saved), (int) Math.min(interval, monthsUntilDue)));
@@ -202,7 +204,8 @@ public class ReserveCalculator {
         List<ForecastMonth> forecast = IntStream.range(0, FORECAST_MONTHS)
                 .mapToObj(i -> forecastMonth(expenseSeries, singles, month.plusMonths(i)))
                 .toList();
-        return new ReserveResponse(month.toString(), money(monthlyReserve), money(reserveBalance), reserves, forecast);
+        return new ReserveResponse(month.toString(), money(monthlyReserve), money(reserveBalance), money(reserveTotal),
+                reserves, forecast);
     }
 
     // Surplus E - A as in R7; a month without entries has 0 everywhere

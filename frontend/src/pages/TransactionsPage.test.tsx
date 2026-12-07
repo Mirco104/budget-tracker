@@ -134,6 +134,32 @@ describe('TransactionsPage', () => {
     window.location.hash = ''
   })
 
+  // R46: the Auswertung links here with a category and Einnahmen or Ausgaben; the filters start with them
+  it('starts with the category and direction from the address bar', async () => {
+    window.location.hash = '#/transaktionen?von=2026-10-01&bis=2026-10-31&kategorie=ohne&art=ausgaben'
+    const without: Transaction = {
+      ...transactions[0], id: 98, amount: -42, description: 'Flohmarkt', categoryId: null, categoryName: null,
+      date: '2026-10-06', transfer: false,
+    }
+    const income: Transaction = { ...without, id: 97, amount: 50, description: 'Rückzahlung' }
+    const fetchMock = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(
+      url.startsWith('/api/categories') ? categories : url.startsWith('/api/reserves') ? reserves
+        : url.startsWith('/api/transactions?') ? [...transactions, without, income] : [],
+    ), { status: 200 })))
+    vi.stubGlobal('fetch', fetchMock)
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <TransactionsRoute />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByRole('button', { name: /Flohmarkt/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Rückzahlung/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Filter (2)' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Kategorie filtern')).toHaveValue('without')
+    window.location.hash = ''
+  })
+
   // US30: with more than one account each entry names its account
   it('names the account of each entry when there is more than one account', async () => {
     renderPage(transactions, [

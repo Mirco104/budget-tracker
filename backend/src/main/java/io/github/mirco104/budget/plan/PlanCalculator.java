@@ -107,7 +107,7 @@ public final class PlanCalculator {
     }
 
     // P2 without rounding: week = amount × 52/12 ÷ count, month = amount ÷ count, no fixed date = amount
-    static BigDecimal exactShare(BigDecimal amount, RhythmUnit unit, Integer count) {
+    public static BigDecimal exactShare(BigDecimal amount, RhythmUnit unit, Integer count) {
         BigDecimal value = amount.abs();
         if (unit == null) {
             return value;

@@ -335,6 +335,8 @@ class ReserveCalculatorTest {
         SeriesData haftpflicht = series(1, "Haftpflicht", "-240.00", 12, "2026-10-15", null);
 
         assertThat(onlySeries(month("2026-11"), haftpflicht).reserveBalance()).isEqualByComparingTo("20.00");
+        // R42: the total is the amount of the item, whatever is put aside
+        assertThat(onlySeries(month("2026-11"), haftpflicht).reserveTotal()).isEqualByComparingTo("240.00");
         assertThat(onlySeries(month("2027-03"), haftpflicht).reserveBalance()).isEqualByComparingTo("100.00");
         assertThat(onlySeries(month("2027-03"), haftpflicht).reserves().get(0).nextDate())
                 .isEqualTo(LocalDate.parse("2027-10-15"));

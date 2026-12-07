@@ -27,10 +27,13 @@ function toAmountText(amount: number | null): string {
 export function AccountDialog({
   account,
   initialName = '',
+  initialDate,
   onCreated,
   onClose,
 }: {
   account: AccountLine | null
+  /** E22: the day the balance from the bank starts with, e.g. the end of the month clicked in the Auswertung. */
+  initialDate?: string
   /** Decision 66: the name a new account starts with, e.g. the suggestion of the import. */
   initialName?: string
   /** Decision 66: gets the id of a new account, e.g. to choose it in the selection that opened the window. */
@@ -65,7 +68,7 @@ export function AccountDialog({
   const mode: LowerLimitMode = limitMode ?? (role === 'EVERYDAY' ? 'ZERO' : 'OFF')
   const initialLimit = account?.lowerLimitMode === 'CUSTOM' ? toAmountText(account.lowerLimit) : ''
   const [limitText, setLimitText] = useState(initialLimit)
-  const [date, setDate] = useState(todayIso())
+  const [date, setDate] = useState(initialDate ?? todayIso())
   const [balance, setBalance] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)

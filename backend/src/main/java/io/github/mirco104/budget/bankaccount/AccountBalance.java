@@ -79,6 +79,46 @@ public final class AccountBalance {
         return limit != null && balance.compareTo(limit) < 0;
     }
 
+    /** E22 (R43): two balances in a row whose bookings do not add up; amount = newer − (older + bookings between). */
+    public record Gap(LocalDate after, LocalDate until, BigDecimal amount) {
+    }
+
+    /**
+     * E22 (R43, only for the Auswertung): the balance at the end of the day from the nearest balance from the bank:
+     * the next one on or after the day minus the bookings after the day up to it; after the newest one that plus the
+     * bookings after it (P11). Null without any balance.
+     */
+    public static BigDecimal fromNearest(List<Statement> statements, List<Entry> entries, LocalDate day) {
+        List<Statement> sorted = statements.stream().sorted(Comparator.comparing(Statement::date)).toList();
+        if (sorted.isEmpty()) {
+            return null;
+        }
+        Statement next = sorted.stream().filter(s -> !s.date().isBefore(day)).findFirst().orElse(null);
+        if (next == null) {
+            return balance(sorted.getLast(), entries, day);
+        }
+        BigDecimal sum = next.amount();
+        for (Entry entry : entries) {
+            if (entry.date().isAfter(day) && !entry.date().isAfter(next.date())) {
+                sum = sum.subtract(entry.amount());
+            }
+        }
+        return sum.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** E22 (R43): the gaps between each two balances in a row, oldest first; none where the bookings add up. */
+    public static List<Gap> gaps(List<Statement> statements, List<Entry> entries) {
+        List<Statement> sorted = statements.stream().sorted(Comparator.comparing(Statement::date)).toList();
+        List<Gap> gaps = new ArrayList<>();
+        for (int i = 1; i < sorted.size(); i++) {
+            BigDecimal difference = difference(sorted.get(i - 1), entries, sorted.get(i));
+            if (difference.signum() != 0) {
+                gaps.add(new Gap(sorted.get(i - 1).date(), sorted.get(i).date(), difference));
+            }
+        }
+        return gaps;
+    }
+
     /** P11: bank balance minus the app balance on its day, from the statement before it. */
     public static BigDecimal difference(Statement previous, List<Entry> entries, Statement bank) {
         return bank.amount().subtract(balance(previous, entries, bank.date())).setScale(2, RoundingMode.HALF_UP);

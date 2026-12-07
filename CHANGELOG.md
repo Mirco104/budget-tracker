@@ -2,7 +2,22 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
-## 0.8.0-alpha (unveröffentlicht)
+## 0.9.0-alpha (07.12.2026)
+
+### Neu
+
+- **Auswertung je Stufe:** Die Auswertung gibt es jetzt in jeder Tracking-Stufe; jede Stufe schaltet eine Unterseite mehr frei. *Plan* (ab Stufe 1) zeigt deinen geplanten Monat mit Kacheln und Sankey, den Plan aufs Jahr gerechnet (jede Kategorie klappt zu ihren Posten auf), die nächsten 12 Monate und die Kosten, die nicht jeden Monat kommen, mit dem Stand der Rücklage, nach Fälligkeitsmonat geordnet (jeder Monat klappt zu seinen Posten auf). *Rückblick* (ab Stufe 2) zeigt deinen Durchschnittsmonat mit Vergleich zu den Monaten davor, Monat für Monat, Plan und Ist (verfehlt in Orange), das Geld auf deinen Konten und „Gut zu wissen“ mit der Rechnung hinter dem ⓘ. *Ausgaben* (ab Stufe 3) zeigt, wohin dein Geld geht, nach Wochentag, im Lauf des Monats mit wählbarem Vergleichsmonat und die größten Einzelausgaben. *Kategorien* (Stufe 4) klappt jede Kategorie zu Kennzahlen, Verlauf mit Budget und den neuesten Buchungen auf.
+
+- **Von der Auswertung in die Transaktionen:** Unter den Buchungen einer Kategorie, bei Ausgaben wie bei Einnahmen, öffnet „In Transaktionen ansehen“ die Transaktionen schon gefiltert auf den Zeitraum, die Kategorie (auch „Ohne Kategorie“) und Einnahmen bzw. Ausgaben.
+
+- **Geld auf den Konten genauer:** Die Karte im *Rückblick* rechnet vom nächsten eingetragenen Kontostand zurück, statt vor dem ersten Kontostand bei 0 zu beginnen; so läuft die Linie nach einem Import älterer Buchungen nicht mehr ins Minus. Wo die Buchungen zwischen zwei Kontoständen nicht aufgehen, zeigt die Linie eine orange Lücke mit dem Betrag, und die Tabelle prüft jedes Konto. Ein Konto ohne Kontostand zählt nicht mit. Umschalter *Summe / Je Konto*; ein Klick ins Diagramm öffnet das Konto (in der Summe nach Auswahl) mit dem Monatsende als Stichtag.
+
+### Änderungen
+
+- **Vorausschau:** Die Unterseite *Vorausschau* der Auswertung ist im *Plan* aufgegangen; alte Lesezeichen öffnen den Plan.
+- **Lesbare Diagramme:** Der Kasten beim Überfahren eines Diagramms hatte einen weißen Hintergrund, der Monat war darauf kaum zu lesen, und im Sankey und bei den Kategorien stand dunkle Schrift auf dunklem Grund. Alle Diagramme nehmen jetzt für Kästen, Beschriftungen, Achsen und Hilfslinien die Farben des hellen bzw. dunklen Modus an. Ein Klick in den Sankey zeigt keinen weißen Rahmen mehr.
+
+## 0.8.0-alpha (06.12.2026)
 
 ### Neu
 

@@ -92,6 +92,14 @@ export function bookingDateFor(month: string): string {
   return today.startsWith(month) ? today : `${month}-01`
 }
 
+/** E22: the day for a balance of a "YYYY-MM" month: its last day, today in the current month. */
+export function balanceDateFor(month: string): string {
+  const [year, m] = month.split('-').map(Number)
+  const last = `${month}-${String(new Date(year, m, 0).getDate()).padStart(2, '0')}`
+  const today = todayIso()
+  return last > today ? today : last
+}
+
 /** Today as "YYYY-MM-DD" in local time. */
 export function todayIso(): string {
   const today = new Date()
@@ -107,4 +115,11 @@ export function shiftMonth(month: string, delta: number): string {
 /** "DE89 3704 0044 0532 0130 00": an IBAN in groups of four, for display only. */
 export function formatIban(iban: string): string {
   return iban.replace(/(.{4})(?=.)/g, '$1 ')
+}
+
+const percent = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 0, maximumFractionDigits: 1 })
+
+/** 28.7 -> "28,7 %", 5 -> "5 %"; the value is already a percentage from the backend. */
+export function formatPercent(value: number | null): string {
+  return value === null ? EMPTY : `${percent.format(value)} %`
 }

@@ -109,6 +109,26 @@ public class AccountOverviewService {
                 entriesByAccount().getOrDefault(account.getId(), List.of()), day);
     }
 
+    /** E22 (R43): an account with all its balances from the bank and all its bookings. */
+    public record AccountHistory(
+            long id, String name, List<AccountBalance.Statement> statements, List<AccountBalance.Entry> entries) {
+    }
+
+    /** E22 (R43): the accounts that are not archived with their balances and bookings, from one query each. */
+    @Transactional(readOnly = true)
+    public List<AccountHistory> histories() {
+        Map<Long, List<AccountBalance.Entry>> entries = entriesByAccount();
+        Map<Long, List<BankStatement>> statements = statementRepository.findByOwnerOrderByDateAsc(currentUser.get())
+                .stream().collect(Collectors.groupingBy(s -> s.getAccount().getId()));
+        return accountRepository.findAllOrdered(currentUser.get()).stream()
+                .filter(account -> !account.isArchived())
+                .map(account -> new AccountHistory(account.getId(), account.getName(),
+                        statements.getOrDefault(account.getId(), List.of()).stream().map(BankStatement::statement)
+                                .toList(),
+                        entries.getOrDefault(account.getId(), List.of())))
+                .toList();
+    }
+
     /**
      * R36: the variable spending of the month from the balances of the everyday accounts dated in it; date is the last
      * of these balances, from the earliest balance before them (null without one).

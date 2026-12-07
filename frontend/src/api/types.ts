@@ -538,6 +538,8 @@ export interface ReserveData {
   month: string
   monthlyReserve: number
   reserveBalance: number
+  /** R42: the sum of the amounts of the reserve items. */
+  reserveTotal: number
   reserves: ReserveLine[]
   /** The month and the following 11 months. */
   forecast: ForecastMonth[]
@@ -623,4 +625,227 @@ export interface Passkey {
   label: string
   createdAt: string
   lastUsedAt: string | null
+}
+
+// --- Auswertung per stage (R41 to R46, spec section 26) ---
+
+/** Ø per month (R43); savingRate in percent with one decimal, null without income. */
+export interface EvaluationAverages {
+  income: number
+  expenses: number
+  fixed: number
+  variable: number
+  saving: number
+  rest: number
+  savingRate: number | null
+}
+
+/** The months before the period; changes in whole percent, null when not defined, 0 means "gleich". */
+export interface EvaluationComparison {
+  months: number
+  averages: EvaluationAverages
+  changes: { income: number | null; expenses: number | null; rest: number | null }
+}
+
+export interface EvaluationMonth {
+  month: string
+  income: number
+  expenses: number
+  fixed: number
+  variable: number
+  saving: number
+  rest: number
+  /** E22: sum of the accounts with a balance from the bank at the end of the month (null without one). */
+  balance: number | null
+  /** E22: sum of their gaps between the end of this month and of the next (null without a gap). */
+  balanceGap: number | null
+}
+
+/** Plan und Ist of one area (R43). */
+export interface PlanArea {
+  plan: number
+  actual: number
+  monthsInPlan: number
+  missed: boolean
+  difference: number
+}
+
+/** E22: an account at the end of a counted month; entered marks a balance from the bank dated in the month. */
+export interface EvaluationAccountMonth {
+  month: string
+  balance: number | null
+  entered: boolean
+  gap: number | null
+}
+
+/**
+ * E22 (R43): start, end and change are null without a balance from the bank (the account does not count); checks is
+ * the number of pairs of balances in the period, gaps and gapTotal (without sign) the check.
+ */
+export interface EvaluationAccount {
+  id: number
+  name: string
+  start: number | null
+  end: number | null
+  change: number | null
+  statements: number
+  checks: number
+  gaps: number
+  gapTotal: number | null
+  months: EvaluationAccountMonth[]
+}
+
+export interface EvaluationFlow {
+  name: string
+  average: number
+}
+
+export interface EvaluationCategoryMonth {
+  month: string
+  amount: number
+  variable: number | null
+  budget: number | null
+}
+
+/** A calculation category (R34, R46); id null for the bookings without a category. */
+export interface EvaluationCategory {
+  id: number | null
+  name: string
+  icon: string | null
+  total: number
+  average: number
+  monthsWithAmount: number
+  averageFixed: number | null
+  averageVariable: number | null
+  change: number | null
+  budgetMonths: number | null
+  monthsWithBudget: number | null
+  averageBudget: number | null
+  months: EvaluationCategoryMonth[]
+}
+
+export type InsightType =
+  | 'SAVING_RATE'
+  | 'FIXED_SHARE'
+  | 'MOST_EXPENSIVE_MONTH'
+  | 'FIXED_INCREASE'
+  | 'VARIABLE_VS_BUDGETS'
+  | 'LARGEST_EXPENSE'
+  | 'TOP_COUNTERPARTY'
+  | 'SMALL_AMOUNTS'
+  | 'BIGGEST_CHANGE'
+  | 'BUDGET_MISSED_MOST'
+
+/** A card of "Gut zu wissen" (R44); which fields are set depends on the type. */
+export interface Insight {
+  type: InsightType
+  label: string | null
+  amount: number | null
+  amount2: number | null
+  share: number | null
+  count: number | null
+  count2: number | null
+  month: string | null
+  month2: string | null
+  date: string | null
+  names: string[]
+}
+
+export interface EvaluationData {
+  from: string
+  to: string
+  /** The counted months (from the first booking on, R14). */
+  months: number
+  requestedMonths: number
+  averages: EvaluationAverages | null
+  previous: EvaluationComparison | null
+  history: EvaluationMonth[]
+  plan: { income: PlanArea; fixed: PlanArea; variable: PlanArea; saving: PlanArea } | null
+  accounts: EvaluationAccount[]
+  flows: { income: EvaluationFlow[]; fixed: EvaluationFlow[]; variable: EvaluationFlow[] }
+  income: EvaluationCategory[]
+  expenses: EvaluationCategory[]
+  insights: Insight[]
+}
+
+export interface SpendingExpense {
+  id: number
+  date: string
+  amount: number
+  counterparty: string
+  categoryName: string | null
+}
+
+export interface SpendingCounterparty {
+  name: string
+  count: number
+  total: number
+  averagePerMonth: number | null
+  categoryName: string | null
+}
+
+/** Ausgaben (R45); weekdays 1 = Monday to 7 = Sunday. */
+export interface SpendingData {
+  months: number
+  count: number
+  perMonth: number
+  total: number
+  average: number | null
+  median: number | null
+  weekdays: { day: number; total: number; share: number | null }[]
+  topWeekday: number | null
+  shareUntil15: number | null
+  counterparties: SpendingCounterparty[]
+  largest: SpendingExpense[]
+  smallCount: number
+  smallTotal: number
+  course: {
+    month: string
+    running: boolean
+    budgets: number | null
+    days: { day: number; average: number | null; compare: number | null }[]
+  }
+}
+
+export interface EvaluationBooking {
+  id: number
+  date: string
+  description: string | null
+  counterparty: string | null
+  amount: number
+  fix: boolean
+}
+
+export interface EvaluationBookings {
+  count: number
+  bookings: EvaluationBooking[]
+}
+
+/** The Plan of the Auswertung (R42). */
+export interface PlanYearData {
+  month: string
+  income: number
+  fixedShare: number | null
+  budgetShare: number | null
+  budgetCount: number
+  monthly: number
+  yearly: number
+  categories: {
+    id: number
+    name: string
+    icon: string | null
+    monthly: number
+    yearly: number
+    share: number | null
+    items: {
+      id: number
+      name: string
+      amount: number
+      rhythmUnit: RhythmUnit | null
+      rhythmCount: number | null
+      monthly: number
+      yearly: number
+    }[]
+  }[]
+  forecast: { month: string; plannedIncome: number; plannedOut: number }[]
 }

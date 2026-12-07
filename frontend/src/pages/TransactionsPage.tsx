@@ -87,9 +87,15 @@ const FACET_KEYS = {
 export function TransactionsPage({
   initialPeriod = null,
   focusExpected = false,
+  initialCategory = '',
+  initialDirection = '',
 }: {
   initialPeriod?: Period | null
   focusExpected?: boolean
+  /** A category filter from the address bar (R46), e.g. from the Auswertung */
+  initialCategory?: string
+  /** A direction filter from the address bar (INCOME or EXPENSE) */
+  initialDirection?: string
 }) {
   const today = todayIso()
   // Ticket #183: a hint back to an import that is still open
@@ -98,9 +104,13 @@ export function TransactionsPage({
   const [preset, setPreset] = useState<PeriodPreset>(initialPeriod ? 'custom' : 'month')
   const [custom, setCustom] = useState<Period>(() => initialPeriod ?? presetPeriod('month', today))
   // Description, category, account (US26, US30: only with more than one) and kind: fix, variable or income (P5)
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
-  // 27f4: the filters hide behind a button until it is clicked
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [filters, setFilters] = useState<Filters>({
+    ...NO_FILTERS,
+    category: initialCategory,
+    direction: initialDirection,
+  })
+  // 27f4: the filters hide behind a button until it is clicked; a filter from the address bar shows them
+  const [filtersOpen, setFiltersOpen] = useState(initialCategory !== '' || initialDirection !== '')
 
   // 27f4: "Gesamt" goes from the first to the last booking; without any booking it shows this month
   const range = useTransactionRange(preset === 'all')
@@ -364,5 +374,13 @@ export function TransactionsPage({
  */
 export function TransactionsRoute() {
   const route = useTransactionsRoute()
-  return <TransactionsPage key={route.hash} initialPeriod={route.period} focusExpected={route.expected} />
+  return (
+    <TransactionsPage
+      key={route.hash}
+      initialPeriod={route.period}
+      focusExpected={route.expected}
+      initialCategory={route.category}
+      initialDirection={route.direction}
+    />
+  )
 }

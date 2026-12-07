@@ -1,5 +1,5 @@
 // Ticket #129: the app has one version; frontend/package.json and backend/pom.xml must name the same.
-// Usage: node scripts/check-version.mjs (from any directory)
+// Usage: node scripts/check-version.mjs [--released] (from any directory)
 import { readFileSync } from 'node:fs'
 
 const root = new URL('../', import.meta.url)
@@ -14,8 +14,24 @@ if (frontend !== backend) {
 }
 // Ticket #159: every version has its section in CHANGELOG.md, which the app shows
 const changelog = readFileSync(new URL('CHANGELOG.md', root), 'utf-8')
-if (!changelog.split(/\r?\n/).some((line) => line.startsWith(`## ${frontend}`))) {
+const section = changelog
+  .split(/\r?\n/)
+  .find((line) => line === `## ${frontend}` || line.startsWith(`## ${frontend} `))
+if (!section) {
   console.error(`CHANGELOG.md has no section "## ${frontend}"`)
   process.exit(1)
+}
+// Merging into main releases the version (the action Release tag tags it), so its section needs the date by then.
+// --released (Release tag on main): fail while the section still says "(unveröffentlicht)", so no tag is set.
+// Otherwise (CI on a pull request): a warning on the pull request as a reminder; the check stays green.
+if (section.includes('(unveröffentlicht)')) {
+  const text =
+    `CHANGELOG.md: "${section}" – vor dem Merge "(unveröffentlicht)" durch das Datum ersetzen, ` +
+    `z. B. "## ${frontend} (TT.MM.JJJJ)"; erst dann setzt die Action Release tag das Tag v${frontend}.`
+  if (process.argv.includes('--released')) {
+    console.error(text)
+    process.exit(1)
+  }
+  console.log(process.env.GITHUB_ACTIONS ? `::warning title=Version noch unveröffentlicht::${text}` : `Warnung: ${text}`)
 }
 console.log(`Version ${frontend}`)

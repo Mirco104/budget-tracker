@@ -1159,8 +1159,43 @@ th.number {
   box-sizing: border-box;
 }
 
-/* A mouse click focuses the chart for keyboard use; the outline stays only for keyboard focus */
-.history-chart :focus:not(:focus-visible) {
+/*
+ * One color rule for every chart (Recharts). Recharts brings its own inline colors that ignore light and dark mode:
+ * a white tooltip box, text in the color of the series (black when a bar has a color per bar), grey axis labels and a
+ * light grid. Here text always wears the text colors on the surface; the series colors stay on the marks.
+ * !important only where Recharts sets inline styles.
+ */
+.recharts-default-tooltip {
+  border: 1px solid var(--line) !important;
+  border-radius: 12px;
+  background-color: var(--surface) !important;
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+}
+.recharts-tooltip-label {
+  margin-bottom: 2px !important;
+  color: var(--ink) !important;
+  font-weight: 600;
+}
+.recharts-tooltip-item {
+  color: var(--ink) !important;
+}
+.recharts-legend-item-text {
+  color: var(--ink) !important;
+}
+.recharts-cartesian-axis-tick-value {
+  fill: var(--muted);
+}
+.recharts-cartesian-grid line {
+  stroke: var(--line);
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: var(--line-strong);
+}
+/* A mouse click focuses a chart for keyboard use; the outline stays only for keyboard focus */
+.recharts-wrapper:focus:not(:focus-visible),
+.recharts-wrapper :focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -5654,4 +5689,384 @@ button.stepper-label:hover {
 .import-balance-option summary .hint {
   font-size: 0.87rem;
   font-weight: 400;
+}
+
+/* --- Auswertung per stage (R41 to R46, spec section 26) --- */
+.evaluation .eval-card {
+  margin-bottom: 16px;
+}
+.eval-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+/* The text shrinks before the action wraps, so a switch stays at the top right however long the note is */
+.eval-card-head > div:first-child {
+  flex: 1 1 320px;
+}
+.eval-card-head h3 {
+  margin: 0;
+}
+.eval-card-head .hint {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+}
+/* Inside a card the chart needs no frame of its own */
+.eval-card .history-chart {
+  padding: 8px 0 0;
+  border: 0;
+}
+.eval-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.eval-tile {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.eval-tile dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.eval-tile dd {
+  margin: 2px 0 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.eval-tile dd.tile-note {
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.eval-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 0 16px;
+}
+.eval-table th[scope='row'] {
+  font-weight: 500;
+}
+.row-note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.nowrap {
+  white-space: nowrap;
+}
+/* A thin bar of a share; decorative, the number stands next to it */
+.eval-bar {
+  display: block;
+  height: 8px;
+  min-width: 60px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.eval-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--plan-budget);
+}
+.eval-bar.income > span {
+  background: var(--income);
+}
+.eval-bar.plan > span {
+  background: var(--plan-rest);
+}
+.eval-details {
+  margin-top: 8px;
+}
+.eval-details summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-weight: 500;
+}
+.eval-details table {
+  margin-top: 8px;
+}
+.plan-actual {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-actual li {
+  display: grid;
+  /* Fixed outer columns, so the bars of all rows start and end at the same place */
+  grid-template-columns: 150px minmax(80px, 1fr) 118px;
+  align-items: center;
+  gap: 12px;
+}
+.plan-actual-bars {
+  display: grid;
+  gap: 4px;
+}
+.plan-actual-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.eval-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.eval-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.insights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.insight {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.insight-title {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.insight strong {
+  margin: 2px 0;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.insight > span:not(.row-note):not(.insight-title) {
+  font-size: 0.9rem;
+}
+.weekdays {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px;
+  height: 170px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.weekdays li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.weekday-bar {
+  width: 100%;
+  max-width: 36px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--plan-budget);
+}
+.weekdays li.top .weekday-bar {
+  background: var(--plan-fixed);
+}
+.weekdays li.top {
+  color: var(--ink);
+  font-weight: 600;
+}
+.reserve-total {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.reserve-total > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.reserve-progress {
+  width: 30%;
+  min-width: 110px;
+}
+.field.compact {
+  font-weight: 500;
+}
+.category-detail-row > td {
+  padding: 8px 0 16px;
+  background: var(--surface-2);
+}
+.category-detail {
+  padding: 0 12px;
+}
+.category-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px 16px;
+  margin: 8px 0 12px;
+}
+.category-stats dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.category-stats dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* A list of bookings: a narrow date, then the name */
+.date-first td:first-child {
+  width: 7.5rem;
+}
+.category-bookings-title {
+  margin: 12px 0 4px;
+}
+.category-detail .badge {
+  margin-left: 6px;
+}
+.more-link {
+  display: inline-block;
+  margin-top: 8px;
+}
+.next-stage {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+}
+.plan-flow-sources {
+  margin-bottom: 8px;
+}
+/* US46: no horizontal scrolling at 360 px; optional columns go first */
+@media (max-width: 600px) {
+  .evaluation .optional {
+    display: none;
+  }
+  /* All four sub pages fit next to each other at 360 px instead of the last one being cut off */
+  .evaluation .subtabs {
+    gap: 0;
+  }
+  .evaluation .subtabs a {
+    padding: 0 8px;
+  }
+  /* Two tiles per row instead of a long column */
+  .eval-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .eval-tile {
+    padding: 10px 12px;
+  }
+  .eval-tile dd {
+    font-size: 1.15rem;
+  }
+  /* A category name breaks between syllables ("Lebens-mittel"), not after any letter; the icon gives way to it */
+  .eval-table .history-category-name {
+    overflow-wrap: normal;
+    hyphens: auto;
+  }
+  .eval-table .history-category-name .category-icon {
+    display: none;
+  }
+  .category-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .date-first td:first-child {
+    width: 5.5rem;
+  }
+  .plan-actual li {
+    grid-template-columns: 1fr auto;
+  }
+  .plan-actual-bars {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .eval-grid {
+    grid-template-columns: 1fr;
+  }
+  .eval-card {
+    padding: 14px;
+  }
+}
+.eval-table th[scope='row'] button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+}
+
+/* E22: Geld auf den Konten in the Auswertung */
+.balance-chart {
+  position: relative;
+}
+.balance-chooser {
+  position: absolute;
+  z-index: 30;
+}
+.balance-chooser .row-menu {
+  top: 4px;
+  right: auto;
+  left: 0;
+  transform: translateX(-50%);
+  min-width: 240px;
+}
+.balance-chooser .menu-head {
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+}
+.balance-chooser .menu-item small {
+  display: block;
+  font-size: 0.8rem;
+}
+.balance-chooser .menu-item {
+  text-align: left;
+}
+.eval-legend i.gap {
+  width: 16px;
+  height: 0;
+  border-top: 2px dashed var(--warn);
+  border-radius: 0;
+  vertical-align: middle;
+}
+.account-check {
+  display: none;
+  font-size: 0.8rem;
+}
+.account-check-column {
+  font-size: 0.85rem;
+}
+@media (min-width: 900px) {
+  /* Plan und Ist has its own row (E22): the four areas in two columns */
+  .plan-actual {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 40px;
+  }
+}
+@media (max-width: 600px) {
+  .account-check {
+    display: block;
+  }
+  .account-check-column {
+    display: none;
+  }
 }
