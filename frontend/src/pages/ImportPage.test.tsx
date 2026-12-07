@@ -1404,7 +1404,7 @@ describe('ImportPage per Ist stage', () => {
       '3. Übernehmen',
     ])
     expect(screen.getByRole('region', { name: 'Datei' })).toHaveTextContent(
-      'Die App übernimmt aus der Datei die regelmäßigen Buchungen und, wenn du willst, den Kontostand.',
+      'In Stufe 2: Kontostand übernimmt die App aus der Datei die regelmäßigen Buchungen und, wenn du willst, den Kontostand.',
     )
     next()
     const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
@@ -1562,6 +1562,23 @@ describe('ImportPage per Ist stage', () => {
 
     expect(screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })).toHaveTextContent(
       'Du hast nichts zum Speichern gewählt. Mit „Zurück“ kannst du regelmäßige Buchungen in deine Planung übernehmen.',
+    )
+  })
+
+  // Ticket #207: the stage is named, and without a series there is nothing to go back for
+  it('names stage 1 and says when the file has no regular bookings', async () => {
+    currentMe = me(1, true)
+    renderPage(() => json({ ...preview, series: [] }))
+    await screen.findByRole('link', { name: 'Zur Planung' })
+    await upload({ step: 'account' })
+    expect(screen.getByRole('region', { name: 'Datei' })).toHaveTextContent(
+      'In Stufe 1: Nur Plan liest die App aus der Datei nur die regelmäßigen Buchungen für deine Planung. Es wird keine Buchung gespeichert.',
+    )
+    next()
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+
+    expect(screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })).toHaveTextContent(
+      'In dieser Datei gibt es keine regelmäßigen Buchungen, darum speichert der Import nichts.',
     )
   })
 

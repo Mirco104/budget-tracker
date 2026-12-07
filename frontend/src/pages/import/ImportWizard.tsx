@@ -422,9 +422,12 @@ export function ImportWizard({
               balanceSources.length === 0 && (
                 <li>
                   <span className="hint">
-                    {withSeries
-                      ? 'Du hast nichts zum Speichern gewählt. Mit „Zurück“ kannst du regelmäßige Buchungen in deine Planung übernehmen.'
-                      : 'Die regelmäßigen Buchungen der Datei schlägt dir die Einrichtung im nächsten Schritt vor.'}
+                    {!withSeries
+                      ? 'Die regelmäßigen Buchungen der Datei schlägt dir die Einrichtung im nächsten Schritt vor.'
+                      : series.length === 0
+                        ? // Ticket #207: without a series in the file there is nothing to go back for
+                          'In dieser Datei gibt es keine regelmäßigen Buchungen, darum speichert der Import nichts.'
+                        : 'Du hast nichts zum Speichern gewählt. Mit „Zurück“ kannst du regelmäßige Buchungen in deine Planung übernehmen.'}
                   </span>
                 </li>
               )
