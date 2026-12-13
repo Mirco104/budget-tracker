@@ -35,13 +35,19 @@ export function PeriodPicker({ choice }: { choice: PeriodChoice }) {
               <input
                 type="month"
                 value={custom.to}
-                max={shiftMonth(current, -1)}
+                max={current}
                 onChange={(e) => setCustom({ ...custom, to: e.target.value })}
               />
             </label>
           </div>
         )}
         {complete && <p className="hint period-summary">{periodLabel(period)}</p>}
+        {/* Ticket #244: the current month can be evaluated, its numbers are not final yet */}
+        {complete && period.to >= current && (
+          <p className="hint" role="status">
+            {formatMonth(current)} läuft noch; seine Zahlen sind vorläufig.
+          </p>
+        )}
       </div>
       {!complete && <p className="hint">Bitte „Von“ und „Bis“ vollständig angeben.</p>}
     </>

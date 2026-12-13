@@ -7,6 +7,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 ### Änderungen
 
 - Wechselst du während eines offenen Imports die Stufe, beginnt der Import für dieselbe Datei neu bei Schritt 1 und sagt das; vorher standen alle Zeilen auf „Wird nicht übernommen“.
+- **Auswertung bis zum laufenden Monat:** Ein eigener Zeitraum darf jetzt bis zum aktuellen Monat reichen; ein Hinweis sagt, dass seine Zahlen noch vorläufig sind. Vorher lud die Seite lange und zeigte dann nur einen Fehler. Lehnt die App eine Anfrage ab, zeigt sie den Grund jetzt sofort, statt es mehrmals erneut zu versuchen.
 
 ## 0.9.1-alpha (14.12.2026)
 
