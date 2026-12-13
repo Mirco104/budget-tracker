@@ -2,6 +2,12 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.10.0-alpha (unveröffentlicht)
+
+### Änderungen
+
+- **Auswertung bis zum laufenden Monat:** Ein eigener Zeitraum darf jetzt bis zum aktuellen Monat reichen; ein Hinweis sagt, dass seine Zahlen noch vorläufig sind. Vorher lud die Seite lange und zeigte dann nur einen Fehler. Lehnt die App eine Anfrage ab, zeigt sie den Grund jetzt sofort, statt es mehrmals erneut zu versuchen.
+
 ## 0.9.1-alpha (14.12.2026)
 
 ### Änderungen
