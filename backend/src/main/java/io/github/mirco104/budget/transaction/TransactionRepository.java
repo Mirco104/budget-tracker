@@ -96,6 +96,25 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     boolean existsBySavingGoalId(Long savingGoalId);
 
+    /** R51: the money moved into a saving goal by transfers (on their carrying booking), without sign. */
+    @Query("select coalesce(sum(abs(t.amount)), 0) from Transaction t where t.potToGoal.id = :goalId")
+    java.math.BigDecimal sumIntoGoal(Long goalId);
+
+    /** R51: the money moved out of a saving goal by transfers, without sign. */
+    @Query("select coalesce(sum(abs(t.amount)), 0) from Transaction t where t.potFromGoal.id = :goalId")
+    java.math.BigDecimal sumOutOfGoal(Long goalId);
+
+    /** R51: whether a transfer names the goal as a pot (then it cannot be deleted). */
+    @Query("select count(t) > 0 from Transaction t where t.potToGoal.id = :goalId or t.potFromGoal.id = :goalId")
+    boolean existsPotOfGoal(Long goalId);
+
+    /** R51: the money moved into minus out of a reserve by transfers in a period, with sign. */
+    @Query("""
+            select coalesce(sum(case when t.potToItemKey = :key then abs(t.amount) else -abs(t.amount) end), 0)
+            from Transaction t where t.owner = :owner and (t.potToItemKey = :key or t.potFromItemKey = :key)
+            and t.date >= :from and t.date <= :until""")
+    java.math.BigDecimal movedIntoReserve(User owner, java.util.UUID key, LocalDate from, LocalDate until);
+
     /** P8: what was paid from a saving goal ("aus Ersparnissen bezahlen"), with sign. */
     @Query("select coalesce(sum(t.amount), 0) from Transaction t where t.savingGoal.id = :goalId")
     java.math.BigDecimal sumPaidFromGoal(Long goalId);

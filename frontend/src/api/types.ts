@@ -334,8 +334,11 @@ export interface DashboardData {
     planned: number
     rate: number | null
     items: { itemId: number; name: string; monthly: number; actual?: number }[]
-    /** P1: what was saved in the month (bookings of the kind Sparen). */
+    /** R49: what was saved in the month, netto. */
     actual?: number
+    /** R54: Sparen without a pot (Vermögensaufbau) and into or out of reserves and saving goals. */
+    wealth?: number
+    pots?: number
   } | null
   /** P5: terms of the month without a booking yet and their sum with sign. */
   expected: { count: number; total: number } | null

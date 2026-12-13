@@ -318,6 +318,23 @@ function SavingCard({
       </button>
       {open && (
         <div className="summary-body">
+          {/* R54: Sparen split into Vermögensaufbau and the pots */}
+          {saving.pots !== undefined && saving.pots !== 0 && (
+            <ul className="budget-list" aria-label="Aufteilung">
+              <li className="budget-item">
+                <div className="budget-head">
+                  <span className="budget-name">Vermögensaufbau</span>
+                  <span className="budget-amount saving">{formatEuro(saving.wealth ?? actual - saving.pots)}</span>
+                </div>
+              </li>
+              <li className="budget-item">
+                <div className="budget-head">
+                  <span className="budget-name">Rücklagen und Sparziele</span>
+                  <span className="budget-amount saving">{formatEuro(saving.pots)}</span>
+                </div>
+              </li>
+            </ul>
+          )}
           {saving.items.length === 0 ? (
             <p className="hint">Noch keine Sparposten in der Planung.</p>
           ) : (

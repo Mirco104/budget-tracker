@@ -109,6 +109,7 @@ public class SavingGoalService {
         boolean used = itemRepository.findAllOf(currentUser.get()).stream()
                 .anyMatch(item -> item.getSavingGoal() != null && item.getSavingGoal().getId().equals(id))
                 || transactionRepository.existsBySavingGoalId(id)
+                || transactionRepository.existsPotOfGoal(id)
                 || closedMonthRepository.existsBySavingGoalId(id);
         if (used) {
             throw new ConflictException(
@@ -146,6 +147,9 @@ public class SavingGoalService {
                 .map(term -> term.getTransaction().getAmount().abs())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal paidOut = transactionRepository.sumPaidFromGoal(goal.getId()).abs();
+        // R51 (E27): transfers into and out of the goal move its stand on top of the calculation before section 27
+        BigDecimal moved = goal.getId() == null ? BigDecimal.ZERO
+                : transactionRepository.sumIntoGoal(goal.getId()).subtract(transactionRepository.sumOutOfGoal(goal.getId()));
         BigDecimal extra = extraSaved().getOrDefault(goal.getId(), BigDecimal.ZERO);
         YearMonth month = YearMonth.now(clock);
         BigDecimal monthly = ofGoal.stream()
@@ -154,7 +158,7 @@ public class SavingGoalService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BankAccount account = goal.getAccount();
         return new GoalResponse(goal.getId(), goal.getName(), goal.getTargetAmount(), goal.getTargetDate(),
-                paidIn.add(extra).subtract(paidOut).setScale(2, RoundingMode.HALF_UP),
+                paidIn.add(extra).add(moved).subtract(paidOut).setScale(2, RoundingMode.HALF_UP),
                 monthly.setScale(2, RoundingMode.HALF_UP),
                 account == null ? null : account.getId(), account == null ? null : account.getName());
     }

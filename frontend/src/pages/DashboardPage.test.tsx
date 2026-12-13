@@ -139,6 +139,16 @@ describe('DashboardPage', () => {
     expect(screen.queryByText(/Nicht verplant/)).not.toBeInTheDocument()
   })
 
+  // R54: the open Sparen card splits into Vermögensaufbau and the pots
+  it('splits Sparen into Vermögensaufbau and Rücklagen und Sparziele', async () => {
+    renderPage({ ...dashboard, saving: { ...dashboard.saving!, actual: 250, wealth: 100, pots: 150 } })
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Sparen/ }))
+    const split = screen.getByRole('list', { name: 'Aufteilung' })
+    expect(split).toHaveTextContent('Vermögensaufbau100,00 €')
+    expect(split).toHaveTextContent('Rücklagen und Sparziele150,00 €')
+  })
+
   // US27: booking also starts on the overview, with the last used categories of the month
   it('opens the booking dialog with "+ Buchung" and the round button', async () => {
     renderPage()

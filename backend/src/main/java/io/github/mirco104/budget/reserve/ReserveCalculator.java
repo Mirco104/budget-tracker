@@ -81,6 +81,21 @@ public class ReserveCalculator {
      * item is planned.
      */
     public static Pot pot(PotItem item, YearMonth month, BigDecimal paid, BigDecimal linkedBalance) {
+        return pot(item, month, paid, linkedBalance, BigDecimal.ZERO);
+    }
+
+    /** The month of the cycle the pot of the item in the month started in (after the last term before it). */
+    public static YearMonth cycleStart(PotItem item, YearMonth month) {
+        LocalDate previous = item.schedule().previousTerm(month.atDay(1));
+        YearMonth start = previous == null ? item.validFrom() : YearMonth.from(previous).plusMonths(1);
+        return start.isBefore(item.validFrom()) ? item.validFrom() : start;
+    }
+
+    /**
+     * R51 (E27): as above, moved is what transfers moved into the pot minus out of it since the start of its cycle; it
+     * adds to the calculated balance.
+     */
+    public static Pot pot(PotItem item, YearMonth month, BigDecimal paid, BigDecimal linkedBalance, BigDecimal moved) {
         BigDecimal monthly = item.amount().divide(BigDecimal.valueOf(item.months()), MathContext.DECIMAL64);
         LocalDate previous = item.schedule().previousTerm(month.atDay(1));
         YearMonth start = previous == null ? item.validFrom() : YearMonth.from(previous).plusMonths(1);
@@ -89,7 +104,7 @@ public class ReserveCalculator {
         }
         long months = Math.max(0, ChronoUnit.MONTHS.between(start, month) + 1);
         BigDecimal balance = linkedBalance != null ? linkedBalance.max(BigDecimal.ZERO)
-                : monthly.multiply(BigDecimal.valueOf(Math.min(months, item.months())));
+                : monthly.multiply(BigDecimal.valueOf(Math.min(months, item.months()))).add(moved).max(BigDecimal.ZERO);
         LocalDate nextDue = item.schedule().termsBetween(month.atDay(1), month.plusMonths(item.months()).atEndOfMonth())
                 .stream().findFirst().orElse(null);
         boolean due = nextDue != null && YearMonth.from(nextDue).equals(month);
