@@ -6,6 +6,9 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 ### Neu
 
+- **Drei Buchungsarten:** Der Buchungsdialog hat oben in jeder Stufe die Arten Ausgabe, Einnahme und Umbuchung. Umbuchung und Sparen stehen nicht mehr im Feld Kategorie.
+- **Sparen als Richtung:** Eine Umbuchung hat den Haken „Zählt als Sparen“. Die App setzt ihn selbst, wenn Geld vom Alltagskonto auf ein Spar- oder Depotkonto wandert oder zurück. Geld zurück aufs Alltagskonto zählt als Entsparen und mindert das Gesparte des Monats. Sparen kann eine Kategorie haben, zählt aber trotzdem nicht als Ausgabe.
+- **Spartöpfe:** Eine Umbuchung kann in eine Rücklage oder ein Sparziel buchen („In Spartopf“) oder aus einem („Aus Spartopf“), auch auf demselben Konto, dann ohne Kontobewegung.
 - **Umbuchung von außerhalb der App:** Bei einer neuen Umbuchung und bei Sparen kannst du jetzt auch bei „Von Konto“ „nicht in der App“ wählen, etwa wenn dir jemand von einem Konto Geld schickt, das du nicht in der App führst. Gebucht wird dann nur der Eingang auf deinem Konto. Beide Seiten außerhalb der App geht nicht: „Auf Konto“ bietet dann nur deine Konten an. Den Schalter Ausgabe / Einnahme zeigt eine neue Umbuchung nicht mehr, weil die Richtung aus den beiden Konten folgt; ein Satz unter „Auf Konto“ sagt, was gebucht wird.
 - **Gegenbuchung ansehen:** Eine Umbuchung zeigt im Buchungsdialog ihre Gegenbuchung mit Konto, Datum und Betrag; ein Klick öffnet sie. Das gilt für Umbuchungen, die du mit beiden Konten eingetragen hast, und ab jetzt auch für importierte: Liegt die andere Seite schon in der App oder kommt sie mit derselben Datei, verweisen beide aufeinander, bleiben aber einzeln änderbar. Liegt die andere Seite nicht in der App, nennt der Dialog Name und IBAN des Gegenkontos, soweit die Bank sie liefert.
 
