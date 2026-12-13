@@ -1,7 +1,7 @@
 -- AP 38 (section 27, R48 to R53): a transfer names the pot it takes money out of and the pot it puts money into (on its
 -- carrying booking), a silent transfer out of a reserve hangs on the expense it pays, Sparen may have a category, a rare
 -- item says how its monthly share is set aside, and the automatic rates into a reserve are remembered. The data is
--- taken over by V34. Never change this file once merged.
+-- taken over later with the automatic rates (decision E28). Never change this file once merged.
 
 alter table transactions add column pot_from_item_key uuid;
 alter table transactions add column pot_from_goal_id bigint;

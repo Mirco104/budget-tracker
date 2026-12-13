@@ -113,12 +113,15 @@ public class DashboardService {
             }
         }
         for (io.github.mirco104.budget.plan.PlannedItem item : rare) {
-            ReserveCalculator.Pot pot = ReserveCalculator.pot(
-                    new ReserveCalculator.PotItem(item.getId(), item.getName(),
-                            item.getCategory().getCalculationCategory().getId(),
-                            item.getAmount().abs(), item.getRhythmCount(), item.schedule(),
-                            firstMonth.get(item.getItemKey())),
-                    month, paid.getOrDefault(item.getItemKey(), BigDecimal.ZERO), null);
+            ReserveCalculator.PotItem potItem = new ReserveCalculator.PotItem(item.getId(), item.getName(),
+                    item.getCategory().getCalculationCategory().getId(),
+                    item.getAmount().abs(), item.getRhythmCount(), item.schedule(),
+                    firstMonth.get(item.getItemKey()));
+            // R51 (E27): transfers into and out of the reserve since the start of its cycle
+            BigDecimal moved = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
+                    ReserveCalculator.cycleStart(potItem, month).atDay(1), month.atEndOfMonth());
+            ReserveCalculator.Pot pot = ReserveCalculator.pot(potItem, month,
+                    paid.getOrDefault(item.getItemKey(), BigDecimal.ZERO), null, moved);
             pots.add(pot);
             entries.add(new TransactionData(pot.categoryId(), pot.monthly().negate(), month.atDay(1), true));
             if (pot.shortfall().signum() > 0) {
@@ -161,9 +164,15 @@ public class DashboardService {
                         saved.getOrDefault(item.getItemKey(), BigDecimal.ZERO).setScale(2, java.math.RoundingMode.HALF_UP)))
                 .toList();
         // P1: what was saved in the month, the bookings of the kind Sparen from everyday accounts
-        BigDecimal actual = savingService.totalBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth());
-        return new DashboardResponse.SavingCard(plan.saving(), plan.savingRate(), items,
-                actual.setScale(2, java.math.RoundingMode.HALF_UP));
+        // R54: split into Vermögensaufbau (without a pot) and Rücklagen und Sparziele
+        List<io.github.mirco104.budget.transaction.SavingService.Saved> all =
+                savingService.savedBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth());
+        BigDecimal pots = all.stream().filter(s -> s.pot()).map(s -> s.amount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal actual = all.stream().map(s -> s.amount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
+        return new DashboardResponse.SavingCard(plan.saving(), plan.savingRate(), items, actual,
+                actual.subtract(pots), pots);
     }
 
     // P5: the terms of the month that are still expected or missed

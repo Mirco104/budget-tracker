@@ -145,6 +145,40 @@ class SavingDirectionTest {
                 .andExpect(jsonPath("$.errors[0].field").value("potTo"));
     }
 
+    // R51 (E27): transfers into and out of a pot move its stand
+    @Test
+    void transfersMoveTheStandOfAPot() throws Exception {
+        long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Urlaub\", \"targetAmount\": 1000}")), "$.id");
+        transfer("""
+                {"amount": 300, "description": "Urlaub", "date": "2026-10-05", "saving": true, "potTo": "G:%d",
+                 "accountId": %d, "targetAccountId": %d}""".formatted(goal, giro, giro));
+        transfer("""
+                {"amount": 100, "description": "Urlaub zurück", "date": "2026-10-20", "saving": true,
+                 "potFrom": "G:%d", "accountId": %d, "targetAccountId": %d}""".formatted(goal, giro, giro));
+        mockMvc.perform(get("/api/saving-goals"))
+                .andExpect(jsonPath("$[0].saved").value(200.0));
+        // Netted per month: 300 saved, 100 back (R49)
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
+                .andExpect(jsonPath("$.saving.actual").value(200.0));
+
+        // A reserve: a rare item of 600 every 12 months, due in March, planned from October 2026
+        String item = mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name": "Kfz-Versicherung", "amount": -600, "categoryId": %d, "rhythmUnit": "MONTH",
+                         "rhythmCount": 12, "anchorDate": "2027-03-01", "entryMode": "MANUAL", "validFrom": "2026-10"}"""
+                        .formatted(urlaub)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String key = JsonPath.read(item, "$.itemKey");
+        transfer("""
+                {"amount": 150, "description": "Kfz", "date": "2026-11-02", "saving": true, "potTo": "R:%s",
+                 "accountId": %d, "targetAccountId": %d}""".formatted(key, giro, tagesgeld))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.potTo").value("R:" + key));
+        // Two monthly shares of 50 plus the 150 moved in
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-11"))
+                .andExpect(jsonPath("$.reserves[0].balance").value(250.0));
+    }
+
     private ResultActions transfer(String body) throws Exception {
         return mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content(body));
     }
