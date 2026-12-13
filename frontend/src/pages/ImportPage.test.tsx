@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImportBatch, ImportEntry, ImportPreview } from '../api/imports'
 import type { BankAccount, Category } from '../api/types'
@@ -62,6 +62,7 @@ function json(body: unknown, status = 200) {
 
 // The signed-in user of a test; most tests do not need one
 let currentMe: unknown = []
+let client: QueryClient
 
 function renderPage(previewAnswer: () => Promise<Response> = () => json(preview)) {
   let currentCategories = categories
@@ -121,8 +122,9 @@ function renderPage(previewAnswer: () => Promise<Response> = () => json(preview)
     return url.startsWith('/api/categories') ? json(currentCategories) : json([])
   })
   vi.stubGlobal('fetch', fetchMock)
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <ImportPage />
     </QueryClientProvider>,
   )
@@ -1402,6 +1404,33 @@ describe('ImportPage per Ist stage', () => {
     ])
     // the setup keeps the suggestions of the file for its later steps
     expect(JSON.parse(window.sessionStorage.getItem('setup-import') ?? 'null')).toMatchObject({ rows: 4, recurring: 3 })
+  })
+
+  // Ticket #242: a stage changed while the import is open starts it again with the choices of the new stage
+  it('starts the import again when the stage changes', async () => {
+    currentMe = me(2, true)
+    renderPage(() => json({ ...preview, series: [spielSeries] }))
+    await screen.findByRole('link', { name: 'Zu den Transaktionen' })
+    await upload({ step: 'recurring' })
+    expect(screen.queryByText('Deine Stufe hat sich geändert, darum beginnt der Import neu.')).not.toBeInTheDocument()
+
+    currentMe = me(4, true)
+    await act(() => client.invalidateQueries({ queryKey: ['me'] }))
+
+    expect(await screen.findByText('Deine Stufe hat sich geändert, darum beginnt der Import neu.')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Datei' })).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Schritte' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '1. Konto',
+      '2. Regelmäßige Buchungen',
+      '3. Buchungen prüfen',
+      '4. Übernehmen',
+    ])
+    next()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })).getByRole('button', { name: 'Nein' }))
+    next()
+    // the rows start as in stage 4: every new row is imported
+    expect(within(row('Kino Nord')[0]).getByRole('checkbox', { name: 'Kino Nord importieren' })).toBeChecked()
+    expect(within(row('Spiele Shop')[0]).getByRole('checkbox', { name: 'Spiele Shop importieren' })).toBeChecked()
   })
 
   it('switches the rows of a declined series off in stage 2', async () => {
