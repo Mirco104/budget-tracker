@@ -109,6 +109,13 @@ public class TransactionService {
         if (request.replaces() != null && Boolean.TRUE.equals(request.transfer())) {
             throw new InvalidFieldException("replaces", "Eine Umbuchung erfüllt keinen Termin.");
         }
+        // R48: checked before anything is saved; the same account is a transfer from one pot into another
+        if (request.targetAccountId() != null && transferOf(request)
+                && request.targetAccountId().equals(bankAccountService.findBookable(request.accountId()).getId())
+                && java.util.Objects.equals(request.potFrom(), request.potTo())) {
+            throw new InvalidFieldException("targetAccountId",
+                    "Quell- und Zielkonto müssen verschieden sein, außer du buchst in einen Spartopf oder aus einem.");
+        }
         Transaction transaction = new Transaction(
                 currentUser.get(),
                 request.amount().setScale(2, RoundingMode.HALF_UP),
@@ -118,11 +125,15 @@ public class TransactionService {
                 bankAccountService.findBookable(request.accountId()),
                 transferOf(request));
         transaction.markSaving(Boolean.TRUE.equals(request.saving()));
+        if (transaction.isTransfer()) {
+            transaction.setSavingCategory(savingCategoryOf(request));
+        }
         payFrom(transaction, request);
         Transaction saved = transactionRepository.save(transaction);
         if (request.targetAccountId() != null) {
             pair(saved, request);
         }
+        setPots(saved, request);
         if (request.replaces() != null) {
             termService.link(request.replaces().itemId(), request.replaces().date(), saved, "replaces");
         }
@@ -140,14 +151,26 @@ public class TransactionService {
                 categoryOf(request),
                 bankAccountService.findBookable(request.accountId()),
                 transferOf(request));
-        transaction.markSaving(Boolean.TRUE.equals(request.saving()));
         payFrom(transaction, request);
         // 27f3: amount and description apply to the other side too, with the opposite sign; the date stays per side
         Transaction peer = transaction.getTransferPeer();
         if (peer != null) {
-            peer.update(transaction.getAmount().negate(), transaction.getDescription(), peer.getDate(), null,
-                    peer.getAccount(), true);
+            peer.update(transaction.getAmount().negate(), transaction.getDescription(), peer.getDate(),
+                    peer.getCategory(), peer.getAccount(), true);
         }
+        // R48 to R50: Sparen, its category and the pots belong to the carrying booking, the outflow of a pair
+        Transaction carrier = peer != null && transaction.getAmount().signum() > 0 ? peer : transaction;
+        Transaction other = carrier == transaction ? peer : transaction;
+        carrier.markSaving(Boolean.TRUE.equals(request.saving()));
+        if (carrier.isTransfer()) {
+            carrier.setSavingCategory(carrier.isSaving() ? savingCategoryOf(request) : null);
+        }
+        if (other != null) {
+            other.markSaving(false);
+            other.setSavingCategory(null);
+            other.setPots(null, null, null, null);
+        }
+        setPots(carrier, request);
         // R27: a transfer fulfils no term
         if (transaction.isTransfer()) {
             termRepository.findByTransaction(transaction).ifPresent(termRepository::delete);
@@ -249,11 +272,14 @@ public class TransactionService {
             throw new InvalidFieldException("targetAccountId", "Nur eine Umbuchung hat ein Zielkonto.");
         }
         io.github.mirco104.budget.bankaccount.BankAccount target = bankAccountService.findBookable(request.targetAccountId());
-        if (target.getId().equals(saved.getAccount().getId())) {
-            throw new InvalidFieldException("targetAccountId", "Quell- und Zielkonto müssen verschieden sein.");
+        // R48: the same account is a transfer within the app, from one pot into another
+        boolean samePots = java.util.Objects.equals(request.potFrom(), request.potTo());
+        if (target.getId().equals(saved.getAccount().getId()) && samePots) {
+            throw new InvalidFieldException("targetAccountId",
+                    "Quell- und Zielkonto müssen verschieden sein, außer du buchst in einen Spartopf oder aus einem.");
         }
         BigDecimal outflow = saved.getAmount().abs().negate();
-        saved.update(outflow, saved.getDescription(), saved.getDate(), null, saved.getAccount(), true);
+        saved.update(outflow, saved.getDescription(), saved.getDate(), saved.getCategory(), saved.getAccount(), true);
         Transaction inflow = transactionRepository.save(new Transaction(
                 currentUser.get(), outflow.negate(), saved.getDescription(), saved.getDate(), null, target, true));
         saved.setTransferPeer(inflow);
@@ -265,18 +291,82 @@ public class TransactionService {
         return Boolean.TRUE.equals(request.transfer()) || Boolean.TRUE.equals(request.saving());
     }
 
-    // R27: a transfer has no category (400 if one is sent); R37: every other booking may be without one
+    // R27: a transfer has no category (400 if one is sent), R50: unless it counts as Sparen; R37: every other booking
+    // may be without one
     private Category categoryOf(TransactionRequest request) {
         if (Boolean.TRUE.equals(request.transfer()) || Boolean.TRUE.equals(request.saving())) {
-            if (request.categoryId() != null) {
-                throw new InvalidFieldException("categoryId", "Eine Umbuchung hat keine Kategorie.");
-            }
+            savingCategoryOf(request);
             return null;
         }
         if (request.categoryId() == null) {
             return null;
         }
         return categoryService.findBookable(request.categoryId());
+    }
+
+    // R50: the category of a transfer that counts as Sparen; any other transfer has none
+    private Category savingCategoryOf(TransactionRequest request) {
+        if (request.categoryId() == null) {
+            return null;
+        }
+        if (!Boolean.TRUE.equals(request.saving())) {
+            throw new InvalidFieldException("categoryId", "Eine Umbuchung hat keine Kategorie, außer sie zählt als Sparen.");
+        }
+        return categoryService.findBookable(request.categoryId());
+    }
+
+    /**
+     * R48: the pots of a transfer on its carrying booking. A reserve is "R:<item key>" of a rare expense item, a saving
+     * goal "G:<id>"; another user's or an unknown pot is 400. Only a transfer has pots, the inflow from outside the app
+     * none to take from.
+     */
+    private void setPots(Transaction carrier, TransactionRequest request) {
+        if (request.potFrom() == null && request.potTo() == null) {
+            carrier.setPots(null, null, null, null);
+            return;
+        }
+        if (!carrier.isTransfer()) {
+            throw new InvalidFieldException("potTo", "Nur eine Umbuchung bucht in einen Spartopf oder aus einem.");
+        }
+        if (request.potFrom() != null && carrier.getAmount().signum() > 0) {
+            throw new InvalidFieldException("potFrom", "Von außerhalb der App kommt kein Geld aus einem Spartopf.");
+        }
+        java.util.UUID fromKey = reserveKey(request.potFrom(), "potFrom");
+        java.util.UUID toKey = reserveKey(request.potTo(), "potTo");
+        carrier.setPots(fromKey, goal(request.potFrom(), "potFrom"), toKey, goal(request.potTo(), "potTo"));
+    }
+
+    private java.util.UUID reserveKey(String pot, String field) {
+        if (pot == null || !pot.startsWith("R:")) {
+            return null;
+        }
+        try {
+            java.util.UUID key = java.util.UUID.fromString(pot.substring(2));
+            boolean rare = itemRepository.findByItemKeyAndOwner(key, currentUser.get()).stream()
+                    .anyMatch(item -> item.getRhythmUnit() == io.github.mirco104.budget.plan.RhythmUnit.MONTH
+                            && item.getRhythmCount() > 1 && !item.isSaving());
+            if (rare) {
+                return key;
+            }
+        } catch (IllegalArgumentException e) {
+            // reported below
+        }
+        throw new InvalidFieldException(field, "Diese Rücklage gibt es nicht.");
+    }
+
+    private io.github.mirco104.budget.goal.SavingGoal goal(String pot, String field) {
+        if (pot == null || pot.startsWith("R:")) {
+            return null;
+        }
+        try {
+            if (pot.startsWith("G:")) {
+                return goalRepository.findByIdAndOwner(Long.parseLong(pot.substring(2)), currentUser.get())
+                        .orElseThrow(() -> new InvalidFieldException(field, "Das Sparziel gibt es nicht."));
+            }
+        } catch (NumberFormatException e) {
+            // reported below
+        }
+        throw new InvalidFieldException(field, "Diesen Spartopf gibt es nicht.");
     }
 
     // R11: the sign decides, so 0 is neither income nor expense

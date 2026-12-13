@@ -1,0 +1,51 @@
+package io.github.mirco104.budget.transaction;
+
+import io.github.mirco104.budget.bankaccount.AccountRole;
+import java.math.BigDecimal;
+
+/**
+ * R49: whether a transfer counts as Sparen and with which sign. Money is set aside on a savings or depot account and in
+ * a pot (R51), available on an everyday account outside a pot; "nicht in der App" is neither. No Spring dependencies.
+ */
+public final class SavingFlow {
+
+    /** One side of a transfer. */
+    public enum Side {
+        AVAILABLE, SET_ASIDE, OUTSIDE
+    }
+
+    private SavingFlow() {
+    }
+
+    /** The side of an account with or without a pot; a null role is an account not kept in the app. */
+    public static Side side(AccountRole role, boolean pot) {
+        if (pot) {
+            return Side.SET_ASIDE;
+        }
+        if (role == null) {
+            return Side.OUTSIDE;
+        }
+        return role == AccountRole.EVERYDAY ? Side.AVAILABLE : Side.SET_ASIDE;
+    }
+
+    /** R49: the tick "Zählt als Sparen" is preselected when exactly one side is set aside and the other available. */
+    public static boolean preselected(Side from, Side to) {
+        return (from == Side.AVAILABLE && to == Side.SET_ASIDE) || (from == Side.SET_ASIDE && to == Side.AVAILABLE);
+    }
+
+    /**
+     * R49, E24: the saving amount of a ticked transfer: +amount when the money goes to a set-aside side (Sparen),
+     * else −amount (Entsparen). The amount is taken without its sign.
+     */
+    public static BigDecimal amount(BigDecimal amount, Side to) {
+        return to == Side.SET_ASIDE ? amount.abs() : amount.abs().negate();
+    }
+
+    /**
+     * E23: the to side of a single outflow whose other side is not in the app (older bookings, automatic entries):
+     * money leaving available money goes somewhere set aside, money leaving set-aside money becomes available.
+     */
+    public static Side unknownTarget(Side from) {
+        return from == Side.AVAILABLE ? Side.SET_ASIDE : Side.AVAILABLE;
+    }
+}

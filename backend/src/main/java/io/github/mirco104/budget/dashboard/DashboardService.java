@@ -27,6 +27,7 @@ public class DashboardService {
 
     private final CategoryService categoryService;
     private final TransactionRepository transactionRepository;
+    private final io.github.mirco104.budget.transaction.SavingService savingService;
     private final PlanService planService;
     private final TermService termService;
     private final CurrentUser currentUser;
@@ -35,7 +36,9 @@ public class DashboardService {
 
     public DashboardService(
             CategoryService categoryService, TransactionRepository transactionRepository, PlanService planService,
-            TermService termService, CurrentUser currentUser, Clock clock) {
+            TermService termService, CurrentUser currentUser, Clock clock,
+            io.github.mirco104.budget.transaction.SavingService savingService) {
+        this.savingService = savingService;
         this.categoryService = categoryService;
         this.transactionRepository = transactionRepository;
         this.planService = planService;
@@ -158,8 +161,7 @@ public class DashboardService {
                         saved.getOrDefault(item.getItemKey(), BigDecimal.ZERO).setScale(2, java.math.RoundingMode.HALF_UP)))
                 .toList();
         // P1: what was saved in the month, the bookings of the kind Sparen from everyday accounts
-        BigDecimal actual = transactionRepository.findSavingBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth())
-                .stream().map(t -> t.getAmount().negate()).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal actual = savingService.totalBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth());
         return new DashboardResponse.SavingCard(plan.saving(), plan.savingRate(), items,
                 actual.setScale(2, java.math.RoundingMode.HALF_UP));
     }

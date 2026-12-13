@@ -55,5 +55,13 @@ public record TransactionRequest(
 
         // 27f4 (decision 60): optional, true takes an expense that fulfils the term of a rare item out of its reserve;
         // it then counts fully in the budget
-        Boolean noReserve) {
+        Boolean noReserve,
+
+        // R48: optional for a transfer, the pot it takes money out of and the pot it puts money into: "R:<item key>"
+        // for the reserve of a rare item, "G:<id>" for a saving goal
+        @Size(max = 40)
+        String potFrom,
+
+        @Size(max = 40)
+        String potTo) {
 }

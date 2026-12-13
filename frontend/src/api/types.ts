@@ -69,6 +69,13 @@ export interface Transaction {
   /** Ticket #238: the other side of an imported transfer as the bank names it, for a transfer without counterpart. */
   counterparty?: string | null
   counterpartyIban?: string | null
+  /** R48: the pots of the transfer, "R:<item key>" (reserve) or "G:<id>" (saving goal); on both sides of a pair. */
+  potFrom?: string | null
+  potTo?: string | null
+  /** R49: the saving amount of the whole transfer with sign (Entsparen negative), null when it does not count. */
+  savingAmount?: number | null
+  /** R53: the expense a silent transfer out of a reserve belongs to. */
+  potSourceId?: number | null
 }
 
 export interface TransferCounterpart {
@@ -76,6 +83,7 @@ export interface TransferCounterpart {
   date: string
   amount: number
   accountName: string
+  accountId?: number
 }
 
 /** A term of a planned item: the id of the item version and the planned date (P5). */
@@ -104,6 +112,9 @@ export interface TransactionInput {
   targetAccountId?: number
   /** 27f4: takes an expense that fulfils the term of a rare item out of its reserve (decision 60). */
   noReserve?: boolean
+  /** R48: the pots of a transfer, "R:<item key>" or "G:<id>". */
+  potFrom?: string
+  potTo?: string
 }
 
 /** A saving goal (concept 3.6): saved is what its saving bookings brought minus what was paid from it. */

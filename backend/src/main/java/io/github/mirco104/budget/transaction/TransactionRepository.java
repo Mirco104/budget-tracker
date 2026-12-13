@@ -31,11 +31,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             """)
     List<Transaction> findCountedBetween(User owner, LocalDate from, LocalDate to);
 
-    /** P1: the bookings of the kind Sparen on everyday accounts in the period. */
+    /** R49: the bookings that count as Sparen in the period, on every account; SavingService picks the carrying side. */
+    @EntityGraph(attributePaths = {"account", "category", "transferPeer", "transferPeer.account",
+            "transferCounterpart", "transferCounterpart.account"})
     @Query("""
             select t from Transaction t
             where t.owner = :owner and t.saving = true and t.date between :from and :to
-            and t.account.role = io.github.mirco104.budget.bankaccount.AccountRole.EVERYDAY
+            order by t.date, t.id
             """)
     List<Transaction> findSavingBetween(User owner, LocalDate from, LocalDate to);
 

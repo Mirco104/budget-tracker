@@ -26,6 +26,7 @@ public class MonthClosingService {
     private final ClosedMonthRepository closedMonthRepository;
     private final DashboardService dashboardService;
     private final TransactionRepository transactionRepository;
+    private final io.github.mirco104.budget.transaction.SavingService savingService;
     private final SavingGoalService savingGoalService;
     private final BankAccountService bankAccountService;
     private final AccountOverviewService accountOverviewService;
@@ -36,7 +37,9 @@ public class MonthClosingService {
             ClosedMonthRepository closedMonthRepository, DashboardService dashboardService,
             TransactionRepository transactionRepository, SavingGoalService savingGoalService,
             BankAccountService bankAccountService, AccountOverviewService accountOverviewService,
-            CurrentUser currentUser, Clock clock) {
+            CurrentUser currentUser, Clock clock,
+            io.github.mirco104.budget.transaction.SavingService savingService) {
+        this.savingService = savingService;
         this.closedMonthRepository = closedMonthRepository;
         this.dashboardService = dashboardService;
         this.transactionRepository = transactionRepository;
@@ -64,10 +67,8 @@ public class MonthClosingService {
     @Transactional(readOnly = true)
     public BigDecimal leftover(YearMonth month) {
         DashboardResponse actuals = dashboardService.actuals(month);
-        BigDecimal saving = transactionRepository
-                .findSavingBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth()).stream()
-                .map(t -> t.getAmount().negate())
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // R49: Sparen netto
+        BigDecimal saving = savingService.totalBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth());
         return MonthClosing.leftover(actuals.incomeTotal(), actuals.expenses().actual(), saving);
     }
 

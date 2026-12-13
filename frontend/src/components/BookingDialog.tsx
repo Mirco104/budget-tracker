@@ -1,4 +1,3 @@
-import { KindSelect } from './KindSelect'
 import { useShowsCategories } from '../useShowsCategories'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../api/bankAccounts'
@@ -15,8 +14,10 @@ import { CategoryIcon } from './ui/CategoryIcon'
 import { Dialog } from './ui/Dialog'
 import { Segmented } from './ui/Segmented'
 
-type Kind = 'expense' | 'income'
-type Field = 'amount' | 'description' | 'date' | 'categoryId' | 'accountId'
+// R47: what a booking is; the category says what it is for
+type Kind = 'expense' | 'income' | 'transfer'
+type Side = 'available' | 'setAside' | 'outside'
+type Field = 'amount' | 'description' | 'date' | 'categoryId' | 'accountId' | 'targetAccountId'
 type Errors = Partial<Record<Field, string>>
 
 interface Props {
@@ -40,20 +41,24 @@ interface Props {
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'expense', label: 'Ausgabe' },
   { value: 'income', label: 'Einnahme' },
+  { value: 'transfer', label: 'Umbuchung' },
 ]
 
 // A term link that fails is shown at the date (P5)
-const SERVER_FIELDS: Record<string, Field> = { replaces: 'date' }
+const SERVER_FIELDS: Record<string, Field> = { replaces: 'date', potFrom: 'accountId', potTo: 'targetAccountId' }
 
 const QUICK_PICKS = 4
 
-/** The value of the category field for a transfer (R27). */
-const TRANSFER = 'transfer'
 /** Ticket #234: the value of "Von Konto" for money that comes from an account not kept in the app. */
 const OUTSIDE = 'outside'
-/** The value of the category field for the kind Sparen (P1): a transfer to a savings or depot account. */
-const SAVING = 'saving'
-/** The value of a field that opens the name field for a new category or account (08.11.2026). */
+
+/** R48: a pot of an account, "R:<item key>" for a reserve or "G:<id>" for a saving goal. */
+interface Pot {
+  value: string
+  label: string
+  accountId: number
+  categoryId: number | null
+}
 
 function toAmountText(amount: number): string {
   return Math.abs(amount).toFixed(2).replace('.', ',')
@@ -79,7 +84,7 @@ function lastUsed(recent: Transaction[], categories: Category[], kind: Kind): Ca
   const result: Category[] = []
   const sorted = [...recent].sort((a, b) => b.date.localeCompare(a.date))
   for (const entry of sorted) {
-    if ((entry.amount < 0) !== (kind === 'expense') || result.some((c) => c.id === entry.categoryId)) {
+    if (entry.transfer || (entry.amount < 0) !== (kind !== 'income') || result.some((c) => c.id === entry.categoryId)) {
       continue
     }
     const category = categories.find((c) => c.id === entry.categoryId && !c.archived)
@@ -118,21 +123,20 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
 
   // The amount is entered positive; the switch sets the sign (R11).
   const initialAmount = entry?.amount ?? term?.amount
-  const [kind, setKind] = useState<Kind>(initialAmount !== undefined && initialAmount > 0 ? 'income' : 'expense')
+  const [kind, setKind] = useState<Kind>(
+    entry?.transfer ? 'transfer' : initialAmount !== undefined && initialAmount > 0 ? 'income' : 'expense',
+  )
   const [amount, setAmount] = useState(initialAmount !== undefined ? toAmountText(initialAmount) : '')
   const [description, setDescription] = useState(entry?.description ?? term?.name ?? '')
-  // TRANSFER stands for a transfer between own accounts, which has no category (R27)
+  // R47: the category of an expense or income, R50: of a transfer that counts as Sparen
   const [categoryId, setCategoryId] = useState(
-    entry
-      ? entry.saving
-        ? SAVING
-        : entry.transfer
-          ? TRANSFER
-          : String(entry.categoryId)
-      : term?.categoryId
-        ? String(term.categoryId)
-        : '',
+    entry ? (entry.categoryId != null ? String(entry.categoryId) : '') : term?.categoryId ? String(term.categoryId) : '',
   )
+  // R48: the pots of a transfer ('' none); R49: the tick, null until the user sets it (then the accounts decide)
+  const [potFrom, setPotFrom] = useState(entry?.potFrom ?? '')
+  const [potTo, setPotTo] = useState(entry?.potTo ?? '')
+  const [chosenSaving, setSaving] = useState<boolean | null>(entry?.transfer ? entry.savingAmount != null : null)
+  const [categoryChosen, setCategoryChosen] = useState(entry !== null)
   // '' is the default account (R26)
   const [accountId, setAccountId] = useState(entry ? String(entry.accountId) : term ? String(term.accountId) : '')
   const [date, setDate] = useState(entry?.date ?? term?.date ?? defaultDate)
@@ -155,22 +159,30 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const quick = lastUsed(recent, categories, kind)
+  const transfer = kind === 'transfer'
   // US32: the suggestion for the description, asked for once typing pauses
   const asked = useDebounced(description.trim(), 300)
-  const suggestion = useBookingSuggestion(asked, kind === 'income', categoryId === '' && asked.length >= 2)
+  const suggestion = useBookingSuggestion(asked, kind === 'income', !transfer && categoryId === '' && asked.length >= 2)
   // US32, decision 46: the suggestion is never preset; it is offered as a button while no category is chosen
   const suggestedId = suggestion.data?.categoryId
   const suggested =
     categoryId === '' && suggestedId != null ? categories.find((c) => c.id === suggestedId && !c.archived) : undefined
 
-  const saving = categoryId === SAVING
-  const transfer = categoryId === TRANSFER || saving
-
   function chooseCategory(value: string) {
     setCategoryId(value)
-    // Ticket #234: only a transfer or Sparen may come from outside the app
-    if (value !== TRANSFER && value !== SAVING && accountId === OUTSIDE) {
+    setCategoryChosen(true)
+  }
+
+  function chooseKind(value: Kind) {
+    setKind(value)
+    // Ticket #234: only a transfer may come from outside the app
+    if (value !== 'transfer' && accountId === OUTSIDE) {
       setAccountId('')
+    }
+    // R50: a transfer keeps a category only as Sparen, so a switch starts the field again
+    if ((value === 'transfer') !== transfer) {
+      setCategoryId('')
+      setCategoryChosen(false)
     }
   }
 
@@ -189,15 +201,91 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   // The field shows once the accounts are loaded, so a second account can be created here (08.11.2026)
   const defaultAccount = bankAccounts.find((a) => a.defaultAccount)
   const sourceAccount = accountId === '' ? String(defaultAccount?.id ?? '') : accountId
-  // 27f3, ticket #234: a new transfer names both sides; its direction follows from them, so the kind switch is hidden.
-  // From outside the app it is only the incoming booking on the target, which then is an own account.
-  const newTransfer = transfer && !entry && bankAccounts.length > 0
+  // 27f3, ticket #234: a new transfer names both sides; its direction follows from them. From outside the app it is
+  // only the incoming booking on the target, which then is an own account.
+  const newTransfer = transfer && !entry
   const fromOutside = newTransfer && accountId === OUTSIDE
-  const shownKind: Kind = newTransfer ? (fromOutside ? 'income' : 'expense') : kind
   const targetAccount = targetAccountId === '' ? String(defaultAccount?.id ?? '') : targetAccountId
+  // The sign shown at the amount: a transfer is an outflow from "Von", an edited one keeps its side
+  const shownKind: 'expense' | 'income' = transfer
+    ? newTransfer
+      ? fromOutside
+        ? 'income'
+        : 'expense'
+      : (entry?.amount ?? -1) > 0
+        ? 'income'
+        : 'expense'
+    : kind
+
+  // R48: the pots on each account: a reserve on its savings account or the account of its item, a saving goal on its
+  // account or the default account
+  const allPots: Pot[] = [
+    ...pots
+      .filter((item, index) => pots.findIndex((p) => p.itemKey === item.itemKey) === index)
+      .map((item) => ({
+        value: `R:${item.itemKey}`,
+        label: `Rücklage ${item.name}`,
+        accountId: item.reserveAccountId ?? item.accountId,
+        categoryId: item.categoryId,
+      })),
+    ...goals.map((goal) => ({
+      value: `G:${goal.id}`,
+      label: `Sparziel ${goal.name}`,
+      accountId: goal.accountId ?? defaultAccount?.id ?? 0,
+      categoryId: null,
+    })),
+  ]
+  // The two accounts of the transfer as ids ('' outside the app); an edited one takes the other side from its counterpart
+  const fromId = newTransfer
+    ? fromOutside
+      ? ''
+      : sourceAccount
+    : (entry?.amount ?? 0) < 0
+      ? String(entry?.accountId ?? '')
+      : String(entry?.counterpart?.accountId ?? '')
+  const toId = newTransfer
+    ? fromOutside
+      ? targetAccount
+      : targetAccountId
+    : (entry?.amount ?? 0) < 0
+      ? String(entry?.counterpart?.accountId ?? '')
+      : String(entry?.accountId ?? '')
+  const potsOn = (id: string) => allPots.filter((pot) => String(pot.accountId) === id)
+  const fromPots = potsOn(fromId)
+  const toPots = potsOn(toId)
+
+  // R49: money in a pot or on a savings or depot account is set aside, on an everyday account available. The rule lives
+  // in the backend (SavingFlow); the dialog only preselects the tick with it (E27).
+  function side(id: string, pot: string): Side {
+    if (pot !== '') {
+      return 'setAside'
+    }
+    const account = bankAccounts.find((a) => String(a.id) === id)
+    if (!account) {
+      return 'outside'
+    }
+    return (account.role ?? 'EVERYDAY') === 'EVERYDAY' ? 'available' : 'setAside'
+  }
+  const fromSide = side(fromId, potFrom)
+  const toSide = side(toId, potTo)
+  const preselected =
+    (fromSide === 'available' && toSide === 'setAside') || (fromSide === 'setAside' && toSide === 'available')
+  const saving = transfer && (chosenSaving ?? preselected)
+  // R50: a reserve suggests the category of its item until the user chooses one
+  const potCategory = allPots.find((pot) => pot.value === (potTo || potFrom))?.categoryId
+  const savingCategory = categoryChosen ? categoryId : potCategory != null ? String(potCategory) : categoryId
+
+  function choosePot(which: 'from' | 'to', value: string) {
+    if (which === 'from') {
+      setPotFrom(value)
+    } else {
+      setPotTo(value)
+    }
+  }
 
   function chooseSource(value: string) {
     setAccountId(value)
+    setPotFrom('')
     // The target may not be the source
     const source = value === '' ? String(defaultAccount?.id ?? '') : value
     if (value === OUTSIDE && targetAccountId === '') {
@@ -252,9 +340,21 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
             ? { noReserve: true }
             : {}
     const target = !entry && !fromOutside && targetAccountId !== '' ? { targetAccountId: Number(targetAccountId) } : {}
+    const pots = {
+      ...(potFrom !== '' && !fromOutside ? { potFrom } : {}),
+      ...(potTo !== '' ? { potTo } : {}),
+    }
     const single = transfer
-      ? { ...common, date, transfer: true, ...(saving ? { saving: true } : {}), ...target }
-      : { ...common, categoryId: Number(categoryId), date, ...linked, ...reserve }
+      ? {
+          ...common,
+          date,
+          transfer: true,
+          ...(saving ? { saving: true } : {}),
+          ...(saving && withCategories && savingCategory !== '' ? { categoryId: Number(savingCategory) } : {}),
+          ...pots,
+          ...target,
+        }
+      : { ...common, ...(categoryId !== '' ? { categoryId: Number(categoryId) } : {}), date, ...linked, ...reserve }
     if (entry?.id != null) {
       return updateTransaction.mutateAsync({ id: entry.id, input: single })
     }
@@ -302,9 +402,14 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   return (
     <Dialog title={title} onClose={onClose}>
       <form className="booking-form" noValidate onSubmit={handleSubmit}>
-        {!newTransfer && (
-          <Segmented label="Art" options={KINDS} value={kind} onChange={setKind} className="booking-kind" />
-        )}
+        {/* R47: three kinds in every stage; a booking for a term is never a transfer */}
+        <Segmented
+          label="Art"
+          options={term ? KINDS.filter((k) => k.value !== 'transfer') : KINDS}
+          value={kind}
+          onChange={chooseKind}
+          className="booking-kind"
+        />
 
         <div className={errors.amount ? 'amount-field invalid' : 'amount-field'}>
           <span className={shownKind === 'income' ? 'amount-sign positive' : 'amount-sign'} aria-hidden="true">
@@ -342,62 +447,42 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           {errors.description && <span className="error">{errors.description}</span>}
         </label>
 
-        {!withCategories ? (
+        {!transfer && withCategories && (
           <div className="field">
-            <span id="booking-category-label">Zählt als</span>
-            <KindSelect
+            <span id="booking-category-label">Kategorie</span>
+            {quick.length > 0 && (
+              <div className="chips" role="group" aria-label="Zuletzt genutzt">
+                {quick.map((category) => (
+                  <button
+                    key={category.id}
+                    type="button"
+                    className="chip"
+                    aria-pressed={String(category.id) === categoryId}
+                    onClick={() => chooseCategory(String(category.id))}
+                  >
+                    <CategoryIcon icon={category.icon} size={14} />
+                    {category.path}
+                  </button>
+                ))}
+              </div>
+            )}
+            <CategoryPicker
               labelledBy="booking-category-label"
               value={categoryId}
               onChange={chooseCategory}
-              transferValue={TRANSFER}
-              savingValue={SAVING}
-              withKinds={!term}
+              categories={categories}
+              placeholder="Kategorie wählen …"
+              invalid={errors.categoryId !== undefined}
+              onCreated={(category) => setCreated((current) => [...current, category])}
             />
+            {suggested && (
+              <button type="button" className="chip suggestion-chip" onClick={() => chooseCategory(String(suggested.id))}>
+                <CategoryIcon icon={suggested.icon} size={14} />
+                Vorschlag: {suggested.path}
+              </button>
+            )}
+            {errors.categoryId && <span className="error">{errors.categoryId}</span>}
           </div>
-        ) : (
-        <div className="field">
-          <span id="booking-category-label">Kategorie</span>
-          {quick.length > 0 && (
-            <div className="chips" role="group" aria-label="Zuletzt genutzt">
-              {quick.map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  className="chip"
-                  aria-pressed={String(category.id) === categoryId}
-                  onClick={() => chooseCategory(String(category.id))}
-                >
-                  <CategoryIcon icon={category.icon} size={14} />
-                  {category.path}
-                </button>
-              ))}
-            </div>
-          )}
-          <CategoryPicker
-            labelledBy="booking-category-label"
-            value={categoryId}
-            onChange={chooseCategory}
-            categories={categories}
-            placeholder="Kategorie wählen …"
-            invalid={errors.categoryId !== undefined}
-            onCreated={(category) => setCreated((current) => [...current, category])}
-            leading={
-              !term && (
-                <>
-                  <option value={TRANSFER}>Umbuchung zwischen eigenen Konten (zählt nicht)</option>
-                  <option value={SAVING}>Sparen (auf ein Spar- oder Depotkonto)</option>
-                </>
-              )
-            }
-          />
-          {suggested && (
-            <button type="button" className="chip suggestion-chip" onClick={() => chooseCategory(String(suggested.id))}>
-              <CategoryIcon icon={suggested.icon} size={14} />
-              Vorschlag: {suggested.path}
-            </button>
-          )}
-          {errors.categoryId && <span className="error">{errors.categoryId}</span>}
-        </div>
         )}
 
         <label className="field">
@@ -456,41 +541,123 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </p>
         )}
 
-        {bankAccounts.length > 0 && (
+        {!transfer && bankAccounts.length > 0 && (
           <div className="field">
-            <span id="booking-account-label">{newTransfer ? 'Von Konto' : 'Konto'}</span>
+            <span id="booking-account-label">Konto</span>
             <AccountSelect
               labelledBy="booking-account-label"
               value={accountId}
-              onChange={newTransfer ? chooseSource : setAccountId}
-              empty={newTransfer ? 'nicht in der App' : undefined}
-              emptyValue={OUTSIDE}
+              onChange={setAccountId}
               invalid={errors.accountId !== undefined}
             />
             {errors.accountId && <span className="error">{errors.accountId}</span>}
           </div>
         )}
 
-        {/* 27f3: a new transfer names its target; then both bookings are made, edited and deleted together */}
-        {newTransfer && (
-          <div className="field">
-            <span id="booking-target-label">Auf Konto</span>
-            <AccountSelect
-              labelledBy="booking-target-label"
-              value={targetAccountId}
-              onChange={setTargetAccountId}
-              empty={fromOutside ? undefined : 'nicht in der App'}
-              exclude={sourceAccount}
-            />
-            <span className="hint">
-              {fromOutside
-                ? 'Gebucht wird nur der Eingang auf diesem Konto.'
-                : targetAccountId === ''
-                  ? 'Gebucht wird nur der Ausgang vom Konto oben.'
-                  : 'Gebucht werden Ausgang und Eingang als Paar.'}
-            </span>
+        {/* R48: a transfer names both sides and, where an account holds one, the pot; an edited one shows its own side */}
+        {transfer && (
+          <div className="field-row">
+            <div className="field">
+              <span id="booking-account-label">{newTransfer ? 'Von Konto' : 'Konto'}</span>
+              <AccountSelect
+                labelledBy="booking-account-label"
+                value={accountId}
+                onChange={newTransfer ? chooseSource : setAccountId}
+                empty={newTransfer ? 'nicht in der App' : undefined}
+                emptyValue={OUTSIDE}
+                invalid={errors.accountId !== undefined}
+              />
+              {errors.accountId && <span className="error">{errors.accountId}</span>}
+            </div>
+            {(fromPots.length > 0 || potFrom !== '') && !fromOutside && (
+              <div className="field">
+                <span id="booking-pot-from-label">Aus Spartopf</span>
+                <select aria-labelledby="booking-pot-from-label" value={potFrom} onChange={(e) => choosePot('from', e.target.value)}>
+                  <option value="">keins</option>
+                  {fromPots.map((pot) => (
+                    <option key={pot.value} value={pot.value}>
+                      {pot.label}
+                    </option>
+                  ))}
+                  {potFrom !== '' && !fromPots.some((pot) => pot.value === potFrom) && (
+                    <option value={potFrom}>{allPots.find((pot) => pot.value === potFrom)?.label ?? 'Spartopf'}</option>
+                  )}
+                </select>
+              </div>
+            )}
           </div>
         )}
+        {newTransfer && (
+          <div className="field-row">
+            <div className="field">
+              <span id="booking-target-label">Auf Konto</span>
+              <AccountSelect
+                labelledBy="booking-target-label"
+                value={targetAccountId}
+                onChange={(value) => {
+                  setTargetAccountId(value)
+                  setPotTo('')
+                }}
+                empty={fromOutside ? undefined : 'nicht in der App'}
+                invalid={errors.targetAccountId !== undefined}
+              />
+              {fromOutside && <span className="hint">Gebucht wird nur der Eingang auf diesem Konto.</span>}
+              {errors.targetAccountId && <span className="error">{errors.targetAccountId}</span>}
+            </div>
+            {(toPots.length > 0 || potTo !== '') && (
+              <div className="field">
+                <span id="booking-pot-to-label">In Spartopf</span>
+                <select aria-labelledby="booking-pot-to-label" value={potTo} onChange={(e) => choosePot('to', e.target.value)}>
+                  <option value="">keins</option>
+                  {toPots.map((pot) => (
+                    <option key={pot.value} value={pot.value}>
+                      {pot.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+        {!newTransfer && transfer && (toPots.length > 0 || potTo !== '') && (
+          <div className="field">
+            <span id="booking-pot-to-label">In Spartopf</span>
+            <select aria-labelledby="booking-pot-to-label" value={potTo} onChange={(e) => choosePot('to', e.target.value)}>
+              <option value="">keins</option>
+              {toPots.map((pot) => (
+                <option key={pot.value} value={pot.value}>
+                  {pot.label}
+                </option>
+              ))}
+              {potTo !== '' && !toPots.some((pot) => pot.value === potTo) && (
+                <option value={potTo}>{allPots.find((pot) => pot.value === potTo)?.label ?? 'Spartopf'}</option>
+              )}
+            </select>
+          </div>
+        )}
+        {/* R49: preselected from the two sides; R50: then the category of the saving in its own line */}
+        {transfer && (
+          <label className="check-field">
+            <input type="checkbox" checked={saving} onChange={(e) => setSaving(e.target.checked)} />
+            Zählt als Sparen
+          </label>
+        )}
+        {transfer && saving && withCategories && (
+          <div className="field">
+            <span id="booking-saving-category-label">Kategorie (optional)</span>
+            <CategoryPicker
+              labelledBy="booking-saving-category-label"
+              value={savingCategory}
+              onChange={chooseCategory}
+              categories={categories}
+              placeholder="ohne Kategorie"
+              invalid={errors.categoryId !== undefined}
+              onCreated={(category) => setCreated((current) => [...current, category])}
+            />
+            {errors.categoryId && <span className="error">{errors.categoryId}</span>}
+          </div>
+        )}
+
         {/* Ticket #238: the other side of a transfer; a click opens it (the pair of 27f3 changes together) */}
         {entry?.transfer && entry.counterpart && (
           <p className="hint booking-counterpart">
