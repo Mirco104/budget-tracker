@@ -110,6 +110,12 @@ const twoAccounts: BankAccount[] = [
   { id: 3, name: 'Alt', iban: null, defaultAccount: false, archived: true, used: true },
 ]
 
+// R49: an everyday and a savings account, so the tick Zählt als Sparen is preselected between them
+const giroAndSavings: BankAccount[] = [
+  { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true, role: 'EVERYDAY' },
+  { id: 2, name: 'Tagesgeld', iban: null, defaultAccount: false, archived: false, used: true, role: 'SAVINGS' },
+]
+
 
 describe('BookingDialog', () => {
 
@@ -336,11 +342,10 @@ describe('BookingDialog', () => {
   it('lists all active categories in the selection, without archived ones', () => {
     renderDialog()
 
+    // R47: Umbuchung and Sparen are no categories any more
     const options = within(screen.getByLabelText('Kategorie')).getAllByRole('option').map((o) => o.textContent)
     expect(options).toEqual([
       'Kategorie wählen …',
-      'Umbuchung zwischen eigenen Konten (zählt nicht)',
-      'Sparen (auf ein Spar- oder Depotkonto)',
       'Wohnen',
       'Freizeit',
       'Lebensmittel',
@@ -349,10 +354,13 @@ describe('BookingDialog', () => {
     ])
   })
 
-  it('opens a transfer with the transfer chosen', () => {
+  // R47: the kind Umbuchung is chosen at the top, without a category field
+  it('opens a transfer with the kind Umbuchung chosen', () => {
     renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, auto: false, fix: false })
 
-    expect(screen.getByLabelText('Kategorie')).toHaveValue('transfer')
+    expect(screen.getByRole('button', { name: 'Umbuchung' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByLabelText('Kategorie')).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Zählt als Sparen' })).not.toBeChecked()
   })
 
   // Ticket #238: the counterpart of a transfer opens with a click; without one the name and IBAN of the import show
@@ -424,20 +432,42 @@ describe('BookingDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 
-  // 27f3: Sparen with source and target account makes both bookings
+  // 27f3, R49: Sparen with source and target account makes both bookings; the tick is preselected by the accounts
   it('books Sparen from one account to another', async () => {
-    const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
+    const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
     fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '200' } })
     fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Auf Tagesgeld' } })
-    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'saving' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
     const target = await screen.findByLabelText('Auf Konto')
-    fireEvent.change(target, { target: { value: String(twoAccounts[1].id) } })
+    const tick = screen.getByRole('checkbox', { name: 'Zählt als Sparen' })
+    expect(tick).not.toBeChecked()
+    fireEvent.change(target, { target: { value: '2' } })
+    expect(tick).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
-    expect(sent(fetchMock, 'POST')!.body).toMatchObject({
-      amount: -200, transfer: true, saving: true, targetAccountId: twoAccounts[1].id,
-    })
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({ amount: -200, transfer: true, saving: true, targetAccountId: 2 })
+  })
+
+  // R49: from set-aside back to available money the tick is preselected too (Entsparen); it can be taken off
+  it('preselects Entsparen and books a neutral transfer without the tick', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '50' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Zurück' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
+    fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '1' } })
+    const tick = screen.getByRole('checkbox', { name: 'Zählt als Sparen' })
+    expect(tick).toBeChecked()
+    fireEvent.click(tick)
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    const body = sent(fetchMock, 'POST')!.body as Record<string, unknown>
+    expect(body).toMatchObject({ amount: -50, transfer: true, accountId: 2, targetAccountId: 1 })
+    expect(body.saving).toBeUndefined()
   })
 
   // Ticket #234: money from an account not kept in the app is only the incoming booking on the target
@@ -445,9 +475,8 @@ describe('BookingDialog', () => {
     const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
     fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '80' } })
     fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Von Person A' } })
-    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'transfer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
     const source = await screen.findByLabelText('Von Konto')
-    expect(screen.queryByRole('group', { name: 'Art' })).not.toBeInTheDocument()
     fireEvent.change(source, { target: { value: 'outside' } })
     const target = screen.getByLabelText('Auf Konto')
     // Both sides outside the app is not possible: the target offers only own accounts
@@ -455,6 +484,8 @@ describe('BookingDialog', () => {
     expect(target).toHaveValue('1')
     fireEvent.change(target, { target: { value: '2' } })
     expect(screen.getByText('Gebucht wird nur der Eingang auf diesem Konto.')).toBeInTheDocument()
+    // decision of 13.12.2026: from outside the app neutral by default
+    expect(screen.getByRole('checkbox', { name: 'Zählt als Sparen' })).not.toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
@@ -463,32 +494,48 @@ describe('BookingDialog', () => {
     expect(body.targetAccountId).toBeUndefined()
   })
 
-  it('books Sparen from outside the app on the default account when no target is chosen', async () => {
+  it('books Sparen from outside the app on the default account when the tick is set', async () => {
     const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
     fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '50' } })
     fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Geschenk' } })
-    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'saving' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
     fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: 'outside' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Zählt als Sparen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
     expect(sent(fetchMock, 'POST')!.body).toMatchObject({ amount: 50, transfer: true, saving: true, accountId: 1 })
   })
 
-  it('goes back to an own account when the category is no transfer any more', async () => {
+  it('goes back to an own account when the kind is no transfer any more', async () => {
     const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
     fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '12' } })
     fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Kino' } })
-    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'transfer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
     fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: 'outside' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ausgabe' }))
     fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: '6' } })
 
-    expect(screen.getByRole('group', { name: 'Art' })).toBeInTheDocument()
     expect(screen.getByLabelText('Konto')).toHaveValue('1')
     expect(within(screen.getByLabelText('Konto')).queryByRole('option', { name: 'nicht in der App' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
     expect(sent(fetchMock, 'POST')!.body).toMatchObject({ amount: -12, categoryId: 6 })
+  })
+
+  // R50: Sparen may have a category, in its own line below the tick
+  it('sends the category of Sparen', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'ETF' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
+    fireEvent.change(await screen.findByLabelText('Auf Konto'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Kategorie (optional)'), { target: { value: '6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({ saving: true, categoryId: 6, targetAccountId: 2 })
   })
 
   // 27f4 (decision 60): the payment of the term of a rare item shows its reserve and can be taken out of it
@@ -602,7 +649,8 @@ describe('BookingDialog', () => {
 describe('BookingDialog in stage 3', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the field Zählt als instead of the category', async () => {
+  // R47: below stage 4 the three kinds at the top replace the field Zählt als; there is no category
+  it('shows the three kinds and no category', async () => {
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       if (init?.method) {
         return json({ ...recent[0], id: 99, categoryId: null })
@@ -619,13 +667,14 @@ describe('BookingDialog in stage 3', () => {
       </QueryClientProvider>,
     )
 
-    const kind = await screen.findByLabelText('Zählt als')
-    expect(within(kind).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Einnahme oder Ausgabe',
-      'Umbuchung (zählt nicht)',
-      'Sparen (zählt als Sparen)',
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', expect.anything()))
+    expect(within(screen.getByRole('group', { name: 'Art' })).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Ausgabe',
+      'Einnahme',
+      'Umbuchung',
     ])
-    expect(screen.queryByText('Kategorie')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Kategorie')).not.toBeInTheDocument())
+    expect(screen.queryByLabelText('Zählt als')).not.toBeInTheDocument()
   })
 })
 
