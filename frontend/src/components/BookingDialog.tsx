@@ -10,7 +10,7 @@ import { useBookingSuggestion } from '../api/suggestions'
 import { useCreateTransaction, useDeleteTransaction, useTransactions, useUpdateTransaction } from '../api/transactions'
 import type { Category, TermRef, Transaction, TransferCounterpart } from '../api/types'
 import { formatDate, formatEuro, formatIban, formatSigned, parseAmountInput, shiftMonth } from '../format'
-import { useTerms } from '../api/terms'
+import { useTermMatch, useTerms, type TermProbe } from '../api/terms'
 import { CategoryIcon } from './ui/CategoryIcon'
 import { Dialog } from './ui/Dialog'
 import { Segmented } from './ui/Segmented'
@@ -301,7 +301,23 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
       ((t.status === 'EXPECTED' || t.status === 'MISSED') || (entry != null && t.transactionId === entry.id)),
   )
   const fulfilled = entry ? plannedTerms.find((t) => t.transactionId === entry.id) : undefined
-  const planned = chosenPlanned ?? (fulfilled ? `${fulfilled.itemId}|${fulfilled.date}` : '')
+  // R53 (E37): a new expense preselects the term the backend finds for its values (P5); debounced as text, so an object
+  // of every render does not restart the timer
+  const typedAmount = parseAmountInput(amount)
+  const probeText = useDebounced(
+    !entry && !term && kind === 'expense' && typedAmount !== null && typedAmount > 0
+      ? JSON.stringify({
+          date,
+          amount: -typedAmount,
+          description: description.trim(),
+          categoryId: categoryId === '' ? null : Number(categoryId),
+        })
+      : '',
+    400,
+  )
+  const match = useTermMatch(probeText === '' ? null : (JSON.parse(probeText) as TermProbe)).data ?? null
+  const matchValue = match && probeText !== '' ? `${match.itemId}|${match.date}` : null
+  const planned = chosenPlanned ?? (fulfilled ? `${fulfilled.itemId}|${fulfilled.date}` : (matchValue ?? ''))
 
   function validate(): Errors {
     const found: Errors = {}
@@ -336,9 +352,10 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
     }
     // R53: a chosen term links the booking; "keine" takes it out of the reserve (E37); untouched, an entry keeps how
     // it was paid before
-    const [plannedItem, plannedDate] = (chosenPlanned ?? '').split('|')
+    // A new expense links the preselected term as well; an untouched entry stays as it is
+    const [plannedItem, plannedDate] = planned.split('|')
     const linked =
-      kind === 'expense' && chosenPlanned !== null && chosenPlanned !== NONE_TERM && chosenPlanned !== ''
+      kind === 'expense' && planned !== '' && planned !== NONE_TERM && (chosenPlanned !== null || !entry)
         ? { replaces: { itemId: Number(plannedItem), date: plannedDate } }
         : {}
     const reserve =
@@ -513,16 +530,20 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           <label className="field">
             Geplante Ausgabe
             <select
-              value={chosenPlanned === null && !entry && !term ? '' : planned === '' ? NONE_TERM : planned}
+              value={planned === '' ? NONE_TERM : planned}
               onChange={(e) => setPlanned(e.target.value)}
             >
-              {!entry && !term && <option value="">automatisch erkennen</option>}
               <option value={NONE_TERM}>keine</option>
               {plannedTerms.map((t) => (
                 <option key={`${t.itemId}|${t.date}`} value={`${t.itemId}|${t.date}`}>
                   {t.name} · fällig {formatDate(t.dueDate)} · {formatEuro(Math.abs(t.amount))}
                 </option>
               ))}
+              {match && matchValue && !plannedTerms.some((t) => `${t.itemId}|${t.date}` === matchValue) && (
+                <option value={matchValue}>
+                  {match.name} · fällig {formatDate(match.dueDate)} · {formatEuro(Math.abs(match.amount))}
+                </option>
+              )}
               {term && !plannedTerms.some((t) => t.itemId === term.itemId && t.date === term.date) && (
                 <option value={`${term.itemId}|${term.date}`}>
                   {term.name} · fällig {formatDate(term.date)} · {formatEuro(Math.abs(term.amount))}

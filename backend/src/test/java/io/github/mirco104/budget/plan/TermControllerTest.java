@@ -267,6 +267,24 @@ class TermControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // R53 (E37): the preselection of "Geplante Ausgabe" is the term a new expense with these values would fulfil
+    @Test
+    void matchesTheTermANewExpenseWouldFulfil() throws Exception {
+        long id = item("Strom", "-80", "Wohnen", today, "MANUAL");
+
+        mockMvc.perform(get("/api/terms/match").param("date", today.toString()).param("amount", "-80")
+                        .param("description", "Strom").param("categoryId", String.valueOf(category("Wohnen"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.itemId").value(id))
+                .andExpect(jsonPath("$.date").value(today.toString()));
+        // Another amount in another category fulfils nothing
+        mockMvc.perform(get("/api/terms/match").param("date", today.toString()).param("amount", "-3")
+                        .param("description", "Kaffee"))
+                .andExpect(status().isNoContent());
+        // Nothing was stored
+        mockMvc.perform(get("/api/transactions").param("month", month)).andExpect(jsonPath("$", hasSize(0)));
+    }
+
     private void stage(String body) throws Exception {
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/account/stage")
                         .contentType(MediaType.APPLICATION_JSON).content(body))

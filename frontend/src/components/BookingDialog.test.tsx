@@ -26,6 +26,8 @@ const recent: Transaction[] = [
 // The plan of the month; a rare item has a reserve pot (P8)
 let plan: unknown = []
 let terms: Term[] = []
+// R53 (E37): the term the backend finds for the values of a new expense
+let matched: Term | null = null
 // Ticket #145: the saving goals, one may lie on an account
 const goals: unknown = []
 const kfz = {
@@ -69,6 +71,9 @@ function renderDialog(
     }
     if (url === '/api/saving-goals') {
       return json(goals)
+    }
+    if (url.startsWith('/api/terms/match')) {
+      return matched === null ? Promise.resolve(new Response(null, { status: 204 })) : json(matched)
     }
     if (url.startsWith('/api/terms')) {
       return json(terms)
@@ -587,10 +592,9 @@ describe('BookingDialog', () => {
     const { fetchMock } = renderDialog(null, () => json({}, 201))
     fillValid()
     const field = await screen.findByLabelText('Geplante Ausgabe')
-    expect(field).toHaveValue('')
+    expect(field).toHaveValue('none')
     // Only expense items are offered, no income and no saving item
     expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'automatisch erkennen',
       'keine',
       'Kfz-Versicherung · fällig 01.10.2026 · 1.200,00\u00a0€',
     ])
@@ -599,6 +603,37 @@ describe('BookingDialog', () => {
 
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
     expect(sent(fetchMock, 'POST')?.body).toMatchObject({ replaces: { itemId: 9, date: '2026-10-01' } })
+    terms = []
+  })
+
+  it('preselects the term the backend finds for the values of a new expense', async () => {
+    terms = [kfzTerm]
+    matched = kfzTerm
+    const { fetchMock } = renderDialog(null, () => json({}, 201))
+    fillValid()
+    const field = await screen.findByLabelText('Geplante Ausgabe')
+    await waitFor(() => expect(field).toHaveValue('9|2026-10-01'))
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/terms/match?date=2026-10-18'))).toBe(true)
+    save()
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')?.body).toMatchObject({ replaces: { itemId: 9, date: '2026-10-01' } })
+    terms = []
+    matched = null
+  })
+
+  it('sends no term when nothing matches and the field stays on keine', async () => {
+    terms = [kfzTerm]
+    const { fetchMock } = renderDialog(null, () => json({}, 201))
+    fillValid()
+    const field = await screen.findByLabelText('Geplante Ausgabe')
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/terms/match'))).toBe(true))
+    expect(field).toHaveValue('none')
+    save()
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')?.body.replaces).toBeUndefined()
+    expect(sent(fetchMock, 'POST')?.body.noReserve).toBeUndefined()
     terms = []
   })
 
@@ -611,7 +646,6 @@ describe('BookingDialog', () => {
     const { fetchMock } = renderDialog(payment, () => json(payment))
     const field = await screen.findByLabelText('Geplante Ausgabe')
     await waitFor(() => expect(field).toHaveValue('9|2026-10-01'))
-    expect(within(field).queryByRole('option', { name: 'automatisch erkennen' })).not.toBeInTheDocument()
 
     fireEvent.change(field, { target: { value: 'none' } })
     save()
