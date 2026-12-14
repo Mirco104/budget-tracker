@@ -78,7 +78,10 @@ public class EvaluationService {
         }
     }
 
-    /** Both null means the 12 months before H; V ≤ B < H and at most 120 months, otherwise 400 (R14, R43). */
+    /**
+     * Both null means the 12 months before H; V ≤ B ≤ H and at most 120 months, otherwise 400 (R14, R43). Ticket #244:
+     * B may be the current month, whose numbers are not final yet.
+     */
     Period period(YearMonth from, YearMonth to) {
         YearMonth current = YearMonth.now(clock);
         YearMonth last = to == null ? current.minusMonths(1) : to;
@@ -86,8 +89,8 @@ public class EvaluationService {
         if (first.isAfter(last)) {
             throw new InvalidFieldException("to", "„Bis“ darf nicht vor „Von“ liegen.");
         }
-        if (!last.isBefore(current)) {
-            throw new InvalidFieldException("to", "„Bis“ muss vor dem aktuellen Monat liegen.");
+        if (last.isAfter(current)) {
+            throw new InvalidFieldException("to", "„Bis“ darf nicht nach dem aktuellen Monat liegen.");
         }
         if (ChronoUnit.MONTHS.between(first, last) + 1 > MAX_PERIOD) {
             throw new InvalidFieldException("from", "Der Zeitraum darf höchstens " + MAX_PERIOD + " Monate lang sein.");
