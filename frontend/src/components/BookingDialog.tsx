@@ -297,6 +297,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const plannedTerms = (useTerms(termsFrom, termsTo).data ?? []).filter(
     (t) =>
       t.amount < 0 &&
+      t.group !== 'SAVING' &&
       ((t.status === 'EXPECTED' || t.status === 'MISSED') || (entry != null && t.transactionId === entry.id)),
   )
   const fulfilled = entry ? plannedTerms.find((t) => t.transactionId === entry.id) : undefined

@@ -579,12 +579,16 @@ describe('BookingDialog', () => {
   })
 
   it('links a new expense to the chosen planned expense', async () => {
-    terms = [kfzTerm, { ...kfzTerm, itemId: 3, name: 'Gehalt', amount: 2000 }]
+    terms = [
+      kfzTerm,
+      { ...kfzTerm, itemId: 3, name: 'Gehalt', amount: 2000 },
+      { ...kfzTerm, itemId: 4, name: 'Notgroschen', amount: -150, group: 'SAVING' },
+    ]
     const { fetchMock } = renderDialog(null, () => json({}, 201))
     fillValid()
     const field = await screen.findByLabelText('Geplante Ausgabe')
     expect(field).toHaveValue('')
-    // Only expense items are offered
+    // Only expense items are offered, no income and no saving item
     expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'automatisch erkennen',
       'keine',
