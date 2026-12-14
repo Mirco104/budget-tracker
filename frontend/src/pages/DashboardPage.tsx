@@ -501,7 +501,9 @@ function ReserveRow({ pot, onOpen }: { pot: ReservePot; onOpen: () => void }) {
           <span className="tx-meta">
             zurückgelegt für {formatEuro(pot.amount)} {rhythmLabel('MONTH', pot.months)}
             {due}
-            {paid && ` · Zahlung ${formatEuro(pot.paid)} aus der Rücklage`}
+            {/* R54: a payment the reserve covers in full counts no further and is no warning */}
+            {paid && !short && ` · gedeckt aus Rücklage ${pot.name}`}
+            {paid && short && ` · Zahlung ${formatEuro(pot.paid)} aus der Rücklage`}
             {short && ` · ${formatEuro(pot.shortfall)} fehlten darin`}
           </span>
         </span>

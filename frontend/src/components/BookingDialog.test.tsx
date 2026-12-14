@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BankAccount, Category, Transaction } from '../api/types'
+import type { BankAccount, Category, Transaction, Term } from '../api/types'
 import type { BookingSuggestion } from '../api/suggestions'
 import { BookingDialog } from './BookingDialog'
 
@@ -25,8 +25,9 @@ const recent: Transaction[] = [
 
 // The plan of the month; a rare item has a reserve pot (P8)
 let plan: unknown = []
+let terms: Term[] = []
 // Ticket #145: the saving goals, one may lie on an account
-let goals: unknown = []
+const goals: unknown = []
 const kfz = {
   id: 9, itemKey: 'kfz-key', name: 'Kfz-Versicherung', amount: -1200, rhythmUnit: 'MONTH', rhythmCount: 12,
   group: 'FIXED', reserveAccountId: 4,
@@ -68,6 +69,9 @@ function renderDialog(
     }
     if (url === '/api/saving-goals') {
       return json(goals)
+    }
+    if (url.startsWith('/api/terms')) {
+      return json(terms)
     }
     return json([])
   })
@@ -549,44 +553,68 @@ describe('BookingDialog', () => {
     expect(sent(fetchMock, 'POST')!.body).toMatchObject({ saving: true, categoryId: 6, targetAccountId: 2 })
   })
 
-  // 27f4 (decision 60): the payment of the term of a rare item shows its reserve and can be taken out of it
-  it('shows the tick of the reserve and sends noReserve when it is unticked', async () => {
+  // R53: "Geplante Ausgabe" lists the open terms of expense items; an entry shows the term it fulfils
+  const kfzTerm: Term = {
+    itemId: 9, itemKey: 'kfz-key', name: 'Kfz-Versicherung', date: '2026-10-01', dueDate: '2026-10-01', amount: -1200,
+    categoryId: 1, categoryName: 'Wohnen', accountId: 1, entryMode: 'MANUAL', group: 'FIXED', status: 'EXPECTED',
+    transactionId: null, linked: false,
+  }
+
+  // R48: a transfer onto the account of a reserve offers it as the pot
+  it('offers the reserve on the target account as In Spartopf', async () => {
     plan = { items: [kfz] }
+    const { fetchMock } = renderDialog(null, () => json({}, 201), withSavings)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Kfz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
+    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '4' } })
+    const pot = await screen.findByLabelText('In Spartopf')
+    fireEvent.change(pot, { target: { value: 'R:kfz-key' } })
+    save()
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')?.body).toMatchObject({ transfer: true, targetAccountId: 4, potTo: 'R:kfz-key' })
+    plan = []
+  })
+
+  it('links a new expense to the chosen planned expense', async () => {
+    terms = [kfzTerm, { ...kfzTerm, itemId: 3, name: 'Gehalt', amount: 2000 }]
+    const { fetchMock } = renderDialog(null, () => json({}, 201))
+    fillValid()
+    const field = await screen.findByLabelText('Geplante Ausgabe')
+    expect(field).toHaveValue('')
+    // Only expense items are offered
+    expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'automatisch erkennen',
+      'keine',
+      'Kfz-Versicherung · fällig 01.10.2026 · 1.200,00\u00a0€',
+    ])
+    fireEvent.change(field, { target: { value: '9|2026-10-01' } })
+    save()
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')?.body).toMatchObject({ replaces: { itemId: 9, date: '2026-10-01' } })
+    terms = []
+  })
+
+  it('shows the term an entry fulfils and takes it out of the reserve with keine', async () => {
+    terms = [{ ...kfzTerm, status: 'FULFILLED', transactionId: 12, linked: true }]
     const payment: Transaction = {
       id: 12, amount: -1200, description: 'Kfz-Versicherung', date: '2026-10-01', categoryId: 1, categoryName: 'Wohnen',
       accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: true, reserveItemKey: 'kfz-key',
     }
-    const { fetchMock } = renderDialog(payment, () => json(payment), withSavings)
-    const tick = await screen.findByRole('checkbox', { name: 'aus Rücklage / Ersparnissen bezahlen' })
-    expect(tick).toBeChecked()
-    await waitFor(() => expect(screen.getByLabelText('Bezahlt aus')).toHaveValue('pot:kfz-key'))
-    expect(screen.getByText(/Die Rücklage liegt auf Tagesgeld/)).toBeInTheDocument()
+    const { fetchMock } = renderDialog(payment, () => json(payment))
+    const field = await screen.findByLabelText('Geplante Ausgabe')
+    await waitFor(() => expect(field).toHaveValue('9|2026-10-01'))
+    expect(within(field).queryByRole('option', { name: 'automatisch erkennen' })).not.toBeInTheDocument()
 
-    fireEvent.click(tick)
+    fireEvent.change(field, { target: { value: 'none' } })
     save()
     await waitFor(() => expect(sent(fetchMock, 'PUT')).toBeDefined())
     expect(sent(fetchMock, 'PUT')?.body).toMatchObject({ noReserve: true })
-    expect(sent(fetchMock, 'PUT')?.body.reserveItemKey).toBeUndefined()
-    plan = []
-  })
-
-  it('suggests the linked account when a reserve is chosen', async () => {
-    plan = { items: [kfz] }
-    renderDialog(null, () => json({}), withSavings)
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'aus Rücklage / Ersparnissen bezahlen' }))
-    expect(screen.getByLabelText('Bezahlt aus')).toHaveValue('pot:kfz-key')
-    expect(screen.getByLabelText('Konto')).toHaveValue('4')
-    plan = []
-  })
-
-  // Ticket #145: paying from a goal suggests the account the goal lies on
-  it('suggests the account of a saving goal when the goal is chosen', async () => {
-    goals = [{ id: 4, name: 'Notgroschen', targetAmount: null, targetDate: null, saved: 700, monthly: 0, accountId: 4, accountName: 'Tagesgeld' }]
-    renderDialog(null, () => json({}), withSavings)
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'aus Rücklage / Ersparnissen bezahlen' }))
-    expect(screen.getByLabelText('Bezahlt aus')).toHaveValue('goal:4')
-    expect(screen.getByLabelText('Konto')).toHaveValue('4')
-    goals = []
+    expect(sent(fetchMock, 'PUT')?.body.replaces).toBeUndefined()
+    terms = []
   })
 
   // US37 (14.11.2026): "Kategorie" lists only top-level categories, "Unterkategorie (optional)" those of the chosen one

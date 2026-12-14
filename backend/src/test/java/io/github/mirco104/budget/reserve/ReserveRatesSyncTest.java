@@ -92,6 +92,33 @@ class ReserveRatesSyncTest {
                 .andExpect(jsonPath("$[?(@.amount == -50.0)]").isEmpty());
     }
 
+    // R53: a saved expense can be linked to the term it is; the reserve then pays it silently
+    @Test
+    void aSavedExpenseLinkedToTheTermIsPaidFromTheReserve() throws Exception {
+        String json = mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -100, "description": "Werkstatt", "date": "2026-12-10"}"""))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(json, "$.id")).longValue();
+        mockMvc.perform(put("/api/planned-items/{id}", itemId).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name": "Kfz-Versicherung", "amount": -600, "rhythmUnit": "MONTH", "rhythmCount": 12,
+                         "anchorDate": "2026-12-10", "entryMode": "MANUAL", "validFrom": "2026-10",
+                         "categoryId": %d}""".formatted(mobility())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/transactions/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -100, "description": "Werkstatt", "date": "2026-12-10", "categoryId": %d,
+                         "replaces": {"itemId": %d, "date": "2026-12-10"}}""".formatted(mobility(), itemId)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-12"))
+                .andExpect(jsonPath("$.reserves[0].fromPot").value(100.0))
+                .andExpect(jsonPath("$.reserves[0].shortfall").value(0.0));
+    }
+
+    private long mobility() {
+        return categoryRepository.findAll().stream().filter(c -> c.getName().equals("Mobilität"))
+                .map(c -> c.getId()).max(Long::compare).orElseThrow();
+    }
+
     @Test
     void theModesOfTheItem() throws Exception {
         // ACCOUNT needs an account

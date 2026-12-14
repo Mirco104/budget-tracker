@@ -9,7 +9,8 @@ import { usePlan } from '../api/plan'
 import { useBookingSuggestion } from '../api/suggestions'
 import { useCreateTransaction, useDeleteTransaction, useTransactions, useUpdateTransaction } from '../api/transactions'
 import type { Category, TermRef, Transaction, TransferCounterpart } from '../api/types'
-import { formatDate, formatEuro, formatIban, formatSigned, parseAmountInput } from '../format'
+import { formatDate, formatEuro, formatIban, formatSigned, parseAmountInput, shiftMonth } from '../format'
+import { useTerms } from '../api/terms'
 import { CategoryIcon } from './ui/CategoryIcon'
 import { Dialog } from './ui/Dialog'
 import { Segmented } from './ui/Segmented'
@@ -55,6 +56,8 @@ const SERVER_FIELDS: Record<string, Field> = { replaces: 'date', potFrom: 'accou
 
 const QUICK_PICKS = 4
 
+/** R53: the value of "Geplante Ausgabe" for a booking that is no planned expense. */
+const NONE_TERM = 'none'
 /** Ticket #234: the value of "Von Konto" for money that comes from an account not kept in the app. */
 const OUTSIDE = 'outside'
 
@@ -150,17 +153,9 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   // '' is the default account (R26)
   const [accountId, setAccountId] = useState(entry ? String(entry.accountId) : term ? String(term.accountId) : '')
   const [date, setDate] = useState(entry?.date ?? term?.date ?? defaultDate)
-  // 27f4 (decision 60): a new booking for the term of a rare item is paid from its reserve unless unticked
-  const termPot = term && !entry ? pots.find((pot) => pot.id === term.itemId) : undefined
-  // "pot:<item key>" or "goal:<id>"; '' pays from the monthly budget. reserveItemKey of an entry is also set when it
-  // only fulfils the term of the rare item; null until the user chooses, then the term decides
-  const [chosenPaidFrom, setPaidFrom] = useState<string | null>(
-    entry?.reserveItemKey ? `pot:${entry.reserveItemKey}` : entry?.savingGoalId ? `goal:${entry.savingGoalId}` : null,
-  )
-  const paidFrom = chosenPaidFrom ?? (termPot ? `pot:${termPot.itemKey}` : '')
-  const [chosenFromReserve, setFromReserve] = useState<boolean | null>(entry ? chosenPaidFrom !== null : null)
-  const fromReserve = chosenFromReserve ?? termPot !== undefined
-  const wasFromReserve = entry ? entry.reserveItemKey != null || entry.savingGoalId != null : termPot !== undefined
+  // R53: "Geplante Ausgabe", "<item id>|<term date>" or NONE_TERM; null until the user chooses (the term of the
+  // dialog, the term the entry fulfils, else the app recognises it on saving, P5)
+  const [chosenPlanned, setPlanned] = useState<string | null>(term && !entry ? `${term.itemId}|${term.date}` : null)
   // 27f3: the target account of a new transfer; '' = not in the app (only one booking)
   const [targetAccountId, setTargetAccountId] = useState('')
   const [errors, setErrors] = useState<Errors>({})
@@ -193,18 +188,6 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
     if ((value === 'transfer') !== transfer) {
       setCategoryId('')
       setCategoryChosen(false)
-    }
-  }
-
-  // 27f4: choosing a reserve suggests its linked account (ticket #145: a goal its account); the user may set the
-  // everyday account back
-  function choosePaidFrom(value: string) {
-    setPaidFrom(value)
-    const linked =
-      pots.find((pot) => `pot:${pot.itemKey}` === value)?.reserveAccountId ??
-      goals.find((goal) => `goal:${goal.id}` === value)?.accountId
-    if (linked != null) {
-      setAccountId(String(linked))
     }
   }
 
@@ -307,8 +290,17 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
       setTargetAccountId('')
     }
   }
-  const reserveAccountId = pots.find((pot) => `pot:${pot.itemKey}` === paidFrom)?.reserveAccountId
-  const reserveAccount = bankAccounts.find((a) => a.id === reserveAccountId)
+  // R53: the open terms of expense items in the month of the date and the month before; an entry keeps its own
+  const termMonth = date.slice(0, 7)
+  const termsFrom = `${shiftMonth(termMonth, -1)}-01`
+  const termsTo = `${termMonth}-${String(new Date(Number(termMonth.slice(0, 4)), Number(termMonth.slice(5, 7)), 0).getDate()).padStart(2, '0')}`
+  const plannedTerms = (useTerms(termsFrom, termsTo).data ?? []).filter(
+    (t) =>
+      t.amount < 0 &&
+      ((t.status === 'EXPECTED' || t.status === 'MISSED') || (entry != null && t.transactionId === entry.id)),
+  )
+  const fulfilled = entry ? plannedTerms.find((t) => t.transactionId === entry.id) : undefined
+  const planned = chosenPlanned ?? (fulfilled ? `${fulfilled.itemId}|${fulfilled.date}` : '')
 
   function validate(): Errors {
     const found: Errors = {}
@@ -341,16 +333,23 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
         ? { accountId: Number(targetAccount) }
         : accountId === '' ? {} : { accountId: Number(accountId) }),
     }
-    const linked = term && !entry && !transfer ? { replaces: { itemId: term.itemId, date: term.date } } : {}
+    // R53: a chosen term links the booking; "keine" takes it out of the reserve (E37); untouched, an entry keeps how
+    // it was paid before
+    const [plannedItem, plannedDate] = (chosenPlanned ?? '').split('|')
+    const linked =
+      kind === 'expense' && chosenPlanned !== null && chosenPlanned !== NONE_TERM && chosenPlanned !== ''
+        ? { replaces: { itemId: Number(plannedItem), date: plannedDate } }
+        : {}
     const reserve =
-      fromReserve && kind === 'expense' && paidFrom.startsWith('pot:')
-        ? { reserveItemKey: paidFrom.slice(4) }
-        : fromReserve && kind === 'expense' && paidFrom.startsWith('goal:')
-          ? { savingGoalId: Number(paidFrom.slice(5)) }
-          : // 27f4: unticked, an expense that fulfils the term of a rare item counts fully in the budget
-            !fromReserve && kind === 'expense' && wasFromReserve
-            ? { noReserve: true }
-            : {}
+      kind !== 'expense'
+        ? {}
+        : chosenPlanned === NONE_TERM
+          ? { noReserve: true }
+          : chosenPlanned === null && entry?.reserveItemKey && !fulfilled
+            ? { reserveItemKey: entry.reserveItemKey }
+            : chosenPlanned === null && entry?.savingGoalId
+              ? { savingGoalId: entry.savingGoalId }
+              : {}
     const target = !entry && !fromOutside && targetAccountId !== '' ? { targetAccountId: Number(targetAccountId) } : {}
     const pots = {
       ...(potFrom !== '' && !fromOutside ? { potFrom } : {}),
@@ -508,50 +507,30 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           {errors.date && <span className="error">{errors.date}</span>}
         </label>
 
-        {!transfer && kind === 'expense' && (pots.length > 0 || goals.length > 0) && (
-          <div className="field">
-            <label className="check-field">
-              <input
-                type="checkbox"
-                checked={fromReserve}
-                onChange={(e) => {
-                  setFromReserve(e.target.checked)
-                  if (e.target.checked && paidFrom === '') {
-                    choosePaidFrom(pots[0] ? `pot:${pots[0].itemKey}` : `goal:${goals[0].id}`)
-                  }
-                }}
-              />
-              aus Rücklage / Ersparnissen bezahlen
-            </label>
-            {fromReserve && (
-              <select aria-label="Bezahlt aus" value={paidFrom} onChange={(e) => choosePaidFrom(e.target.value)}>
-                {pots.map((pot) => (
-                  <option key={pot.itemKey} value={`pot:${pot.itemKey}`}>
-                    Rücklage: {pot.name}
-                  </option>
-                ))}
-                {goals.map((goal) => (
-                  <option key={goal.id} value={`goal:${goal.id}`}>
-                    Sparziel: {goal.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {fromReserve && <span className="hint">Die Ausgabe belastet nicht das Monatsbudget.</span>}
-            {fromReserve && reserveAccount && String(reserveAccount.id) !== sourceAccount && (
-              <span className="hint">
-                Die Rücklage liegt auf {reserveAccount.name}. Damit die Kontostände stimmen, trage die Umbuchung von{' '}
-                {reserveAccount.name} auf dieses Konto extra ein.
-              </span>
-            )}
-          </div>
+        {/* R53: which planned expense the booking is; its reserve pays it silently */}
+        {!transfer && kind === 'expense' && (plannedTerms.length > 0 || term) && (
+          <label className="field">
+            Geplante Ausgabe
+            <select
+              value={chosenPlanned === null && !entry && !term ? '' : planned === '' ? NONE_TERM : planned}
+              onChange={(e) => setPlanned(e.target.value)}
+            >
+              {!entry && !term && <option value="">automatisch erkennen</option>}
+              <option value={NONE_TERM}>keine</option>
+              {plannedTerms.map((t) => (
+                <option key={`${t.itemId}|${t.date}`} value={`${t.itemId}|${t.date}`}>
+                  {t.name} · fällig {formatDate(t.dueDate)} · {formatEuro(Math.abs(t.amount))}
+                </option>
+              ))}
+              {term && !plannedTerms.some((t) => t.itemId === term.itemId && t.date === term.date) && (
+                <option value={`${term.itemId}|${term.date}`}>
+                  {term.name} · fällig {formatDate(term.date)} · {formatEuro(Math.abs(term.amount))}
+                </option>
+              )}
+            </select>
+          </label>
         )}
 
-        {term && (
-          <p className="hint">
-            Erfüllt den geplanten Termin „{term.name}“ vom {formatDate(term.date)} ({formatEuro(Math.abs(term.amount))}).
-          </p>
-        )}
 
         {!transfer && bankAccounts.length > 0 && (
           <div className="field">

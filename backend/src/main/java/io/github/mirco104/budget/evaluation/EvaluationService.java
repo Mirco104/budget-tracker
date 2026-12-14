@@ -115,8 +115,9 @@ public class EvaluationService {
         LocalDate start = queryFrom.atDay(1);
         LocalDate end = period.to().atEndOfMonth();
         List<Booking> bookings = bookings(transactionRepository.findCountedBetween(user, start, end), start, end);
-        // R49: Sparen netto, Entsparen negative
+        // R49: Sparen netto, Entsparen negative; R54 (E38): only Vermögensaufbau, without the pots
         List<Saved> savings = savingService.savedBetween(user, start, end).stream()
+                .filter(s -> !s.pot())
                 .map(s -> new Saved(s.date(), s.amount()))
                 .toList();
 

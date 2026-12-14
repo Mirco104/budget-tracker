@@ -308,6 +308,20 @@ describe('DashboardPage', () => {
     expect(within(tile('Sparen')).getByText('Notgroschen')).toBeInTheDocument()
   })
 
+  // R54: a payment the reserve covers in full says so and is no warning
+  it('says gedeckt aus Rücklage when the pot covers the payment', async () => {
+    const pot = {
+      itemId: 5, name: 'Kfz-Versicherung', categoryId: 1, amount: 1200, monthly: 100, balance: 1200, due: true,
+      nextDue: '2026-10-15', paid: 1200, fromPot: 1200, shortfall: 0, months: 12,
+    }
+    renderPage({ ...dashboard, reserves: [pot] })
+    await screen.findByRole('button', { name: /^Einnahmen/ })
+    fireEvent.click(within(item('Wohnen')).getByRole('button'))
+    const row = (await screen.findByText(/^Rücklage Kfz-Versicherung/)).closest('li') as HTMLElement
+    expect(row).toHaveTextContent('gedeckt aus Rücklage Kfz-Versicherung')
+    expect(row).not.toHaveClass('short')
+  })
+
   it('shows in orange what was missing in the pot', async () => {
     const pot = {
       itemId: 5, name: 'Kfz-Versicherung', categoryId: 1, amount: 1200, monthly: 100, balance: 1000, due: true,
