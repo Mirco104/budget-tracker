@@ -85,7 +85,8 @@ jobs:
   # Plays an update on the server (spec section 7): start the target branch with test data, then update to
   # this pull request with the same database volume and check that the app starts and the data is unchanged.
   # Catches what tests on an empty database cannot, e.g. a PostgreSQL major version or a migration that fails
-  # on existing rows.
+  # on existing rows. Then restores the backup taken before the update, as after a failed update, and checks the data
+  # again.
   update-test:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -114,12 +115,25 @@ jobs:
         run: docker compose -f base/docker-compose.yml up -d --wait --wait-timeout 300
       - name: Create test data
         run: node pr/scripts/update-test.mjs seed snapshot.json
+      - name: Backup before the update
+        # As scripts/update.sh does on the server: the script of the target branch, before git pull
+        run: base/scripts/backup.sh
       - name: Build this pull request
         # Maven Central answers 429 now and then while the image downloads Maven and the dependencies
         run: pr/scripts/retry.sh docker compose -f pr/docker-compose.yml build
       - name: Update to this pull request
         run: docker compose -f pr/docker-compose.yml up -d --wait --wait-timeout 300
       - name: Check the data
+        run: node pr/scripts/update-test.mjs check snapshot.json
+      # The backup from before the update must restore on this pull request (docs/betrieb.md "Wiederherstellen"):
+      # a failed update is undone this way, also when this pull request adds migrations
+      - name: Change the data after the backup
+        run: node pr/scripts/update-test.mjs change
+      - name: Restore the backup from before the update
+        run: |
+          pr/scripts/restore.sh "$(ls base/backups/budget-*.dump)"
+          docker compose -f pr/docker-compose.yml up -d --wait --wait-timeout 300
+      - name: Check the restored data
         run: node pr/scripts/update-test.mjs check snapshot.json
       - name: Logs
         if: failure()

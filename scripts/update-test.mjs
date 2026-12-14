@@ -3,6 +3,7 @@
 //
 //   node scripts/update-test.mjs seed  <snapshot.json>   create the data and save what the app shows
 //   node scripts/update-test.mjs check <snapshot.json>   compare what the app shows now with the snapshot
+//   node scripts/update-test.mjs change                  add a booking, which a restore of the backup must remove
 //
 // Environment: ADMIN_EMAIL and ADMIN_PASSWORD (the system admin of the app), BASE_URL (default
 // http://localhost:8080).
@@ -248,13 +249,24 @@ async function check(before) {
   console.log(`Data unchanged after the update (${before.model} model).`)
 }
 
+/** A change after the backup: the snapshot of "check" fails as long as this booking is there. */
+async function change() {
+  const a = await new Client().signIn(personA)
+  await a.request('POST', '/api/transactions', {
+    amount: -12.5, description: 'Nach dem Backup', date: '2026-10-25', categoryId: await categoryId(a, 'Lebensmittel'),
+  })
+  console.log('Booking added after the backup.')
+}
+
 const [command, file] = process.argv.slice(2)
-if (!personA.email || !personA.password || !file || !['seed', 'check'].includes(command)) {
-  console.error('Usage: ADMIN_EMAIL=… ADMIN_PASSWORD=… node scripts/update-test.mjs seed|check <snapshot.json>')
+if (!personA.email || !personA.password || !['seed', 'check', 'change'].includes(command) || (!file && command !== 'change')) {
+  console.error('Usage: ADMIN_EMAIL=… ADMIN_PASSWORD=… node scripts/update-test.mjs seed|check <snapshot.json> | change')
   process.exit(2)
 }
 
-if (command === 'seed') {
+if (command === 'change') {
+  await change()
+} else if (command === 'seed') {
   const before = await seed()
   writeFileSync(file, JSON.stringify(before, null, 2))
   console.log('Test data created:\n' + JSON.stringify(before, null, 2))
