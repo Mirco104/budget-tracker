@@ -766,6 +766,24 @@ describe('ImportPage', () => {
       )
     })
 
+    // E40: the direction below the tick, preselected by the preview and sent with the row
+    it('sends the direction of a saving row', async () => {
+      const fetchMock = renderPage()
+      await upload()
+
+      const pocket = row('Auf Pocket')[0]
+      setKind(pocket, 'Auf Pocket', 'saving')
+      const direction = within(pocket).getByLabelText('Richtung: Auf Pocket')
+      expect(direction).toHaveValue('in')
+      fireEvent.change(direction, { target: { value: 'out' } })
+      commitAll('4 Buchungen übernehmen')
+
+      await waitFor(() => expect(sent(fetchMock, '/api/imports')).toBeDefined())
+      expect(body(fetchMock).rows).toContainEqual(
+        expect.objectContaining({ description: 'Auf Pocket', saving: true, withdrawal: true }),
+      )
+    })
+
     it('takes over the rows that fulfil a saving item as Sparen', async () => {
       const saving = (line: number, date: string) =>
         rent(line, date, { description: `Notgroschen ${date}`, saving: true, categoryId: null, replaces: { recurringId: 6, date, description: 'Notgroschen', amount: 200, categoryId: null } })

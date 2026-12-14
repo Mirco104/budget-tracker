@@ -164,6 +164,7 @@ export function ImportRow({
       </span>
       <span className="import-category">
         {transfer ? (
+          <>
           <label className="check-field">
             <input
               type="checkbox"
@@ -174,6 +175,19 @@ export function ImportRow({
             />
             Zählt als Sparen
           </label>
+          {/* E40: Sparen or Entsparen, only with the tick; preselected by the preview (R49) */}
+          {choice.category === SAVING && (
+            <select
+              aria-label={`Richtung: ${description}`}
+              value={(choice.withdrawal ?? entry.withdrawal ?? false) ? 'out' : 'in'}
+              disabled={!choice.selected}
+              onChange={(e) => onChange({ ...choice, withdrawal: e.target.value === 'out' })}
+            >
+              <option value="in">Sparen</option>
+              <option value="out">Entsparen</option>
+            </select>
+          )}
+          </>
         ) : !withCategories ? null : (
           <CategoryPicker
             ariaLabel={`Kategorie für ${description}`}

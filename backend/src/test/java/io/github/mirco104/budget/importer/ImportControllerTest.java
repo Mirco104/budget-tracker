@@ -990,6 +990,23 @@ class ImportControllerTest {
         assertThat(JsonPath.<Object>read(preview, "$.series[0].categoryId")).isNull();
     }
 
+    // E40: the preview preselects the direction from the own account; a chosen direction is stored with the row
+    @Test
+    void theDirectionOfASavingRowIsPreselectedAndStoredAsChosen() throws Exception {
+        savingsAccount();
+        String preview = previewJson(mockMvc, SAVING_PLAN);
+        // An outflow from the everyday account is Sparen
+        assertThat(JsonPath.<List<Boolean>>read(preview, "$.entries[*].withdrawal")).containsOnly(false);
+
+        String body = commitBody(preview, entry -> null, true)
+                .replace("\"transfer\":true}", "\"transfer\":true,\"saving\":true,\"withdrawal\":true}");
+        mockMvc.perform(post("/api/imports").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-09"))
+                .andExpect(jsonPath("$.saving.actual").value(-200.0));
+    }
+
     @Test
     void aTransferBetweenEverydayAccountsIsNoSavingAndNoSeries() throws Exception {
         mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON).content("""

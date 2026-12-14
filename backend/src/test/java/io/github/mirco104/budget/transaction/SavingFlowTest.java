@@ -19,6 +19,15 @@ class SavingFlowTest {
         assertThat(SavingFlow.side(null, false)).isEqualTo(OUTSIDE);
     }
 
+    // E40: a row of the import whose other side is unknown; money onto available money is Entsparen
+    @Test
+    void theDirectionOfASingleRowFollowsItsOwnAccount() {
+        assertThat(SavingFlow.withdrawalOfRow(false, AVAILABLE)).isFalse();
+        assertThat(SavingFlow.withdrawalOfRow(true, AVAILABLE)).isTrue();
+        assertThat(SavingFlow.withdrawalOfRow(false, SET_ASIDE)).isTrue();
+        assertThat(SavingFlow.withdrawalOfRow(true, SET_ASIDE)).isFalse();
+    }
+
     @Test
     void aPotIsSetAsideOnEveryAccount() {
         assertThat(SavingFlow.side(AccountRole.EVERYDAY, true)).isEqualTo(SET_ASIDE);

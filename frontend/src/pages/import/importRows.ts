@@ -23,6 +23,8 @@ export interface Choice {
   replace?: boolean
   /** R30: the user answered the question of a possible duplicate or used the switch. */
   decided?: boolean
+  /** E40: the direction the user chose for a saving row; undefined keeps the preselection of the preview. */
+  withdrawal?: boolean
 }
 
 /** A suggestion for a row as the value of its category field: a transfer (R27) or a category (R28, R29). */
