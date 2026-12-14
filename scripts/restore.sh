@@ -21,6 +21,6 @@ docker compose exec -T db sh -c '
   trap "rm -f /tmp/restore.sql" EXIT
   echo "set client_min_messages = warning; drop schema public cascade; create schema public;" > /tmp/restore.sql
   pg_restore --no-owner -f - >> /tmp/restore.sql
-  psql -U budget -d budget -q -X -v ON_ERROR_STOP=1 --single-transaction -f /tmp/restore.sql
+  psql -U budget -d budget -q -X -v ON_ERROR_STOP=1 --single-transaction -f /tmp/restore.sql > /dev/null
 ' < "$file"
 echo "Wiederhergestellt aus $file."
