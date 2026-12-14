@@ -153,6 +153,14 @@ public class TransactionService {
                 bankAccountService.findBookable(request.accountId()),
                 transferOf(request));
         payFrom(transaction, request);
+        // R53: "Geplante Ausgabe" links a saved expense to the chosen term, in place of the term it fulfilled
+        if (request.replaces() != null && !transaction.isTransfer()) {
+            termRepository.findByTransaction(transaction).ifPresent(term -> {
+                termRepository.delete(term);
+                termRepository.flush();
+            });
+            termService.link(request.replaces().itemId(), request.replaces().date(), transaction, "replaces");
+        }
         // 27f3: amount and description apply to the other side too, with the opposite sign; the date stays per side
         Transaction peer = transaction.getTransferPeer();
         if (peer != null) {
