@@ -38,6 +38,12 @@ interface Props {
   onOpen?: (id: number) => void
 }
 
+// E31: the direction of a transfer that counts as Sparen
+const DIRECTIONS: { value: 'saving' | 'withdrawal'; label: string }[] = [
+  { value: 'saving', label: 'Sparen' },
+  { value: 'withdrawal', label: 'Entsparen' },
+]
+
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'expense', label: 'Ausgabe' },
   { value: 'income', label: 'Einnahme' },
@@ -136,6 +142,10 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const [potFrom, setPotFrom] = useState(entry?.potFrom ?? '')
   const [potTo, setPotTo] = useState(entry?.potTo ?? '')
   const [chosenSaving, setSaving] = useState<boolean | null>(entry?.transfer ? entry.savingAmount != null : null)
+  // E31: Sparen or Entsparen, null until the user chooses (then the accounts decide)
+  const [chosenWithdrawal, setWithdrawal] = useState<boolean | null>(
+    entry?.savingAmount != null ? entry.savingAmount < 0 : null,
+  )
   const [categoryChosen, setCategoryChosen] = useState(entry !== null)
   // '' is the default account (R26)
   const [accountId, setAccountId] = useState(entry ? String(entry.accountId) : term ? String(term.accountId) : '')
@@ -271,6 +281,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const preselected =
     (fromSide === 'available' && toSide === 'setAside') || (fromSide === 'setAside' && toSide === 'available')
   const saving = transfer && (chosenSaving ?? preselected)
+  // E31: Entsparen when the money goes to available money and does not come from it
+  const withdrawal = chosenWithdrawal ?? (toSide === 'available' && fromSide !== 'available')
   // R50: a reserve suggests the category of its item until the user chooses one
   const potCategory = allPots.find((pot) => pot.value === (potTo || potFrom))?.categoryId
   const savingCategory = categoryChosen ? categoryId : potCategory != null ? String(potCategory) : categoryId
@@ -349,7 +361,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           ...common,
           date,
           transfer: true,
-          ...(saving ? { saving: true } : {}),
+          ...(saving ? { saving: true, withdrawal } : {}),
           ...(saving && withCategories && savingCategory !== '' ? { categoryId: Number(savingCategory) } : {}),
           ...pots,
           ...target,
@@ -641,6 +653,14 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
             <input type="checkbox" checked={saving} onChange={(e) => setSaving(e.target.checked)} />
             Zählt als Sparen
           </label>
+        )}
+        {transfer && saving && (
+          <Segmented
+            label="Richtung"
+            options={DIRECTIONS}
+            value={withdrawal ? 'withdrawal' : 'saving'}
+            onChange={(value) => setWithdrawal(value === 'withdrawal')}
+          />
         )}
         {transfer && saving && withCategories && (
           <div className="field">

@@ -58,6 +58,10 @@ public class Transaction {
     @Column(nullable = false)
     private boolean saving;
 
+    // E31: the chosen direction of Sparen, true = Entsparen; null follows the accounts (R49)
+    @Column(name = "saving_withdrawal")
+    private Boolean savingWithdrawal;
+
     // P6: entered by the app from the plan ("automatisch")
     @Column(nullable = false)
     private boolean auto;
@@ -281,6 +285,18 @@ public class Transaction {
 
     public void markSaving(boolean saving) {
         this.saving = saving && transfer;
+        if (!this.saving) {
+            this.savingWithdrawal = null;
+        }
+    }
+
+    /** E31: the chosen direction, true = Entsparen, null when it follows the accounts. */
+    public Boolean getSavingWithdrawal() {
+        return savingWithdrawal;
+    }
+
+    public void setSavingWithdrawal(Boolean withdrawal) {
+        this.savingWithdrawal = saving ? withdrawal : null;
     }
 
     /** R50: a transfer that counts as Sparen may have a category, which only groups it; any other transfer has none. */

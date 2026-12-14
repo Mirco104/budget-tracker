@@ -63,5 +63,8 @@ public record TransactionRequest(
         String potFrom,
 
         @Size(max = 40)
-        String potTo) {
+        String potTo,
+
+        // E31: optional with saving: true is Entsparen, false Sparen; without it the accounts decide (R49)
+        Boolean withdrawal) {
 }

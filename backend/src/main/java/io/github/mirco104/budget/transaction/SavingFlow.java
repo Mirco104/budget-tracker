@@ -34,11 +34,19 @@ public final class SavingFlow {
     }
 
     /**
-     * R49, E24: the saving amount of a ticked transfer: +amount when the money goes to a set-aside side (Sparen),
+     * R49, E24: the saving amount of a ticked older transfer without a chosen direction (E31): +amount when the money goes to a set-aside side (Sparen),
      * else −amount (Entsparen). The amount is taken without its sign.
      */
     public static BigDecimal amount(BigDecimal amount, Side to) {
         return to == Side.SET_ASIDE ? amount.abs() : amount.abs().negate();
+    }
+
+    /**
+     * E31: the preselected direction of a ticked transfer: Entsparen when the money goes to available money and does not
+     * come from it, otherwise Sparen.
+     */
+    public static boolean withdrawal(Side from, Side to) {
+        return to == Side.AVAILABLE && from != Side.AVAILABLE;
     }
 
     /**

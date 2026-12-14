@@ -125,6 +125,7 @@ public class TransactionService {
                 bankAccountService.findBookable(request.accountId()),
                 transferOf(request));
         transaction.markSaving(Boolean.TRUE.equals(request.saving()));
+        transaction.setSavingWithdrawal(request.withdrawal());
         if (transaction.isTransfer()) {
             transaction.setSavingCategory(savingCategoryOf(request));
         }
@@ -162,6 +163,7 @@ public class TransactionService {
         Transaction carrier = peer != null && transaction.getAmount().signum() > 0 ? peer : transaction;
         Transaction other = carrier == transaction ? peer : transaction;
         carrier.markSaving(Boolean.TRUE.equals(request.saving()));
+        carrier.setSavingWithdrawal(request.withdrawal());
         if (carrier.isTransfer()) {
             carrier.setSavingCategory(carrier.isSaving() ? savingCategoryOf(request) : null);
         }

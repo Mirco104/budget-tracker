@@ -8,6 +8,8 @@ alter table transactions add column pot_from_goal_id bigint;
 alter table transactions add column pot_to_item_key uuid;
 alter table transactions add column pot_to_goal_id bigint;
 alter table transactions add column pot_source_id bigint;
+-- E31: the direction chosen for Sparen (true = Entsparen); null for older bookings, whose direction follows the accounts
+alter table transactions add column saving_withdrawal boolean;
 alter table transactions
     add constraint fk_transactions_pot_from_goal foreign key (pot_from_goal_id) references saving_goals (id);
 alter table transactions
