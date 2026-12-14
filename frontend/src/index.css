@@ -650,6 +650,12 @@ th.number {
   box-shadow: var(--shadow);
 }
 
+/* E31: a switch inside a form keeps its own width instead of stretching over the row */
+.segmented.segmented-start {
+  align-self: flex-start;
+  justify-self: start;
+}
+
 /* Planning (US2, US7a, decision 36): the bar stays below the app header while scrolling */
 .month-nav-field {
   display: inline-flex;
