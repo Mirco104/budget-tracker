@@ -658,6 +658,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
         {transfer && saving && (
           <Segmented
             label="Richtung"
+            className="segmented-start"
             options={DIRECTIONS}
             value={withdrawal ? 'withdrawal' : 'saving'}
             onChange={(value) => setWithdrawal(value === 'withdrawal')}
