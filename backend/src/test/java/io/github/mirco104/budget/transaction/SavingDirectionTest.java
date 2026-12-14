@@ -207,10 +207,14 @@ class SavingDirectionTest {
         long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Urlaub\", \"targetAmount\": 2000}")), "$.id");
 
+        // E39: a goal without an account takes the chosen account
         mockMvc.perform(post("/api/month-closings/{month}", "2026-10").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"savingGoalId\": %d}".formatted(goal)))
+                        .content("{\"savingGoalId\": %d, \"accountId\": %d}".formatted(goal, tagesgeld)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.leftover").value(1000.0));
+        mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
+                .andExpect(jsonPath("$[?(@.description == 'Übrig Oktober 2026')].accountId",
+                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is((int) tagesgeld))));
         mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(1000.0));
         mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
                 .andExpect(jsonPath("$[?(@.date == '2026-10-31' && @.amount == -1000.0)].description")
@@ -224,6 +228,24 @@ class SavingDirectionTest {
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.0));
         mockMvc.perform(get("/api/month-closings/{month}", "2026-10")).andExpect(jsonPath("$.leftover").value(1000.0));
+    }
+
+    // E39: the transfer of a closing lies on the account of the goal, whatever account was sent
+    @Test
+    void theClosingUsesTheAccountOfTheGoal() throws Exception {
+        long gehalt = categoryRepository.findAll().stream().filter(c -> c.getName().startsWith("Gehalt"))
+                .map(c -> c.getId()).max(Long::compare).orElseThrow();
+        transfer("""
+                {"amount": 500, "description": "Gehalt", "date": "2026-10-01", "categoryId": %d}""".formatted(gehalt));
+        long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Urlaub\", \"accountId\": %d}".formatted(tagesgeld))), "$.id");
+
+        mockMvc.perform(post("/api/month-closings/{month}", "2026-10").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"savingGoalId\": %d, \"accountId\": %d}".formatted(goal, giro)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
+                .andExpect(jsonPath("$[?(@.description == 'Übrig Oktober 2026')].accountId",
+                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is((int) tagesgeld))));
     }
 
     private ResultActions transfer(String body) throws Exception {

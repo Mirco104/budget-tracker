@@ -98,7 +98,7 @@ public class MonthClosingService {
 
     /** P10: closes a past month with its leftover; with a goal the amount counts to it. A second close replaces. */
     @Transactional
-    public MonthView close(YearMonth month, Long savingGoalId) {
+    public MonthView close(YearMonth month, Long savingGoalId, Long accountId) {
         checkPast(month);
         SavingGoal goal = savingGoalService.findUsable(savingGoalId, "savingGoalId");
         // A second close replaces the first, with its transfer, before the leftover is calculated again
@@ -106,9 +106,11 @@ public class MonthClosingService {
         BigDecimal amount = leftover(month);
         ClosedMonth closed = new ClosedMonth(currentUser.get(), month.atDay(1), amount, goal);
         // Section 27 (P10 changed): the leftover goes into the goal by a transfer without account movement on the
-        // default account at the end of the month, as Sparen (Entsparen out of the goal when it is negative)
+        // account at the end of the month, as Sparen (Entsparen out of the goal when it is negative). E39: the account
+        // of the goal; a goal without one takes the chosen account, else the default account
         if (goal != null && amount.signum() != 0) {
-            long account = bankAccountService.findBookable(null).getId();
+            long account = goal.getAccount() != null ? goal.getAccount().getId()
+                    : bankAccountService.findBookable(accountId).getId();
             String pot = "G:" + goal.getId();
             boolean out = amount.signum() < 0;
             long id = transactionService.create(new io.github.mirco104.budget.transaction.TransactionRequest(
