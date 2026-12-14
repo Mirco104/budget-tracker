@@ -29,11 +29,15 @@ public class TransactionService {
     private final io.github.mirco104.budget.goal.SavingGoalRepository goalRepository;
     private final CurrentUser currentUser;
 
+    private final io.github.mirco104.budget.closing.ClosedMonthRepository closingRepository;
+
     public TransactionService(
             TransactionRepository transactionRepository, CategoryService categoryService,
             BankAccountService bankAccountService, ItemTermRepository termRepository, TermService termService,
             CurrentUser currentUser, io.github.mirco104.budget.plan.PlannedItemRepository itemRepository,
-            io.github.mirco104.budget.goal.SavingGoalRepository goalRepository) {
+            io.github.mirco104.budget.goal.SavingGoalRepository goalRepository,
+            io.github.mirco104.budget.closing.ClosedMonthRepository closingRepository) {
+        this.closingRepository = closingRepository;
         this.itemRepository = itemRepository;
         this.goalRepository = goalRepository;
         this.transactionRepository = transactionRepository;
@@ -235,6 +239,11 @@ public class TransactionService {
         transactionRepository.flush();
         transactionRepository.deleteAll(silent);
         termRepository.findByTransaction(transaction).ifPresent(term -> term.link(null));
+        // P10 (section 27): deleting the transfer of a month closing opens the month again
+        closingRepository.findByTransaction(transaction).forEach(closingRepository::delete);
+        if (transaction.getTransferPeer() != null) {
+            closingRepository.findByTransaction(transaction.getTransferPeer()).forEach(closingRepository::delete);
+        }
         // R52: a deleted rate stays deleted for its month
         transactionRepository.findRatesOf(transaction).forEach(io.github.mirco104.budget.reserve.ReserveRate::clearTransaction);
         if (transaction.getTransferPeer() != null) {

@@ -3,10 +3,8 @@ import type { ImportEntry } from '../../api/imports'
 import type { Category } from '../../api/types'
 import { CategoryIcon } from '../../components/ui/CategoryIcon'
 import { CategoryPicker } from '../../components/CategoryPicker'
-import { KindSelect } from '../../components/KindSelect'
 import { useShowsCategories } from '../../useShowsCategories'
 import { formatDate, formatEuro, formatIban, formatSigned } from '../../format'
-import { KIND_OPTIONS } from './kindOptions'
 import { peerText, SAVING, TRANSFER, type Choice, type RowSuggestion } from './importRows'
 
 /**
@@ -45,6 +43,7 @@ export function ImportRow({
   const description = entry.description ?? ''
   // R35: below stage 4 a row has no category, only its kind
   const withCategories = useShowsCategories()
+  const transfer = choice.category === TRANSFER || choice.category === SAVING
   const open = withCategories && choice.selected && choice.category === ''
   // Decision 112: below stage 4 a recognized Umbuchung or Sparen is offered as well, a category is not
   const offered =
@@ -141,17 +140,41 @@ export function ImportRow({
       <span className={entry.amount !== null && entry.amount > 0 ? 'import-amount positive' : 'import-amount'}>
         {entry.amount !== null && formatSigned(entry.amount)}
       </span>
+      {/* Section 27 (38e): the kind in a column of its own; a transfer has the tick Zählt als Sparen instead of a category */}
+      <span className="import-kind">
+        <select
+          aria-label={`Art: ${description}`}
+          value={transfer ? 'transfer' : 'booking'}
+          disabled={!choice.selected}
+          onChange={(e) =>
+            onChange({
+              ...choice,
+              category:
+                e.target.value === 'transfer'
+                  ? suggested?.value === SAVING || suggested?.value === TRANSFER
+                    ? suggested.value
+                    : TRANSFER
+                  : '',
+            })
+          }
+        >
+          <option value="booking">{entry.amount !== null && entry.amount > 0 ? 'Einnahme' : 'Ausgabe'}</option>
+          <option value="transfer">Umbuchung</option>
+        </select>
+      </span>
       <span className="import-category">
-        {!withCategories ? (
-          <KindSelect
-            ariaLabel={`Zählt als: ${description}`}
-            value={choice.category}
-            disabled={!choice.selected}
-            onChange={(value) => onChange({ ...choice, category: value })}
-            transferValue={TRANSFER}
-            savingValue={SAVING}
-          />
-        ) : (
+        {transfer ? (
+          <label className="check-field">
+            <input
+              type="checkbox"
+              aria-label={`Zählt als Sparen: ${description}`}
+              checked={choice.category === SAVING}
+              disabled={!choice.selected}
+              onChange={(e) => onChange({ ...choice, category: e.target.checked ? SAVING : TRANSFER })}
+            />
+            Zählt als Sparen
+          </label>
+        ) : !withCategories ? null : (
           <CategoryPicker
             ariaLabel={`Kategorie für ${description}`}
             subAriaLabel={`Unterkategorie für ${description}`}
@@ -161,7 +184,6 @@ export function ImportRow({
             onChange={(value) => onChange({ ...choice, category: value })}
             categories={categories}
             placeholder="Kategorie wählen …"
-            leading={KIND_OPTIONS}
             createLabel={`Neue Kategorie für ${description}`}
           />
         )}

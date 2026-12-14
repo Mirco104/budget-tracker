@@ -132,7 +132,8 @@ public class SavingGoalService {
     protected java.util.Map<Long, BigDecimal> extraSaved() {
         java.util.Map<Long, BigDecimal> result = new java.util.HashMap<>();
         closedMonthRepository.findByOwner(currentUser.get()).stream()
-                .filter(closed -> closed.getSavingGoal() != null)
+                // Section 27: a newer closing moved the leftover by a transfer, which counts as such (E28)
+                .filter(closed -> closed.getSavingGoal() != null && closed.getTransaction() == null)
                 .forEach(closed -> result.merge(closed.getSavingGoal().getId(), closed.getAmount(), BigDecimal::add));
         return result;
     }
