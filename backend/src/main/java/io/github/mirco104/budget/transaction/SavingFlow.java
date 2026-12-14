@@ -50,6 +50,15 @@ public final class SavingFlow {
     }
 
     /**
+     * E40: the preselected direction of an imported row whose other side is unknown (E23): an inflow comes from set-aside
+     * money, an outflow goes where the own account is not.
+     */
+    public static boolean withdrawalOfRow(boolean inflow, Side own) {
+        // The unknown side is the opposite of the own one, like the target of a single outflow (E23)
+        return inflow ? withdrawal(unknownTarget(own), own) : withdrawal(own, unknownTarget(own));
+    }
+
+    /**
      * E23: the to side of a single outflow whose other side is not in the app (older bookings, automatic entries):
      * money leaving available money goes somewhere set aside, money leaving set-aside money becomes available.
      */

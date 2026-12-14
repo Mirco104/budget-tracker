@@ -259,7 +259,7 @@ export function ImportWizard({
           // R37, R40: a row without a category becomes a booking without category
           categoryId: transfer || saving || category === '' ? null : Number(category),
           transfer,
-          ...(saving ? { saving } : {}),
+          ...(saving ? { saving, withdrawal: choice.withdrawal ?? entry.withdrawal ?? false } : {}),
           ...((transfer || saving) && entry.transferPeerId !== null ? { transferPeerId: entry.transferPeerId } : {}),
           // Ticket #238: the IBAN of the other side; a counterpart in the same file is pointed to by its fingerprint
           ...(entry.details?.counterpartyIban ? { counterpartyIban: entry.details.counterpartyIban } : {}),
