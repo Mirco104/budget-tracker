@@ -18,4 +18,7 @@ public interface ClosedMonthRepository extends JpaRepository<ClosedMonth, Long> 
     boolean existsBySavingGoalId(long savingGoalId);
 
     void deleteByOwner(User owner);
+
+    /** Section 27: the closing whose transfer into the goal this booking is. */
+    java.util.List<ClosedMonth> findByTransaction(io.github.mirco104.budget.transaction.Transaction transaction);
 }

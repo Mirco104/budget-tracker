@@ -2663,8 +2663,8 @@ label.tx.disabled {
 /* Ticket #160: the rows are a table with fixed columns; in the selection mode a column for the round tick comes first */
 .import-row {
   display: grid;
-  grid-template-areas: 'date main amount cat imp';
-  grid-template-columns: 6.5rem minmax(0, 1fr) auto minmax(12rem, 16rem) 7.5rem;
+  grid-template-areas: 'date main amount kind cat imp';
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto 8rem minmax(12rem, 16rem) 7.5rem;
   gap: 8px 12px;
   align-items: center;
   padding: 10px 12px;
@@ -2673,8 +2673,8 @@ label.tx.disabled {
 
 .import-list.selecting .import-row,
 .import-head.selecting {
-  grid-template-areas: 'pick date main amount cat imp';
-  grid-template-columns: 2rem 6.5rem minmax(0, 1fr) auto minmax(12rem, 16rem) 7.5rem;
+  grid-template-areas: 'pick date main amount kind cat imp';
+  grid-template-columns: 2rem 6.5rem minmax(0, 1fr) auto 8rem minmax(12rem, 16rem) 7.5rem;
 }
 
 .import-list.skipped .import-row {
@@ -2698,6 +2698,10 @@ label.tx.disabled {
 
 .import-amount {
   grid-area: amount;
+}
+
+.import-kind {
+  grid-area: kind;
 }
 
 .import-category {
@@ -2986,6 +2990,7 @@ input.switch:focus-visible {
     grid-template-areas:
       'date date'
       'main amount'
+      'kind kind'
       'cat cat'
       'imp imp';
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2995,6 +3000,7 @@ input.switch:focus-visible {
     grid-template-areas:
       'pick date date'
       'pick main amount'
+      'kind kind kind'
       'cat cat cat'
       'imp imp imp';
     grid-template-columns: auto minmax(0, 1fr) auto;

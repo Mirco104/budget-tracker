@@ -35,3 +35,9 @@ create table reserve_rates (
     transaction_id bigint references transactions (id) on delete set null,
     constraint uq_reserve_rates unique (item_key, rate_month)
 );
+
+-- Month closing (section 27, P10 changed): the transfer into the saving goal that a closing booked; older closings have
+-- none and count to the goal as before (E28)
+alter table month_closings add column transaction_id bigint;
+alter table month_closings
+    add constraint fk_month_closings_transaction foreign key (transaction_id) references transactions (id) on delete set null;

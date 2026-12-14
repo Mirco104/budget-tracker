@@ -197,6 +197,35 @@ class SavingDirectionTest {
                 .andExpect(jsonPath("$.reserves[0].balance").value(250.0));
     }
 
+    // P10 (section 27): the leftover goes into the goal by a transfer without account movement; undo takes it back
+    @Test
+    void closingAMonthMovesTheLeftoverIntoTheGoal() throws Exception {
+        long gehalt = categoryRepository.findAll().stream().filter(c -> c.getName().startsWith("Gehalt"))
+                .map(c -> c.getId()).max(Long::compare).orElseThrow();
+        transfer("""
+                {"amount": 1000, "description": "Gehalt", "date": "2026-10-01", "categoryId": %d}""".formatted(gehalt));
+        long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Urlaub\", \"targetAmount\": 2000}")), "$.id");
+
+        mockMvc.perform(post("/api/month-closings/{month}", "2026-10").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"savingGoalId\": %d}".formatted(goal)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.leftover").value(1000.0));
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(1000.0));
+        mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
+                .andExpect(jsonPath("$[?(@.date == '2026-10-31' && @.amount == -1000.0)].description")
+                        .value("Übrig Oktober 2026"));
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
+                .andExpect(jsonPath("$.saving.actual").value(1000.0))
+                .andExpect(jsonPath("$.saving.pots").value(1000.0));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/api/month-closings/{month}", "2026-10"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.0));
+        mockMvc.perform(get("/api/month-closings/{month}", "2026-10")).andExpect(jsonPath("$.leftover").value(1000.0));
+    }
+
     private ResultActions transfer(String body) throws Exception {
         return mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content(body));
     }
