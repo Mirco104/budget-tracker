@@ -17,9 +17,11 @@ public class DueEntries {
     private static final Logger LOG = LoggerFactory.getLogger(DueEntries.class);
 
     private final TermService termService;
+    private final io.github.mirco104.budget.reserve.ReserveSync reserveSync;
 
-    public DueEntries(TermService termService) {
+    public DueEntries(TermService termService, io.github.mirco104.budget.reserve.ReserveSync reserveSync) {
         this.termService = termService;
+        this.reserveSync = reserveSync;
     }
 
     public void enter() {
@@ -27,6 +29,12 @@ public class DueEntries {
             termService.enterDue();
         } catch (DataIntegrityViolationException e) {
             LOG.info("Due automatic entries were entered by a parallel request: {}", e.getMostSpecificCause().getMessage());
+        }
+        // R52, R53: the rates into the reserves and the silent transfers out of them, after the entries they may pay
+        try {
+            reserveSync.sync();
+        } catch (DataIntegrityViolationException e) {
+            LOG.info("Reserve rates were booked by a parallel request: {}", e.getMostSpecificCause().getMessage());
         }
     }
 }

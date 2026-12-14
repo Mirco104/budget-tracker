@@ -218,7 +218,21 @@ public class TransactionService {
     @Transactional
     public void delete(long id) {
         Transaction transaction = findTransaction(id);
+        // R53: the silent transfer out of a reserve goes with its expense
+        List<Transaction> silent = transactionRepository.findByPotSource(transaction);
+        silent.forEach(s -> {
+            s.setPotSource(null);
+            s.setTransferPeer(null);
+        });
+        transactionRepository.flush();
+        transactionRepository.deleteAll(silent);
         termRepository.findByTransaction(transaction).ifPresent(term -> term.link(null));
+        // R52: a deleted rate stays deleted for its month
+        transactionRepository.findRatesOf(transaction).forEach(io.github.mirco104.budget.reserve.ReserveRate::clearTransaction);
+        if (transaction.getTransferPeer() != null) {
+            transactionRepository.findRatesOf(transaction.getTransferPeer())
+                    .forEach(io.github.mirco104.budget.reserve.ReserveRate::clearTransaction);
+        }
         unlinkCounterpart(transaction);
         // 27f3: both sides of a transfer pair go together
         Transaction peer = transaction.getTransferPeer();

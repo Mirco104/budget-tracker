@@ -27,6 +27,7 @@ public class DashboardService {
 
     private final CategoryService categoryService;
     private final TransactionRepository transactionRepository;
+    private final io.github.mirco104.budget.reserve.ReserveRateRepository rateRepository;
     private final io.github.mirco104.budget.transaction.SavingService savingService;
     private final PlanService planService;
     private final TermService termService;
@@ -37,8 +38,10 @@ public class DashboardService {
     public DashboardService(
             CategoryService categoryService, TransactionRepository transactionRepository, PlanService planService,
             TermService termService, CurrentUser currentUser, Clock clock,
-            io.github.mirco104.budget.transaction.SavingService savingService) {
+            io.github.mirco104.budget.transaction.SavingService savingService,
+            io.github.mirco104.budget.reserve.ReserveRateRepository rateRepository) {
         this.savingService = savingService;
+        this.rateRepository = rateRepository;
         this.categoryService = categoryService;
         this.transactionRepository = transactionRepository;
         this.planService = planService;
@@ -71,6 +74,7 @@ public class DashboardService {
         List<io.github.mirco104.budget.plan.PlannedItem> rare = items.stream()
                 .filter(item -> item.getRhythmUnit() == io.github.mirco104.budget.plan.RhythmUnit.MONTH
                         && item.getRhythmCount() > 1 && !item.isSaving() && item.getAmount().signum() < 0
+                        && item.getReserveMode() != io.github.mirco104.budget.plan.ReserveMode.NONE
                         && PlanCalculator.validIn(item.data(), month))
                 .toList();
         java.util.Set<java.util.UUID> rareKeys = new java.util.HashSet<>();
@@ -117,11 +121,27 @@ public class DashboardService {
                     item.getCategory().getCalculationCategory().getId(),
                     item.getAmount().abs(), item.getRhythmCount(), item.schedule(),
                     firstMonth.get(item.getItemKey()));
-            // R51 (E27): transfers into and out of the reserve since the start of its cycle
-            BigDecimal moved = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
-                    ReserveCalculator.cycleStart(potItem, month).atDay(1), month.atEndOfMonth());
-            ReserveCalculator.Pot pot = ReserveCalculator.pot(potItem, month,
-                    paid.getOrDefault(item.getItemKey(), BigDecimal.ZERO), null, moved);
+            BigDecimal paidInMonth = paid.getOrDefault(item.getItemKey(), BigDecimal.ZERO);
+            ReserveCalculator.Pot pot;
+            if (item.getReserveMode() == io.github.mirco104.budget.plan.ReserveMode.IN_APP) {
+                // R52, R53: the stand comes from the rates, the silent transfers and other transfers (E33)
+                LocalDate start = month.atDay(1);
+                LocalDate end = month.atEndOfMonth();
+                BigDecimal silentOut = transactionRepository.sumSilentOut(currentUser.get(), item.getItemKey(), start, end);
+                BigDecimal standEnd = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
+                        LocalDate.of(1900, 1, 1), end);
+                BigDecimal rate = rateRepository.findByOwnerAndItemKey(currentUser.get(), item.getItemKey()).stream()
+                        .filter(r -> YearMonth.from(r.getRateMonth()).equals(month) && r.getTransaction() != null)
+                        .map(r -> r.getTransaction().getAmount().abs())
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                pot = ReserveCalculator.fromBookings(potItem, month, paidInMonth, rate, standEnd.add(silentOut),
+                        silentOut);
+            } else {
+                // R51 (E28): transfers into and out of the reserve since the start of its cycle
+                BigDecimal moved = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
+                        ReserveCalculator.cycleStart(potItem, month).atDay(1), month.atEndOfMonth());
+                pot = ReserveCalculator.pot(potItem, month, paidInMonth, null, moved);
+            }
             pots.add(pot);
             entries.add(new TransactionData(pot.categoryId(), pot.monthly().negate(), month.atDay(1), true));
             if (pot.shortfall().signum() > 0) {
