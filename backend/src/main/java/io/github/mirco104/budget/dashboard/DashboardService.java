@@ -35,11 +35,23 @@ public class DashboardService {
     private final Clock clock;
     private final DashboardCalculator calculator = new DashboardCalculator();
 
+    private final io.github.mirco104.budget.reserve.PotOpeningRepository openingRepository;
+
+    /** Decision E41: a reserve on a savings account counts as a pot from the month of its take-over on. */
+    private boolean accountOpened(io.github.mirco104.budget.plan.PlannedItem item, YearMonth month) {
+        return item.getReserveMode() == io.github.mirco104.budget.plan.ReserveMode.ACCOUNT
+                && openingRepository.findByOwnerAndPot(currentUser.get(), "R:" + item.getItemKey())
+                        .map(o -> !month.isBefore(YearMonth.from(o.getOpenedOn())))
+                        .orElse(false);
+    }
+
     public DashboardService(
             CategoryService categoryService, TransactionRepository transactionRepository, PlanService planService,
             TermService termService, CurrentUser currentUser, Clock clock,
             io.github.mirco104.budget.transaction.SavingService savingService,
-            io.github.mirco104.budget.reserve.ReserveRateRepository rateRepository) {
+            io.github.mirco104.budget.reserve.ReserveRateRepository rateRepository,
+            io.github.mirco104.budget.reserve.PotOpeningRepository openingRepository) {
+        this.openingRepository = openingRepository;
         this.savingService = savingService;
         this.rateRepository = rateRepository;
         this.categoryService = categoryService;
@@ -136,8 +148,20 @@ public class DashboardService {
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
                 pot = ReserveCalculator.fromBookings(potItem, month, paidInMonth, rate, standEnd.add(silentOut),
                         silentOut);
+            } else if (accountOpened(item, month)) {
+                // Decision E41: on a savings account the stand comes only from transfers into and out of the pot; the
+                // budget counts the monthly share of the plan; the silent transfers say what the pot paid (R53)
+                LocalDate start = month.atDay(1);
+                LocalDate end = month.atEndOfMonth();
+                BigDecimal silentOut = transactionRepository.sumSilentOut(currentUser.get(), item.getItemKey(), start, end);
+                BigDecimal standEnd = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
+                        LocalDate.of(1900, 1, 1), end);
+                pot = ReserveCalculator.fromBookings(potItem, month, paidInMonth,
+                        PlanCalculator.monthlyShare(item.getAmount(), item.getRhythmUnit(), item.getRhythmCount()).abs(),
+                        standEnd.add(silentOut), silentOut);
             } else {
-                // R51 (E28): transfers into and out of the reserve since the start of its cycle
+                // R51 (E28): before the take-over (and in the months before it) transfers into and out of the reserve
+                // since the start of its cycle add to the calculation of P8
                 BigDecimal moved = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
                         ReserveCalculator.cycleStart(potItem, month).atDay(1), month.atEndOfMonth());
                 pot = ReserveCalculator.pot(potItem, month, paidInMonth, null, moved);

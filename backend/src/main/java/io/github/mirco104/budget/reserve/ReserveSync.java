@@ -32,7 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * R52, R53: books the automatic rates into the reserves of the items with "Ja, das Geld bleibt auf dem Konto" (IN_APP)
- * and the silent transfers out of them for the payments of the items, as ReserveRates plans them. Runs before a page
+ * and the silent transfers out of them for the payments of the items, as ReserveRates plans them. A reserve on a savings
+ * account (ACCOUNT, decision E41) gets no rates, only the silent transfers on its account once it is taken over. Runs before a page
  * reads bookings, like the automatic entries (P6); the first run replays every month from "Gilt ab" on (decision
  * E33), so the reserves of older data become bookings without a migration.
  */
@@ -46,10 +47,12 @@ public class ReserveSync {
     private final TermService termService;
     private final CurrentUser currentUser;
     private final Clock clock;
+    private final PotOpeningRepository openingRepository;
 
     public ReserveSync(PlannedItemRepository itemRepository, ReserveRateRepository rateRepository,
             TransactionRepository transactionRepository, TransactionService transactionService,
-            TermService termService, CurrentUser currentUser, Clock clock) {
+            TermService termService, CurrentUser currentUser, Clock clock, PotOpeningRepository openingRepository) {
+        this.openingRepository = openingRepository;
         this.itemRepository = itemRepository;
         this.rateRepository = rateRepository;
         this.transactionRepository = transactionRepository;
@@ -68,8 +71,16 @@ public class ReserveSync {
         }
         Map<UUID, List<PlannedItem>> byKey = itemRepository.findAllOf(user).stream()
                 .collect(Collectors.groupingBy(PlannedItem::getItemKey, LinkedHashMap::new, Collectors.toList()));
+        Map<String, PotOpening> openings = openingRepository.findByOwner(user).stream()
+                .collect(Collectors.toMap(PotOpening::getPot, o -> o));
+        // Decision E41: a reserve on a savings account has no rates, but its payments use it up silently as well
         List<List<PlannedItem>> reserves = byKey.values().stream()
-                .filter(versions -> latest(versions).getReserveMode() == ReserveMode.IN_APP)
+                .filter(versions -> {
+                    PlannedItem item = latest(versions);
+                    return item.getReserveMode() == ReserveMode.IN_APP
+                            || item.getReserveMode() == ReserveMode.ACCOUNT && item.getReserveAccount() != null
+                                    && openings.containsKey("R:" + item.getItemKey());
+                })
                 .toList();
         if (reserves.isEmpty()) {
             return;
@@ -84,24 +95,33 @@ public class ReserveSync {
         transactionRepository.findByIdInAndOwner(termOf.keySet(), user).forEach(t -> termBookings.put(t.getId(), t));
 
         for (List<PlannedItem> versions : reserves) {
-            sync(user, versions, current, today, termOf, termBookings);
+            PotOpening opening = openings.get("R:" + latest(versions).getItemKey());
+            if (opening != null && opening.getTransaction() == null) {
+                opening = null;
+            }
+            sync(user, versions, current, today, termOf, termBookings,
+                    opening == null ? null : YearMonth.from(opening.getOpenedOn()));
         }
     }
 
     private void sync(User user, List<PlannedItem> versions, YearMonth current, LocalDate today,
-            Map<Long, UUID> termOf, Map<Long, Transaction> termBookings) {
+            Map<Long, UUID> termOf, Map<Long, Transaction> termBookings, YearMonth openedIn) {
         PlannedItem item = latest(versions);
         UUID key = item.getItemKey();
+        boolean onAccount = item.getReserveMode() == ReserveMode.ACCOUNT;
         List<ReserveRates.Month> months = new ArrayList<>();
         for (PlannedItem version : versions) {
-            if (!version.isRareExpense()) {
+            if (!version.isRareExpense() || onAccount) {
                 continue;
             }
             YearMonth end = version.getValidTo() == null || version.getValidTo().isAfter(current) ? current
                     : version.getValidTo();
             BigDecimal monthly = PlanCalculator.monthlyShare(version.getAmount(), version.getRhythmUnit(),
                     version.getRhythmCount()).abs();
-            for (YearMonth m = version.getValidFrom(); !m.isAfter(end); m = m.plusMonths(1)) {
+            // Decision E41: a reserve that was on a savings account before has its stand up to then in its opening
+            YearMonth from = openedIn != null && !openedIn.isBefore(version.getValidFrom()) ? openedIn.plusMonths(1)
+                    : version.getValidFrom();
+            for (YearMonth m = from; !m.isAfter(end); m = m.plusMonths(1)) {
                 months.add(new ReserveRates.Month(m, monthly, version.getAmount().abs()));
             }
         }
@@ -137,11 +157,12 @@ public class ReserveSync {
                 .toList();
 
         ReserveRates.Result result = ReserveRates.plan(months, booked, flows, payments);
-        BankAccount account = item.getAccount();
+        BankAccount account = onAccount ? item.getReserveAccount() : item.getAccount();
         boolean everyday = account.getRole() == null || account.getRole() == AccountRole.EVERYDAY;
         result.rates().forEach((month, amount) -> {
             Transaction rate = amount.signum() > 0
-                    ? book(amount.negate(), "Rücklage " + item.getName(), month.atDay(1), item, everyday, false, key)
+                    ? book(amount.negate(), "Rücklage " + item.getName(), month.atDay(1), item, account, everyday, false,
+                            key)
                     : null;
             rateRepository.save(new ReserveRate(user, key, month.atDay(1), rate));
         });
@@ -157,7 +178,7 @@ public class ReserveSync {
             }
             if (amount.signum() > 0) {
                 Transaction silent = book(amount.negate(), "Aus Rücklage " + item.getName(), payment.date(), item,
-                        everyday, true, key);
+                        account, everyday, true, key);
                 Transaction source = paying.get(payment.id());
                 silent.setPotSource(source);
                 if (silent.getTransferPeer() != null) {
@@ -178,8 +199,8 @@ public class ReserveSync {
      * automatic. On an everyday account it counts as Sparen or Entsparen (R49), with the item's category (R50).
      */
     private Transaction book(BigDecimal amount, String description, LocalDate date, PlannedItem item,
-            boolean saving, boolean out, UUID key) {
-        Long accountId = item.getAccount().getId();
+            BankAccount account, boolean saving, boolean out, UUID key) {
+        Long accountId = account.getId();
         Long categoryId = saving && item.getCategory() != null ? item.getCategory().getId() : null;
         String pot = "R:" + key;
         long id = transactionService.create(new TransactionRequest(amount, description, date, categoryId, accountId,
