@@ -115,6 +115,8 @@ export interface TransactionInput {
   /** R48: the pots of a transfer, "R:<item key>" or "G:<id>". */
   potFrom?: string
   potTo?: string
+  /** E31: with saving, true is Entsparen; without it the accounts decide. */
+  withdrawal?: boolean
 }
 
 /** A saving goal (concept 3.6): saved is what its saving bookings brought minus what was paid from it. */

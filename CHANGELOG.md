@@ -7,7 +7,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 ### Neu
 
 - **Drei Buchungsarten:** Der Buchungsdialog hat oben in jeder Stufe die Arten Ausgabe, Einnahme und Umbuchung. Umbuchung und Sparen stehen nicht mehr im Feld Kategorie.
-- **Sparen als Richtung:** Eine Umbuchung hat den Haken „Zählt als Sparen“. Die App setzt ihn selbst, wenn Geld vom Alltagskonto auf ein Spar- oder Depotkonto wandert oder zurück. Geld zurück aufs Alltagskonto zählt als Entsparen und mindert das Gesparte des Monats. Sparen kann eine Kategorie haben, zählt aber trotzdem nicht als Ausgabe.
+- **Sparen als Richtung:** Eine Umbuchung hat den Haken „Zählt als Sparen“. Die App setzt ihn selbst, wenn Geld vom Alltagskonto auf ein Spar- oder Depotkonto wandert oder zurück. Ist er gesetzt, wählst du darunter „Sparen“ oder „Entsparen“; die App wählt auch das vor (Geld zurück aufs Alltagskonto ist Entsparen und mindert das Gesparte des Monats). Sparen kann eine Kategorie haben, zählt aber trotzdem nicht als Ausgabe.
 - **Spartöpfe:** Eine Umbuchung kann in eine Rücklage oder ein Sparziel buchen („In Spartopf“) oder aus einem („Aus Spartopf“), auch auf demselben Konto, dann ohne Kontobewegung.
 - **Stand der Spartöpfe:** Umbuchungen in eine Rücklage oder ein Sparziel erhöhen ihren Stand, Umbuchungen aus ihnen senken ihn; das sieht man bei den Rücklagen, den Sparzielen und auf *Konten*.
 - **Karte Sparen aufgeteilt:** Fließt im Monat Geld in einen Spartopf oder aus einem, zeigt die aufgeklappte Karte Sparen „Vermögensaufbau“ und „Rücklagen und Sparziele“ getrennt.

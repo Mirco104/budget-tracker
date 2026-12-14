@@ -56,6 +56,16 @@ public class SavingService {
             return null;
         }
         Transaction other = t.getTransferPeer() != null ? t.getTransferPeer() : t.getTransferCounterpart();
+        if (t.getAmount().signum() > 0 && (t.getTransferPeer() != null
+                || (other != null && other.isSaving() && other.getAmount().signum() < 0))) {
+            return null;
+        }
+        boolean pot = t.hasPotFrom() || t.hasPotTo();
+        // E31: a chosen direction wins; older bookings follow the accounts
+        if (t.getSavingWithdrawal() != null) {
+            BigDecimal amount = t.getAmount().abs();
+            return new Saved(t, t.getDate(), t.getSavingWithdrawal() ? amount.negate() : amount, pot);
+        }
         Side from;
         Side to;
         if (t.getAmount().signum() < 0) {

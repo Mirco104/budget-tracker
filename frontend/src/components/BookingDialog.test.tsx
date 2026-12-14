@@ -447,7 +447,9 @@ describe('BookingDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
-    expect(sent(fetchMock, 'POST')!.body).toMatchObject({ amount: -200, transfer: true, saving: true, targetAccountId: 2 })
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({
+      amount: -200, transfer: true, saving: true, withdrawal: false, targetAccountId: 2,
+    })
   })
 
   // R49: from set-aside back to available money the tick is preselected too (Entsparen); it can be taken off
@@ -461,7 +463,11 @@ describe('BookingDialog', () => {
     fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '1' } })
     const tick = screen.getByRole('checkbox', { name: 'Zählt als Sparen' })
     expect(tick).toBeChecked()
+    // E31: back to the everyday account Entsparen is preselected
+    expect(screen.getByRole('button', { name: 'Entsparen' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(tick)
+    // Without the tick the direction is hidden
+    expect(screen.queryByRole('group', { name: 'Richtung' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
@@ -501,10 +507,15 @@ describe('BookingDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
     fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: 'outside' } })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Zählt als Sparen' }))
+    // E31: into available money from outside Entsparen is preselected; the user chooses Sparen
+    expect(screen.getByRole('button', { name: 'Entsparen' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Sparen' }))
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
-    expect(sent(fetchMock, 'POST')!.body).toMatchObject({ amount: 50, transfer: true, saving: true, accountId: 1 })
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({
+      amount: 50, transfer: true, saving: true, withdrawal: false, accountId: 1,
+    })
   })
 
   it('goes back to an own account when the kind is no transfer any more', async () => {

@@ -50,4 +50,14 @@ class SavingFlowTest {
         assertThat(SavingFlow.unknownTarget(SET_ASIDE)).isEqualTo(AVAILABLE);
         assertThat(SavingFlow.unknownTarget(OUTSIDE)).isEqualTo(AVAILABLE);
     }
+
+    // E31: the preselected direction
+    @org.junit.jupiter.api.Test
+    void theDirectionIsEntsparenOnlyIntoAvailableMoneyFromElsewhere() {
+        org.assertj.core.api.Assertions.assertThat(SavingFlow.withdrawal(SavingFlow.Side.SET_ASIDE, SavingFlow.Side.AVAILABLE)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(SavingFlow.withdrawal(SavingFlow.Side.OUTSIDE, SavingFlow.Side.AVAILABLE)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(SavingFlow.withdrawal(SavingFlow.Side.AVAILABLE, SavingFlow.Side.OUTSIDE)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(SavingFlow.withdrawal(SavingFlow.Side.AVAILABLE, SavingFlow.Side.AVAILABLE)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(SavingFlow.withdrawal(SavingFlow.Side.AVAILABLE, SavingFlow.Side.SET_ASIDE)).isFalse();
+    }
 }

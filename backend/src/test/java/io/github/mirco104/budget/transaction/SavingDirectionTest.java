@@ -108,6 +108,24 @@ class SavingDirectionTest {
                 .andExpect(jsonPath("$[?(@.amount == 50.0)].savingAmount").value(-50.0));
     }
 
+    // E31: the chosen direction wins over the accounts
+    @Test
+    void theChosenDirectionDecides() throws Exception {
+        // To an account not kept in the app (an outside depot) chosen as Sparen
+        transfer("""
+                {"amount": 100, "description": "Depot", "date": "2026-10-05", "saving": true, "withdrawal": false,
+                 "accountId": %d}""".formatted(giro))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.savingAmount").value(100.0));
+        // Girokonto to Tagesgeld chosen as Entsparen
+        transfer("""
+                {"amount": 30, "description": "Korrektur", "date": "2026-10-06", "saving": true, "withdrawal": true,
+                 "accountId": %d, "targetAccountId": %d}""".formatted(giro, tagesgeld))
+                .andExpect(jsonPath("$.savingAmount").value(-30.0));
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
+                .andExpect(jsonPath("$.saving.actual").value(70.0));
+    }
+
     // R48: within one account money moves into a pot; the balance of the account stays
     @Test
     void aPotOnTheSameAccountMovesNoMoney() throws Exception {
