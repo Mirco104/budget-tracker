@@ -88,7 +88,29 @@ public class TermService {
                 && item.getAmount().signum() < 0;
     }
 
+    /**
+     * R53 (E37): the term a new booking with these values would fulfil (P5), for the preselection of "Geplante Ausgabe";
+     * empty without one. Only the open terms of the month of the date and the month before are looked at.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Evaluated> matchFor(LocalDate date, java.math.BigDecimal amount, String description,
+            Long categoryId) {
+        Fulfillment.Booking booking = new Fulfillment.Booking(PROBE_ID, date, amount, description, categoryId);
+        LocalDate from = date.minusMonths(1).withDayOfMonth(1);
+        LocalDate to = date.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth());
+        return evaluate(from, to, booking).terms().stream()
+                .filter(e -> Long.valueOf(PROBE_ID).equals(e.transactionId()))
+                .findFirst();
+    }
+
+    // The id of the booking matchFor tries; no stored booking has a negative id
+    private static final long PROBE_ID = -1L;
+
     private Evaluation evaluate(LocalDate from, LocalDate to) {
+        return evaluate(from, to, null);
+    }
+
+    private Evaluation evaluate(LocalDate from, LocalDate to, Fulfillment.Booking probe) {
         Map<String, ItemTerm> rows = new HashMap<>();
         termRepository.findBetween(currentUser.get(), from, to)
                 .forEach(row -> rows.put(key(row.getItemKey(), row.getTermDate()), row));
@@ -116,7 +138,10 @@ public class TermService {
                 .map(t -> new Fulfillment.Booking(t.getId(), t.getDate(), t.getAmount(),
                         t.getCounterparty() != null ? t.getCounterparty() + " " + t.getDescription() : t.getDescription(),
                         t.getCategory() == null ? null : t.getCategory().getId()))
-                .toList();
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        if (probe != null) {
+            bookings.add(probe);
+        }
         Fulfillment.Result result = Fulfillment.of(terms, bookings, LocalDate.now(clock));
         List<Evaluated> evaluated = terms.stream()
                 .map(term -> new Evaluated(itemOf.get(term.key()), term, result.status(term), result.fulfilledBy(term)))
