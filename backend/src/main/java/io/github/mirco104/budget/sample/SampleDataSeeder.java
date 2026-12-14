@@ -258,7 +258,7 @@ public class SampleDataSeeder implements ApplicationRunner {
             itemRepository.findAllOf(currentOwner()).stream()
                     .filter(item -> item.getName().equals(itemName))
                     .findFirst()
-                    .ifPresent(item -> planService.linkReserve(item.getId(), account.getId()));
+                    .ifPresent(item -> planService.linkReserve(item.getId(), account.getId(), null));
         }
 
         private io.github.mirco104.budget.bankaccount.BankStatement statement(

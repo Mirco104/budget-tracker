@@ -94,9 +94,9 @@ class ReservePotControllerTest {
         String itemKey = yearlyKfz();
         book("-1200", "Kfz-Versicherung", null, null);
         String list = mockMvc.perform(get("/api/transactions").param("from", today.toString()).param("to", today.toString()))
-                .andExpect(jsonPath("$[0].reserveItemKey").value(itemKey))
+                .andExpect(jsonPath("$[?(@.transfer == false)].reserveItemKey").value(itemKey))
                 .andReturn().getResponse().getContentAsString();
-        long id = ((Number) JsonPath.read(list, "$[0].id")).longValue();
+        long id = ((Number) ((java.util.List<?>) JsonPath.read(list, "$[?(@.transfer == false)].id")).get(0)).longValue();
 
         // 27f4 (decision 60): the user takes it out of the reserve
         mockMvc.perform(put("/api/transactions/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
@@ -104,7 +104,9 @@ class ReservePotControllerTest {
                          "noReserve": true}""".formatted(today, category("Mobilität"))))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/transactions").param("from", today.toString()).param("to", today.toString()))
-                .andExpect(jsonPath("$[0].reserveItemKey").doesNotExist());
+                .andExpect(jsonPath("$[?(@.transfer == false)].reserveItemKey").value(org.hamcrest.Matchers.contains((Object) null)))
+                // R53: without the reserve the silent transfer out of it is gone
+                .andExpect(jsonPath("$[?(@.potSourceId != null)]").isEmpty());
         mockMvc.perform(get("/api/dashboard").param("month", month))
                 .andExpect(jsonPath("$.fromReserves").doesNotExist())
                 .andExpect(jsonPath("$.categories[?(@.name == 'Mobilität')].actual").value(1300.00));

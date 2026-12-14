@@ -89,6 +89,11 @@ public class PlannedItem {
     @JoinColumn(name = "reserve_account_id")
     private BankAccount reserveAccount;
 
+    // R52: how the monthly share of a rare expense item is set aside; null takes the default (getReserveMode)
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @jakarta.persistence.Column(name = "reserve_mode")
+    private ReserveMode reserveMode;
+
     // Concept 3.6: the saving goal of a saving item
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "saving_goal_id")
@@ -228,6 +233,33 @@ public class PlannedItem {
 
     public BankAccount getReserveAccount() {
         return reserveAccount;
+    }
+
+    /** R52: whether the item is a rare expense item, which can have a reserve. */
+    public boolean isRareExpense() {
+        return rhythmUnit == RhythmUnit.MONTH && rhythmCount != null && rhythmCount > 1 && !saving
+                && amount.signum() < 0;
+    }
+
+    /** R52: the mode of a rare expense item (default: ACCOUNT with a reserve account, else IN_APP); null for others. */
+    public ReserveMode getReserveMode() {
+        if (!isRareExpense()) {
+            return null;
+        }
+        if (reserveMode != null) {
+            return reserveMode;
+        }
+        return reserveAccount != null ? ReserveMode.ACCOUNT : ReserveMode.IN_APP;
+    }
+
+    public void setReserveMode(ReserveMode reserveMode) {
+        this.reserveMode = reserveMode;
+    }
+
+    /** R52: the reserve account and mode of the version before. */
+    public void copyReserveFrom(PlannedItem before) {
+        this.reserveAccount = before.reserveAccount;
+        this.reserveMode = before.reserveMode;
     }
 
     public void setReserveAccount(BankAccount reserveAccount) {

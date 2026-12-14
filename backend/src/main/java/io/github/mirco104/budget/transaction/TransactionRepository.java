@@ -108,6 +108,28 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     @Query("select count(t) > 0 from Transaction t where t.potToGoal.id = :goalId or t.potFromGoal.id = :goalId")
     boolean existsPotOfGoal(Long goalId);
 
+    /** R53: what the silent transfers took out of a reserve in a period, without sign (carrying bookings). */
+    @Query("""
+            select coalesce(sum(abs(t.amount)), 0) from Transaction t where t.owner = :owner
+            and t.potFromItemKey = :key and t.potSource is not null and t.date >= :from and t.date <= :until""")
+    java.math.BigDecimal sumSilentOut(User owner, java.util.UUID key, LocalDate from, LocalDate until);
+
+    /** R51, R52: the transfers whose carrying booking names the reserve as a pot (into or out of it). */
+    @Query("""
+            select t from Transaction t where t.owner = :owner
+            and (t.potToItemKey = :key or t.potFromItemKey = :key) order by t.date, t.id""")
+    List<Transaction> findPotFlows(User owner, java.util.UUID key);
+
+    /** P8: the expenses paid explicitly from the reserve of an item ("aus Rücklage bezahlen"). */
+    List<Transaction> findByOwnerAndReserveItemKey(User owner, java.util.UUID reserveItemKey);
+
+    /** R52: the handled month of an automatic rate that is this booking. */
+    @Query("select r from ReserveRate r where r.transaction = :transaction")
+    List<io.github.mirco104.budget.reserve.ReserveRate> findRatesOf(Transaction transaction);
+
+    /** R53: the silent transfers out of a reserve that belong to an expense (both sides of the pair). */
+    List<Transaction> findByPotSource(Transaction potSource);
+
     /** R51: the money moved into minus out of a reserve by transfers in a period, with sign. */
     @Query("""
             select coalesce(sum(case when t.potToItemKey = :key then abs(t.amount) else -abs(t.amount) end), 0)

@@ -111,6 +111,8 @@ public class TermService {
                 .findByOwnerAndDateBetweenOrderByDateDescIdDesc(
                         currentUser.get(), from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS))
                 .stream()
+                // R52, R53: a transfer into or out of a reserve (a rate, a silent transfer) fulfils no term
+                .filter(t -> t.getPotToItemKey() == null && t.getPotFromItemKey() == null)
                 .map(t -> new Fulfillment.Booking(t.getId(), t.getDate(), t.getAmount(),
                         t.getCounterparty() != null ? t.getCounterparty() + " " + t.getDescription() : t.getDescription(),
                         t.getCategory() == null ? null : t.getCategory().getId()))

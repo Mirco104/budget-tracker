@@ -198,6 +198,8 @@ export interface PlannedItem {
   savingGoalName?: string | null
   /** P8: the savings account of the reserve pot; null for a calculated pot. */
   reserveAccountId?: number | null
+  /** R52: how a rare expense item sets its share aside; null for other items. */
+  reserveMode?: ReserveMode | null
 }
 
 /** Create or change a planned item; validFrom is the month from which the item or the change applies. */
@@ -353,6 +355,9 @@ export interface DashboardData {
 }
 
 /** A bank account (R26); used means that entries are booked on it, so it can only be archived. */
+/** R52: IN_APP (stays on the item's account), ACCOUNT (transferred to reserveAccountId) or NONE. */
+export type ReserveMode = 'IN_APP' | 'ACCOUNT' | 'NONE'
+
 export interface BankAccount {
   id: number
   name: string
