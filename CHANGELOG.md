@@ -2,6 +2,13 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.9.1-alpha (14.12.2026)
+
+### Änderungen
+
+- **Backup wiederherstellen:** Ein Backup von vor einem Update lässt sich jetzt auch nach dem Update einspielen; vorher startete die App danach nicht, sobald das Update eine neue Tabelle mitbrachte. Scheitert das Einspielen, bleiben die bisherigen Daten erhalten, und die App startet wieder.
+- **Schneller bei vielen Daten:** Die Datenbank findet Buchungen und Posten zu einem Konto, einer Kategorie oder einem Sparziel jetzt über einen Index.
+
 ## 0.9.0-alpha (07.12.2026)
 
 ### Neu
