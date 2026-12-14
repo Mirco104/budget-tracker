@@ -54,3 +54,13 @@ create table pot_openings (
     transaction_id bigint references transactions (id) on delete set null,
     constraint uq_pot_openings unique (owner_id, pot)
 );
+
+-- Like V31_1: an index for every foreign key of V32 and V33, so lookups and deletes of the referenced rows use it
+create index ix_transactions_transfer_counterpart on transactions (transfer_counterpart_id);
+create index ix_transactions_pot_from_goal on transactions (pot_from_goal_id);
+create index ix_transactions_pot_to_goal on transactions (pot_to_goal_id);
+create index ix_transactions_pot_source on transactions (pot_source_id);
+create index ix_reserve_rates_owner on reserve_rates (owner_id);
+create index ix_reserve_rates_transaction on reserve_rates (transaction_id);
+create index ix_month_closings_transaction on month_closings (transaction_id);
+create index ix_pot_openings_transaction on pot_openings (transaction_id);
