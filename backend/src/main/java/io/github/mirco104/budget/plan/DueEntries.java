@@ -18,10 +18,13 @@ public class DueEntries {
 
     private final TermService termService;
     private final io.github.mirco104.budget.reserve.ReserveSync reserveSync;
+    private final io.github.mirco104.budget.reserve.PotTakeOver potTakeOver;
 
-    public DueEntries(TermService termService, io.github.mirco104.budget.reserve.ReserveSync reserveSync) {
+    public DueEntries(TermService termService, io.github.mirco104.budget.reserve.ReserveSync reserveSync,
+            io.github.mirco104.budget.reserve.PotTakeOver potTakeOver) {
         this.termService = termService;
         this.reserveSync = reserveSync;
+        this.potTakeOver = potTakeOver;
     }
 
     public void enter() {
@@ -29,6 +32,12 @@ public class DueEntries {
             termService.enterDue();
         } catch (DataIntegrityViolationException e) {
             LOG.info("Due automatic entries were entered by a parallel request: {}", e.getMostSpecificCause().getMessage());
+        }
+        // Decision E41: saving goals and reserves on a savings account become pots, once; before the silent transfers
+        try {
+            potTakeOver.run();
+        } catch (DataIntegrityViolationException e) {
+            LOG.info("Pots were taken over by a parallel request: {}", e.getMostSpecificCause().getMessage());
         }
         // R52, R53: the rates into the reserves and the silent transfers out of them, after the entries they may pay
         try {

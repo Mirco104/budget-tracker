@@ -250,6 +250,12 @@ public class TransactionService {
             transactionRepository.findRatesOf(transaction.getTransferPeer())
                     .forEach(io.github.mirco104.budget.reserve.ReserveRate::clearTransaction);
         }
+        // Decision E41: a deleted opening of a pot is not booked again
+        transactionRepository.findOpeningsOf(transaction).forEach(io.github.mirco104.budget.reserve.PotOpening::clearTransaction);
+        if (transaction.getTransferPeer() != null) {
+            transactionRepository.findOpeningsOf(transaction.getTransferPeer())
+                    .forEach(io.github.mirco104.budget.reserve.PotOpening::clearTransaction);
+        }
         unlinkCounterpart(transaction);
         // 27f3: both sides of a transfer pair go together
         Transaction peer = transaction.getTransferPeer();

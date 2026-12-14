@@ -16,7 +16,8 @@ class DueEntriesTest {
     void entersTheDueTerms() {
         TermService termService = mock(TermService.class);
 
-        new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class)).enter();
+        new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class),
+                mock(io.github.mirco104.budget.reserve.PotTakeOver.class)).enter();
 
         verify(termService).enterDue();
     }
@@ -26,7 +27,8 @@ class DueEntriesTest {
         TermService termService = mock(TermService.class);
         when(termService.enterDue()).thenThrow(new DataIntegrityViolationException("uk_item_terms_key_date"));
 
-        assertThatCode(() -> new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class)).enter()).doesNotThrowAnyException();
+        assertThatCode(() -> new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class),
+                mock(io.github.mirco104.budget.reserve.PotTakeOver.class)).enter()).doesNotThrowAnyException();
     }
 
     @Test
@@ -34,6 +36,7 @@ class DueEntriesTest {
         TermService termService = mock(TermService.class);
         when(termService.enterDue()).thenThrow(new IllegalStateException("something else"));
 
-        assertThatThrownBy(() -> new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class)).enter()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class),
+                mock(io.github.mirco104.budget.reserve.PotTakeOver.class)).enter()).isInstanceOf(IllegalStateException.class);
     }
 }

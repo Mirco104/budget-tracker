@@ -127,6 +127,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     @Query("select r from ReserveRate r where r.transaction = :transaction")
     List<io.github.mirco104.budget.reserve.ReserveRate> findRatesOf(Transaction transaction);
 
+    /** Decision E41: the take-over of a pot whose opening is this booking. */
+    @Query("select o from PotOpening o where o.transaction = :transaction")
+    List<io.github.mirco104.budget.reserve.PotOpening> findOpeningsOf(Transaction transaction);
+
     /** R53: the silent transfers out of a reserve that belong to an expense (both sides of the pair). */
     List<Transaction> findByPotSource(Transaction potSource);
 
@@ -177,4 +181,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     int moveAccount(
             io.github.mirco104.budget.bankaccount.BankAccount source,
             io.github.mirco104.budget.bankaccount.BankAccount target);
+
+    /** Decision E41: the newest booking id of the user at the take-over of a pot; 0 without one. */
+    @Query("select coalesce(max(t.id), 0) from Transaction t where t.owner = :owner")
+    long maxId(User owner);
+
 }
