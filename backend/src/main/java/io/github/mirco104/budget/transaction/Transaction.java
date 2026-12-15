@@ -49,6 +49,11 @@ public class Transaction {
     @JoinColumn(name = "transfer_peer_id")
     private Transaction transferPeer;
 
+    // Ticket #238: the counterpart of an imported transfer, for display only; each side stays on its own
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "transfer_counterpart_id")
+    private Transaction transferCounterpart;
+
     // P1: a transfer to a savings or depot account, the kind Sparen
     @Column(nullable = false)
     private boolean saving;
@@ -79,6 +84,10 @@ public class Transaction {
     // R29: the counterparty and the bank's category from the import, for the category suggestion
     @Column(length = 100)
     private String counterparty;
+
+    // Ticket #238: the IBAN of the other side from the import
+    @Column(name = "counterparty_iban", length = 34)
+    private String counterpartyIban;
 
     @Column(name = "bank_category", length = 100)
     private String bankCategory;
@@ -146,9 +155,16 @@ public class Transaction {
 
     /** R30: remembers the import, the fingerprint of the row, the counterparty and the bank's category. */
     public void markImported(ImportBatch importBatch, String fingerprint, String counterparty, String bankCategory) {
+        markImported(importBatch, fingerprint, counterparty, null, bankCategory);
+    }
+
+    /** R30, ticket #238: as above, with the IBAN of the other side. */
+    public void markImported(ImportBatch importBatch, String fingerprint, String counterparty, String counterpartyIban,
+            String bankCategory) {
         this.importBatch = importBatch;
         this.fingerprint = fingerprint;
         this.counterparty = counterparty;
+        this.counterpartyIban = counterpartyIban;
         this.bankCategory = bankCategory;
     }
 
@@ -171,6 +187,8 @@ public class Transaction {
         }
         this.transferBatch = null;
         this.categoryBeforeTransfer = null;
+        // Ticket #238: its counterpart was a row of that import
+        this.transferCounterpart = null;
     }
 
     public ImportBatch getImportBatch() {
@@ -253,5 +271,22 @@ public class Transaction {
 
     public void setTransferPeer(Transaction transferPeer) {
         this.transferPeer = transferPeer;
+    }
+
+    public String getFingerprint() {
+        return fingerprint;
+    }
+
+    public String getCounterpartyIban() {
+        return counterpartyIban;
+    }
+
+    public Transaction getTransferCounterpart() {
+        return transferCounterpart;
+    }
+
+    /** Ticket #238: points to the counterpart of an imported transfer (display only); null removes the pointer. */
+    public void setTransferCounterpart(Transaction transferCounterpart) {
+        this.transferCounterpart = transferCounterpart;
     }
 }

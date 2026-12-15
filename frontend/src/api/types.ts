@@ -64,6 +64,18 @@ export interface Transaction {
   /** 27f3: the other side of a transfer pair. */
   transferPeerId?: number | null
   transferPeerAccountName?: string | null
+  /** Ticket #238: the other side of a transfer (the pair of 27f3 or the counterpart of an import), opened from the dialog. */
+  counterpart?: TransferCounterpart | null
+  /** Ticket #238: the other side of an imported transfer as the bank names it, for a transfer without counterpart. */
+  counterparty?: string | null
+  counterpartyIban?: string | null
+}
+
+export interface TransferCounterpart {
+  id: number
+  date: string
+  amount: number
+  accountName: string
 }
 
 /** A term of a planned item: the id of the item version and the planned date (P5). */

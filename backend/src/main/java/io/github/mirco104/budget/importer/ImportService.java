@@ -695,7 +695,7 @@ public class ImportService {
                     row.description().trim(), row.date(), c.category(), accounts.get(row.source()),
                     Boolean.TRUE.equals(row.transfer()) || row.isSaving());
             transaction.markImported(batch, row.fingerprint(), blankToNull(row.counterparty()),
-                    blankToNull(row.bankCategory()));
+                    blankToNull(row.counterpartyIban()), blankToNull(row.bankCategory()));
             // P1, decision 67: the kind Sparen
             transaction.markSaving(row.isSaving());
             created.add(transaction);
@@ -704,6 +704,7 @@ public class ImportService {
             }
         }
         transactionRepository.saveAll(created);
+        linkCounterparts(checked, created);
         Map<Integer, PlannedItem> createdSeries = new HashMap<>();
         int replacedAuto = 0;
         for (int i = 0; i < checked.size(); i++) {
@@ -735,6 +736,35 @@ public class ImportService {
                         t.getAmount(), t.getAccount().getName()))
                 .toList();
         return new ImportResultResponse(ImportBatchResponse.from(batch), created.size(), skipped, replacedAuto, missing);
+    }
+
+    /**
+     * Ticket #238 (decision 124): a transfer and its counterpart point to each other for display only, the stored one
+     * (transferPeerId) or a row of the same file (transferPeerFingerprint, when that row is taken over as a transfer
+     * too). A stored side that already has a pair of 27f3 or a counterpart keeps it.
+     */
+    private static void linkCounterparts(List<Checked> checked, List<Transaction> created) {
+        Map<String, Transaction> byFingerprint = new HashMap<>();
+        for (Transaction transaction : created) {
+            byFingerprint.put(transaction.getFingerprint(), transaction);
+        }
+        for (int i = 0; i < checked.size(); i++) {
+            Transaction transaction = created.get(i);
+            if (!transaction.isTransfer()) {
+                continue;
+            }
+            Checked c = checked.get(i);
+            Transaction other = c.peer() != null ? c.peer()
+                    : c.row().transferPeerFingerprint() == null ? null
+                    : byFingerprint.get(c.row().transferPeerFingerprint());
+            if (other == null || other == transaction || !other.isTransfer()) {
+                continue;
+            }
+            transaction.setTransferCounterpart(other);
+            if (other.getTransferPeer() == null && other.getTransferCounterpart() == null) {
+                other.setTransferCounterpart(transaction);
+            }
+        }
     }
 
     // R31: the monthly item of a new series; decision 67: a saving item without category

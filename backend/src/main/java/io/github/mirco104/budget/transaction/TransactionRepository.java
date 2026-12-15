@@ -68,6 +68,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     boolean existsByCategoryBeforeTransferId(Long categoryId);
 
+    /** Ticket #238: the bookings that point to this one as the counterpart of a transfer. */
+    List<Transaction> findByTransferCounterpart(Transaction transferCounterpart);
+
     /** US34: undoing an import. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Transaction t where t.importBatch = :batch")
