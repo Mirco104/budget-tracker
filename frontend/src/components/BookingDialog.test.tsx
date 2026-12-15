@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BankAccount, Category, Transaction } from '../api/types'
+import type { BankAccount, Category, Transaction, Term } from '../api/types'
 import type { BookingSuggestion } from '../api/suggestions'
 import { BookingDialog } from './BookingDialog'
 
@@ -25,6 +25,9 @@ const recent: Transaction[] = [
 
 // The plan of the month; a rare item has a reserve pot (P8)
 let plan: unknown = []
+let terms: Term[] = []
+// R53 (E37): the term the backend finds for the values of a new expense
+let matched: Term | null = null
 // Ticket #145: the saving goals, one may lie on an account
 let goals: unknown = []
 const kfz = {
@@ -45,6 +48,7 @@ function renderDialog(
   answer: (url: string) => Promise<Response> = () => json({}),
   bankAccounts: BankAccount[] = [],
   suggestion: BookingSuggestion = { categoryId: null, certain: false },
+  onOpen?: (id: number) => void,
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method === 'DELETE') {
@@ -68,6 +72,12 @@ function renderDialog(
     if (url === '/api/saving-goals') {
       return json(goals)
     }
+    if (url.startsWith('/api/terms/match')) {
+      return matched === null ? Promise.resolve(new Response(null, { status: 204 })) : json(matched)
+    }
+    if (url.startsWith('/api/terms')) {
+      return json(terms)
+    }
     return json([])
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -81,6 +91,7 @@ function renderDialog(
         defaultDate="2026-10-18"
         onClose={onClose}
         onDone={onDone}
+        onOpen={onOpen}
       />
     </QueryClientProvider>,
   )
@@ -106,6 +117,12 @@ const twoAccounts: BankAccount[] = [
   { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true },
   { id: 2, name: 'Kreditkarte', iban: null, defaultAccount: false, archived: false, used: false },
   { id: 3, name: 'Alt', iban: null, defaultAccount: false, archived: true, used: true },
+]
+
+// R49: an everyday and a savings account, so the tick Zählt als Sparen is preselected between them
+const giroAndSavings: BankAccount[] = [
+  { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true, role: 'EVERYDAY' },
+  { id: 2, name: 'Tagesgeld', iban: null, defaultAccount: false, archived: false, used: true, role: 'SAVINGS' },
 ]
 
 
@@ -169,6 +186,26 @@ describe('BookingDialog', () => {
 
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(sent(fetchMock, 'POST')?.body).toMatchObject({ accountId: 2 })
+  })
+
+  // Decision E42: an expense may be paid from a saving goal
+  it('pays an expense from the chosen saving goal', async () => {
+    goals = [{ id: 7, name: 'Urlaub', targetAmount: null, targetDate: null, saved: 300, monthly: 0, accountId: null }]
+    try {
+      const { fetchMock, onDone } = renderDialog()
+      const goal = await screen.findByLabelText('Aus Sparziel')
+      expect(goal).toHaveValue('')
+      expect(within(goal).getByRole('option', { name: /^Urlaub · 300,00/ })).toBeInTheDocument()
+
+      fillValid()
+      fireEvent.change(goal, { target: { value: '7' } })
+      save()
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled())
+      expect(sent(fetchMock, 'POST')?.body).toMatchObject({ savingGoalId: 7 })
+    } finally {
+      goals = []
+    }
   })
 
   // Decision 66: a missing category is created in the window "Neue Kategorie" above the booking and chosen
@@ -334,11 +371,10 @@ describe('BookingDialog', () => {
   it('lists all active categories in the selection, without archived ones', () => {
     renderDialog()
 
+    // R47: Umbuchung and Sparen are no categories any more
     const options = within(screen.getByLabelText('Kategorie')).getAllByRole('option').map((o) => o.textContent)
     expect(options).toEqual([
       'Kategorie wählen …',
-      'Umbuchung zwischen eigenen Konten (zählt nicht)',
-      'Sparen (auf ein Spar- oder Depotkonto)',
       'Wohnen',
       'Freizeit',
       'Lebensmittel',
@@ -347,10 +383,34 @@ describe('BookingDialog', () => {
     ])
   })
 
-  it('opens a transfer with the transfer chosen', () => {
+  // R47: the kind Umbuchung is chosen at the top, without a category field
+  it('opens a transfer with the kind Umbuchung chosen', () => {
     renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, auto: false, fix: false })
 
-    expect(screen.getByLabelText('Kategorie')).toHaveValue('transfer')
+    expect(screen.getByRole('button', { name: 'Umbuchung' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByLabelText('Kategorie')).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Zählt als Sparen' })).not.toBeChecked()
+  })
+
+  // Ticket #238: the counterpart of a transfer opens with a click; without one the name and IBAN of the import show
+  it('shows the counterpart of a transfer and opens it', () => {
+    const onOpen = vi.fn()
+    renderDialog(
+      { ...kino, amount: -200, categoryId: null, categoryName: null, transfer: true,
+        counterpart: { id: 9, date: '2026-10-21', amount: 200, accountName: 'Tagesgeld' } },
+      undefined, undefined, undefined, onOpen,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /^Tagesgeld · 21\.10\.2026 · \+200,00\s€$/ }))
+    expect(onOpen).toHaveBeenCalledWith(9)
+    expect(screen.queryByText(/gelten für beide/)).not.toBeInTheDocument()
+  })
+
+  it('names the other account of a transfer that is not in the app', () => {
+    renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, counterpart: null,
+      counterparty: 'Person A', counterpartyIban: 'DE89370400440532013000' })
+
+    expect(screen.getByText('Gegenkonto, nicht in der App: Person A · DE89 3704 0044 0532 0130 00')).toBeInTheDocument()
   })
 
   it('shows a general server error in the dialog', async () => {
@@ -401,60 +461,248 @@ describe('BookingDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 
-  // 27f3: Sparen with source and target account makes both bookings
+  // 27f3, R49: Sparen with source and target account makes both bookings; the tick is preselected by the accounts
   it('books Sparen from one account to another', async () => {
-    const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
+    const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
     fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '200' } })
     fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Auf Tagesgeld' } })
-    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'saving' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
     const target = await screen.findByLabelText('Auf Konto')
-    fireEvent.change(target, { target: { value: String(twoAccounts[1].id) } })
+    const tick = screen.getByRole('checkbox', { name: 'Zählt als Sparen' })
+    expect(tick).not.toBeChecked()
+    fireEvent.change(target, { target: { value: '2' } })
+    expect(tick).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
     expect(sent(fetchMock, 'POST')!.body).toMatchObject({
-      amount: -200, transfer: true, saving: true, targetAccountId: twoAccounts[1].id,
+      amount: -200, transfer: true, saving: true, withdrawal: false, targetAccountId: 2,
     })
   })
 
-  // 27f4 (decision 60): the payment of the term of a rare item shows its reserve and can be taken out of it
-  it('shows the tick of the reserve and sends noReserve when it is unticked', async () => {
+  // Decision E43: a transfer that counts as Sparen may fulfil an open saving rate of the plan
+  it('links a saving transfer to the chosen saving rate', async () => {
+    terms = [{
+      itemId: 5, itemKey: 'depot-key', name: 'Depot', date: '2026-10-08', dueDate: '2026-10-08', amount: -60,
+      categoryId: null, categoryName: null, accountId: 1, entryMode: 'MANUAL', group: 'SAVING', status: 'MISSED',
+      transactionId: null, linked: false,
+    } as Term]
+    try {
+      const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
+      fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '60' } })
+      fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Depot' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+      await screen.findAllByRole('option', { name: 'Tagesgeld' })
+      // Only once it counts as Sparen
+      expect(screen.queryByLabelText('Geplante Sparrate')).not.toBeInTheDocument()
+      fireEvent.change(await screen.findByLabelText('Auf Konto'), { target: { value: '2' } })
+      const field = await screen.findByLabelText('Geplante Sparrate')
+      expect(field).toHaveValue('none')
+      fireEvent.change(field, { target: { value: '5|2026-10-08' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+      await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+      expect(sent(fetchMock, 'POST')!.body).toMatchObject({
+        transfer: true, saving: true, replaces: { itemId: 5, date: '2026-10-08' },
+      })
+    } finally {
+      terms = []
+    }
+  })
+
+  // R49: from set-aside back to available money the tick is preselected too (Entsparen); it can be taken off
+  it('preselects Entsparen and books a neutral transfer without the tick', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '50' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Zurück' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
+    fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '1' } })
+    const tick = screen.getByRole('checkbox', { name: 'Zählt als Sparen' })
+    expect(tick).toBeChecked()
+    // E31: back to the everyday account Entsparen is preselected
+    expect(screen.getByRole('button', { name: 'Entsparen' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(tick)
+    // Without the tick the direction is hidden
+    expect(screen.queryByRole('group', { name: 'Richtung' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    const body = sent(fetchMock, 'POST')!.body as Record<string, unknown>
+    expect(body).toMatchObject({ amount: -50, transfer: true, accountId: 2, targetAccountId: 1 })
+    expect(body.saving).toBeUndefined()
+  })
+
+  // Ticket #234: money from an account not kept in the app is only the incoming booking on the target
+  it('books a transfer from outside the app as the incoming booking on the target', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '80' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Von Person A' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    const source = await screen.findByLabelText('Von Konto')
+    fireEvent.change(source, { target: { value: 'outside' } })
+    const target = screen.getByLabelText('Auf Konto')
+    // Both sides outside the app is not possible: the target offers only own accounts
+    expect(within(target).queryByRole('option', { name: 'nicht in der App' })).not.toBeInTheDocument()
+    expect(target).toHaveValue('1')
+    fireEvent.change(target, { target: { value: '2' } })
+    expect(screen.getByText('Gebucht wird nur der Eingang auf diesem Konto.')).toBeInTheDocument()
+    // decision of 13.12.2026: from outside the app neutral by default
+    expect(screen.getByRole('checkbox', { name: 'Zählt als Sparen' })).not.toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    const body = sent(fetchMock, 'POST')!.body as Record<string, unknown>
+    expect(body).toMatchObject({ amount: 80, transfer: true, accountId: 2 })
+    expect(body.targetAccountId).toBeUndefined()
+  })
+
+  it('books Sparen from outside the app on the default account when the tick is set', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '50' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Geschenk' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: 'outside' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Zählt als Sparen' }))
+    // E31: into available money from outside Entsparen is preselected; the user chooses Sparen
+    expect(screen.getByRole('button', { name: 'Entsparen' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Sparen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({
+      amount: 50, transfer: true, saving: true, withdrawal: false, accountId: 1,
+    })
+  })
+
+  it('goes back to an own account when the kind is no transfer any more', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), twoAccounts)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '12' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Kino' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    fireEvent.change(await screen.findByLabelText('Von Konto'), { target: { value: 'outside' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ausgabe' }))
+    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: '6' } })
+
+    expect(screen.getByLabelText('Konto')).toHaveValue('1')
+    expect(within(screen.getByLabelText('Konto')).queryByRole('option', { name: 'nicht in der App' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({ amount: -12, categoryId: 6 })
+  })
+
+  // R50: Sparen may have a category, in its own line below the tick
+  it('sends the category of Sparen', async () => {
+    const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'ETF' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
+    fireEvent.change(await screen.findByLabelText('Auf Konto'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Kategorie (optional)'), { target: { value: '6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')!.body).toMatchObject({ saving: true, categoryId: 6, targetAccountId: 2 })
+  })
+
+  // R53: "Geplante Ausgabe" lists the open terms of expense items; an entry shows the term it fulfils
+  const kfzTerm: Term = {
+    itemId: 9, itemKey: 'kfz-key', name: 'Kfz-Versicherung', date: '2026-10-01', dueDate: '2026-10-01', amount: -1200,
+    categoryId: 1, categoryName: 'Wohnen', accountId: 1, entryMode: 'MANUAL', group: 'FIXED', status: 'EXPECTED',
+    transactionId: null, linked: false,
+  }
+
+  // R48: a transfer onto the account of a reserve offers it as the pot
+  it('offers the reserve on the target account as In Spartopf', async () => {
     plan = { items: [kfz] }
+    const { fetchMock } = renderDialog(null, () => json({}, 201), withSavings)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Kfz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
+    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '4' } })
+    const pot = await screen.findByLabelText('In Spartopf')
+    fireEvent.change(pot, { target: { value: 'R:kfz-key' } })
+    save()
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')?.body).toMatchObject({ transfer: true, targetAccountId: 4, potTo: 'R:kfz-key' })
+    plan = []
+  })
+
+  it('links a new expense to the chosen planned expense', async () => {
+    terms = [
+      kfzTerm,
+      { ...kfzTerm, itemId: 3, name: 'Gehalt', amount: 2000 },
+      { ...kfzTerm, itemId: 4, name: 'Notgroschen', amount: -150, group: 'SAVING' },
+    ]
+    const { fetchMock } = renderDialog(null, () => json({}, 201))
+    fillValid()
+    const field = await screen.findByLabelText('Geplante Ausgabe')
+    expect(field).toHaveValue('none')
+    // Only expense items are offered, no income and no saving item
+    expect(within(field).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'keine',
+      'Kfz-Versicherung · fällig 01.10.2026 · 1.200,00\u00a0€',
+    ])
+    fireEvent.change(field, { target: { value: '9|2026-10-01' } })
+    save()
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')?.body).toMatchObject({ replaces: { itemId: 9, date: '2026-10-01' } })
+    terms = []
+  })
+
+  it('preselects the term the backend finds for the values of a new expense', async () => {
+    terms = [kfzTerm]
+    matched = kfzTerm
+    const { fetchMock } = renderDialog(null, () => json({}, 201))
+    fillValid()
+    const field = await screen.findByLabelText('Geplante Ausgabe')
+    await waitFor(() => expect(field).toHaveValue('9|2026-10-01'))
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/terms/match?date=2026-10-18'))).toBe(true)
+    save()
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')?.body).toMatchObject({ replaces: { itemId: 9, date: '2026-10-01' } })
+    terms = []
+    matched = null
+  })
+
+  it('sends no term when nothing matches and the field stays on keine', async () => {
+    terms = [kfzTerm]
+    const { fetchMock } = renderDialog(null, () => json({}, 201))
+    fillValid()
+    const field = await screen.findByLabelText('Geplante Ausgabe')
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/terms/match'))).toBe(true))
+    expect(field).toHaveValue('none')
+    save()
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+    expect(sent(fetchMock, 'POST')?.body.replaces).toBeUndefined()
+    expect(sent(fetchMock, 'POST')?.body.noReserve).toBeUndefined()
+    terms = []
+  })
+
+  it('shows the term an entry fulfils and takes it out of the reserve with keine', async () => {
+    terms = [{ ...kfzTerm, status: 'FULFILLED', transactionId: 12, linked: true }]
     const payment: Transaction = {
       id: 12, amount: -1200, description: 'Kfz-Versicherung', date: '2026-10-01', categoryId: 1, categoryName: 'Wohnen',
       accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: true, reserveItemKey: 'kfz-key',
     }
-    const { fetchMock } = renderDialog(payment, () => json(payment), withSavings)
-    const tick = await screen.findByRole('checkbox', { name: 'aus Rücklage / Ersparnissen bezahlen' })
-    expect(tick).toBeChecked()
-    await waitFor(() => expect(screen.getByLabelText('Bezahlt aus')).toHaveValue('pot:kfz-key'))
-    expect(screen.getByText(/Die Rücklage liegt auf Tagesgeld/)).toBeInTheDocument()
+    const { fetchMock } = renderDialog(payment, () => json(payment))
+    const field = await screen.findByLabelText('Geplante Ausgabe')
+    await waitFor(() => expect(field).toHaveValue('9|2026-10-01'))
 
-    fireEvent.click(tick)
+    fireEvent.change(field, { target: { value: 'none' } })
     save()
     await waitFor(() => expect(sent(fetchMock, 'PUT')).toBeDefined())
     expect(sent(fetchMock, 'PUT')?.body).toMatchObject({ noReserve: true })
-    expect(sent(fetchMock, 'PUT')?.body.reserveItemKey).toBeUndefined()
-    plan = []
-  })
-
-  it('suggests the linked account when a reserve is chosen', async () => {
-    plan = { items: [kfz] }
-    renderDialog(null, () => json({}), withSavings)
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'aus Rücklage / Ersparnissen bezahlen' }))
-    expect(screen.getByLabelText('Bezahlt aus')).toHaveValue('pot:kfz-key')
-    expect(screen.getByLabelText('Konto')).toHaveValue('4')
-    plan = []
-  })
-
-  // Ticket #145: paying from a goal suggests the account the goal lies on
-  it('suggests the account of a saving goal when the goal is chosen', async () => {
-    goals = [{ id: 4, name: 'Notgroschen', targetAmount: null, targetDate: null, saved: 700, monthly: 0, accountId: 4, accountName: 'Tagesgeld' }]
-    renderDialog(null, () => json({}), withSavings)
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'aus Rücklage / Ersparnissen bezahlen' }))
-    expect(screen.getByLabelText('Bezahlt aus')).toHaveValue('goal:4')
-    expect(screen.getByLabelText('Konto')).toHaveValue('4')
-    goals = []
+    expect(sent(fetchMock, 'PUT')?.body.replaces).toBeUndefined()
+    terms = []
   })
 
   // US37 (14.11.2026): "Kategorie" lists only top-level categories, "Unterkategorie (optional)" those of the chosen one
@@ -528,7 +776,8 @@ describe('BookingDialog', () => {
 describe('BookingDialog in stage 3', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the field Zählt als instead of the category', async () => {
+  // R47: below stage 4 the three kinds at the top replace the field Zählt als; there is no category
+  it('shows the three kinds and no category', async () => {
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {
       if (init?.method) {
         return json({ ...recent[0], id: 99, categoryId: null })
@@ -545,13 +794,14 @@ describe('BookingDialog in stage 3', () => {
       </QueryClientProvider>,
     )
 
-    const kind = await screen.findByLabelText('Zählt als')
-    expect(within(kind).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Einnahme oder Ausgabe',
-      'Umbuchung (zählt nicht)',
-      'Sparen (zählt als Sparen)',
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/me', expect.anything()))
+    expect(within(screen.getByRole('group', { name: 'Art' })).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Ausgabe',
+      'Einnahme',
+      'Umbuchung',
     ])
-    expect(screen.queryByText('Kategorie')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('Kategorie')).not.toBeInTheDocument())
+    expect(screen.queryByLabelText('Zählt als')).not.toBeInTheDocument()
   })
 })
 

@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { useMe } from '../api/auth'
 import { useBankAccounts } from '../api/bankAccounts'
 import { AccountSelect } from './AccountSelect'
+import { useLinkReserve } from '../api/accounts'
 import { CategoryPicker } from './CategoryPicker'
 import { ApiError } from '../api/client'
 import { useCreatePlannedItem, useDeletePlannedItem, usePastTerms, useUpdatePlannedItem } from '../api/plan'
-import type { Category, EntryMode, PlanGroup, PlannedItem, PlannedItemInput, RhythmUnit } from '../api/types'
+import type { Category, EntryMode, PlanGroup, PlannedItem, PlannedItemInput, RhythmUnit, ReserveMode } from '../api/types'
 import { formatEuro, formatMonth, parseAmountInput, shiftMonth } from '../format'
 import { RHYTHM_PRESETS } from '../labels'
 import { anchorFromDay, dayOfAnchor } from '../planning'
@@ -85,6 +86,7 @@ interface Props {
 export function PlannedItemDialog({ categories, item, month, group, preset, onClose, onDone }: Props) {
   const create = useCreatePlannedItem()
   const update = useUpdatePlannedItem()
+  const linkReserve = useLinkReserve()
   const remove = useDeletePlannedItem()
   const bankAccounts = useBankAccounts().data ?? []
 
@@ -131,6 +133,16 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const mode: EntryMode = stage === 1 ? 'MANUAL' : entryMode
   const modes = ENTRY_MODES.filter((m) => unit !== null || m.value !== 'AUTO')
   const rare = unit === 'MONTH' && rhythmCount !== null && rhythmCount > 1
+  // R52: how a rare expense sets its monthly share aside: 'IN_APP', 'NONE' or 'ACCOUNT:<id>'
+  const initialReserve =
+    item?.reserveMode === 'ACCOUNT' && item.reserveAccountId != null
+      ? `ACCOUNT:${item.reserveAccountId}`
+      : (item?.reserveMode ?? 'IN_APP')
+  const [reserve, setReserve] = useState(initialReserve)
+  const withReserve = kind === 'expense' && rare
+  const shareText = formatEuro((parseAmountInput(amount) ?? 0) / (rhythmCount ?? 1))
+  const itemAccount = bankAccounts.find((a) => String(a.id) === accountId) ?? bankAccounts.find((a) => a.defaultAccount)
+  const savingAccounts = bankAccounts.filter((a) => !a.archived && a.role !== undefined && a.role !== 'EVERYDAY')
 
   // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. Only
   // asked when the dates change compared with the saved item. The count does not depend on the name, so typing the
@@ -252,13 +264,24 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
     if (Object.keys(found).length > 0) {
       return
     }
+    // R52: the reserve is saved after the item, for all its versions
+    const saveReserve = async (saved: { id: number }) => {
+      if (withReserve && (reserve !== initialReserve || !item)) {
+        const [mode, account] = reserve.split(':')
+        await linkReserve.mutateAsync({
+          itemId: saved.id,
+          accountId: account ? Number(account) : null,
+          mode: mode as ReserveMode,
+        })
+      }
+    }
     if (item) {
       void run(
-        () => update.mutateAsync({ id: item.id, input: input() }),
+        () => update.mutateAsync({ id: item.id, input: input() }).then(saveReserve),
         validFrom === item.validFrom ? 'Posten gespeichert.' : `Änderung gilt ab ${formatMonth(validFrom)}.`,
       )
     } else {
-      void run(() => create.mutateAsync(input()), 'Posten angelegt.')
+      void run(() => create.mutateAsync(input()).then(saveReserve), 'Posten angelegt.')
     }
   }
 
@@ -361,6 +384,21 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
         )}
         {item && item.rhythmUnit !== null && (item.rhythmUnit === 'WEEK' || (item.rhythmCount ?? 1) > 1) && (
           <p className="hint">Monatsanteil: {formatEuro(item.monthlyShare)} (gespeicherter Stand)</p>
+        )}
+
+        {withReserve && (
+          <label className="field">
+            Jeden Monat {shareText} zurücklegen?
+            <select value={reserve} onChange={(e) => setReserve(e.target.value)}>
+              <option value="IN_APP">Ja, das Geld bleibt auf dem {itemAccount?.name ?? 'Konto'}</option>
+              {savingAccounts.map((a) => (
+                <option key={a.id} value={`ACCOUNT:${a.id}`}>
+                  Ja, ich überweise es aufs {a.name}
+                </option>
+              ))}
+              <option value="NONE">Nein, ich zahle es auf einmal</option>
+            </select>
+          </label>
         )}
 
         {kind === 'saving' && (

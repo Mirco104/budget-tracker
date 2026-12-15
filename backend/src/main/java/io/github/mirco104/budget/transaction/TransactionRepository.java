@@ -31,11 +31,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             """)
     List<Transaction> findCountedBetween(User owner, LocalDate from, LocalDate to);
 
-    /** P1: the bookings of the kind Sparen on everyday accounts in the period. */
+    /** R49: the bookings that count as Sparen in the period, on every account; SavingService picks the carrying side. */
+    @EntityGraph(attributePaths = {"account", "category", "transferPeer", "transferPeer.account",
+            "transferCounterpart", "transferCounterpart.account"})
     @Query("""
             select t from Transaction t
             where t.owner = :owner and t.saving = true and t.date between :from and :to
-            and t.account.role = io.github.mirco104.budget.bankaccount.AccountRole.EVERYDAY
+            order by t.date, t.id
             """)
     List<Transaction> findSavingBetween(User owner, LocalDate from, LocalDate to);
 
@@ -68,6 +70,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     boolean existsByCategoryBeforeTransferId(Long categoryId);
 
+    /** Ticket #238: the bookings that point to this one as the counterpart of a transfer. */
+    List<Transaction> findByTransferCounterpart(Transaction transferCounterpart);
+
     /** US34: undoing an import. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Transaction t where t.importBatch = :batch")
@@ -90,6 +95,67 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     boolean existsByAccountId(Long accountId);
 
     boolean existsBySavingGoalId(Long savingGoalId);
+
+    /** R51: the money moved into a saving goal by transfers (on their carrying booking), without sign. */
+    @Query("select coalesce(sum(abs(t.amount)), 0) from Transaction t where t.potToGoal.id = :goalId")
+    java.math.BigDecimal sumIntoGoal(Long goalId);
+
+    /** R51: the money moved out of a saving goal by transfers, without sign. */
+    @Query("select coalesce(sum(abs(t.amount)), 0) from Transaction t where t.potFromGoal.id = :goalId")
+    java.math.BigDecimal sumOutOfGoal(Long goalId);
+
+    /** R51: whether a transfer names the goal as a pot (then it cannot be deleted). */
+    @Query("select count(t) > 0 from Transaction t where t.potToGoal.id = :goalId or t.potFromGoal.id = :goalId")
+    boolean existsPotOfGoal(Long goalId);
+
+    /** R53: what the silent transfers took out of a reserve in a period, without sign (carrying bookings). */
+    @Query("""
+            select coalesce(sum(abs(t.amount)), 0) from Transaction t where t.owner = :owner
+            and t.potFromItemKey = :key and t.potSource is not null and t.date >= :from and t.date <= :until""")
+    java.math.BigDecimal sumSilentOut(User owner, java.util.UUID key, LocalDate from, LocalDate until);
+
+    /** R51, R52: the transfers whose carrying booking names the reserve as a pot (into or out of it). */
+    @Query("""
+            select t from Transaction t where t.owner = :owner
+            and (t.potToItemKey = :key or t.potFromItemKey = :key) order by t.date, t.id""")
+    List<Transaction> findPotFlows(User owner, java.util.UUID key);
+
+    /** P8: the expenses paid explicitly from the reserve of an item ("aus Rücklage bezahlen"). */
+    List<Transaction> findByOwnerAndReserveItemKey(User owner, java.util.UUID reserveItemKey);
+
+    /** R52: the handled month of an automatic rate that is this booking. */
+    @Query("select r from ReserveRate r where r.transaction = :transaction")
+    List<io.github.mirco104.budget.reserve.ReserveRate> findRatesOf(Transaction transaction);
+
+    /** Decision E41: the take-over of a pot whose opening is this booking. */
+    @Query("select o from PotOpening o where o.transaction = :transaction")
+    List<io.github.mirco104.budget.reserve.PotOpening> findOpeningsOf(Transaction transaction);
+
+    /** R53: the silent transfers out of a reserve that belong to an expense (both sides of the pair). */
+    List<Transaction> findByPotSource(Transaction potSource);
+
+    /** Decision E42: the expenses paid from a saving goal ("Aus Sparziel"). */
+    @Query("select t from Transaction t where t.owner = :owner and t.savingGoal.id = :goalId and t.amount < 0")
+    List<Transaction> findPaidFromGoal(User owner, Long goalId);
+
+    /** Decision E42: the transfers whose carrying booking names the saving goal as a pot (into or out of it). */
+    @Query("""
+            select t from Transaction t where t.owner = :owner
+            and (t.potToGoal.id = :goalId or t.potFromGoal.id = :goalId) order by t.date, t.id""")
+    List<Transaction> findGoalFlows(User owner, Long goalId);
+
+    /** Decision E42: what the silent transfers took out of a saving goal for an expense, without sign. */
+    @Query("""
+            select coalesce(sum(abs(t.amount)), 0) from Transaction t
+            where t.potSource = :source and t.potFromGoal is not null""")
+    java.math.BigDecimal coveredFromGoal(Transaction source);
+
+    /** R51: the money moved into minus out of a reserve by transfers in a period, with sign. */
+    @Query("""
+            select coalesce(sum(case when t.potToItemKey = :key then abs(t.amount) else -abs(t.amount) end), 0)
+            from Transaction t where t.owner = :owner and (t.potToItemKey = :key or t.potFromItemKey = :key)
+            and t.date >= :from and t.date <= :until""")
+    java.math.BigDecimal movedIntoReserve(User owner, java.util.UUID key, LocalDate from, LocalDate until);
 
     /** P8: what was paid from a saving goal ("aus Ersparnissen bezahlen"), with sign. */
     @Query("select coalesce(sum(t.amount), 0) from Transaction t where t.savingGoal.id = :goalId")
@@ -131,4 +197,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     int moveAccount(
             io.github.mirco104.budget.bankaccount.BankAccount source,
             io.github.mirco104.budget.bankaccount.BankAccount target);
+
+    /** Decision E41: the newest booking id of the user at the take-over of a pot; 0 without one. */
+    @Query("select coalesce(max(t.id), 0) from Transaction t where t.owner = :owner")
+    long maxId(User owner);
+
 }

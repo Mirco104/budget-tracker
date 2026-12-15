@@ -384,6 +384,18 @@ describe('EvaluationPage', () => {
   })
 
   // R43
+  // Ticket #244: a period up to the current month is possible and says that the month is not over yet
+  it('allows the current month as the end of a period with a hint', async () => {
+    renderPage(4)
+    await screen.findByText(/Es zählen/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zeitraum …' }))
+    const to = screen.getByLabelText('Bis')
+    expect(to).toHaveAttribute('max', '2026-12')
+    fireEvent.change(to, { target: { value: '2026-12' } })
+    expect(screen.getByText('Dezember 2026 läuft noch; seine Zahlen sind vorläufig.')).toBeInTheDocument()
+  })
+
   it('shows the averages, the months, Plan und Ist with a missed area in orange and the accounts', async () => {
     renderPage(4)
 

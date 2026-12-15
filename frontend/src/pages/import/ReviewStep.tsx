@@ -505,7 +505,8 @@ export function ReviewStep({
               <span className="import-date">Datum</span>
               <span className="import-main">Beschreibung</span>
               <span className="import-amount">Betrag</span>
-              <span className="import-category">{withCategories ? 'Kategorie' : 'Zählt als'}</span>
+              <span className="import-kind">Art</span>
+              <span className="import-category">{withCategories ? 'Kategorie' : ''}</span>
               <span className="import-toggle">Importieren</span>
             </div>
           )}

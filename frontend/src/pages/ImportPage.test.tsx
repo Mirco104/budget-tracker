@@ -264,7 +264,7 @@ describe('ImportPage', () => {
     expect(screen.queryByRole('group', { name: 'Gleiche Buchungen wie Spiele Shop' })).not.toBeInTheDocument()
     expect(within(second).getByRole('combobox', { name: 'Kategorie für Spiele Shop' })).toHaveValue('')
 
-    fireEvent.change(within(second).getByRole('combobox', { name: 'Kategorie für Spiele Shop' }), { target: { value: 'transfer' } })
+    setKind(second, 'Spiele Shop', 'transfer')
     expect(screen.queryByRole('group', { name: 'Gleiche Buchungen wie Spiele Shop' })).not.toBeInTheDocument()
   })
 
@@ -379,7 +379,7 @@ describe('ImportPage', () => {
     expect(within(pocket).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('')
     expect(pocket).toHaveTextContent('Umbuchung erkannt')
     fireEvent.click(within(pocket).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
-    expect(within(pocket).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('transfer')
+    expect(kindOf(pocket, 'Auf Pocket')).toBe('transfer')
     expect(pocket).toHaveTextContent('Gegenbuchung wird ebenfalls zur Umbuchung')
     expect(within(row('Spiele Shop')[0]).queryByRole('option', { name: 'Alt' })).not.toBeInTheDocument()
     // The status line and the bar below count the rows without category
@@ -720,7 +720,7 @@ describe('ImportPage', () => {
 
       expect(card).toHaveTextContent('Wird als Sparrate gespeichert')
       next()
-      expect(within(row('Spiele Shop')[0]).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('saving')
+      expect(kindOf(row('Spiele Shop')[0], 'Spiele Shop')).toBe('saving')
       commitAll('4 Buchungen übernehmen')
 
       await waitFor(() => expect(sent(fetchMock, '/api/imports')).toBeDefined())
@@ -751,7 +751,7 @@ describe('ImportPage', () => {
       fireEvent.click(within(card).getByRole('button', { name: 'Nein' }))
       next()
       fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Sparen' }))
-      expect(within(row('Auf Pocket')[0]).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('saving')
+      expect(kindOf(row('Auf Pocket')[0], 'Auf Pocket')).toBe('saving')
       expect(within(row('Auf Pocket')[0]).getByText('Gegenbuchung wird ebenfalls zur Umbuchung')).toBeInTheDocument()
     })
 
@@ -759,12 +759,30 @@ describe('ImportPage', () => {
       const fetchMock = renderPage()
       await upload()
 
-      fireEvent.change(within(row('Auf Pocket')[0]).getByLabelText('Kategorie für Auf Pocket'), { target: { value: 'saving' } })
+      setKind(row('Auf Pocket')[0], 'Auf Pocket', 'saving')
       commitAll('4 Buchungen übernehmen')
 
       await waitFor(() => expect(sent(fetchMock, '/api/imports')).toBeDefined())
       expect(body(fetchMock).rows).toContainEqual(
         expect.objectContaining({ description: 'Auf Pocket', categoryId: null, transfer: false, saving: true, transferPeerId: 77 }),
+      )
+    })
+
+    // E40: the direction below the tick, preselected by the preview and sent with the row
+    it('sends the direction of a saving row', async () => {
+      const fetchMock = renderPage()
+      await upload()
+
+      const pocket = row('Auf Pocket')[0]
+      setKind(pocket, 'Auf Pocket', 'saving')
+      const direction = within(pocket).getByLabelText('Richtung: Auf Pocket')
+      expect(direction).toHaveValue('in')
+      fireEvent.change(direction, { target: { value: 'out' } })
+      commitAll('4 Buchungen übernehmen')
+
+      await waitFor(() => expect(sent(fetchMock, '/api/imports')).toBeDefined())
+      expect(body(fetchMock).rows).toContainEqual(
+        expect.objectContaining({ description: 'Auf Pocket', saving: true, withdrawal: true }),
       )
     })
 
@@ -779,7 +797,7 @@ describe('ImportPage', () => {
       fireEvent.click(within(plan).getByRole('button', { name: /Schon in deiner Planung/ }))
       expect(plan).toHaveTextContent('Notgroschen · Sparen')
       next()
-      expect(within(row('Notgroschen 2026-01-03')[0]).getByLabelText('Kategorie für Notgroschen 2026-01-03')).toHaveValue('saving')
+      expect(kindOf(row('Notgroschen 2026-01-03')[0], 'Notgroschen 2026-01-03')).toBe('saving')
       commitAll('2 Buchungen übernehmen')
 
       await screen.findByRole('status')
@@ -875,8 +893,6 @@ describe('ImportPage', () => {
     const select = within(row('Spiele Shop')[0]).getByLabelText('Kategorie für Spiele Shop')
     expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Kategorie wählen …',
-      'Umbuchung (zählt nicht)',
-      'Sparen (zählt als Sparen)',
       'Freizeit',
       'Wohnen',
       '+ Neue Kategorie …',
@@ -937,7 +953,7 @@ describe('ImportPage', () => {
     await upload()
 
     const [first, second] = row('Spiele Shop')
-    fireEvent.change(within(first).getByLabelText('Kategorie für Spiele Shop'), { target: { value: 'transfer' } })
+    setKind(first, 'Spiele Shop', 'transfer')
 
     expect(within(second).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('')
     expect(within(second).queryByRole('button', { name: 'Vorschlag: Umbuchung' })).not.toBeInTheDocument()
@@ -1168,7 +1184,7 @@ describe('ImportPage', () => {
     fireEvent.click(within(bar).getByRole('button', { name: 'Zuordnen' }))
 
     expect(screen.getByText('1 Buchung „Umbuchung“ zugeordnet.')).toBeInTheDocument()
-    expect(within(row('Auf Pocket')[0]).getByLabelText('Kategorie für Auf Pocket')).toHaveValue('transfer')
+    expect(kindOf(row('Auf Pocket')[0], 'Auf Pocket')).toBe('transfer')
   })
 
   // Ticket #84 and decision 108: the open rows as a quick filter, the rows not imported per reason
@@ -1281,6 +1297,38 @@ describe('ImportPage', () => {
     expect(sentBody.rows.map((r: { description: string }) => r.description)).not.toContain('Bäcker')
   })
 
+  // Ticket #238: the IBAN of the other side and the counterpart in the same file go with the row
+  it('sends the IBAN and the fingerprint of a counterpart in the same file', async () => {
+    const withPeer: ImportPreview = {
+      ...preview,
+      entries: preview.entries.map((e) =>
+        e.line === 5
+          ? {
+              ...e,
+              transferPeerId: null,
+              transferPeer: { line: 3, date: '2026-11-04', description: 'Spiele Shop', amount: 100, accountName: 'Ausgabenkonto' },
+              details: { counterpartyIban: 'DE89370400440532013000', purpose: null, kind: null, valueDate: null, mandateId: null, creditorId: null, charges: null },
+            }
+          : e,
+      ),
+    }
+    const fetchMock = renderPage(() => json(withPeer))
+    await upload({ step: 'account' })
+    fireEvent.change(screen.getByLabelText('„Ausgabenkonto“ in der Datei'), { target: { value: '2' } })
+    next()
+    next()
+    fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
+    fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
+    commitAll('4 Buchungen übernehmen')
+
+    expect(await screen.findByRole('status')).toHaveTextContent('4 Buchungen übernommen.')
+    const sentBody = body(fetchMock)
+    expect(sentBody.rows[3]).toMatchObject({
+      description: 'Auf Pocket', transfer: true, counterpartyIban: 'DE89370400440532013000', transferPeerFingerprint: 'b'.repeat(64),
+    })
+    expect(sentBody.rows[0].transferPeerFingerprint).toBeUndefined()
+  })
+
   it('shows why a file cannot be read', async () => {
     renderPage(() =>
       json({ status: 400, errors: [{ field: 'file', message: 'Das Format der Datei ist unbekannt.' }] }, 400),
@@ -1374,7 +1422,7 @@ describe('ImportPage per Ist stage', () => {
       '3. Übernehmen',
     ])
     expect(screen.getByRole('region', { name: 'Datei' })).toHaveTextContent(
-      'Die App übernimmt aus der Datei die regelmäßigen Buchungen und, wenn du willst, den Kontostand.',
+      'In Stufe 2: Kontostand übernimmt die App aus der Datei die regelmäßigen Buchungen und, wenn du willst, den Kontostand.',
     )
     next()
     const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
@@ -1507,7 +1555,7 @@ describe('ImportPage per Ist stage', () => {
     expect(within(pocket).getByRole('button', { name: 'Vorschlag: Umbuchung' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (1)' }))
 
-    expect(within(pocket).getByLabelText('Zählt als: Auf Pocket')).toHaveValue('transfer')
+    expect(kindOf(pocket, 'Auf Pocket')).toBe('transfer')
     expect(pocket).toHaveTextContent('Gegenbuchung wird ebenfalls zur Umbuchung')
     expect(screen.getByRole('button', { name: 'Alle Vorschläge übernehmen (0)' })).toBeDisabled()
   })
@@ -1562,6 +1610,23 @@ describe('ImportPage per Ist stage', () => {
     )
   })
 
+  // Ticket #207: the stage is named, and without a series there is nothing to go back for
+  it('names stage 1 and says when the file has no regular bookings', async () => {
+    currentMe = me(1, true)
+    renderPage(() => json({ ...preview, series: [] }))
+    await screen.findByRole('link', { name: 'Zur Planung' })
+    await upload({ step: 'account' })
+    expect(screen.getByRole('region', { name: 'Datei' })).toHaveTextContent(
+      'In Stufe 1: Nur Plan liest die App aus der Datei nur die regelmäßigen Buchungen für deine Planung. Es wird keine Buchung gespeichert.',
+    )
+    next()
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+
+    expect(screen.getByRole('region', { name: 'Das passiert, wenn du übernimmst' })).toHaveTextContent(
+      'In dieser Datei gibt es keine regelmäßigen Buchungen, darum speichert der Import nichts.',
+    )
+  })
+
   it('saves a series as an item in stage 1 outside the setup, without a booking', async () => {
     currentMe = me(1, true)
     const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
@@ -1588,3 +1653,22 @@ describe('ImportPage per Ist stage', () => {
     })
   })
 })
+
+// Section 27 (38e): the kind of an import row; Umbuchung and Sparen live in the column Art, not in the category
+function kindOf(rowElement: HTMLElement, description: string) {
+  const art = within(rowElement).getByLabelText(`Art: ${description}`) as HTMLSelectElement
+  if (art.value !== 'transfer') {
+    return (within(rowElement).queryByLabelText(`Kategorie für ${description}`) as HTMLSelectElement | null)?.value ?? ''
+  }
+  return (within(rowElement).getByLabelText(`Zählt als Sparen: ${description}`) as HTMLInputElement).checked
+    ? 'saving'
+    : 'transfer'
+}
+
+function setKind(rowElement: HTMLElement, description: string, kind: 'transfer' | 'saving') {
+  fireEvent.change(within(rowElement).getByLabelText(`Art: ${description}`), { target: { value: 'transfer' } })
+  const tick = within(rowElement).getByLabelText(`Zählt als Sparen: ${description}`) as HTMLInputElement
+  if (tick.checked !== (kind === 'saving')) {
+    fireEvent.click(tick)
+  }
+}

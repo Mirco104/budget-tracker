@@ -11,6 +11,30 @@ export function useTerms(from: string, to: string) {
   return useQuery({ queryKey: ['terms', from, to], queryFn: () => fetchTerms(from, to) })
 }
 
+/** R53 (E37): what a new expense is, for the preselection of "Geplante Ausgabe". */
+export interface TermProbe {
+  date: string
+  amount: number
+  description: string
+  categoryId: number | null
+}
+
+/** R53 (E37): the term a new expense with these values would fulfil (P5); null without one. */
+export function useTermMatch(probe: TermProbe | null) {
+  return useQuery({
+    queryKey: ['term-match', probe],
+    enabled: probe !== null,
+    queryFn: async () => {
+      const p = probe as TermProbe
+      const params = new URLSearchParams({ date: p.date, amount: String(p.amount), description: p.description })
+      if (p.categoryId !== null) {
+        params.set('categoryId', String(p.categoryId))
+      }
+      return (await request<Term | undefined>(`/terms/match?${params}`)) ?? null
+    },
+  })
+}
+
 /** P7: the term, optionally with another amount (without sign) and booking date. */
 export interface PayInput {
   itemId: number
