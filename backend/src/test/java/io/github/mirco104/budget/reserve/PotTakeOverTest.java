@@ -139,6 +139,43 @@ class PotTakeOverTest {
         mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(100.0));
     }
 
+    // Decision E43: a transfer that counts as Sparen fulfils the term of a saving item chosen as "Geplante Sparrate"
+    @Test
+    void aSavingTransferFulfilsTheChosenTermOfASavingItem() throws Exception {
+        long item = id(mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
+                {"name": "Depot", "amount": -60, "saving": true, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "2026-12-08", "entryMode": "MANUAL", "validFrom": "2026-12"}""")));
+        mockMvc.perform(get("/api/terms").param("from", "2026-12-01").param("to", "2026-12-31"))
+                .andExpect(jsonPath("$[?(@.name == 'Depot')].status").value("MISSED"));
+
+        // A plain transfer cannot fulfil it
+        mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -60, "description": "Depot", "date": "2026-12-14", "transfer": true,
+                         "replaces": {"itemId": %d, "date": "2026-12-08"}}""".formatted(item)))
+                .andExpect(status().isBadRequest());
+
+        long saving = id(mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content("""
+                {"amount": -60, "description": "Depot", "date": "2026-12-14", "transfer": true, "saving": true,
+                 "replaces": {"itemId": %d, "date": "2026-12-08"}}""".formatted(item))));
+        mockMvc.perform(get("/api/terms").param("from", "2026-12-01").param("to", "2026-12-31"))
+                .andExpect(jsonPath("$[?(@.name == 'Depot')].status").value("FULFILLED"))
+                .andExpect(jsonPath("$[?(@.name == 'Depot')].transactionId").value((int) saving));
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-12"))
+                .andExpect(jsonPath("$.saving.items[?(@.name == 'Depot')].actual").value(60.0));
+
+        // Edited without a term the transfer keeps it while it counts as Sparen, and loses it as a plain transfer
+        mockMvc.perform(put("/api/transactions/{id}", saving).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -60, "description": "Depot", "date": "2026-12-14", "transfer": true, "saving": true}"""))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/terms").param("from", "2026-12-01").param("to", "2026-12-31"))
+                .andExpect(jsonPath("$[?(@.name == 'Depot')].status").value("FULFILLED"));
+        mockMvc.perform(put("/api/transactions/{id}", saving).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -60, "description": "Depot", "date": "2026-12-14", "transfer": true}"""))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/terms").param("from", "2026-12-01").param("to", "2026-12-31"))
+                .andExpect(jsonPath("$[?(@.name == 'Depot')].status").value("MISSED"));
+    }
+
     @Test
     void aReserveOnASavingsAccountStartsWithItsOldStandAndIsUsedUpByThePayment() throws Exception {
         long tagesgeld = id(mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)

@@ -481,6 +481,36 @@ describe('BookingDialog', () => {
     })
   })
 
+  // Decision E43: a transfer that counts as Sparen may fulfil an open saving rate of the plan
+  it('links a saving transfer to the chosen saving rate', async () => {
+    terms = [{
+      itemId: 5, itemKey: 'depot-key', name: 'Depot', date: '2026-10-08', dueDate: '2026-10-08', amount: -60,
+      categoryId: null, categoryName: null, accountId: 1, entryMode: 'MANUAL', group: 'SAVING', status: 'MISSED',
+      transactionId: null, linked: false,
+    } as Term]
+    try {
+      const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
+      fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '60' } })
+      fireEvent.change(screen.getByLabelText('Beschreibung'), { target: { value: 'Depot' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+      await screen.findAllByRole('option', { name: 'Tagesgeld' })
+      // Only once it counts as Sparen
+      expect(screen.queryByLabelText('Geplante Sparrate')).not.toBeInTheDocument()
+      fireEvent.change(await screen.findByLabelText('Auf Konto'), { target: { value: '2' } })
+      const field = await screen.findByLabelText('Geplante Sparrate')
+      expect(field).toHaveValue('none')
+      fireEvent.change(field, { target: { value: '5|2026-10-08' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+      await waitFor(() => expect(sent(fetchMock, 'POST')).toBeDefined())
+      expect(sent(fetchMock, 'POST')!.body).toMatchObject({
+        transfer: true, saving: true, replaces: { itemId: 5, date: '2026-10-08' },
+      })
+    } finally {
+      terms = []
+    }
+  })
+
   // R49: from set-aside back to available money the tick is preselected too (Entsparen); it can be taken off
   it('preselects Entsparen and books a neutral transfer without the tick', async () => {
     const { fetchMock } = renderDialog(null, () => json({}, 201), giroAndSavings)
