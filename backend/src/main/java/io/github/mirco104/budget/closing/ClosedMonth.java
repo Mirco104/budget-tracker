@@ -41,6 +41,11 @@ public class ClosedMonth {
     @JoinColumn(name = "saving_goal_id")
     private SavingGoal savingGoal;
 
+    // Section 27: the transfer without account movement into the goal; null for an older closing (E28)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "transaction_id")
+    private io.github.mirco104.budget.transaction.Transaction transaction;
+
     protected ClosedMonth() {
     }
 
@@ -61,6 +66,14 @@ public class ClosedMonth {
 
     public BigDecimal getAmount() {
         return amount;
+    }
+
+    public io.github.mirco104.budget.transaction.Transaction getTransaction() {
+        return transaction;
+    }
+
+    public void setTransaction(io.github.mirco104.budget.transaction.Transaction transaction) {
+        this.transaction = transaction;
     }
 
     public SavingGoal getSavingGoal() {

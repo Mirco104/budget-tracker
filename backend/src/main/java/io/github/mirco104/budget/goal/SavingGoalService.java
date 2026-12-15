@@ -39,13 +39,16 @@ public class SavingGoalService {
     private final CurrentUser currentUser;
     private final Clock clock;
     private final io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository;
+    private final io.github.mirco104.budget.reserve.PotOpeningRepository openingRepository;
     private final BankAccountService bankAccountService;
 
     public SavingGoalService(
             SavingGoalRepository goalRepository, PlannedItemRepository itemRepository,
             ItemTermRepository termRepository, TransactionRepository transactionRepository, CurrentUser currentUser,
             Clock clock, io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository,
-            BankAccountService bankAccountService) {
+            BankAccountService bankAccountService,
+            io.github.mirco104.budget.reserve.PotOpeningRepository openingRepository) {
+        this.openingRepository = openingRepository;
         this.bankAccountService = bankAccountService;
         this.closedMonthRepository = closedMonthRepository;
         this.goalRepository = goalRepository;
@@ -109,11 +112,14 @@ public class SavingGoalService {
         boolean used = itemRepository.findAllOf(currentUser.get()).stream()
                 .anyMatch(item -> item.getSavingGoal() != null && item.getSavingGoal().getId().equals(id))
                 || transactionRepository.existsBySavingGoalId(id)
+                || transactionRepository.existsPotOfGoal(id)
                 || closedMonthRepository.existsBySavingGoalId(id);
         if (used) {
             throw new ConflictException(
                     "Das Sparziel hat Sparposten, Buchungen oder Monatsabschlüsse und kann nicht gelöscht werden.");
         }
+        // Decision E41: a goal without bookings had an opening of 0 €
+        openingRepository.findByOwnerAndPot(currentUser.get(), "G:" + id).ifPresent(openingRepository::delete);
         goalRepository.delete(goal);
     }
 
@@ -131,22 +137,51 @@ public class SavingGoalService {
     protected java.util.Map<Long, BigDecimal> extraSaved() {
         java.util.Map<Long, BigDecimal> result = new java.util.HashMap<>();
         closedMonthRepository.findByOwner(currentUser.get()).stream()
-                .filter(closed -> closed.getSavingGoal() != null)
+                // Section 27: a newer closing moved the leftover by a transfer, which counts as such (E28)
+                .filter(closed -> closed.getSavingGoal() != null && closed.getTransaction() == null)
                 .forEach(closed -> result.merge(closed.getSavingGoal().getId(), closed.getAmount(), BigDecimal::add));
         return result;
     }
 
-    private GoalResponse response(SavingGoal goal, List<PlannedItem> items, List<ItemTerm> terms) {
-        List<PlannedItem> ofGoal = items.stream()
-                .filter(item -> item.getSavingGoal() != null && item.getSavingGoal().getId().equals(goal.getId()))
-                .toList();
-        Set<UUID> keys = ofGoal.stream().map(PlannedItem::getItemKey).collect(Collectors.toSet());
+    /**
+     * The stand of a goal by the calculation before section 27: the saving bookings of its items, plus the leftovers
+     * of month closings without a transfer, minus what was paid from it. Decision E41 takes it over once as the opening
+     * transfer of the pot.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal legacySaved(SavingGoal goal) {
+        return legacySaved(goal, itemRepository.findAllOf(currentUser.get()), termRepository.findByOwner(currentUser.get()));
+    }
+
+    private BigDecimal legacySaved(SavingGoal goal, List<PlannedItem> items, List<ItemTerm> terms) {
+        if (goal.getId() == null) {
+            return BigDecimal.ZERO;
+        }
+        Set<UUID> keys = itemsOf(goal, items).stream().map(PlannedItem::getItemKey).collect(Collectors.toSet());
         BigDecimal paidIn = terms.stream()
                 .filter(term -> keys.contains(term.getItemKey()) && term.getTransaction() != null)
                 .map(term -> term.getTransaction().getAmount().abs())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal paidOut = transactionRepository.sumPaidFromGoal(goal.getId()).abs();
         BigDecimal extra = extraSaved().getOrDefault(goal.getId(), BigDecimal.ZERO);
+        return paidIn.add(extra).subtract(paidOut).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static List<PlannedItem> itemsOf(SavingGoal goal, List<PlannedItem> items) {
+        return items.stream()
+                .filter(item -> item.getSavingGoal() != null && item.getSavingGoal().getId().equals(goal.getId()))
+                .toList();
+    }
+
+    private GoalResponse response(SavingGoal goal, List<PlannedItem> items, List<ItemTerm> terms) {
+        List<PlannedItem> ofGoal = itemsOf(goal, items);
+        // R51: transfers into and out of the goal; decision E41: once taken over the stand is only these, before the
+        // take-over (E28) they add to the calculation before section 27
+        BigDecimal moved = goal.getId() == null ? BigDecimal.ZERO
+                : transactionRepository.sumIntoGoal(goal.getId()).subtract(transactionRepository.sumOutOfGoal(goal.getId()));
+        boolean opened = goal.getId() != null
+                && openingRepository.findByOwnerAndPot(currentUser.get(), "G:" + goal.getId()).isPresent();
+        BigDecimal legacy = opened ? BigDecimal.ZERO : legacySaved(goal, items, terms);
         YearMonth month = YearMonth.now(clock);
         BigDecimal monthly = ofGoal.stream()
                 .filter(item -> PlanCalculator.validIn(item.data(), month))
@@ -154,7 +189,7 @@ public class SavingGoalService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BankAccount account = goal.getAccount();
         return new GoalResponse(goal.getId(), goal.getName(), goal.getTargetAmount(), goal.getTargetDate(),
-                paidIn.add(extra).subtract(paidOut).setScale(2, RoundingMode.HALF_UP),
+                legacy.add(moved).setScale(2, RoundingMode.HALF_UP),
                 monthly.setScale(2, RoundingMode.HALF_UP),
                 account == null ? null : account.getId(), account == null ? null : account.getName());
     }

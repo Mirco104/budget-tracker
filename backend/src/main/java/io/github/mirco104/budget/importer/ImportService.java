@@ -29,6 +29,7 @@ import io.github.mirco104.budget.importer.ImportPreviewResponse.Status;
 import io.github.mirco104.budget.suggestion.BookingSuggestionService;
 import io.github.mirco104.budget.suggestion.CategorySuggester;
 import io.github.mirco104.budget.suggestion.CategorySuggester.Suggestion;
+import io.github.mirco104.budget.transaction.SavingFlow;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
@@ -211,6 +212,8 @@ public class ImportService {
             }
         }
         Set<Integer> savingRows = savingRows(fresh, transfers, candidates, sources, accounts, storedById);
+        Map<Long, BankAccount> accountsById = new HashMap<>();
+        accounts.forEach(account -> accountsById.put(account.getId(), account));
         Map<Long, Long> autoEntries = new HashMap<>();
         Map<Integer, Planned> matches = occurrenceMatches(fresh, transfers, savingRows, suggestions, autoEntries);
 
@@ -218,7 +221,7 @@ public class ImportService {
         for (Candidate c : candidates) {
             if (imported.contains(c.fingerprint())) {
                 entries.put(c.line().number(),
-                        entry(c, Status.DUPLICATE, "schon importiert", null, null, null, null, null, null, false));
+                        entry(c, Status.DUPLICATE, "schon importiert", null, null, null, null, null, null, false, false));
                 continue;
             }
             ImportMatcher.Transfer transfer = transfers.get(c.index());
@@ -236,8 +239,13 @@ public class ImportService {
             // Decision 67: a transfer to a savings or depot account, or a row that fulfils a saving item, is saving
             boolean saving = match != null ? match.categoryId() == null : savingRows.contains(c.index());
             DuplicateOf duplicateOf = duplicateId == null ? null : duplicateOf(storedById.get(duplicateId));
+            // E40: the direction if the row counts as Sparen, from its own account (a new account is everyday)
+            BankAccount own = accountOf(c, sources, accountsById);
+            boolean withdrawal = SavingFlow.withdrawalOfRow(c.line().row().amount().signum() > 0,
+                    own == null ? SavingFlow.Side.AVAILABLE : SavingFlow.side(own.getRole(), false));
             entries.put(c.line().number(), entry(c, status, null, suggestion, transfer,
-                    transferPeer(transfer, candidates, storedById, sources), match, autoEntry, duplicateOf, saving));
+                    transferPeer(transfer, candidates, storedById, sources), match, autoEntry, duplicateOf, saving,
+                    withdrawal));
         }
         List<Entry> ordered = file.lines().stream()
                 .map(line -> line.row() == null ? Entry.skipped(line.number(), line.skipReason())
@@ -497,7 +505,7 @@ public class ImportService {
 
     private static Entry entry(Candidate c, Status status, String reason, Suggestion suggestion,
             ImportMatcher.Transfer transfer, ImportPreviewResponse.TransferPeer transferPeer, Planned match,
-            Long autoEntry, DuplicateOf duplicateOf, boolean saving) {
+            Long autoEntry, DuplicateOf duplicateOf, boolean saving, boolean withdrawal) {
         BankTransaction row = c.line().row();
         return new Entry(c.line().number(), status, reason, c.fingerprint(), c.source(), row.bookingDate(), row.amount(),
                 c.description(), c.counterparty(), c.bankCategory(), CategorySuggester.key(c.text()),
@@ -507,7 +515,7 @@ public class ImportService {
                 match == null ? null
                         : new Replaces(match.itemId(), match.date(), match.description(), match.amount().abs(),
                                 match.categoryId(), autoEntry),
-                duplicateOf, details(row), saving);
+                duplicateOf, details(row), saving, withdrawal);
     }
 
     // Issue #119: the fields of the bank for the details of a row; the purpose with its whitespace joined, at most 500
@@ -695,15 +703,18 @@ public class ImportService {
                     row.description().trim(), row.date(), c.category(), accounts.get(row.source()),
                     Boolean.TRUE.equals(row.transfer()) || row.isSaving());
             transaction.markImported(batch, row.fingerprint(), blankToNull(row.counterparty()),
-                    blankToNull(row.bankCategory()));
+                    blankToNull(row.counterpartyIban()), blankToNull(row.bankCategory()));
             // P1, decision 67: the kind Sparen
             transaction.markSaving(row.isSaving());
+            // E40: the direction chosen in the import; without one the accounts decide (R49)
+            transaction.setSavingWithdrawal(row.withdrawal());
             created.add(transaction);
             if (c.peer() != null && !c.peer().isTransfer()) {
                 c.peer().makeTransfer(batch);
             }
         }
         transactionRepository.saveAll(created);
+        linkCounterparts(checked, created);
         Map<Integer, PlannedItem> createdSeries = new HashMap<>();
         int replacedAuto = 0;
         for (int i = 0; i < checked.size(); i++) {
@@ -735,6 +746,35 @@ public class ImportService {
                         t.getAmount(), t.getAccount().getName()))
                 .toList();
         return new ImportResultResponse(ImportBatchResponse.from(batch), created.size(), skipped, replacedAuto, missing);
+    }
+
+    /**
+     * Ticket #238 (decision 124): a transfer and its counterpart point to each other for display only, the stored one
+     * (transferPeerId) or a row of the same file (transferPeerFingerprint, when that row is taken over as a transfer
+     * too). A stored side that already has a pair of 27f3 or a counterpart keeps it.
+     */
+    private static void linkCounterparts(List<Checked> checked, List<Transaction> created) {
+        Map<String, Transaction> byFingerprint = new HashMap<>();
+        for (Transaction transaction : created) {
+            byFingerprint.put(transaction.getFingerprint(), transaction);
+        }
+        for (int i = 0; i < checked.size(); i++) {
+            Transaction transaction = created.get(i);
+            if (!transaction.isTransfer()) {
+                continue;
+            }
+            Checked c = checked.get(i);
+            Transaction other = c.peer() != null ? c.peer()
+                    : c.row().transferPeerFingerprint() == null ? null
+                    : byFingerprint.get(c.row().transferPeerFingerprint());
+            if (other == null || other == transaction || !other.isTransfer()) {
+                continue;
+            }
+            transaction.setTransferCounterpart(other);
+            if (other.getTransferPeer() == null && other.getTransferCounterpart() == null) {
+                other.setTransferCounterpart(transaction);
+            }
+        }
     }
 
     // R31: the monthly item of a new series; decision 67: a saving item without category

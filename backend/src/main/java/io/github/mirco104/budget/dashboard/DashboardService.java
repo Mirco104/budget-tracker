@@ -27,15 +27,45 @@ public class DashboardService {
 
     private final CategoryService categoryService;
     private final TransactionRepository transactionRepository;
+    private final io.github.mirco104.budget.reserve.ReserveRateRepository rateRepository;
+    private final io.github.mirco104.budget.transaction.SavingService savingService;
     private final PlanService planService;
     private final TermService termService;
     private final CurrentUser currentUser;
     private final Clock clock;
     private final DashboardCalculator calculator = new DashboardCalculator();
 
+    private final io.github.mirco104.budget.reserve.PotOpeningRepository openingRepository;
+
+    /** Decision E41: a reserve on a savings account counts as a pot from the month of its take-over on. */
+    /**
+     * P8, decision E42: what a saving goal paid of an expense. Before its take-over (E41) the whole expense, after it
+     * what the silent transfers took out of the goal.
+     */
+    private BigDecimal goalCovered(io.github.mirco104.budget.transaction.Transaction t) {
+        java.util.Optional<io.github.mirco104.budget.reserve.PotOpening> opening =
+                openingRepository.findByOwnerAndPot(currentUser.get(), "G:" + t.getSavingGoal().getId());
+        boolean newer = opening.isPresent() && t.getId() > java.util.Objects.requireNonNullElse(
+                opening.get().getLastTransactionId(), 0L);
+        return newer ? transactionRepository.coveredFromGoal(t) : t.getAmount().negate();
+    }
+
+    private boolean accountOpened(io.github.mirco104.budget.plan.PlannedItem item, YearMonth month) {
+        return item.getReserveMode() == io.github.mirco104.budget.plan.ReserveMode.ACCOUNT
+                && openingRepository.findByOwnerAndPot(currentUser.get(), "R:" + item.getItemKey())
+                        .map(o -> !month.isBefore(YearMonth.from(o.getOpenedOn())))
+                        .orElse(false);
+    }
+
     public DashboardService(
             CategoryService categoryService, TransactionRepository transactionRepository, PlanService planService,
-            TermService termService, CurrentUser currentUser, Clock clock) {
+            TermService termService, CurrentUser currentUser, Clock clock,
+            io.github.mirco104.budget.transaction.SavingService savingService,
+            io.github.mirco104.budget.reserve.ReserveRateRepository rateRepository,
+            io.github.mirco104.budget.reserve.PotOpeningRepository openingRepository) {
+        this.openingRepository = openingRepository;
+        this.savingService = savingService;
+        this.rateRepository = rateRepository;
         this.categoryService = categoryService;
         this.transactionRepository = transactionRepository;
         this.planService = planService;
@@ -68,6 +98,7 @@ public class DashboardService {
         List<io.github.mirco104.budget.plan.PlannedItem> rare = items.stream()
                 .filter(item -> item.getRhythmUnit() == io.github.mirco104.budget.plan.RhythmUnit.MONTH
                         && item.getRhythmCount() > 1 && !item.isSaving() && item.getAmount().signum() < 0
+                        && item.getReserveMode() != io.github.mirco104.budget.plan.ReserveMode.NONE
                         && PlanCalculator.validIn(item.data(), month))
                 .toList();
         java.util.Set<java.util.UUID> rareKeys = new java.util.HashSet<>();
@@ -89,6 +120,7 @@ public class DashboardService {
         Map<java.util.UUID, BigDecimal> paid = new HashMap<>();
         java.util.Set<Long> excluded = new java.util.HashSet<>();
         BigDecimal fromGoals = BigDecimal.ZERO;
+        List<TransactionData> restOfGoals = new ArrayList<>();
         for (io.github.mirco104.budget.transaction.Transaction t : bookings) {
             java.util.UUID key = potOf.get(t.getId());
             if (key != null && t.getAmount().signum() < 0) {
@@ -96,13 +128,19 @@ public class DashboardService {
                 excluded.add(t.getId());
             } else if (t.getSavingGoal() != null) {
                 excluded.add(t.getId());
-                fromGoals = fromGoals.add(t.getAmount().negate());
+                BigDecimal covered = goalCovered(t);
+                fromGoals = fromGoals.add(covered);
+                // Decision E42: what the goal did not cover counts in the budget
+                BigDecimal rest = t.getAmount().add(covered);
+                if (rest.signum() < 0) {
+                    restOfGoals.add(new TransactionData(calculationId(t), rest, t.getDate(), false));
+                }
             }
         }
 
         List<ReserveCalculator.Pot> pots = new ArrayList<>();
         Set<Long> fix = bookings.isEmpty() ? Set.of() : termService.fixIds(month.atDay(1), month.atEndOfMonth());
-        List<TransactionData> entries = new ArrayList<>();
+        List<TransactionData> entries = new ArrayList<>(restOfGoals);
         for (io.github.mirco104.budget.transaction.Transaction t : bookings) {
             if (!excluded.contains(t.getId())) {
                 entries.add(new TransactionData(calculationId(t), t.getAmount(), t.getDate(),
@@ -110,12 +148,43 @@ public class DashboardService {
             }
         }
         for (io.github.mirco104.budget.plan.PlannedItem item : rare) {
-            ReserveCalculator.Pot pot = ReserveCalculator.pot(
-                    new ReserveCalculator.PotItem(item.getId(), item.getName(),
-                            item.getCategory().getCalculationCategory().getId(),
-                            item.getAmount().abs(), item.getRhythmCount(), item.schedule(),
-                            firstMonth.get(item.getItemKey())),
-                    month, paid.getOrDefault(item.getItemKey(), BigDecimal.ZERO), null);
+            ReserveCalculator.PotItem potItem = new ReserveCalculator.PotItem(item.getId(), item.getName(),
+                    item.getCategory().getCalculationCategory().getId(),
+                    item.getAmount().abs(), item.getRhythmCount(), item.schedule(),
+                    firstMonth.get(item.getItemKey()));
+            BigDecimal paidInMonth = paid.getOrDefault(item.getItemKey(), BigDecimal.ZERO);
+            ReserveCalculator.Pot pot;
+            if (item.getReserveMode() == io.github.mirco104.budget.plan.ReserveMode.IN_APP) {
+                // R52, R53: the stand comes from the rates, the silent transfers and other transfers (E33)
+                LocalDate start = month.atDay(1);
+                LocalDate end = month.atEndOfMonth();
+                BigDecimal silentOut = transactionRepository.sumSilentOut(currentUser.get(), item.getItemKey(), start, end);
+                BigDecimal standEnd = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
+                        LocalDate.of(1900, 1, 1), end);
+                BigDecimal rate = rateRepository.findByOwnerAndItemKey(currentUser.get(), item.getItemKey()).stream()
+                        .filter(r -> YearMonth.from(r.getRateMonth()).equals(month) && r.getTransaction() != null)
+                        .map(r -> r.getTransaction().getAmount().abs())
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                pot = ReserveCalculator.fromBookings(potItem, month, paidInMonth, rate, standEnd.add(silentOut),
+                        silentOut);
+            } else if (accountOpened(item, month)) {
+                // Decision E41: on a savings account the stand comes only from transfers into and out of the pot; the
+                // budget counts the monthly share of the plan; the silent transfers say what the pot paid (R53)
+                LocalDate start = month.atDay(1);
+                LocalDate end = month.atEndOfMonth();
+                BigDecimal silentOut = transactionRepository.sumSilentOut(currentUser.get(), item.getItemKey(), start, end);
+                BigDecimal standEnd = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
+                        LocalDate.of(1900, 1, 1), end);
+                pot = ReserveCalculator.fromBookings(potItem, month, paidInMonth,
+                        PlanCalculator.monthlyShare(item.getAmount(), item.getRhythmUnit(), item.getRhythmCount()).abs(),
+                        standEnd.add(silentOut), silentOut);
+            } else {
+                // R51 (E28): before the take-over (and in the months before it) transfers into and out of the reserve
+                // since the start of its cycle add to the calculation of P8
+                BigDecimal moved = transactionRepository.movedIntoReserve(currentUser.get(), item.getItemKey(),
+                        ReserveCalculator.cycleStart(potItem, month).atDay(1), month.atEndOfMonth());
+                pot = ReserveCalculator.pot(potItem, month, paidInMonth, null, moved);
+            }
             pots.add(pot);
             entries.add(new TransactionData(pot.categoryId(), pot.monthly().negate(), month.atDay(1), true));
             if (pot.shortfall().signum() > 0) {
@@ -158,10 +227,15 @@ public class DashboardService {
                         saved.getOrDefault(item.getItemKey(), BigDecimal.ZERO).setScale(2, java.math.RoundingMode.HALF_UP)))
                 .toList();
         // P1: what was saved in the month, the bookings of the kind Sparen from everyday accounts
-        BigDecimal actual = transactionRepository.findSavingBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth())
-                .stream().map(t -> t.getAmount().negate()).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new DashboardResponse.SavingCard(plan.saving(), plan.savingRate(), items,
-                actual.setScale(2, java.math.RoundingMode.HALF_UP));
+        // R54: split into Vermögensaufbau (without a pot) and Rücklagen und Sparziele
+        List<io.github.mirco104.budget.transaction.SavingService.Saved> all =
+                savingService.savedBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth());
+        BigDecimal pots = all.stream().filter(s -> s.pot()).map(s -> s.amount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal actual = all.stream().map(s -> s.amount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
+        return new DashboardResponse.SavingCard(plan.saving(), plan.savingRate(), items, actual,
+                actual.subtract(pots), pots);
     }
 
     // P5: the terms of the month that are still expected or missed

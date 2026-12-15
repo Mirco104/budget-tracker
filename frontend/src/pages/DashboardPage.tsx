@@ -184,10 +184,10 @@ function DashboardContent({
           </p>
           {data.fromReserves != null && (
             <p className="breakdown">
-              <span>davon aus Rücklagen bezahlt {formatEuro(data.fromReserves)}</span>{' '}
+              <span>davon aus Rücklagen und Sparzielen bezahlt {formatEuro(data.fromReserves)}</span>{' '}
               <InfoTip label="Warum zählt das Budget weniger?">
-                Die Budgets zählen für eine Zahlung aus der Rücklage nur die Monatsrate, die Ausgaben oben die ganze
-                Zahlung.
+                Die Budgets zählen für eine Zahlung aus der Rücklage nur die Monatsrate und für eine Zahlung aus einem
+                Sparziel nur, was das Sparziel nicht gedeckt hat; die Ausgaben oben zählen die ganze Zahlung.
               </InfoTip>
             </p>
           )}
@@ -318,6 +318,23 @@ function SavingCard({
       </button>
       {open && (
         <div className="summary-body">
+          {/* R54: Sparen split into Vermögensaufbau and the pots */}
+          {saving.pots !== undefined && saving.pots !== 0 && (
+            <ul className="budget-list" aria-label="Aufteilung">
+              <li className="budget-item">
+                <div className="budget-head">
+                  <span className="budget-name">Vermögensaufbau</span>
+                  <span className="budget-amount saving">{formatEuro(saving.wealth ?? actual - saving.pots)}</span>
+                </div>
+              </li>
+              <li className="budget-item">
+                <div className="budget-head">
+                  <span className="budget-name">Rücklagen und Sparziele</span>
+                  <span className="budget-amount saving">{formatEuro(saving.pots)}</span>
+                </div>
+              </li>
+            </ul>
+          )}
           {saving.items.length === 0 ? (
             <p className="hint">Noch keine Sparposten in der Planung.</p>
           ) : (
@@ -454,7 +471,7 @@ function CategoryBookings({
             {entry.fix && <span className="badge">fix</span>}
             {/* 27f4 (decision 60): the payment itself says where its money came from */}
             {entry.reserveItemKey && <span className="badge">aus Rücklage</span>}
-            {entry.savingGoalId != null && <span className="badge">aus Sparziel</span>}
+            {entry.savingGoalId != null && <span className="badge">gedeckt aus Sparziel</span>}
           </span>
           <span className={`booking-amount${entry.amount < 0 ? '' : ' positive'}`}>{formatEuro(entry.amount)}</span>
           </button>
@@ -484,7 +501,9 @@ function ReserveRow({ pot, onOpen }: { pot: ReservePot; onOpen: () => void }) {
           <span className="tx-meta">
             zurückgelegt für {formatEuro(pot.amount)} {rhythmLabel('MONTH', pot.months)}
             {due}
-            {paid && ` · Zahlung ${formatEuro(pot.paid)} aus der Rücklage`}
+            {/* R54: a payment the reserve covers in full counts no further and is no warning */}
+            {paid && !short && ` · gedeckt aus Rücklage ${pot.name}`}
+            {paid && short && ` · Zahlung ${formatEuro(pot.paid)} aus der Rücklage`}
             {short && ` · ${formatEuro(pot.shortfall)} fehlten darin`}
           </span>
         </span>

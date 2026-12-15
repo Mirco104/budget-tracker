@@ -10,7 +10,8 @@ import {
 import { errorText } from '../api/client'
 import { formatEuro, formatMonth } from '../format'
 import { ROUTES } from '../router'
-import { goalOrFirst } from './goalChoice'
+import { closingAccountId, goalOrFirst } from './goalChoice'
+import { ClosingAccountSelect } from './ClosingAccountSelect'
 import { SavingGoalSelect } from './SavingGoalSelect'
 import { Icon } from './ui/Icon'
 
@@ -213,12 +214,17 @@ function MonthClosingItem({ month, amount, onError }: { month: string; amount: n
   const goals = useSavingGoals().data ?? []
   const close = useCloseMonth()
   const [goalId, setGoalId] = useState('')
+  const [accountId, setAccountId] = useState('')
   const chosen = goalOrFirst(goalId, goals)
 
   async function submit(savingGoalId: number | null) {
     onError(null)
     try {
-      await close.mutateAsync({ month, savingGoalId })
+      await close.mutateAsync({
+        month,
+        savingGoalId,
+        accountId: savingGoalId === null ? null : closingAccountId(chosen, goals, accountId),
+      })
     } catch (e) {
       onError(errorText(e, 'Der Monat konnte nicht abgeschlossen werden.'))
     }
@@ -229,6 +235,7 @@ function MonthClosingItem({ month, amount, onError }: { month: string; amount: n
       <p>{formatEuro(amount)} sind übrig geblieben. Soll es auf ein Sparziel gerechnet werden?</p>
       <div className="bell-actions">
         <SavingGoalSelect value={chosen} onChange={setGoalId} />
+        <ClosingAccountSelect goalId={chosen} goals={goals} value={accountId} onChange={setAccountId} />
         {chosen !== '' && (
           <button type="button" className="primary" disabled={close.isPending} onClick={() => void submit(Number(chosen))}>
             Zuordnen

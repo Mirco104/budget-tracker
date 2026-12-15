@@ -2,11 +2,31 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
-## 0.10.0-alpha (unveröffentlicht)
+## 0.10.0-alpha (15.12.2026)
+
+### Neu
+
+- **Drei Buchungsarten:** Der Buchungsdialog hat oben in jeder Stufe die Arten Ausgabe, Einnahme und Umbuchung. Umbuchung und Sparen stehen nicht mehr im Feld Kategorie.
+- **Sparen als Richtung:** Eine Umbuchung hat den Haken „Zählt als Sparen“. Die App setzt ihn selbst, wenn Geld vom Alltagskonto auf ein Spar- oder Depotkonto wandert oder zurück. Ist er gesetzt, wählst du darunter „Sparen“ oder „Entsparen“; die App wählt auch das vor (Geld zurück aufs Alltagskonto ist Entsparen und mindert das Gesparte des Monats). Sparen kann eine Kategorie haben, zählt aber trotzdem nicht als Ausgabe.
+- **Spartöpfe:** Eine Umbuchung kann in eine Rücklage oder ein Sparziel buchen („In Spartopf“) oder aus einem („Aus Spartopf“), auch auf demselben Konto, dann ohne Kontobewegung.
+- **Stand der Spartöpfe:** Umbuchungen in eine Rücklage oder ein Sparziel erhöhen ihren Stand, Umbuchungen aus ihnen senken ihn; das sieht man bei den Rücklagen, den Sparzielen und auf *Konten*.
+- **Karte Sparen aufgeteilt:** Fließt im Monat Geld in einen Spartopf oder aus einem, zeigt die aufgeklappte Karte Sparen „Vermögensaufbau“ und „Rücklagen und Sparziele“ getrennt.
+- **Jeden Monat zurücklegen:** Ein seltener Ausgabe-Posten (z. B. jährlich) fragt jetzt „Jeden Monat … zurücklegen?“: „Ja, das Geld bleibt auf dem Konto“ (Vorgabe), „Ja, ich überweise es aufs <Sparkonto>“ oder „Nein, ich zahle es auf einmal“. Bleibt das Geld auf dem Konto, bucht die App jeden Monatsersten automatisch eine Rate in die Rücklage (Umbuchung ohne Kontobewegung) und bei der Zahlung still eine Umbuchung aus ihr. Auch vergangene Monate seit „Gilt ab“ werden so nachgebucht; eine gelöschte Rate kommt nicht wieder.
+- **Monatsabschluss ins Sparziel:** „Übrig einem Sparziel zuordnen“ bucht jetzt eine Umbuchung „Übrig <Monat>“ ohne Kontobewegung in das Sparziel, auf dessen Konto (ohne Konto wählst du es). „Rückgängig“ nimmt sie wieder heraus.
+- **Import, Spalte „Art“:** Ob eine Zeile Ausgabe, Einnahme oder Umbuchung ist, wählst du in einer eigenen Spalte; bei einer Umbuchung steht dort der Haken „Zählt als Sparen“ mit der Auswahl Sparen oder Entsparen statt der Kategorie.
+- **Sparziele und Rücklagen als Spartöpfe:** Der Stand eines Sparziels und einer Rücklage auf dem Sparkonto kommt jetzt nur noch aus Umbuchungen. Beim ersten Öffnen übernimmt die App den bisherigen Stand als Umbuchung „Anfangsstand …“; Sparraten eines Sparziels landen danach in seinem Topf, und eine Zahlung verbraucht die Rücklage still.
+- **Ausgabe aus einem Sparziel:** Eine Ausgabe hat das Feld „Aus Sparziel“. Das Sparziel bezahlt still, was es hat (Umbuchung „Aus Sparziel …“); im Budget zählt nur der Rest, in den Ausgaben des Monats die ganze Zahlung.
+- **Geplante Sparrate:** Eine Umbuchung, die als Sparen zählt, kann jetzt eine offene Sparrate aus der Planung erfüllen, auch wenn sie ein paar Tage zu spät kommt. Die Sparrate gilt dann als erledigt.
+- **Geplante Ausgabe:** Statt des Hakens „aus Rücklage / Ersparnissen bezahlen“ wählt eine Ausgabe jetzt, welche geplante Ausgabe sie ist; die passende ist schon vorgewählt. Hat der Posten eine Rücklage, zahlt sie still mit; die Budgetzeile sagt dann „gedeckt aus Rücklage …“ und warnt nicht. Geld aus einem Sparziel nimmst du mit einer Umbuchung „Aus Spartopf“.
+- **Umbuchung von außerhalb der App:** Bei einer neuen Umbuchung und bei Sparen kannst du jetzt auch bei „Von Konto“ „nicht in der App“ wählen, etwa wenn dir jemand von einem Konto Geld schickt, das du nicht in der App führst. Gebucht wird dann nur der Eingang auf deinem Konto. Beide Seiten außerhalb der App geht nicht: „Auf Konto“ bietet dann nur deine Konten an. Den Schalter Ausgabe / Einnahme zeigt eine neue Umbuchung nicht mehr, weil die Richtung aus den beiden Konten folgt; ein Satz unter „Auf Konto“ sagt, was gebucht wird.
+- **Gegenbuchung ansehen:** Eine Umbuchung zeigt im Buchungsdialog ihre Gegenbuchung mit Konto, Datum und Betrag; ein Klick öffnet sie. Das gilt für Umbuchungen, die du mit beiden Konten eingetragen hast, und ab jetzt auch für importierte: Liegt die andere Seite schon in der App oder kommt sie mit derselben Datei, verweisen beide aufeinander, bleiben aber einzeln änderbar. Liegt die andere Seite nicht in der App, nennt der Dialog Name und IBAN des Gegenkontos, soweit die Bank sie liefert.
 
 ### Änderungen
 
 - Wechselst du während eines offenen Imports die Stufe, beginnt der Import für dieselbe Datei neu bei Schritt 1 und sagt das; vorher standen alle Zeilen auf „Wird nicht übernommen“.
+- **Auswertung bis zum laufenden Monat:** Ein eigener Zeitraum darf jetzt bis zum aktuellen Monat reichen; ein Hinweis sagt, dass seine Zahlen noch vorläufig sind. Vorher lud die Seite lange und zeigte dann nur einen Fehler. Lehnt die App eine Anfrage ab, zeigt sie den Grund jetzt sofort, statt es mehrmals erneut zu versuchen.
+- **Sparquote in der Auswertung:** Rückblick sowie Plan und Ist zählen beim Sparen nur noch den Vermögensaufbau, nicht das Geld in Rücklagen und Sparzielen.
+- **Import nennt deine Stufe:** In Stufe 1 und 2 sagt der erste Schritt des Imports jetzt, auf welcher Tracking-Stufe du bist und was das für den Import heißt. Hat die Datei in Stufe 1 keine regelmäßigen Buchungen, sagt die Zusammenfassung das, statt auf „Zurück“ zu verweisen.
 
 ## 0.9.1-alpha (14.12.2026)
 

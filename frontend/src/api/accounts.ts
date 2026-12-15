@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
-import type { AccountGroup, BalanceLine, LowerLimitMode, ReconcileResult, ReserveGroup } from './types'
+import type { AccountGroup, BalanceLine, LowerLimitMode, ReconcileResult, ReserveGroup, ReserveMode } from './types'
 
 /** Accounts by role with their app balance (P11). */
 export function useAccounts() {
@@ -31,10 +31,10 @@ export function useReconcile() {
 export function useLinkReserve() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ itemId, accountId }: { itemId: number; accountId: number | null }) =>
+    mutationFn: ({ itemId, accountId, mode }: { itemId: number; accountId: number | null; mode?: ReserveMode }) =>
       request<unknown>(`/planned-items/${itemId}/reserve-account`, {
         method: 'PUT',
-        body: JSON.stringify({ accountId }),
+        body: JSON.stringify(mode ? { accountId, mode } : { accountId }),
       }),
     onSuccess: () =>
       Promise.all(['plan', 'dashboard', 'accounts'].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),

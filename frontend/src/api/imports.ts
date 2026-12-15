@@ -69,6 +69,8 @@ export interface ImportEntry {
    * item.
    */
   saving?: boolean
+  /** E40: the preselected direction when the row counts as Sparen; true is Entsparen (R49). */
+  withdrawal?: boolean
 }
 
 export type BankCategoryStatus = 'EXISTING' | 'GUESSED' | 'NEW'
@@ -135,11 +137,16 @@ export interface ImportRequest {
     categoryId: number | null
     transfer: boolean
     transferPeerId?: number
+    /** Ticket #238: the IBAN of the other side and the fingerprint of the counterpart in the same file. */
+    counterpartyIban?: string
+    transferPeerFingerprint?: string
     replaces?: { recurringId: number; date: string }
     /** R31: the index of the new series in series whose occurrence the row replaces. */
     series?: number
     /** Decision 67: the kind Sparen, without category. */
     saving?: boolean
+    /** E40: Entsparen (true) or Sparen (false) of a saving row. */
+    withdrawal?: boolean
   }[]
   /** R31: monthly series the import creates (code review, 08.11.2026); a saving series has no category (decision 67). */
   series?: {
