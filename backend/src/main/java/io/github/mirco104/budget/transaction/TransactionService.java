@@ -110,8 +110,14 @@ public class TransactionService {
     @Transactional
     public TransactionResponse create(TransactionRequest request) {
         checkAmount(request.amount());
-        if (request.replaces() != null && Boolean.TRUE.equals(request.transfer())) {
-            throw new InvalidFieldException("replaces", "Eine Umbuchung erfüllt keinen Termin.");
+        // Decision E43: a transfer fulfils only the term of a saving item, and only as Sparen; checked before saving
+        if (request.replaces() != null && transferOf(request)) {
+            boolean savingItem = itemRepository.findByIdAndOwner(request.replaces().itemId(), currentUser.get())
+                    .map(io.github.mirco104.budget.plan.PlannedItem::isSaving).orElse(false);
+            if (!savingItem || !Boolean.TRUE.equals(request.saving()) || Boolean.TRUE.equals(request.withdrawal())) {
+                throw new InvalidFieldException("replaces",
+                        "Eine Umbuchung erfüllt nur den Termin einer Sparrate, als Sparen.");
+            }
         }
         // R48: checked before anything is saved; the same account is a transfer from one pot into another
         if (request.targetAccountId() != null && transferOf(request)
@@ -140,7 +146,10 @@ public class TransactionService {
         }
         setPots(saved, request);
         if (request.replaces() != null) {
-            termService.link(request.replaces().itemId(), request.replaces().date(), saved, "replaces");
+            // Decision E43: the term of a saving rate goes on the carrying booking of the transfer, the outflow
+            Transaction carrier = saved.isTransfer() && saved.getAmount().signum() > 0 && saved.getTransferPeer() != null
+                    ? saved.getTransferPeer() : saved;
+            termService.link(request.replaces().itemId(), request.replaces().date(), carrier, "replaces");
         }
         return TransactionResponse.from(saved, request.replaces() != null && saved.getAmount().signum() < 0);
     }
@@ -185,9 +194,19 @@ public class TransactionService {
             other.setPots(null, null, null, null);
         }
         setPots(carrier, request);
-        // R27: a transfer fulfils no term
+        // R27: a transfer fulfils no term; decision E43: except the term of a saving item, on its carrying booking
         if (transaction.isTransfer()) {
-            termRepository.findByTransaction(transaction).ifPresent(termRepository::delete);
+            boolean sparen = carrier.isSaving() && !Boolean.TRUE.equals(carrier.getSavingWithdrawal());
+            if (other != null) {
+                termRepository.findByTransaction(other).ifPresent(termRepository::delete);
+            }
+            if (request.replaces() != null || !sparen || Boolean.TRUE.equals(request.noReserve())) {
+                termRepository.findByTransaction(carrier).ifPresent(termRepository::delete);
+                termRepository.flush();
+            }
+            if (request.replaces() != null) {
+                termService.link(request.replaces().itemId(), request.replaces().date(), carrier, "replaces");
+            }
         } else {
             // Ticket #238: only a transfer shows a counterpart
             unlinkCounterpart(transaction);
