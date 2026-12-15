@@ -143,6 +143,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   )
   // R48: the pots of a transfer ('' none); R49: the tick, null until the user sets it (then the accounts decide)
   const [potFrom, setPotFrom] = useState(entry?.potFrom ?? '')
+  // Decision E42: an expense paid from a saving goal; the goal pays silently what it has
+  const [goalId, setGoalId] = useState(entry?.savingGoalId != null ? String(entry.savingGoalId) : '')
   const [potTo, setPotTo] = useState(entry?.potTo ?? '')
   const [chosenSaving, setSaving] = useState<boolean | null>(entry?.transfer ? entry.savingAmount != null : null)
   // E31: Sparen or Entsparen, null until the user chooses (then the accounts decide)
@@ -361,13 +363,13 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
     const reserve =
       kind !== 'expense'
         ? {}
-        : chosenPlanned === NONE_TERM
+        : goalId !== ''
+          ? { savingGoalId: Number(goalId) }
+          : chosenPlanned === NONE_TERM
           ? { noReserve: true }
           : chosenPlanned === null && entry?.reserveItemKey && !fulfilled
             ? { reserveItemKey: entry.reserveItemKey }
-            : chosenPlanned === null && entry?.savingGoalId
-              ? { savingGoalId: entry.savingGoalId }
-              : {}
+            : {}
     const target = !entry && !fromOutside && targetAccountId !== '' ? { targetAccountId: Number(targetAccountId) } : {}
     const pots = {
       ...(potFrom !== '' && !fromOutside ? { potFrom } : {}),
@@ -553,6 +555,19 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </label>
         )}
 
+        {!transfer && kind === 'expense' && (goals.length > 0 || goalId !== '') && (
+          <label className="field">
+            Aus Sparziel
+            <select value={goalId} onChange={(e) => setGoalId(e.target.value)}>
+              <option value="">keins</option>
+              {goals.map((goal) => (
+                <option key={goal.id} value={String(goal.id)}>
+                  {goal.name} · {formatEuro(goal.saved)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         {!transfer && bankAccounts.length > 0 && (
           <div className="field">

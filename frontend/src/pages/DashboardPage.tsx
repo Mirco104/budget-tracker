@@ -184,10 +184,10 @@ function DashboardContent({
           </p>
           {data.fromReserves != null && (
             <p className="breakdown">
-              <span>davon aus Rücklagen bezahlt {formatEuro(data.fromReserves)}</span>{' '}
+              <span>davon aus Rücklagen und Sparzielen bezahlt {formatEuro(data.fromReserves)}</span>{' '}
               <InfoTip label="Warum zählt das Budget weniger?">
-                Die Budgets zählen für eine Zahlung aus der Rücklage nur die Monatsrate, die Ausgaben oben die ganze
-                Zahlung.
+                Die Budgets zählen für eine Zahlung aus der Rücklage nur die Monatsrate und für eine Zahlung aus einem
+                Sparziel nur, was das Sparziel nicht gedeckt hat; die Ausgaben oben zählen die ganze Zahlung.
               </InfoTip>
             </p>
           )}
@@ -471,7 +471,7 @@ function CategoryBookings({
             {entry.fix && <span className="badge">fix</span>}
             {/* 27f4 (decision 60): the payment itself says where its money came from */}
             {entry.reserveItemKey && <span className="badge">aus Rücklage</span>}
-            {entry.savingGoalId != null && <span className="badge">aus Sparziel</span>}
+            {entry.savingGoalId != null && <span className="badge">gedeckt aus Sparziel</span>}
           </span>
           <span className={`booking-amount${entry.amount < 0 ? '' : ' positive'}`}>{formatEuro(entry.amount)}</span>
           </button>

@@ -134,6 +134,22 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     /** R53: the silent transfers out of a reserve that belong to an expense (both sides of the pair). */
     List<Transaction> findByPotSource(Transaction potSource);
 
+    /** Decision E42: the expenses paid from a saving goal ("Aus Sparziel"). */
+    @Query("select t from Transaction t where t.owner = :owner and t.savingGoal.id = :goalId and t.amount < 0")
+    List<Transaction> findPaidFromGoal(User owner, Long goalId);
+
+    /** Decision E42: the transfers whose carrying booking names the saving goal as a pot (into or out of it). */
+    @Query("""
+            select t from Transaction t where t.owner = :owner
+            and (t.potToGoal.id = :goalId or t.potFromGoal.id = :goalId) order by t.date, t.id""")
+    List<Transaction> findGoalFlows(User owner, Long goalId);
+
+    /** Decision E42: what the silent transfers took out of a saving goal for an expense, without sign. */
+    @Query("""
+            select coalesce(sum(abs(t.amount)), 0) from Transaction t
+            where t.potSource = :source and t.potFromGoal is not null""")
+    java.math.BigDecimal coveredFromGoal(Transaction source);
+
     /** R51: the money moved into minus out of a reserve by transfers in a period, with sign. */
     @Query("""
             select coalesce(sum(case when t.potToItemKey = :key then abs(t.amount) else -abs(t.amount) end), 0)
