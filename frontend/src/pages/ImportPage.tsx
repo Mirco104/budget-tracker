@@ -85,6 +85,15 @@ export function ImportPage() {
   // P6: automatic entries the file did not contain; the user deletes or keeps each one
   const [missing, setMissing] = useState<MissingAuto[]>([])
   const deleteTransaction = useDeleteTransaction()
+  // Ticket #242: the stage the open import was started with; when it changes the import starts again
+  const stage = me.data?.istStage
+  const [startStage, setStartStage] = useState<number | undefined>(undefined)
+  const [restarted, setRestarted] = useState(false)
+  if (preview !== null && stage !== undefined && stage !== startStage) {
+    // set while rendering (no effect), so the wizard never shows the old choices with the new stage
+    setStartStage(stage)
+    setRestarted(startStage !== undefined)
+  }
 
   // Ticket #183: a read file keeps the page mounted while the user looks at other pages; it ends with the preview
   useEffect(() => {
@@ -107,6 +116,8 @@ export function ImportPage() {
       if ((me.data && !me.data.setupDone) || isSetupOpen()) {
         addSetupImport(read)
       }
+      setStartStage(me.data?.istStage)
+      setRestarted(false)
       setPreview(read)
     } catch (e) {
       setError(errorText(e, 'Die Datei konnte nicht gelesen werden.'))
@@ -203,9 +214,14 @@ export function ImportPage() {
         </section>
       )}
 
+      {preview && restarted && (
+        <p className="hint" role="status">
+          Deine Stufe hat sich geändert, darum beginnt der Import neu.
+        </p>
+      )}
       {preview && ready && (
         <ImportWizard
-          key={preview.entries.map((entry) => entry.fingerprint ?? entry.line).join()}
+          key={`${startStage}:${preview.entries.map((entry) => entry.fingerprint ?? entry.line).join()}`}
           preview={preview}
           accounts={accounts.data}
           categories={activeCategories}

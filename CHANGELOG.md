@@ -2,6 +2,12 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.10.0-alpha (unveröffentlicht)
+
+### Änderungen
+
+- Wechselst du während eines offenen Imports die Stufe, beginnt der Import für dieselbe Datei neu bei Schritt 1 und sagt das; vorher standen alle Zeilen auf „Wird nicht übernommen“.
+
 ## 0.9.1-alpha (14.12.2026)
 
 ### Änderungen
