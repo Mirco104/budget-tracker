@@ -267,7 +267,17 @@ describe('PlanningPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Kategorie'), { target: { value: '1' } })
     // Decision 70 (ticket #163): a new item is ticked off unless the user chooses otherwise
     expect(within(dialog).getByLabelText('Eintragen')).toHaveValue('TICK')
+    // R52: a rare expense asks how its monthly share is set aside; default: it stays on the account
+    const reserve = within(dialog).getByLabelText('Jeden Monat 18,36 € zurücklegen?')
+    expect(reserve).toHaveValue('IN_APP')
+    fireEvent.change(reserve, { target: { value: 'NONE' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringMatching(/^\/api\/planned-items\/.+\/reserve-account$/),
+        expect.objectContaining({ method: 'PUT', body: JSON.stringify({ accountId: null, mode: 'NONE' }) }),
+      ),
+    )
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/planned-items')).toBe(true))
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/planned-items')

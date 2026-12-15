@@ -140,7 +140,10 @@ public record ImportRequest(
 
             // Ticket #238: the fingerprint of the counterpart in the same file; both sides then point to each other
             @Size(max = 64)
-            String transferPeerFingerprint) {
+            String transferPeerFingerprint,
+
+            // E40: Sparen (false) or Entsparen (true) of a saving row; null lets the accounts decide (R49)
+            Boolean withdrawal) {
 
         public boolean isSaving() {
             return Boolean.TRUE.equals(saving);

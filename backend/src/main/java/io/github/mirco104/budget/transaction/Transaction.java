@@ -58,6 +58,10 @@ public class Transaction {
     @Column(nullable = false)
     private boolean saving;
 
+    // E31: the chosen direction of Sparen, true = Entsparen; null follows the accounts (R49)
+    @Column(name = "saving_withdrawal")
+    private Boolean savingWithdrawal;
+
     // P6: entered by the app from the plan ("automatisch")
     @Column(nullable = false)
     private boolean auto;
@@ -72,6 +76,24 @@ public class Transaction {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "saving_goal_id")
     private io.github.mirco104.budget.goal.SavingGoal savingGoal;
+
+    // R48: the pots a transfer takes money out of and puts money into, on its carrying booking (section 27.2)
+    private java.util.UUID potFromItemKey;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pot_from_goal_id")
+    private io.github.mirco104.budget.goal.SavingGoal potFromGoal;
+
+    private java.util.UUID potToItemKey;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pot_to_goal_id")
+    private io.github.mirco104.budget.goal.SavingGoal potToGoal;
+
+    // R53: the expense a silent transfer out of a reserve belongs to
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pot_source_id")
+    private Transaction potSource;
 
     // R30: set for a transaction from an import; the fingerprint keeps a row from being imported twice
     @ManyToOne(fetch = FetchType.LAZY)
@@ -128,7 +150,8 @@ public class Transaction {
         this.amount = amount;
         this.description = description;
         this.date = date;
-        this.category = transfer ? null : category;
+        // R50: a transfer keeps a category only when it counts as Sparen
+        this.category = transfer && !saving ? null : category;
         this.transfer = transfer;
         this.account = account;
     }
@@ -262,6 +285,64 @@ public class Transaction {
 
     public void markSaving(boolean saving) {
         this.saving = saving && transfer;
+        if (!this.saving) {
+            this.savingWithdrawal = null;
+        }
+    }
+
+    /** E31: the chosen direction, true = Entsparen, null when it follows the accounts. */
+    public Boolean getSavingWithdrawal() {
+        return savingWithdrawal;
+    }
+
+    public void setSavingWithdrawal(Boolean withdrawal) {
+        this.savingWithdrawal = saving ? withdrawal : null;
+    }
+
+    /** R50: a transfer that counts as Sparen may have a category, which only groups it; any other transfer has none. */
+    public void setSavingCategory(Category category) {
+        this.category = saving ? category : transfer ? null : this.category;
+    }
+
+    /** R48: the pots of a transfer; a pot is a reserve (item key) or a saving goal, never both on one side. */
+    public void setPots(java.util.UUID fromItemKey, io.github.mirco104.budget.goal.SavingGoal fromGoal,
+            java.util.UUID toItemKey, io.github.mirco104.budget.goal.SavingGoal toGoal) {
+        this.potFromItemKey = fromItemKey;
+        this.potFromGoal = fromGoal;
+        this.potToItemKey = toItemKey;
+        this.potToGoal = toGoal;
+    }
+
+    public java.util.UUID getPotFromItemKey() {
+        return potFromItemKey;
+    }
+
+    public io.github.mirco104.budget.goal.SavingGoal getPotFromGoal() {
+        return potFromGoal;
+    }
+
+    public java.util.UUID getPotToItemKey() {
+        return potToItemKey;
+    }
+
+    public io.github.mirco104.budget.goal.SavingGoal getPotToGoal() {
+        return potToGoal;
+    }
+
+    public boolean hasPotFrom() {
+        return potFromItemKey != null || potFromGoal != null;
+    }
+
+    public boolean hasPotTo() {
+        return potToItemKey != null || potToGoal != null;
+    }
+
+    public Transaction getPotSource() {
+        return potSource;
+    }
+
+    public void setPotSource(Transaction potSource) {
+        this.potSource = potSource;
     }
 
     /** 27f3: the other side of a transfer pair, null for a single booking. */

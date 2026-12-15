@@ -59,6 +59,19 @@ public class TermController {
         return termService.terms(from, to).stream().map(TermResponse::from).toList();
     }
 
+    /** R53 (E37): the term a new expense with these values would fulfil; 204 without one. */
+    @GetMapping("/match")
+    public org.springframework.http.ResponseEntity<TermResponse> match(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam BigDecimal amount,
+            @RequestParam(required = false) String description,
+            @RequestParam(required = false) Long categoryId) {
+        return termService.matchFor(date, amount, description == null ? "" : description, categoryId)
+                .map(TermResponse::from)
+                .map(org.springframework.http.ResponseEntity::ok)
+                .orElseGet(() -> org.springframework.http.ResponseEntity.noContent().build());
+    }
+
     @PostMapping("/paid")
     @ResponseStatus(HttpStatus.CREATED)
     public TransactionResponse pay(@Valid @RequestBody PayRequest request) {

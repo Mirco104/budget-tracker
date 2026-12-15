@@ -139,6 +139,16 @@ describe('DashboardPage', () => {
     expect(screen.queryByText(/Nicht verplant/)).not.toBeInTheDocument()
   })
 
+  // R54: the open Sparen card splits into Vermögensaufbau and the pots
+  it('splits Sparen into Vermögensaufbau and Rücklagen und Sparziele', async () => {
+    renderPage({ ...dashboard, saving: { ...dashboard.saving!, actual: 250, wealth: 100, pots: 150 } })
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Sparen/ }))
+    const split = screen.getByRole('list', { name: 'Aufteilung' })
+    expect(split).toHaveTextContent('Vermögensaufbau100,00 €')
+    expect(split).toHaveTextContent('Rücklagen und Sparziele150,00 €')
+  })
+
   // US27: booking also starts on the overview, with the last used categories of the month
   it('opens the booking dialog with "+ Buchung" and the round button', async () => {
     renderPage()
@@ -278,7 +288,7 @@ describe('DashboardPage', () => {
     const head = await screen.findByRole('button', { name: /^Ausgaben/ })
     expect(head).toHaveAttribute('aria-expanded', 'true')
     expect(within(tile('Ausgaben')).getByText('Wohnen')).toBeInTheDocument()
-    expect(tile('Ausgaben')).toHaveTextContent('davon aus Rücklagen bezahlt 1.100,00 €')
+    expect(tile('Ausgaben')).toHaveTextContent('davon aus Rücklagen und Sparzielen bezahlt 1.100,00 €')
     expect(within(tile('Ausgaben')).getByRole('link', { name: /Alle Buchungen im Oktober/ })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Budget' })).not.toBeInTheDocument()
 
@@ -296,6 +306,20 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('Notgroschen')).not.toBeInTheDocument()
     fireEvent.click(head)
     expect(within(tile('Sparen')).getByText('Notgroschen')).toBeInTheDocument()
+  })
+
+  // R54: a payment the reserve covers in full says so and is no warning
+  it('says gedeckt aus Rücklage when the pot covers the payment', async () => {
+    const pot = {
+      itemId: 5, name: 'Kfz-Versicherung', categoryId: 1, amount: 1200, monthly: 100, balance: 1200, due: true,
+      nextDue: '2026-10-15', paid: 1200, fromPot: 1200, shortfall: 0, months: 12,
+    }
+    renderPage({ ...dashboard, reserves: [pot] })
+    await screen.findByRole('button', { name: /^Einnahmen/ })
+    fireEvent.click(within(item('Wohnen')).getByRole('button'))
+    const row = (await screen.findByText(/^Rücklage Kfz-Versicherung/)).closest('li') as HTMLElement
+    expect(row).toHaveTextContent('gedeckt aus Rücklage Kfz-Versicherung')
+    expect(row).not.toHaveClass('short')
   })
 
   it('shows in orange what was missing in the pot', async () => {

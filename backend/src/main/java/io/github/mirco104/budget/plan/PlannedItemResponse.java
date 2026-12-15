@@ -32,7 +32,9 @@ public record PlannedItemResponse(
         BigDecimal monthlyShare,
         Long savingGoalId,
         String savingGoalName,
-        Long reserveAccountId) {
+        Long reserveAccountId,
+        // R52: IN_APP, ACCOUNT or NONE for a rare expense item, else null
+        ReserveMode reserveMode) {
 
     static PlannedItemResponse from(PlannedItem item) {
         return new PlannedItemResponse(
@@ -57,6 +59,7 @@ public record PlannedItemResponse(
                 PlanCalculator.monthlyShare(item.getAmount(), item.getRhythmUnit(), item.getRhythmCount()),
                 item.getSavingGoal() == null ? null : item.getSavingGoal().getId(),
                 item.getSavingGoal() == null ? null : item.getSavingGoal().getName(),
-                item.getReserveAccount() == null ? null : item.getReserveAccount().getId());
+                item.getReserveAccount() == null ? null : item.getReserveAccount().getId(),
+                item.getReserveMode());
     }
 }

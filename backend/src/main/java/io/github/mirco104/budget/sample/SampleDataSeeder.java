@@ -231,7 +231,7 @@ public class SampleDataSeeder implements ApplicationRunner {
         void book(long cents, String description, LocalDate date, String category) {
             transactionService.create(
                     new TransactionRequest(BigDecimal.valueOf(cents, 2), description, date, id(category), null, null, null,
-                            null, null, null, null, null));
+                            null, null, null, null, null, null, null, null));
         }
 
         /** An automatic item with a month rhythm (decision 51); its terms up to October 2026 become bookings. */
@@ -258,7 +258,7 @@ public class SampleDataSeeder implements ApplicationRunner {
             itemRepository.findAllOf(currentOwner()).stream()
                     .filter(item -> item.getName().equals(itemName))
                     .findFirst()
-                    .ifPresent(item -> planService.linkReserve(item.getId(), account.getId()));
+                    .ifPresent(item -> planService.linkReserve(item.getId(), account.getId(), null));
         }
 
         private io.github.mirco104.budget.bankaccount.BankStatement statement(

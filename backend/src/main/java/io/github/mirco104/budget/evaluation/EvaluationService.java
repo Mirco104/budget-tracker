@@ -45,6 +45,7 @@ public class EvaluationService {
     static final String WITHOUT_COUNTERPARTY = "Ohne Gegenseite";
 
     private final TransactionRepository transactionRepository;
+    private final io.github.mirco104.budget.transaction.SavingService savingService;
     private final CategoryRepository categoryRepository;
     private final TermService termService;
     private final PlanService planService;
@@ -56,7 +57,9 @@ public class EvaluationService {
     public EvaluationService(
             TransactionRepository transactionRepository, CategoryRepository categoryRepository,
             TermService termService, PlanService planService, DashboardService dashboardService,
-            AccountOverviewService accountOverviewService, CurrentUser currentUser, Clock clock) {
+            AccountOverviewService accountOverviewService, CurrentUser currentUser, Clock clock,
+            io.github.mirco104.budget.transaction.SavingService savingService) {
+        this.savingService = savingService;
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
         this.termService = termService;
@@ -112,8 +115,10 @@ public class EvaluationService {
         LocalDate start = queryFrom.atDay(1);
         LocalDate end = period.to().atEndOfMonth();
         List<Booking> bookings = bookings(transactionRepository.findCountedBetween(user, start, end), start, end);
-        List<Saved> savings = transactionRepository.findSavingBetween(user, start, end).stream()
-                .map(t -> new Saved(t.getDate(), t.getAmount().negate()))
+        // R49: Sparen netto, Entsparen negative; R54 (E38): only Vermögensaufbau, without the pots
+        List<Saved> savings = savingService.savedBetween(user, start, end).stream()
+                .filter(s -> !s.pot())
+                .map(s -> new Saved(s.date(), s.amount()))
                 .toList();
 
         // R36 (stage 2 only): 0 without a balance or when more was spent than expected
