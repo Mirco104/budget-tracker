@@ -29,7 +29,7 @@ let terms: Term[] = []
 // R53 (E37): the term the backend finds for the values of a new expense
 let matched: Term | null = null
 // Ticket #145: the saving goals, one may lie on an account
-const goals: unknown = []
+let goals: unknown = []
 const kfz = {
   id: 9, itemKey: 'kfz-key', name: 'Kfz-Versicherung', amount: -1200, rhythmUnit: 'MONTH', rhythmCount: 12,
   group: 'FIXED', reserveAccountId: 4,
@@ -186,6 +186,26 @@ describe('BookingDialog', () => {
 
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(sent(fetchMock, 'POST')?.body).toMatchObject({ accountId: 2 })
+  })
+
+  // Decision E42: an expense may be paid from a saving goal
+  it('pays an expense from the chosen saving goal', async () => {
+    goals = [{ id: 7, name: 'Urlaub', targetAmount: null, targetDate: null, saved: 300, monthly: 0, accountId: null }]
+    try {
+      const { fetchMock, onDone } = renderDialog()
+      const goal = await screen.findByLabelText('Aus Sparziel')
+      expect(goal).toHaveValue('')
+      expect(within(goal).getByRole('option', { name: /^Urlaub · 300,00/ })).toBeInTheDocument()
+
+      fillValid()
+      fireEvent.change(goal, { target: { value: '7' } })
+      save()
+
+      await waitFor(() => expect(onDone).toHaveBeenCalled())
+      expect(sent(fetchMock, 'POST')?.body).toMatchObject({ savingGoalId: 7 })
+    } finally {
+      goals = []
+    }
   })
 
   // Decision 66: a missing category is created in the window "Neue Kategorie" above the booking and chosen

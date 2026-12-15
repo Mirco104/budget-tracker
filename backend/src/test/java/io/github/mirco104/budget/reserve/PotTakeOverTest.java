@@ -101,6 +101,45 @@ class PotTakeOverTest {
     }
 
     @Test
+    void anExpenseFromAGoalTakesWhatTheGoalHasAndTheRestCountsInTheBudget() throws Exception {
+        long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Urlaub\"}")));
+        long item = id(mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
+                {"name": "Urlaub sparen", "amount": -100, "saving": true, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "2026-11-05", "entryMode": "MANUAL", "validFrom": "2026-11", "savingGoalId": %d}"""
+                .formatted(goal))));
+        pay(item, "2026-11-05");
+        // The take-over runs when a page reads bookings
+        mockMvc.perform(get("/api/transactions").param("month", "2026-12")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(100.0));
+
+        // Decision E42: the goal holds 100 €, so it pays 100 € of the 150 €; the other 50 € count in the budget. The
+        // expense lies before the take-over day and still uses the opening stand
+        long expense = id(mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content("""
+                {"amount": -150, "description": "Ferienhaus", "date": "2026-12-12", "categoryId": %d,
+                 "savingGoalId": %d}""".formatted(mobility(), goal))));
+        mockMvc.perform(get("/api/transactions").param("month", "2026-12"))
+                .andExpect(jsonPath("$[?(@.description == 'Aus Sparziel Urlaub' && @.amount < 0)].amount")
+                        .value(-100.0))
+                .andExpect(jsonPath("$[?(@.description == 'Aus Sparziel Urlaub' && @.amount < 0)].potSourceId")
+                        .value((int) expense));
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.0));
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-12"))
+                .andExpect(jsonPath("$.fromReserves").value(100.0))
+                .andExpect(jsonPath("$.expenses.actual").value(150.0))
+                .andExpect(jsonPath("$.categories[?(@.name == 'Mobilität')].actual").value(50.0));
+
+        // Without the goal the silent transfer goes and the whole expense counts
+        mockMvc.perform(put("/api/transactions/{id}", expense).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -150, "description": "Ferienhaus", "date": "2026-12-12", "categoryId": %d}"""
+                        .formatted(mobility())))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/transactions").param("month", "2026-12"))
+                .andExpect(jsonPath("$[?(@.description == 'Aus Sparziel Urlaub')]", hasSize(0)));
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(100.0));
+    }
+
+    @Test
     void aReserveOnASavingsAccountStartsWithItsOldStandAndIsUsedUpByThePayment() throws Exception {
         long tagesgeld = id(mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Tagesgeld\", \"role\": \"SAVINGS\"}")));
