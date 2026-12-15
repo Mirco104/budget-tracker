@@ -4,6 +4,10 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 ## 0.10.0-alpha (unveröffentlicht)
 
+### Neu
+
+- **Umbuchung von außerhalb der App:** Bei einer neuen Umbuchung und bei Sparen kannst du jetzt auch bei „Von Konto“ „nicht in der App“ wählen, etwa wenn dir jemand von einem Konto Geld schickt, das du nicht in der App führst. Gebucht wird dann nur der Eingang auf deinem Konto. Beide Seiten außerhalb der App geht nicht: „Auf Konto“ bietet dann nur deine Konten an. Den Schalter Ausgabe / Einnahme zeigt eine neue Umbuchung nicht mehr, weil die Richtung aus den beiden Konten folgt; ein Satz unter „Auf Konto“ sagt, was gebucht wird.
+
 ### Änderungen
 
 - Wechselst du während eines offenen Imports die Stufe, beginnt der Import für dieselbe Datei neu bei Schritt 1 und sagt das; vorher standen alle Zeilen auf „Wird nicht übernommen“.
