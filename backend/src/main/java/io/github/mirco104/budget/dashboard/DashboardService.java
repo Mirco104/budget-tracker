@@ -38,6 +38,18 @@ public class DashboardService {
     private final io.github.mirco104.budget.reserve.PotOpeningRepository openingRepository;
 
     /** Decision E41: a reserve on a savings account counts as a pot from the month of its take-over on. */
+    /**
+     * P8, decision E42: what a saving goal paid of an expense. Before its take-over (E41) the whole expense, after it
+     * what the silent transfers took out of the goal.
+     */
+    private BigDecimal goalCovered(io.github.mirco104.budget.transaction.Transaction t) {
+        java.util.Optional<io.github.mirco104.budget.reserve.PotOpening> opening =
+                openingRepository.findByOwnerAndPot(currentUser.get(), "G:" + t.getSavingGoal().getId());
+        boolean newer = opening.isPresent() && t.getId() > java.util.Objects.requireNonNullElse(
+                opening.get().getLastTransactionId(), 0L);
+        return newer ? transactionRepository.coveredFromGoal(t) : t.getAmount().negate();
+    }
+
     private boolean accountOpened(io.github.mirco104.budget.plan.PlannedItem item, YearMonth month) {
         return item.getReserveMode() == io.github.mirco104.budget.plan.ReserveMode.ACCOUNT
                 && openingRepository.findByOwnerAndPot(currentUser.get(), "R:" + item.getItemKey())
@@ -108,6 +120,7 @@ public class DashboardService {
         Map<java.util.UUID, BigDecimal> paid = new HashMap<>();
         java.util.Set<Long> excluded = new java.util.HashSet<>();
         BigDecimal fromGoals = BigDecimal.ZERO;
+        List<TransactionData> restOfGoals = new ArrayList<>();
         for (io.github.mirco104.budget.transaction.Transaction t : bookings) {
             java.util.UUID key = potOf.get(t.getId());
             if (key != null && t.getAmount().signum() < 0) {
@@ -115,13 +128,19 @@ public class DashboardService {
                 excluded.add(t.getId());
             } else if (t.getSavingGoal() != null) {
                 excluded.add(t.getId());
-                fromGoals = fromGoals.add(t.getAmount().negate());
+                BigDecimal covered = goalCovered(t);
+                fromGoals = fromGoals.add(covered);
+                // Decision E42: what the goal did not cover counts in the budget
+                BigDecimal rest = t.getAmount().add(covered);
+                if (rest.signum() < 0) {
+                    restOfGoals.add(new TransactionData(calculationId(t), rest, t.getDate(), false));
+                }
             }
         }
 
         List<ReserveCalculator.Pot> pots = new ArrayList<>();
         Set<Long> fix = bookings.isEmpty() ? Set.of() : termService.fixIds(month.atDay(1), month.atEndOfMonth());
-        List<TransactionData> entries = new ArrayList<>();
+        List<TransactionData> entries = new ArrayList<>(restOfGoals);
         for (io.github.mirco104.budget.transaction.Transaction t : bookings) {
             if (!excluded.contains(t.getId())) {
                 entries.add(new TransactionData(calculationId(t), t.getAmount(), t.getDate(),

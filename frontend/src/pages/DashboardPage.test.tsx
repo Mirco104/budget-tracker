@@ -288,7 +288,7 @@ describe('DashboardPage', () => {
     const head = await screen.findByRole('button', { name: /^Ausgaben/ })
     expect(head).toHaveAttribute('aria-expanded', 'true')
     expect(within(tile('Ausgaben')).getByText('Wohnen')).toBeInTheDocument()
-    expect(tile('Ausgaben')).toHaveTextContent('davon aus Rücklagen bezahlt 1.100,00 €')
+    expect(tile('Ausgaben')).toHaveTextContent('davon aus Rücklagen und Sparzielen bezahlt 1.100,00 €')
     expect(within(tile('Ausgaben')).getByRole('link', { name: /Alle Buchungen im Oktober/ })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Budget' })).not.toBeInTheDocument()
 

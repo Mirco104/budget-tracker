@@ -2,6 +2,8 @@ package io.github.mirco104.budget.reserve;
 
 import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
+import io.github.mirco104.budget.goal.SavingGoal;
+import io.github.mirco104.budget.goal.SavingGoalRepository;
 import io.github.mirco104.budget.plan.PlanCalculator;
 import io.github.mirco104.budget.plan.PlannedItem;
 import io.github.mirco104.budget.plan.PlannedItemRepository;
@@ -34,7 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
  * R52, R53: books the automatic rates into the reserves of the items with "Ja, das Geld bleibt auf dem Konto" (IN_APP)
  * and the silent transfers out of them for the payments of the items, as ReserveRates plans them. A reserve on a savings
  * account (ACCOUNT, decision E41) gets no rates, only the silent transfers on its account once it is taken over. Runs before a page
- * reads bookings, like the automatic entries (P6); the first run replays every month from "Gilt ab" on (decision
+ * reads bookings, like the automatic entries (P6). Decision E42: the same for expenses paid from a saving goal; the first run replays every month from "Gilt ab" on (decision
  * E33), so the reserves of older data become bookings without a migration.
  */
 @Service
@@ -48,11 +50,14 @@ public class ReserveSync {
     private final CurrentUser currentUser;
     private final Clock clock;
     private final PotOpeningRepository openingRepository;
+    private final SavingGoalRepository goalRepository;
 
     public ReserveSync(PlannedItemRepository itemRepository, ReserveRateRepository rateRepository,
             TransactionRepository transactionRepository, TransactionService transactionService,
-            TermService termService, CurrentUser currentUser, Clock clock, PotOpeningRepository openingRepository) {
+            TermService termService, CurrentUser currentUser, Clock clock, PotOpeningRepository openingRepository,
+            SavingGoalRepository goalRepository) {
         this.openingRepository = openingRepository;
+        this.goalRepository = goalRepository;
         this.itemRepository = itemRepository;
         this.rateRepository = rateRepository;
         this.transactionRepository = transactionRepository;
@@ -82,10 +87,11 @@ public class ReserveSync {
                                     && openings.containsKey("R:" + item.getItemKey());
                 })
                 .toList();
+        LocalDate today = LocalDate.now(clock);
+        syncGoals(user, openings, today);
         if (reserves.isEmpty()) {
             return;
         }
-        LocalDate today = LocalDate.now(clock);
         YearMonth current = YearMonth.from(today);
         LocalDate first = reserves.stream().flatMap(List::stream).map(item -> item.getValidFrom().atDay(1))
                 .min(Comparator.naturalOrder()).orElse(today);
@@ -195,14 +201,81 @@ public class ReserveSync {
     }
 
     /**
+     * Decision E42: an expense paid "Aus Sparziel" takes what the goal has, at most its amount, by a silent transfer out
+     * of the goal, like a payment from a reserve (R53). Only for goals taken over (E41) and expenses entered after the
+     * take-over; older ones are in the opening already.
+     */
+    private void syncGoals(User user, Map<String, PotOpening> openings, LocalDate today) {
+        for (SavingGoal goal : goalRepository.findByOwnerOrderByNameAsc(user)) {
+            PotOpening opening = openings.get("G:" + goal.getId());
+            if (opening == null) {
+                continue;
+            }
+            long last = opening.getLastTransactionId() == null ? 0 : opening.getLastTransactionId();
+            List<ReserveRates.Flow> flows = new ArrayList<>();
+            Map<Long, Transaction> silentBySource = new HashMap<>();
+            for (Transaction t : transactionRepository.findGoalFlows(user, goal.getId())) {
+                if (t.getPotSource() != null) {
+                    silentBySource.put(t.getPotSource().getId(), t);
+                } else if (!t.getDate().isAfter(today)) {
+                    boolean into = t.getPotToGoal() != null && goal.getId().equals(t.getPotToGoal().getId());
+                    flows.add(new ReserveRates.Flow(t.getDate(), into ? t.getAmount().abs() : t.getAmount().abs().negate()));
+                }
+            }
+            Map<Long, Transaction> paying = new LinkedHashMap<>();
+            transactionRepository.findPaidFromGoal(user, goal.getId()).stream()
+                    .filter(t -> t.getId() > last && !t.getDate().isAfter(today) && !t.isTransfer())
+                    .forEach(t -> paying.put(t.getId(), t));
+            List<ReserveRates.Payment> payments = paying.values().stream()
+                    // An expense dated before the take-over but entered after it is paid from the opening stand
+                    .map(t -> new ReserveRates.Payment(t.getId(),
+                            t.getDate().isBefore(opening.getOpenedOn()) ? opening.getOpenedOn() : t.getDate(),
+                            t.getAmount().abs()))
+                    .toList();
+            ReserveRates.Result result = ReserveRates.plan(List.of(), Map.of(), flows, payments);
+            for (ReserveRates.Payment payment : payments) {
+                BigDecimal amount = result.silent().getOrDefault(payment.id(), BigDecimal.ZERO);
+                Transaction existing = silentBySource.remove(payment.id());
+                if (existing != null && existing.getAmount().abs().compareTo(amount) == 0) {
+                    continue;
+                }
+                if (existing != null) {
+                    transactionService.delete(existing.getId());
+                }
+                if (amount.signum() > 0) {
+                    Transaction source = paying.get(payment.id());
+                    BankAccount account = goal.getAccount() != null ? goal.getAccount() : source.getAccount();
+                    boolean everyday = account.getRole() == null || account.getRole() == AccountRole.EVERYDAY;
+                    Long categoryId = everyday && source.getCategory() != null ? source.getCategory().getId() : null;
+                    Transaction silent = book(amount.negate(), "Aus Sparziel " + goal.getName(), source.getDate(),
+                            categoryId, account, everyday, true, "G:" + goal.getId());
+                    silent.setPotSource(source);
+                    if (silent.getTransferPeer() != null) {
+                        silent.getTransferPeer().setPotSource(source);
+                    }
+                }
+            }
+            for (Transaction orphan : silentBySource.values()) {
+                if (transactionRepository.existsById(orphan.getId())) {
+                    transactionService.delete(orphan.getId());
+                }
+            }
+        }
+    }
+
+    /**
      * A transfer without account movement on the item's account into (rate) or out of (silent) the reserve, marked
      * automatic. On an everyday account it counts as Sparen or Entsparen (R49), with the item's category (R50).
      */
     private Transaction book(BigDecimal amount, String description, LocalDate date, PlannedItem item,
             BankAccount account, boolean saving, boolean out, UUID key) {
+        return book(amount, description, date, saving && item.getCategory() != null ? item.getCategory().getId() : null,
+                account, saving, out, "R:" + key);
+    }
+
+    private Transaction book(BigDecimal amount, String description, LocalDate date, Long categoryId,
+            BankAccount account, boolean saving, boolean out, String pot) {
         Long accountId = account.getId();
-        Long categoryId = saving && item.getCategory() != null ? item.getCategory().getId() : null;
-        String pot = "R:" + key;
         long id = transactionService.create(new TransactionRequest(amount, description, date, categoryId, accountId,
                 true, null, null, null, saving, accountId, null, out ? pot : null, out ? null : pot,
                 saving ? out : null)).id();
