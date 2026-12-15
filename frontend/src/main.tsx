@@ -17,6 +17,14 @@ function onError(error: Error) {
 }
 
 const queryClient = new QueryClient({
+  // Ticket #244: a rejected request (4xx) gives the same answer again, so it shows at once instead of after retries
+  defaultOptions: {
+    queries: {
+      retry: (failures, error) =>
+        !(error instanceof ApiError && (error.problem.status ?? 0) >= 400 && (error.problem.status ?? 0) < 500) &&
+        failures < 3,
+    },
+  },
   queryCache: new QueryCache({ onError }),
   mutationCache: new MutationCache({
     onError,

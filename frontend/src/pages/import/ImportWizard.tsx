@@ -205,6 +205,12 @@ export function ImportWizard({
     return ticks || savedSeries.some((s) => s.lines.includes(entry.line))
   }
 
+  // Ticket #238: the fingerprint of the counterpart of a transfer in the same file, when it is taken over too
+  const peerFingerprint = (entry: ImportEntry): string | undefined => {
+    const line = entry.transferPeer?.line
+    return line == null ? undefined : (preview.entries.find((other) => other.line === line)?.fingerprint ?? undefined)
+  }
+
   function request(entries: ImportEntry[]): ImportRequest {
     // R31: a row of a saved series belongs to it unless it is a plain transfer; decision 106: a saved series is created
     // also without a row of this import
@@ -253,8 +259,11 @@ export function ImportWizard({
           // R37, R40: a row without a category becomes a booking without category
           categoryId: transfer || saving || category === '' ? null : Number(category),
           transfer,
-          ...(saving ? { saving } : {}),
+          ...(saving ? { saving, withdrawal: choice.withdrawal ?? entry.withdrawal ?? false } : {}),
           ...((transfer || saving) && entry.transferPeerId !== null ? { transferPeerId: entry.transferPeerId } : {}),
+          // Ticket #238: the IBAN of the other side; a counterpart in the same file is pointed to by its fingerprint
+          ...(entry.details?.counterpartyIban ? { counterpartyIban: entry.details.counterpartyIban } : {}),
+          ...((transfer || saving) && peerFingerprint(entry) ? { transferPeerFingerprint: peerFingerprint(entry) } : {}),
           // Decision 105: a row of a ticked item ticks its term off; a row of a new series does not
           ...(!transfer && seriesIndex < 0 && (choice.replace ?? true) && entry.replaces
             ? { replaces: { recurringId: entry.replaces.recurringId, date: entry.replaces.date } }
@@ -413,9 +422,12 @@ export function ImportWizard({
               balanceSources.length === 0 && (
                 <li>
                   <span className="hint">
-                    {withSeries
-                      ? 'Du hast nichts zum Speichern gewählt. Mit „Zurück“ kannst du regelmäßige Buchungen in deine Planung übernehmen.'
-                      : 'Die regelmäßigen Buchungen der Datei schlägt dir die Einrichtung im nächsten Schritt vor.'}
+                    {!withSeries
+                      ? 'Die regelmäßigen Buchungen der Datei schlägt dir die Einrichtung im nächsten Schritt vor.'
+                      : series.length === 0
+                        ? // Ticket #207: without a series in the file there is nothing to go back for
+                          'In dieser Datei gibt es keine regelmäßigen Buchungen, darum speichert der Import nichts.'
+                        : 'Du hast nichts zum Speichern gewählt. Mit „Zurück“ kannst du regelmäßige Buchungen in deine Planung übernehmen.'}
                   </span>
                 </li>
               )

@@ -61,9 +61,15 @@ public record DashboardResponse(
     }
 
     /** P9: planned saving of the month (monthly shares), saving rate in percent (null without planned income). */
-    public record SavingCard(BigDecimal planned, BigDecimal rate, List<SavingLine> items, BigDecimal actual) {
+    public record SavingCard(BigDecimal planned, BigDecimal rate, List<SavingLine> items, BigDecimal actual,
+            BigDecimal wealth, BigDecimal pots) {
+
+        public SavingCard(BigDecimal planned, BigDecimal rate, List<SavingLine> items, BigDecimal actual) {
+            this(planned, rate, items, actual, actual, BigDecimal.ZERO.setScale(2));
+        }
     }
 
+    // R54: wealth is Sparen without a pot (Vermögensaufbau), pots the part into or out of reserves and saving goals
     /** A saving item: its monthly share and what its bookings brought in the month (27f3). */
     public record SavingLine(long itemId, String name, BigDecimal monthly, BigDecimal actual) {
     }

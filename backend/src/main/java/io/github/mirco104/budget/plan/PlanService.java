@@ -197,6 +197,8 @@ public class PlanService {
         item.endWith(from.minusMonths(1));
         PlannedItem next = new PlannedItem(currentUser.get(), item.getItemKey(), item.getAutoFrom());
         apply(next, request, from);
+        // R52: a new version keeps how the item sets its share aside
+        next.copyReserveFrom(item);
         next.endWith(end);
         return PlannedItemResponse.from(itemRepository.save(next));
     }
@@ -267,10 +269,18 @@ public class PlanService {
 
     /** P8: links the pot of a rare item (all versions) to an account (27f4: of any role), or unlinks it. */
     @Transactional
-    public PlannedItemResponse linkReserve(long id, Long accountId) {
+    public PlannedItemResponse linkReserve(long id, Long accountId, ReserveMode mode) {
         PlannedItem item = find(id);
         if (item.getRhythmUnit() != RhythmUnit.MONTH || item.getRhythmCount() < 2 || item.isSaving()) {
             throw new InvalidFieldException("accountId", "Nur ein seltener Posten hat eine Rücklage.");
+        }
+        // R52: without a mode the account decides as before; ACCOUNT needs one, the other modes have none
+        ReserveMode chosen = mode != null ? mode : accountId != null ? ReserveMode.ACCOUNT : ReserveMode.IN_APP;
+        if (chosen == ReserveMode.ACCOUNT && accountId == null) {
+            throw new InvalidFieldException("accountId", "Wähle das Konto, auf das du das Geld überweist.");
+        }
+        if (chosen != ReserveMode.ACCOUNT) {
+            accountId = null;
         }
         BankAccount account = null;
         if (accountId != null) {
@@ -279,6 +289,7 @@ public class PlanService {
         }
         for (PlannedItem version : itemRepository.findByItemKeyAndOwner(item.getItemKey(), currentUser.get())) {
             version.setReserveAccount(account);
+            version.setReserveMode(chosen);
         }
         return PlannedItemResponse.from(item);
     }

@@ -29,6 +29,11 @@ function renderWith(ui: React.ReactNode, items: AppNotification[] = notification
         ? items
         : url === '/api/saving-goals'
           ? [{ id: 4, name: 'Urlaub', targetAmount: null, targetDate: null, saved: 0, monthly: 0 }]
+          : url === '/api/bank-accounts'
+            ? [
+                { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true },
+                { id: 2, name: 'Tagesgeld', iban: null, defaultAccount: false, archived: false, used: true },
+              ]
           : url.startsWith('/api/month-closings')
             ? {
                 month: '2026-10', leftover, closed: false, savingGoalId: null, savingGoalName: null,
@@ -72,13 +77,24 @@ describe('Bell', () => {
     expect(panel).toHaveTextContent('Deine Planung für November 2026 ist um 189,93 € überplant.')
   })
 
+  // E39: for a goal without an account the closing asks where the money lies
+  it('sends the chosen account for a goal without an account', async () => {
+    const fetchMock = renderWith(<Bell />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Benachrichtigungen (4)' }))
+    const panel = screen.getByRole('region', { name: 'Benachrichtigungen' })
+    await within(panel).findByRole('option', { name: 'Tagesgeld' })
+    fireEvent.change(within(panel).getByLabelText('Auf welchem Konto liegt das Geld?'), { target: { value: '2' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Zuordnen' }))
+    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 4, accountId: 2 }))
+  })
+
   it('assigns the leftover to a saving goal or closes the month without one', async () => {
     const fetchMock = renderWith(<Bell />)
     fireEvent.click(await screen.findByRole('button', { name: 'Benachrichtigungen (4)' }))
     const panel = screen.getByRole('region', { name: 'Benachrichtigungen' })
     await within(panel).findByRole('option', { name: 'Urlaub' })
     fireEvent.click(within(panel).getByRole('button', { name: 'Zuordnen' }))
-    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 4 }))
+    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 4, accountId: null }))
 
     fireEvent.click(within(panel).getByRole('button', { name: /Nicht zuordnen/ }))
     await waitFor(() =>
@@ -101,7 +117,7 @@ describe('Bell', () => {
     expect(sent(fetchMock, '/api/saving-goals')).toEqual({ name: 'Auto', targetAmount: null, targetDate: null, accountId: null })
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Zuordnen' }))
-    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 5 }))
+    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 5, accountId: null }))
   })
 
   it('marks a notification as done and takes over a price change', async () => {
@@ -149,6 +165,6 @@ describe('ClosedMonthCard', () => {
     fireEvent.click(within(created).getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     fireEvent.click(within(card).getByRole('button', { name: 'Zuordnen' }))
-    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 5 }))
+    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 5, accountId: null }))
   })
 })

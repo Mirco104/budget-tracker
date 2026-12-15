@@ -100,9 +100,9 @@ Das Ziel muss in der EU liegen (Abschnitt 15) und die Kopien dort ebenfalls aufr
 scripts/restore.sh backups/budget-<Datum>.dump
 ```
 
-Das Skript stoppt die App, ersetzt alle Daten in der Datenbank durch den Stand des Dumps und startet die App wieder. Weil die App neu startet, müssen sich alle Nutzer neu anmelden, außer auf Geräten mit „Auf diesem Gerät angemeldet bleiben“ (US45); deren Geräte-Token liegt in der Datenbank und gilt nach der Wiederherstellung so, wie es im Dump stand.
+Das Skript stoppt die App, ersetzt alle Daten in der Datenbank durch den Stand des Dumps und startet die App wieder. Es leert dazu erst das ganze Schema; so darf der Dump auch von einer älteren Version stammen, etwa das Backup von `scripts/update.sh` nach einem missglückten Update: Beim Start spielt die App die fehlenden Migrationen auf die wiederhergestellten Daten. Alles läuft in einer Transaktion; scheitert etwas, bleiben die bisherigen Daten, und die App startet wieder mit ihnen. Weil die App neu startet, müssen sich alle Nutzer neu anmelden, außer auf Geräten mit „Auf diesem Gerät angemeldet bleiben“ (US45); deren Geräte-Token liegt in der Datenbank und gilt nach der Wiederherstellung so, wie es im Dump stand.
 
-Getestet am 02.11.2026 mit Docker Desktop und Testdaten: Backup erstellt und kopiert, eine Transaktion gelöscht, wiederhergestellt; die Transaktion war wieder da. Dumps älter als 7 Tage wurden gelöscht, jüngere blieben.
+Getestet am 02.11.2026 mit Docker Desktop und Testdaten: Backup erstellt und kopiert, eine Transaktion gelöscht, wiederhergestellt; die Transaktion war wieder da. Dumps älter als 7 Tage wurden gelöscht, jüngere blieben. Seit dem 14.12.2026 prüft die CI das bei jedem PR im Update-Test: Backup mit dem Skript des Ziel-Branches, Update auf den PR, eine Buchung dazu, Wiederherstellen mit dem Skript des PRs; danach müssen die Daten wieder dem Stand vor dem Update entsprechen. Lokal getestet am 14.12.2026: Backup aus 0.1.0-alpha (V24) auf 0.9.1-alpha eingespielt (die App spielt V25 bis V31.1 nach); zufällige, halbe, leere und gekürzte Dumps, eine fehlende Datei und ein Dump, der erst beim letzten Befehl scheitert, ändern nichts an den Daten, und die App läuft weiter; relativer Pfad, gestoppte App oder Datenbank und zweimal hintereinander funktionieren; neue Buchungen danach gehen.
 
 ## Testumgebung
 

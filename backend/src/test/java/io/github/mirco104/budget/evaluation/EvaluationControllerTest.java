@@ -103,8 +103,13 @@ class EvaluationControllerTest {
 
     @Test
     void thePeriodIsCheckedLikeTheLookBack() throws Exception {
-        mockMvc.perform(get("/api/evaluation").param("from", "2026-10").param("to", "2026-12"))
+        mockMvc.perform(get("/api/evaluation").param("from", "2026-10").param("to", "2027-01"))
                 .andExpect(status().isBadRequest());
+        // Ticket #244: the current month can be evaluated, also in Ausgaben and Kategorien
+        mockMvc.perform(get("/api/evaluation").param("from", "2026-10").param("to", "2026-12"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/evaluation/spending").param("from", "2026-10").param("to", "2026-12"))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/evaluation").param("from", "2026-10"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/evaluation/spending").param("from", "2026-11").param("to", "2026-10"))

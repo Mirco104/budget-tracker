@@ -64,6 +64,26 @@ export interface Transaction {
   /** 27f3: the other side of a transfer pair. */
   transferPeerId?: number | null
   transferPeerAccountName?: string | null
+  /** Ticket #238: the other side of a transfer (the pair of 27f3 or the counterpart of an import), opened from the dialog. */
+  counterpart?: TransferCounterpart | null
+  /** Ticket #238: the other side of an imported transfer as the bank names it, for a transfer without counterpart. */
+  counterparty?: string | null
+  counterpartyIban?: string | null
+  /** R48: the pots of the transfer, "R:<item key>" (reserve) or "G:<id>" (saving goal); on both sides of a pair. */
+  potFrom?: string | null
+  potTo?: string | null
+  /** R49: the saving amount of the whole transfer with sign (Entsparen negative), null when it does not count. */
+  savingAmount?: number | null
+  /** R53: the expense a silent transfer out of a reserve belongs to. */
+  potSourceId?: number | null
+}
+
+export interface TransferCounterpart {
+  id: number
+  date: string
+  amount: number
+  accountName: string
+  accountId?: number
 }
 
 /** A term of a planned item: the id of the item version and the planned date (P5). */
@@ -92,6 +112,11 @@ export interface TransactionInput {
   targetAccountId?: number
   /** 27f4: takes an expense that fulfils the term of a rare item out of its reserve (decision 60). */
   noReserve?: boolean
+  /** R48: the pots of a transfer, "R:<item key>" or "G:<id>". */
+  potFrom?: string
+  potTo?: string
+  /** E31: with saving, true is Entsparen; without it the accounts decide. */
+  withdrawal?: boolean
 }
 
 /** A saving goal (concept 3.6): saved is what its saving bookings brought minus what was paid from it. */
@@ -173,6 +198,8 @@ export interface PlannedItem {
   savingGoalName?: string | null
   /** P8: the savings account of the reserve pot; null for a calculated pot. */
   reserveAccountId?: number | null
+  /** R52: how a rare expense item sets its share aside; null for other items. */
+  reserveMode?: ReserveMode | null
 }
 
 /** Create or change a planned item; validFrom is the month from which the item or the change applies. */
@@ -311,8 +338,11 @@ export interface DashboardData {
     planned: number
     rate: number | null
     items: { itemId: number; name: string; monthly: number; actual?: number }[]
-    /** P1: what was saved in the month (bookings of the kind Sparen). */
+    /** R49: what was saved in the month, netto. */
     actual?: number
+    /** R54: Sparen without a pot (Vermögensaufbau) and into or out of reserves and saving goals. */
+    wealth?: number
+    pots?: number
   } | null
   /** P5: terms of the month without a booking yet and their sum with sign. */
   expected: { count: number; total: number } | null
@@ -325,6 +355,9 @@ export interface DashboardData {
 }
 
 /** A bank account (R26); used means that entries are booked on it, so it can only be archived. */
+/** R52: IN_APP (stays on the item's account), ACCOUNT (transferred to reserveAccountId) or NONE. */
+export type ReserveMode = 'IN_APP' | 'ACCOUNT' | 'NONE'
+
 export interface BankAccount {
   id: number
   name: string

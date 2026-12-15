@@ -26,7 +26,27 @@ public record TransactionResponse(
         Long savingGoalId,
         boolean saving,
         Long transferPeerId,
-        String transferPeerAccountName) {
+        String transferPeerAccountName,
+        Counterpart counterpart,
+        String counterparty,
+        String counterpartyIban,
+        String potFrom,
+        String potTo,
+        BigDecimal savingAmount,
+        Long potSourceId) {
+
+    /**
+     * Ticket #238: the other side of a transfer, the pair of 27f3 or the counterpart of an import, so the dialog can
+     * open it.
+     */
+    public record Counterpart(Long id, LocalDate date, BigDecimal amount, String accountName, Long accountId) {
+
+        static Counterpart of(Transaction other) {
+            return other == null ? null
+                    : new Counterpart(other.getId(), other.getDate(), other.getAmount(), other.getAccount().getName(),
+                            other.getAccount().getId());
+        }
+    }
 
     public static TransactionResponse from(Transaction transaction, boolean fix) {
         return from(transaction, fix, null);
@@ -56,6 +76,38 @@ public record TransactionResponse(
                 transaction.getSavingGoal() == null ? null : transaction.getSavingGoal().getId(),
                 transaction.isSaving(),
                 transaction.getTransferPeer() == null ? null : transaction.getTransferPeer().getId(),
-                transaction.getTransferPeer() == null ? null : transaction.getTransferPeer().getAccount().getName());
+                transaction.getTransferPeer() == null ? null : transaction.getTransferPeer().getAccount().getName(),
+                // Ticket #238: only a transfer shows its other side; without one in the app the name and IBAN of the import
+                transaction.isTransfer() ? Counterpart.of(transaction.getTransferPeer() != null
+                        ? transaction.getTransferPeer() : transaction.getTransferCounterpart()) : null,
+                transaction.isTransfer() ? transaction.getCounterparty() : null,
+                transaction.isTransfer() ? transaction.getCounterpartyIban() : null,
+                potFrom(carrier(transaction)),
+                potTo(carrier(transaction)),
+                savingAmount(transaction),
+                transaction.getPotSource() == null ? null : transaction.getPotSource().getId());
+    }
+
+    /** R48: the pots and Sparen of a transfer are on its carrying booking, the outflow of a pair (section 27.2). */
+    static Transaction carrier(Transaction transaction) {
+        Transaction peer = transaction.getTransferPeer();
+        return peer != null && transaction.getAmount().signum() > 0 ? peer : transaction;
+    }
+
+    /** "R:<item key>" or "G:<id>", null without a pot. */
+    static String potFrom(Transaction t) {
+        return t.getPotFromItemKey() != null ? "R:" + t.getPotFromItemKey()
+                : t.getPotFromGoal() != null ? "G:" + t.getPotFromGoal().getId() : null;
+    }
+
+    static String potTo(Transaction t) {
+        return t.getPotToItemKey() != null ? "R:" + t.getPotToItemKey()
+                : t.getPotToGoal() != null ? "G:" + t.getPotToGoal().getId() : null;
+    }
+
+    // R49: the saving amount of the whole transfer, with sign; null when it does not count as Sparen
+    private static BigDecimal savingAmount(Transaction transaction) {
+        SavingService.Saved saved = SavingService.of(carrier(transaction));
+        return saved == null ? null : saved.amount();
     }
 }

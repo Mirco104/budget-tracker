@@ -74,12 +74,15 @@ export function useMonthView(month: string, enabled: boolean) {
   })
 }
 
-/** P10: closes the month with its leftover; savingGoalId null closes it without a goal ("Nicht zuordnen"). */
+/**
+ * P10: closes the month with its leftover; savingGoalId null closes it without a goal ("Nicht zuordnen"). E39: accountId
+ * is the account of the transfer for a goal without an account; null is the default account.
+ */
 export function useCloseMonth() {
   const onSuccess = useInvalidateAfterBell()
   return useMutation({
-    mutationFn: ({ month, savingGoalId }: { month: string; savingGoalId: number | null }) =>
-      request<MonthView>(`/month-closings/${month}`, { method: 'POST', body: JSON.stringify({ savingGoalId }) }),
+    mutationFn: ({ month, savingGoalId, accountId = null }: { month: string; savingGoalId: number | null; accountId?: number | null }) =>
+      request<MonthView>(`/month-closings/${month}`, { method: 'POST', body: JSON.stringify({ savingGoalId, accountId }) }),
     onSuccess,
   })
 }

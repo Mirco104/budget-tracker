@@ -55,12 +55,12 @@ public class PlanController {
     }
 
     /** P8: the savings account of the reserve pot of a rare item; null makes it a calculated pot again. */
-    public record ReserveAccountRequest(Long accountId) {
+    public record ReserveAccountRequest(Long accountId, ReserveMode mode) {
     }
 
     @PutMapping("/planned-items/{id}/reserve-account")
     public PlannedItemResponse linkReserve(@PathVariable long id, @RequestBody ReserveAccountRequest request) {
-        return planService.linkReserve(id, request.accountId());
+        return planService.linkReserve(id, request.accountId(), request.mode());
     }
 
     @DeleteMapping("/planned-items/{id}")

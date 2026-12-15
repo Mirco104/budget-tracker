@@ -82,18 +82,18 @@ public record ImportPreviewResponse(
      * categoryId is the category of its series. details is what else the bank says about the row (issue #119).
      * The bank category is only a suggestion (R40); no row is preset from it. saving is
      * the suggestion of the kind Sparen (decision 67): a transfer to a savings or depot account or a row that fulfils a
-     * saving item.
+     * saving item. withdrawal is the preselected direction when the row counts as Sparen (E40, R49).
      */
     public record Entry(
             int line, Status status, String reason, String fingerprint, String source, LocalDate date, BigDecimal amount,
             String description, String counterparty, String bankCategory, String suggestionKey, Long categoryId,
             boolean certain, boolean transfer, boolean transferCertain, Long transferPeerId, TransferPeer transferPeer,
             Replaces replaces,
-            DuplicateOf duplicateOf, Details details, boolean saving) {
+            DuplicateOf duplicateOf, Details details, boolean saving, boolean withdrawal) {
 
         static Entry skipped(int line, String reason) {
             return new Entry(line, Status.SKIPPED, reason, null, null, null, null, null, null, null, null, null, false,
-                    false, false, null, null, null, null, null, false);
+                    false, false, null, null, null, null, null, false, false);
         }
     }
 }
