@@ -143,6 +143,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   )
   // R48: the pots of a transfer ('' none); R49: the tick, null until the user sets it (then the accounts decide)
   const [potFrom, setPotFrom] = useState(entry?.potFrom ?? '')
+  // Decision E43: "Geplante Sparrate", "<item id>|<term date>" or NONE_TERM; null until the user chooses
+  const [chosenSavingTerm, setSavingTerm] = useState<string | null>(null)
   // Decision E42: an expense paid from a saving goal; the goal pays silently what it has
   const [goalId, setGoalId] = useState(entry?.savingGoalId != null ? String(entry.savingGoalId) : '')
   const [potTo, setPotTo] = useState(entry?.potTo ?? '')
@@ -296,7 +298,16 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const termMonth = date.slice(0, 7)
   const termsFrom = `${shiftMonth(termMonth, -1)}-01`
   const termsTo = `${termMonth}-${String(new Date(Number(termMonth.slice(0, 4)), Number(termMonth.slice(5, 7)), 0).getDate()).padStart(2, '0')}`
-  const plannedTerms = (useTerms(termsFrom, termsTo).data ?? []).filter(
+  const allTerms = useTerms(termsFrom, termsTo).data ?? []
+  // Decision E43: the open terms of saving items, for a transfer that counts as Sparen ("Geplante Sparrate")
+  const ownIds = [entry?.id, entry?.transferPeerId].filter((id): id is number => id != null)
+  const savingTerms = allTerms.filter(
+    (t) =>
+      t.group === 'SAVING' &&
+      (t.status === 'EXPECTED' || t.status === 'MISSED' || (t.transactionId != null && ownIds.includes(t.transactionId))),
+  )
+  const linkedSaving = savingTerms.find((t) => t.transactionId != null && ownIds.includes(t.transactionId))
+  const plannedTerms = allTerms.filter(
     (t) =>
       t.amount < 0 &&
       t.group !== 'SAVING' &&
@@ -381,6 +392,11 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           date,
           transfer: true,
           ...(saving ? { saving: true, withdrawal } : {}),
+          ...(saving && !withdrawal && chosenSavingTerm !== null
+            ? chosenSavingTerm === NONE_TERM
+              ? { noReserve: true }
+              : { replaces: { itemId: Number(chosenSavingTerm.split('|')[0]), date: chosenSavingTerm.split('|')[1] } }
+            : {}),
           ...(saving && withCategories && savingCategory !== '' ? { categoryId: Number(savingCategory) } : {}),
           ...pots,
           ...target,
@@ -678,6 +694,23 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
             value={withdrawal ? 'withdrawal' : 'saving'}
             onChange={(value) => setWithdrawal(value === 'withdrawal')}
           />
+        )}
+        {/* Decision E43: which saving rate of the plan the transfer is */}
+        {transfer && saving && !withdrawal && savingTerms.length > 0 && (
+          <label className="field">
+            Geplante Sparrate
+            <select
+              value={chosenSavingTerm ?? (linkedSaving ? `${linkedSaving.itemId}|${linkedSaving.date}` : NONE_TERM)}
+              onChange={(e) => setSavingTerm(e.target.value)}
+            >
+              <option value={NONE_TERM}>keine</option>
+              {savingTerms.map((t) => (
+                <option key={`${t.itemId}|${t.date}`} value={`${t.itemId}|${t.date}`}>
+                  {t.name} · fällig {formatDate(t.dueDate)} · {formatEuro(Math.abs(t.amount))}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
         {transfer && saving && withCategories && (
           <div className="field">

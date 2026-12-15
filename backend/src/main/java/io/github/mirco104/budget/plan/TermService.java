@@ -332,6 +332,11 @@ public class TermService {
     @Transactional
     public boolean link(long itemId, LocalDate date, Transaction transaction, String field) {
         PlannedItem item = termItem(itemId, date, field);
+        // Decision E43: a transfer fulfils only the term of a saving item, and only as Sparen
+        if (transaction.isTransfer() && (!item.isSaving() || !transaction.isSaving()
+                || Boolean.TRUE.equals(transaction.getSavingWithdrawal()))) {
+            throw new InvalidFieldException(field, "Eine Umbuchung erfüllt nur den Termin einer Sparrate, als Sparen.");
+        }
         ItemTerm row = termRepository.findByOwnerAndItemKeyAndTermDate(currentUser.get(), item.getItemKey(), date)
                 .orElse(null);
         if (row == null) {
