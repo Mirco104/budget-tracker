@@ -7474,3 +7474,12 @@ a.w-btn:hover {
 .w-once-row input {
   text-align: right;
 }
+
+.forecast-field.compact {
+  justify-items: end;
+}
+
+.forecast-field.compact input {
+  width: 72px;
+  text-align: right;
+}

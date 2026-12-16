@@ -534,6 +534,8 @@ export interface ProjectionYear {
   wealth: number
   plan: number
   total: number
+  /** Start plus every rate, in the same money as total. */
+  paid: number
 }
 
 export interface ProjectionInput {
