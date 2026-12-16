@@ -30,12 +30,15 @@ public class WealthService {
     private final CurrentUser currentUser;
     private final Clock clock;
     private final io.github.mirco104.budget.transaction.TransactionRepository transactionRepository;
+    private final io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository;
 
     public WealthService(AccountOverviewService accountOverviewService, AssetRepository assetRepository,
             AssetPriceRepository priceRepository, SecurityTradeRepository tradeRepository,
             WealthItemService itemService, CurrentUser currentUser, Clock clock,
-            io.github.mirco104.budget.transaction.TransactionRepository transactionRepository) {
+            io.github.mirco104.budget.transaction.TransactionRepository transactionRepository,
+            io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository) {
         this.transactionRepository = transactionRepository;
+        this.quoteRepository = quoteRepository;
         this.accountOverviewService = accountOverviewService;
         this.assetRepository = assetRepository;
         this.priceRepository = priceRepository;
@@ -84,7 +87,7 @@ public class WealthService {
                 .toList();
         BigDecimal accountTotal = sum(accounts.stream().map(AccountItem::balance).toList());
 
-        Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository);
+        Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository, assetRepository, quoteRepository);
         Map<Long, List<Position>> byDepot = new LinkedHashMap<>();
         for (AccountLine line : lines) {
             if (line.role() == AccountRole.DEPOT) {

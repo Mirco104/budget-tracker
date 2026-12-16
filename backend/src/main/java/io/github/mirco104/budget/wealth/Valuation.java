@@ -30,4 +30,12 @@ public final class Valuation {
         Price price = priceOn(prices, day);
         return price == null ? null : units.multiply(price.price()).setScale(2, RoundingMode.HALF_UP);
     }
+
+    /** R61: the prices of the quote source and by hand together; on the same day the price by hand wins. */
+    public static List<Price> merge(List<Price> automatic, List<Price> byHand) {
+        java.util.TreeMap<LocalDate, Price> byDay = new java.util.TreeMap<>();
+        automatic.forEach(p -> byDay.put(p.date(), p));
+        byHand.forEach(p -> byDay.put(p.date(), p));
+        return List.copyOf(byDay.values());
+    }
 }

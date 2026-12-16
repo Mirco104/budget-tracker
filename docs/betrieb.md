@@ -61,6 +61,13 @@ Das Skript macht nacheinander:
 
 Bricht ein Schritt ab, laufen die folgenden nicht. Die Flyway-Migrationen laufen beim Start der App automatisch. `APP_COMMIT` sorgt dafür, dass die Fußzeile neben der Version auch den Commit kennt (das Image selbst hat kein `.git`); wer `docker compose` von Hand startet, sieht nur die Version.
 
+## Kursquellen (Vermögen)
+
+Kurse kommen nur aus **sicher kostenlosen** Quellen (Spezifikation 28.5, F2); jede ist ab Werk aus. Ohne Quelle funktioniert alles mit Kursen von Hand. Abgefragt werden nur die Schlüssel der Anlagen (z. B. `COINGECKO:bitcoin`), nie Stück oder Nutzer; die Kurse liegen in der Tabelle `quotes`. Der Job läuft täglich um 22:30 Uhr und beim Anlegen einer automatischen Anlage.
+
+- **CoinGecko** (Krypto): `QUOTES_COINGECKO_ENABLED=true` in `.env`, optional `QUOTES_COINGECKO_KEY` (Demo-Schlüssel). Der kostenlose Tarif verlangt eine Quellenangabe; die App zeigt sie auf *Depots*. Vor dem Einschalten die Nutzungsbedingungen von CoinGecko prüfen.
+- Für ETFs und Aktien nach ISIN ist noch keine kostenlose, erlaubte Quelle eingebaut (K6).
+
 ## Version
 
 Die App hat eine Version nach SemVer mit Vorabkennung (Ticket #129, Entscheidung 69): `0.1.0-alpha` ist die erste. Solange nur der Bekanntenkreis testet, bleibt die Null vorne und die Kennung `-alpha`, später `-beta`; `1.0.0` erst für eine öffentliche Nutzung. Die Stufe steht neben dem Namen der App auf jeder Seite (Alpha, Beta), die Version in der Fußzeile (der Commit beim Darüberfahren); angemeldet liefert `/actuator/info` sie auch.

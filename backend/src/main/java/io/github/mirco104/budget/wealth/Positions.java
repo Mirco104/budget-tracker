@@ -23,10 +23,25 @@ final class Positions {
 
     static Positions load(User owner, AssetPriceRepository priceRepository,
             SecurityTradeRepository tradeRepository,
-            io.github.mirco104.budget.transaction.TransactionRepository transactionRepository) {
-        Map<Long, List<Valuation.Price>> prices = priceRepository.findAllOf(owner).stream()
+            io.github.mirco104.budget.transaction.TransactionRepository transactionRepository,
+            AssetRepository assetRepository, io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository) {
+        Map<Long, List<Valuation.Price>> byHand = priceRepository.findAllOf(owner).stream()
                 .collect(Collectors.groupingBy(p -> p.getAsset().getId(),
                         Collectors.mapping(p -> new Valuation.Price(p.getDate(), p.getPrice()), Collectors.toList())));
+        // R61: an automatic asset takes the prices of its source and those by hand
+        List<Asset> automatic = assetRepository.findByOwnerOrderByNameAsc(owner).stream()
+                .filter(a -> a.getPriceMode() == PriceMode.AUTO && a.getSourceKey() != null)
+                .toList();
+        Map<String, List<Valuation.Price>> quotes = automatic.isEmpty() ? Map.of()
+                : quoteRepository.findByKeys(automatic.stream().map(Asset::getSourceKey).distinct().toList()).stream()
+                        .collect(Collectors.groupingBy(q -> q.getSourceKey(),
+                                Collectors.mapping(q -> new Valuation.Price(q.getDate(), q.getPrice()),
+                                        Collectors.toList())));
+        Map<Long, List<Valuation.Price>> prices = new java.util.HashMap<>(byHand);
+        for (Asset asset : automatic) {
+            prices.put(asset.getId(), Valuation.merge(quotes.getOrDefault(asset.getSourceKey(), List.of()),
+                    byHand.getOrDefault(asset.getId(), List.of())));
+        }
         Map<Long, List<Holdings.Trade>> trades = tradeRepository.findAllOf(owner).stream()
                 .collect(Collectors.groupingBy(t -> t.getAsset().getId(),
                         Collectors.mapping(SecurityTrade::toTrade, Collectors.toList())));

@@ -39,12 +39,18 @@ public class AssetService {
     private final Clock clock;
     private final TradeService tradeService;
     private final io.github.mirco104.budget.transaction.TransactionRepository transactionRepository;
+    private final io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository;
+    private final io.github.mirco104.budget.wealth.quote.QuoteService quoteService;
 
     public AssetService(AssetRepository assetRepository, AssetPriceRepository priceRepository,
             SecurityTradeRepository tradeRepository, BankAccountRepository accountRepository, CurrentUser currentUser,
             Clock clock, TradeService tradeService,
-            io.github.mirco104.budget.transaction.TransactionRepository transactionRepository) {
+            io.github.mirco104.budget.transaction.TransactionRepository transactionRepository,
+            io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository,
+            io.github.mirco104.budget.wealth.quote.QuoteService quoteService) {
         this.transactionRepository = transactionRepository;
+        this.quoteRepository = quoteRepository;
+        this.quoteService = quoteService;
         this.tradeService = tradeService;
         this.assetRepository = assetRepository;
         this.priceRepository = priceRepository;
@@ -136,7 +142,7 @@ public class AssetService {
     public List<Position> findAll() {
         User owner = currentUser.get();
         LocalDate today = LocalDate.now(clock);
-        Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository);
+        Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository, assetRepository, quoteRepository);
         return assetRepository.findByOwnerOrderByNameAsc(owner).stream()
                 .map(asset -> positions.of(asset, today))
                 .toList();
@@ -146,7 +152,7 @@ public class AssetService {
     public AssetDetail find(long id) {
         Asset asset = load(id);
         LocalDate today = LocalDate.now(clock);
-        Positions positions = Positions.load(currentUser.get(), priceRepository, tradeRepository, transactionRepository);
+        Positions positions = Positions.load(currentUser.get(), priceRepository, tradeRepository, transactionRepository, assetRepository, quoteRepository);
         List<PriceLine> prices = priceRepository.findByAssetOrderByDateAsc(asset).stream()
                 .map(p -> new PriceLine(p.getId(), p.getDate(), p.getPrice()))
                 .toList();
@@ -175,7 +181,9 @@ public class AssetService {
                 source == SriSource.KID ? request.sri() : null, source,
                 request.priceMode() == null ? PriceMode.MANUAL : request.priceMode());
         asset.setDepot(depot(request.depotAccountId(), "depotAccountId"));
+        connectSource(asset);
         assetRepository.save(asset);
+        fetchQuote(asset);
 
         LocalDate today = LocalDate.now(clock);
         if (request.price() != null) {
@@ -210,6 +218,8 @@ public class AssetService {
         }
         asset.update(request.name().trim(), request.assetClass(), sri, kidSri, request.sriSource(),
                 request.priceMode());
+        connectSource(asset);
+        fetchQuote(asset);
         if (!request.depotAccountId().equals(asset.getDepot().getId())) {
             if (hasHolding(asset)) {
                 throw new ConflictException("Das Depot lässt sich nur ändern, solange die Anlage keinen Bestand hat.");
@@ -259,6 +269,32 @@ public class AssetService {
                 .orElseThrow(() -> new NotFoundException("Buchung " + tradeId + " wurde nicht gefunden."));
         tradeService.delete(tradeId);
         return find(id);
+    }
+
+    /**
+     * R61, section 28.5: an automatic asset needs a free source that knows it; without one the user enters prices by
+     * hand (400 on priceMode).
+     */
+    private void connectSource(Asset asset) {
+        if (asset.getPriceMode() != PriceMode.AUTO) {
+            return;
+        }
+        if (!quoteService.supports(asset.getAssetClass())) {
+            throw new InvalidFieldException("priceMode",
+                    "Für diese Anlage gibt es keine kostenlose Kursquelle. Bitte Kurse von Hand eintragen.");
+        }
+        if (asset.getSourceKey() == null) {
+            asset.setSourceKey(quoteService.keyFor(asset.getAssetClass(), asset.getIsin(), asset.getSymbol())
+                    .orElseThrow(() -> new InvalidFieldException("priceMode",
+                            "Die Kursquelle kennt diese Anlage nicht. Bitte Kurse von Hand eintragen.")));
+        }
+    }
+
+    /** Section 28.5: the first price right after an asset becomes automatic. */
+    private void fetchQuote(Asset asset) {
+        if (asset.getPriceMode() == PriceMode.AUTO && asset.getSourceKey() != null) {
+            quoteService.fetch(java.util.Set.of(asset.getSourceKey()));
+        }
     }
 
     private boolean hasHolding(Asset asset) {

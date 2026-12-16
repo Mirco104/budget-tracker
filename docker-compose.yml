@@ -39,6 +39,9 @@ services:
       # Passkeys (US44) work only on the domain of Caddy; without DOMAIN only on http://localhost:8080
       PASSKEY_RP_ID: ${PASSKEY_RP_ID:-${DOMAIN:-localhost}}
       PASSKEY_ORIGINS: ${PASSKEY_ORIGINS:-https://${DOMAIN:-localhost},http://localhost:8080}
+      # Section 28.5: free quote sources, off unless set in .env
+      QUOTES_COINGECKO_ENABLED: ${QUOTES_COINGECKO_ENABLED:-false}
+      QUOTES_COINGECKO_KEY: ${QUOTES_COINGECKO_KEY:-}
     # Only reachable from this machine (and Caddy) unless APP_BIND=0.0.0.0, e.g. to test in the home network;
     # the test environment uses APP_PORT=8081
     ports:
