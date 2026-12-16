@@ -8,6 +8,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 - **Budget und Vermögen:** Oben im Kopf wechselt der Umschalter *Budget | Vermögen* zwischen den beiden Bereichen; jeder hat seine eigenen Reiter. Das Vermögen hat die Reiter *Übersicht*, *Depots*, *Sparpläne*, *Prognose* und *Steuern*.
 - **Meine Finanzen:** Nach der Anmeldung öffnet die Startseite mit einer Karte für das Budget des Monats und einer für das Vermögen, darunter, was du diesen Monat gespart hast. Ein Klick auf den Namen der App führt jederzeit dorthin.
+- **Depots und Vermögen:** Anlagen mit ISIN, Klasse und Risikoklasse (SRI 1 bis 7) in einem Depot anlegen, den Bestand mit Stück und Ø Kaufkurs übernehmen und Kurse von Hand eintragen. *Depots* zeigt Wert, Eingesetzt und Wertentwicklung je Anlage und Depot; die *Übersicht* im Vermögen zeigt das Nettovermögen aus Konten, Depots, Sachwerten und Schulden. Sachwerte und Schulden haben Werte mit Datum.
 
 ## 0.10.0-alpha (15.12.2026)
 

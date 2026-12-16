@@ -1,4 +1,5 @@
 import { useDashboard } from '../api/dashboard'
+import { useWealth } from '../api/wealth'
 import { currentMonth, formatEuro, formatMonthName } from '../format'
 import { ROUTES } from '../router'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -9,6 +10,7 @@ import { Loading } from '../components/ui/Loading'
 export function HomePage() {
   const month = currentMonth()
   const dashboard = useDashboard(month)
+  const wealth = useWealth()
   const data = dashboard.data
   const expenses = data?.expenses
   const share = expenses && expenses.target > 0 ? expenses.actual / expenses.target : 0
@@ -44,7 +46,14 @@ export function HomePage() {
             <strong>Vermögen</strong>
             <span className="badge">netto</span>
           </span>
-          <span className="hint">Konten, Depots, Sachwerte und Schulden im Überblick</span>
+          {wealth.data ? (
+            <>
+              <span className="hint">Nettovermögen heute</span>
+              <span className="home-big">{formatEuro(wealth.data.netWorth)}</span>
+            </>
+          ) : (
+            <Loading text="Lade Vermögen …" />
+          )}
         </a>
       </div>
       {saving && saving.actual !== undefined && (

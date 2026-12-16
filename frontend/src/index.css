@@ -677,6 +677,232 @@ a.brand {
   text-decoration: none;
 }
 
+/* Section 28: the wealth part. The SRI 1 to 7 has one color per level everywhere, green to red */
+:root {
+  --sri-1: #2e7d4f;
+  --sri-2: #5b9a3c;
+  --sri-3: #9aa832;
+  --sri-4: #d4a017;
+  --sri-5: #e08a3c;
+  --sri-6: #d0602a;
+  --sri-7: #b42318;
+  --alloc-1: #2f5bd3;
+  --alloc-2: #1c6e8c;
+  --alloc-3: #2e7d4f;
+  --alloc-4: #e08a3c;
+  --alloc-5: #7b5bd3;
+  --alloc-6: #c4497a;
+  --alloc-7: #8a6d3b;
+  --alloc-8: #5fb3cf;
+  --alloc-9: #9aa832;
+  --alloc-10: #8794a6;
+  --alloc-11: #c4cbd4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sri-1: #6cc493;
+    --sri-2: #8fc46c;
+    --sri-3: #c4c45e;
+    --sri-4: #e8c15a;
+    --sri-5: #e8a86b;
+    --sri-6: #ee8a5e;
+    --sri-7: #f2877d;
+    --alloc-1: #7b9cf2;
+    --alloc-2: #5fb3cf;
+    --alloc-3: #6cc493;
+    --alloc-4: #e8a86b;
+    --alloc-5: #a68cf0;
+    --alloc-6: #e486ad;
+    --alloc-7: #c4a374;
+    --alloc-8: #9fd6ea;
+    --alloc-9: #c4c45e;
+    --alloc-10: #a3adba;
+    --alloc-11: #4a5563;
+  }
+}
+
+.sri {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.sri-bar {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.sri-bar > span {
+  width: 5px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.sri-1 .sri-bar .on { background: var(--sri-1); }
+.sri-2 .sri-bar .on { background: var(--sri-2); }
+.sri-3 .sri-bar .on { background: var(--sri-3); }
+.sri-4 .sri-bar .on { background: var(--sri-4); }
+.sri-5 .sri-bar .on { background: var(--sri-5); }
+.sri-6 .sri-bar .on { background: var(--sri-6); }
+.sri-7 .sri-bar .on { background: var(--sri-7); }
+
+.sri-picker button {
+  min-width: 36px;
+}
+
+.gain {
+  color: var(--saving);
+}
+
+.loss {
+  color: var(--danger);
+}
+
+.cell-note {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.plain-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plain-list li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.plain-list li:last-child {
+  border-bottom: none;
+}
+
+.plain-list li .number {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.plain-list li .cell-note {
+  display: inline;
+}
+
+.link-button.danger-link {
+  color: var(--danger);
+}
+
+.price-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.price-form input {
+  flex: 1 1 120px;
+}
+
+.asset-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  color: var(--muted);
+}
+
+.asset-view h3 {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
+
+.wealth-add-tabs {
+  margin-bottom: 16px;
+}
+
+.wealth-tiles .net-worth-tile dd {
+  font-size: 2rem;
+}
+
+.wealth-lists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.wealth-lists h2,
+.depot-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.depot-card {
+  margin-bottom: 16px;
+}
+
+.depot-head {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.depot-body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.depot-body table {
+  margin-bottom: 0;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.depot-table tr.clickable {
+  cursor: pointer;
+}
+
+.depot-table tr.clickable:hover {
+  background: var(--surface-2);
+}
+
+.link-button.row-link {
+  padding: 0;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+}
+
+.depot-foot {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .wealth-lists,
+  .depot-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Section 28: the start page "Meine Finanzen" */
 .home {
   display: grid;

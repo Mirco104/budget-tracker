@@ -1,0 +1,134 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Position, Wealth } from '../../api/wealth'
+import { DepotsPage } from './DepotsPage'
+import { WealthOverviewPage } from './WealthOverviewPage'
+
+// Fictional wealth, shaped like the backend responses (section 28).
+const etf: Position = {
+  id: 7, name: 'Welt-ETF', isin: 'IE00B4L5Y983', symbol: null, assetClass: 'ETF', sri: 4, kidSri: 4,
+  sriSource: 'KID', priceMode: 'MANUAL', depotAccountId: 3, depotName: 'Depot A', units: 10, cost: 1000,
+  averagePrice: 100, price: 120, priceDate: '2026-12-14', value: 1200, priceMissing: false, performance: 200,
+  returnRate: 20, realized: 0,
+}
+
+const wealth: Wealth = {
+  date: '2026-12-16', netWorth: 51700, accounts: 500, depots: 1200, realAssets: 200000, debts: 150000,
+  depotsCost: 1000, depotsPerformance: 200, depotsReturnRate: 20,
+  accountList: [
+    { id: 1, name: 'Girokonto', role: 'EVERYDAY', balance: 500 },
+    { id: 3, name: 'Depot A', role: 'DEPOT', balance: 0 },
+  ],
+  depotList: [
+    { accountId: 3, name: 'Depot A', cash: 0, value: 1200, cost: 1000, performance: 200, returnRate: 20,
+      priceMissing: false, positions: [{ position: etf, share: 100 }] },
+  ],
+  realAssetList: [
+    { id: 11, kind: 'REAL', name: 'Wohnung', itemClass: 'PROPERTY', linkedItemId: null, linkedItemName: null,
+      value: 200000, valueDate: '2026-12-01', values: [{ id: 21, date: '2026-12-01', amount: 200000 }] },
+  ],
+  debtList: [
+    { id: 12, kind: 'DEBT', name: 'Kredit', itemClass: 'LOAN', linkedItemId: 11, linkedItemName: 'Wohnung',
+      value: 150000, valueDate: '2026-12-01', values: [{ id: 22, date: '2026-12-01', amount: 150000 }] },
+  ],
+}
+
+const accounts = [
+  { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true, role: 'EVERYDAY' },
+  { id: 3, name: 'Depot A', iban: null, defaultAccount: false, archived: false, used: true, role: 'DEPOT' },
+]
+
+function renderWith(ui: React.ReactElement) {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    if (url === '/api/assets' && method === 'POST') {
+      return Promise.resolve(new Response(JSON.stringify({ position: etf, prices: [], trades: [] }), { status: 201 }))
+    }
+    const body = url === '/api/wealth'
+      ? wealth
+      : url === '/api/bank-accounts'
+        ? accounts
+        : url === '/api/assets/7'
+          ? { position: etf, prices: [{ id: 1, date: '2026-12-14', price: 120 }],
+              trades: [{ id: 2, date: '2026-01-02', kind: 'OPENING', units: 10, price: 100, amount: 1000, fee: 0, transactionId: null }] }
+          : null
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+  return fetchMock
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('WealthOverviewPage', () => {
+  it('shows the net worth and its parts', async () => {
+    renderWith(<WealthOverviewPage />)
+
+    const tiles = await screen.findByText('Nettovermögen')
+    expect(tiles.nextElementSibling).toHaveTextContent('51.700,00 €')
+    expect(screen.getByRole('button', { name: 'Wohnung' })).toBeInTheDocument()
+    // A debt shows the real asset it belongs to
+    expect(screen.getByRole('button', { name: 'Kredit' }).parentElement).toHaveTextContent('Wohnung')
+  })
+
+  it('opens a real asset to enter a new value', async () => {
+    renderWith(<WealthOverviewPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Wohnung' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Sachwert bearbeiten' })
+    expect(within(dialog).getByRole('button', { name: 'Wert eintragen' })).toBeInTheDocument()
+  })
+})
+
+describe('DepotsPage', () => {
+  it('shows each position with risk, price, value and performance', async () => {
+    renderWith(<DepotsPage />)
+
+    const row = (await screen.findByRole('button', { name: 'Welt-ETF' })).closest('tr') as HTMLElement
+    expect(row).toHaveTextContent('IE00B4L5Y983')
+    expect(row).toHaveTextContent('SRI 4')
+    expect(row).toHaveTextContent('10 Stück · 14.12.2026')
+    expect(row).toHaveTextContent('1.200,00 €')
+    expect(row).toHaveTextContent('+200,00 €')
+    expect(row).toHaveTextContent('20 %')
+    expect(screen.getByText('Eingesetzt').nextElementSibling).toHaveTextContent('1.000,00 €')
+  })
+
+  it('opens an asset with its prices and bookings', async () => {
+    renderWith(<DepotsPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Welt-ETF' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Welt-ETF' })
+    expect(await within(dialog).findByText(/Bestand übernommen/)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bearbeiten' }))
+    expect(await screen.findByRole('dialog', { name: 'Anlage bearbeiten' })).toBeInTheDocument()
+    // R56: with holding the depot cannot change and the asset cannot go
+    expect(screen.getByRole('button', { name: 'Entfernen' })).toBeDisabled()
+  })
+
+  it('adds an asset with its holding', async () => {
+    const fetchMock = renderWith(<DepotsPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Anlage' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Was möchtest du hinzufügen?' })
+    fireEvent.change(await within(dialog).findByLabelText('ISIN'), { target: { value: 'IE00B4L5Y983' } })
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Welt-ETF' } })
+    fireEvent.change(within(dialog).getByLabelText('Stück heute'), { target: { value: '12,5' } })
+    fireEvent.change(within(dialog).getByLabelText('Ø Kaufkurs'), { target: { value: '81,71' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Anlage anlegen' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/assets', expect.objectContaining({ method: 'POST' })))
+    const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/assets' && init?.method === 'POST')
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+      isin: 'IE00B4L5Y983', assetClass: 'ETF', sri: 4, sriSource: 'KID', depotAccountId: 3, openingUnits: 12.5,
+      openingPrice: 81.71,
+    })
+  })
+})

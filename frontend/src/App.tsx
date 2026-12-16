@@ -21,6 +21,8 @@ import { TransactionsRoute } from './pages/TransactionsPage'
 import { areaOf, IMPORT_ROUTE, ROUTES, useHash, usePage, type Page } from './router'
 import { HomePage } from './pages/HomePage'
 import { WealthPlaceholder } from './pages/wealth/WealthPlaceholder'
+import { WealthOverviewPage } from './pages/wealth/WealthOverviewPage'
+import { DepotsPage } from './pages/wealth/DepotsPage'
 import { useImportOpen } from './importSession'
 import { ImportPage } from './pages/ImportPage'
 import { hiddenPages } from './stages'
@@ -236,12 +238,8 @@ function SignedIn({ me }: { me: Me }) {
 
       <main className="content">
         {page === 'home' && <HomePage />}
-        {page === 'wealth' && (
-          <WealthPlaceholder title="Vermögen" text="Hier stehen bald dein Nettovermögen, Verlauf und Aufteilung." />
-        )}
-        {page === 'depots' && (
-          <WealthPlaceholder title="Depots" text="Hier stehen bald deine Depots mit ihren Anlagen." />
-        )}
+        {page === 'wealth' && <WealthOverviewPage />}
+        {page === 'depots' && <DepotsPage />}
         {page === 'savingsPlans' && (
           <WealthPlaceholder title="Sparpläne" text="Hier stehen bald deine Sparpläne mit ihrer Aufteilung." />
         )}

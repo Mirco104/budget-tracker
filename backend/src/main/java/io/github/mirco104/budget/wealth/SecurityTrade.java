@@ -1,0 +1,119 @@
+package io.github.mirco104.budget.wealth;
+
+import io.github.mirco104.budget.transaction.Transaction;
+import io.github.mirco104.budget.user.User;
+import io.github.mirco104.budget.wealth.Holdings.TradeKind;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+
+/** R57: a trade of an asset; the opening holding has no money side. */
+@Entity
+@Table(name = "security_trades")
+public class SecurityTrade {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "owner_id", nullable = false)
+    private User owner;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "asset_id", nullable = false)
+    private Asset asset;
+
+    @Column(name = "trade_date", nullable = false)
+    private LocalDate date;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 7)
+    private TradeKind kind;
+
+    @Column(nullable = false, precision = 19, scale = 8)
+    private BigDecimal units;
+
+    @Column(nullable = false, precision = 19, scale = 6)
+    private BigDecimal price;
+
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
+
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal fee = BigDecimal.ZERO;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "transaction_id")
+    private Transaction transaction;
+
+    protected SecurityTrade() {
+    }
+
+    public SecurityTrade(User owner, Asset asset, LocalDate date, TradeKind kind, BigDecimal units, BigDecimal price,
+            BigDecimal fee) {
+        this.owner = owner;
+        this.asset = asset;
+        this.date = date;
+        this.kind = kind;
+        this.units = units;
+        this.price = price;
+        this.fee = fee == null ? BigDecimal.ZERO : fee;
+        this.amount = units.multiply(price).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public Holdings.Trade toTrade() {
+        return new Holdings.Trade(date, kind, units, price, fee);
+    }
+
+    public void setTransaction(Transaction transaction) {
+        this.transaction = transaction;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Asset getAsset() {
+        return asset;
+    }
+
+    public LocalDate getDate() {
+        return date;
+    }
+
+    public TradeKind getKind() {
+        return kind;
+    }
+
+    public BigDecimal getUnits() {
+        return units;
+    }
+
+    public BigDecimal getPrice() {
+        return price;
+    }
+
+    public BigDecimal getAmount() {
+        return amount;
+    }
+
+    public BigDecimal getFee() {
+        return fee;
+    }
+
+    public Transaction getTransaction() {
+        return transaction;
+    }
+}

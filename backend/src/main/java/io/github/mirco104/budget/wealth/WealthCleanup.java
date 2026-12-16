@@ -1,0 +1,34 @@
+package io.github.mirco104.budget.wealth;
+
+import io.github.mirco104.budget.user.User;
+import org.springframework.stereotype.Component;
+
+/** US16: deletes the whole wealth part of a user, before the accounts and bookings it refers to. */
+@Component
+public class WealthCleanup {
+
+    private final SecurityTradeRepository tradeRepository;
+    private final AssetPriceRepository priceRepository;
+    private final AssetRepository assetRepository;
+    private final WealthValueRepository valueRepository;
+    private final WealthItemRepository itemRepository;
+
+    public WealthCleanup(SecurityTradeRepository tradeRepository, AssetPriceRepository priceRepository,
+            AssetRepository assetRepository, WealthValueRepository valueRepository,
+            WealthItemRepository itemRepository) {
+        this.tradeRepository = tradeRepository;
+        this.priceRepository = priceRepository;
+        this.assetRepository = assetRepository;
+        this.valueRepository = valueRepository;
+        this.itemRepository = itemRepository;
+    }
+
+    public void deleteAllOf(User user) {
+        tradeRepository.deleteByOwner(user);
+        priceRepository.deleteByOwner(user);
+        assetRepository.deleteByOwner(user);
+        valueRepository.deleteByOwner(user);
+        itemRepository.unlinkAll(user);
+        itemRepository.deleteByOwner(user);
+    }
+}
