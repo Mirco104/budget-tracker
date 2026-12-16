@@ -2,6 +2,13 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.11.0-alpha (unveröffentlicht)
+
+### Neu
+
+- **Budget und Vermögen:** Oben im Kopf wechselt der Umschalter *Budget | Vermögen* zwischen den beiden Bereichen; jeder hat seine eigenen Reiter. Das Vermögen hat die Reiter *Übersicht*, *Depots*, *Sparpläne*, *Prognose* und *Steuern*.
+- **Meine Finanzen:** Nach der Anmeldung öffnet die Startseite mit einer Karte für das Budget des Monats und einer für das Vermögen, darunter, was du diesen Monat gespart hast. Ein Klick auf den Namen der App führt jederzeit dorthin.
+
 ## 0.10.0-alpha (15.12.2026)
 
 ### Neu

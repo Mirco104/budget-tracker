@@ -19,7 +19,11 @@ function renderWithClient() {
   )
 }
 
+/** Signed in; without an address in the bar the overview of the budget, like most tests expect. */
 async function renderApp() {
+  if (!window.location.hash) {
+    window.history.replaceState(null, '', '/#/uebersicht')
+  }
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => (url === '/api/auth/me' ? json(me) : new Promise(() => {}))),
@@ -94,11 +98,39 @@ describe('App', () => {
     expect(screen.queryByText('Ein Import ist noch offen.', { exact: false })).not.toBeInTheDocument()
   })
 
-  it('shows the brand and opens the overview by default', async () => {
-    await renderApp()
+  // Section 28: after signing in the start page "Meine Finanzen" opens, neither area is chosen
+  it('shows the brand and opens the start page by default', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => (url === '/api/auth/me' ? json(me) : new Promise(() => {}))),
+    )
+    renderWithClient()
+    await screen.findByRole('navigation', { name: 'Hauptnavigation' })
 
     expect(screen.getByText('Budget-Tracker')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Meine Finanzen' })).toBeInTheDocument()
+    const area = screen.getByRole('navigation', { name: 'Bereich' })
+    expect(within(area).getByRole('link', { name: 'Budget' })).not.toHaveAttribute('aria-current')
+    expect(within(area).getByRole('link', { name: 'Vermögen' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: /^Vermögennetto/ })).toHaveAttribute('href', '#/vermoegen')
+  })
+
+  // Section 28: the switch Budget | Vermögen changes the tabs; each area has its own
+  it('switches between the areas Budget and Vermögen with their own tabs', async () => {
+    await renderApp()
+    const area = screen.getByRole('navigation', { name: 'Bereich' })
+    expect(within(area).getByRole('link', { name: 'Budget' })).toHaveAttribute('aria-current', 'true')
+
+    goTo('#/vermoegen/depots')
+    expect(screen.getByRole('heading', { level: 1, name: 'Depots' })).toBeInTheDocument()
+    expect(within(area).getByRole('link', { name: 'Vermögen' })).toHaveAttribute('aria-current', 'true')
+    const tabs = within(screen.getByRole('navigation', { name: 'Hauptnavigation' })).getAllByRole('link')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Übersicht', 'Depots', 'Sparpläne', 'Prognose', 'Steuern'])
+    expect(screen.getByRole('link', { name: 'Depots' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Planung' })).not.toBeInTheDocument()
+
+    goTo('#/vermoegen')
+    expect(screen.getByRole('heading', { level: 1, name: 'Vermögen' })).toBeInTheDocument()
   })
 
   // R39, R41: stage 1 hides Transaktionen, its address leads to the overview; the Auswertung stays

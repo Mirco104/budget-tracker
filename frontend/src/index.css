@@ -650,6 +650,94 @@ th.number {
   box-shadow: var(--shadow);
 }
 
+/* Section 28: the switch Budget | Vermögen in the header, links styled like a Segmented */
+.area-switch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 5px 14px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.area-switch a:hover {
+  color: var(--ink);
+}
+
+.area-switch a[aria-current='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+a.brand {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* Section 28: the start page "Meine Finanzen" */
+.home {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.home-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.home-card:hover {
+  border-color: var(--primary);
+}
+
+.home-card-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.home-big {
+  font-size: 2.2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-saving {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.home-saving-value {
+  color: var(--saving);
+  font-size: 1.3rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-saving a {
+  margin-left: auto;
+}
+
+@media (max-width: 720px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .area-switch a {
+    padding: 5px 10px;
+  }
+}
+
 /* E31: a switch inside a form keeps its own width instead of stretching over the row */
 .segmented.segmented-start {
   align-self: flex-start;
