@@ -22,7 +22,7 @@ Stand: 04.11.2026 · Basis: Google Sheet "Budget + Investment Planer V1.1.0" · 
 - Auswertung über einen wählbaren Zeitraum mit Diagramm (R14, US13)
 - Benutzersystem mit Einladung und getrennten Daten je Nutzer (R15, US14 bis US16)
 - Ausgaben teilen wie in Splitwise, zuerst ohne, später mit Verknüpfung zu anderen Nutzern (R16 bis R18, US17 bis US19)
-- Investment: Sparplan und Prognose, Einmalzahlungen, Freistellungsauftrag, Depot mit Positionen (R19 bis R22, US20 bis US23)
+- Vermögen: Depots mit Anlagen, Sachwerte, Schulden, Verlauf, Aufteilung, Sparpläne, Prognose, Freistellungsauftrag (Abschnitt 28, ersetzt R19 bis R22 und US20 bis US23)
 
 **Überarbeitung (Abschnitt 17), vor dem Teilen und dem Investment-Teil:**
 - Einheitliches Design mit klarer Navigation; jede Seite hat die Zeitsteuerung, die zu ihr passt
@@ -76,10 +76,10 @@ Sei `M` der gewählte Monat und `N(k)` das Netto der Kategorie `k` in M (R1).
 | R16 | **Geteilte Ausgaben, eigener Anteil:** Eine Ausgabe (Betrag < 0) kann mit Personen geteilt werden; Einnahmen können nicht geteilt werden (400). Der Betrag der Transaktion bzw. der Serie ist **mein Anteil** mit Vorzeichen; nur er zählt im Budget (R1 bis R14 bleiben unverändert). Das gilt auch, wenn eine andere Person bezahlt hat: Ich habe konsumiert und schulde ihr meinen Anteil. Gesamtbetrag, Zahler und Anteile der Personen stehen in der Aufteilung. | bewusste Abweichung von Entscheidung 6 (Entscheidung 22) |
 | R17 | **Aufteilung:** Gesamtbetrag `G` > 0, Zahler (ich oder eine Person), Beteiligte (ich und mindestens eine Person). Alle Anteile ≥ 0, mein Anteil > 0 (R11), zusammen genau `G` (sonst 400). Lege ich nur Geld für eine Person aus, ohne selbst einen Anteil zu haben, ist das ein Ausgleich (R18), keine Transaktion. Eingabearten: **Beträge** (je Beteiligten ein Betrag), **gleichmäßig** (je Beteiligten `G` / Anzahl) und **Prozent** (je Beteiligten `G` × Prozent, Prozente zusammen 100). Gleichmäßig und Prozent runden den Anteil jeder Person auf Cent (HALF_UP); mein Anteil ist `G` minus die Summe dieser Anteile und nimmt so den Rundungsrest auf. Die Anteile rechnet das Backend (keine Fachlogik im Frontend, wie R8); gespeichert werden nur die Beträge, die Eingabeart nicht. Bei einer Serie gilt die Aufteilung für jedes Vorkommen. | Splitwise |
 | R18 | **Saldo je Person `p`:** Es zählen geteilte Transaktionen und Vorkommen geteilter Serien (R12, Ausnahmen beachtet) mit Datum bis einschließlich heute. Saldo(`p`) = Summe der Anteile von `p` an Einträgen, die ich bezahlt habe − Summe meiner Anteile an Einträgen, die `p` bezahlt hat − Summe der Ausgleichszahlungen mit `p`. Ein Ausgleich hat einen Betrag mit Vorzeichen: positiv, wenn `p` mir zahlt, negativ, wenn ich `p` zahle. Saldo > 0: `p` schuldet mir; < 0: ich schulde `p`. Anteile anderer Personen an Einträgen, die `p` bezahlt hat, gehen nur `p` etwas an und zählen nicht. Ausgleichszahlungen zählen nicht im Budget. R13 gilt mit Aufteilung: "Nur dieser Eintrag" übernimmt die Aufteilung des Vorkommens in die Ersatz-Transaktion (änderbar), "Dieser und alle folgenden" in die neue Serie. | Splitwise |
-| R19 | **Sparplan und Prognose (Rahmen, vor AP 21 aus den Formeln des Investment-Blatts präzisieren):** Ein Depot hat einen Startwert `V(0)` zu einem Startmonat, einen Prognosezeitraum in Jahren und drei vom Nutzer eingegebene Renditen p. a. (pessimistisch, realistisch, optimistisch), optional eine Inflationsrate. Ein Sparplan ist eine Serie mit negativem Betrag, die mit dem Depot verknüpft ist (Einzahlung je Vorkommen = \|Betrag\|). Je Szenario mit Monatszins `r_m` = (1 + `r`)^(1/12) − 1: `V(t+1)` = `V(t)` × (1 + `r_m`) + Einzahlungen im Monat `t+1` (Vorkommen von Sparplänen nach R12 und Einmalzahlungen nach R20). Ergebnis je Jahr: Wert, Summe der Einzahlungen, Ertrag (Wert − Startwert − Einzahlungen), optional inflationsbereinigt (geteilt durch (1 + Inflation)^Jahre). Zwischenwerte mit Skala 10, Ergebnis mit Skala 2. Die App gibt keine Renditen vor und keine Anlageempfehlung. | Investment-Blätter "Sparplan", "Prognosen" |
-| R20 | **Einmalzahlungen:** Eine Transaktion kann mit einem Depot verknüpft werden, mit der Art Einzahlung (Betrag < 0), Auszahlung (Betrag > 0) oder Ertrag (Betrag > 0, z. B. Dividende). Einzahlungen erhöhen, Auszahlungen mindern die Prognose (R19) ab ihrem Monat; Erträge zählen für R21. Im Budget zählen sie wie jede Transaktion (R1). | Investment-Blatt "Einmalzahlung" |
-| R21 | **Freistellungsauftrag:** Der Sparerpauschbetrag je Jahr ist eine Einstellung des Nutzers, kein fester Wert im Code. Je Bank (Feld des Depots) und Jahr ein Freistellungsauftrag in Euro. **Ausgeschöpft** je Bank = Summe der Erträge (R20) des Jahres aus Depots dieser Bank; **Rest** = Auftrag − Ausgeschöpft. Hinweise: Summe der Aufträge > Pauschbetrag; Ausgeschöpft > Auftrag. Keine Steuerberechnung. | Investment-Blatt "Freistellungsauftrag" |
-| R22 | **Depot mit Positionen (Rahmen, eigene Spec-Runde vor AP 25):** Positionen (ISIN, Name) mit Käufen und Verkäufen (Datum, Stück, Kurs, Gebühren); Bestand = Summe der Stück; Einstandswert nach Durchschnittskosten; aktueller Wert = Bestand × zuletzt eingegebener Kurs; Gewinn/Verlust = Wert − Einstandswert. Kurse zuerst manuell; eine externe Kursquelle ist eine eigene Entscheidung. | Investment-Tracker |
+| R19 | *(ersetzt durch Abschnitt 28)* **Sparplan und Prognose (Rahmen, vor AP 21 aus den Formeln des Investment-Blatts präzisieren):** Ein Depot hat einen Startwert `V(0)` zu einem Startmonat, einen Prognosezeitraum in Jahren und drei vom Nutzer eingegebene Renditen p. a. (pessimistisch, realistisch, optimistisch), optional eine Inflationsrate. Ein Sparplan ist eine Serie mit negativem Betrag, die mit dem Depot verknüpft ist (Einzahlung je Vorkommen = \|Betrag\|). Je Szenario mit Monatszins `r_m` = (1 + `r`)^(1/12) − 1: `V(t+1)` = `V(t)` × (1 + `r_m`) + Einzahlungen im Monat `t+1` (Vorkommen von Sparplänen nach R12 und Einmalzahlungen nach R20). Ergebnis je Jahr: Wert, Summe der Einzahlungen, Ertrag (Wert − Startwert − Einzahlungen), optional inflationsbereinigt (geteilt durch (1 + Inflation)^Jahre). Zwischenwerte mit Skala 10, Ergebnis mit Skala 2. Die App gibt keine Renditen vor und keine Anlageempfehlung. | Investment-Blätter "Sparplan", "Prognosen" |
+| R20 | *(ersetzt durch Abschnitt 28)* **Einmalzahlungen:** Eine Transaktion kann mit einem Depot verknüpft werden, mit der Art Einzahlung (Betrag < 0), Auszahlung (Betrag > 0) oder Ertrag (Betrag > 0, z. B. Dividende). Einzahlungen erhöhen, Auszahlungen mindern die Prognose (R19) ab ihrem Monat; Erträge zählen für R21. Im Budget zählen sie wie jede Transaktion (R1). | Investment-Blatt "Einmalzahlung" |
+| R21 | *(ersetzt durch Abschnitt 28)* **Freistellungsauftrag:** Der Sparerpauschbetrag je Jahr ist eine Einstellung des Nutzers, kein fester Wert im Code. Je Bank (Feld des Depots) und Jahr ein Freistellungsauftrag in Euro. **Ausgeschöpft** je Bank = Summe der Erträge (R20) des Jahres aus Depots dieser Bank; **Rest** = Auftrag − Ausgeschöpft. Hinweise: Summe der Aufträge > Pauschbetrag; Ausgeschöpft > Auftrag. Keine Steuerberechnung. | Investment-Blatt "Freistellungsauftrag" |
+| R22 | *(ersetzt durch Abschnitt 28)* **Depot mit Positionen (Rahmen, eigene Spec-Runde vor AP 25):** Positionen (ISIN, Name) mit Käufen und Verkäufen (Datum, Stück, Kurs, Gebühren); Bestand = Summe der Stück; Einstandswert nach Durchschnittskosten; aktueller Wert = Bestand × zuletzt eingegebener Kurs; Gewinn/Verlust = Wert − Einstandswert. Kurse zuerst manuell; eine externe Kursquelle ist eine eigene Entscheidung. | Investment-Tracker |
 
 **Regeln für die Überarbeitung ab 04.11.2026 (Abschnitt 17):**
 
@@ -133,9 +133,9 @@ Sei `M` der gewählte Monat und `N(k)` das Netto der Kategorie `k` in M (R1).
 - **US17 Personen:** Als Nutzer lege ich unter *Einstellungen › Personen* Personen an, mit denen ich Ausgaben teile (nur Name, eindeutig je Nutzer), und benenne sie um. *AK:* Löschen nur bei Saldo 0 und ohne geteilte Einträge, sonst 409.
 - **US18 Ausgabe teilen:** Als Nutzer teile ich im Transaktionsformular eine einmalige oder wiederkehrende Ausgabe: Gesamtbetrag, wer bezahlt hat, Beteiligte und Aufteilung (Beträge, gleichmäßig oder Prozent), z. B. "200 € meines Anteils von 500 €". *AK:* R16, R17; das Formular zeigt meinen Anteil, bevor gespeichert wird; im Budget und in der Monatsliste steht mein Anteil, die Liste kennzeichnet geteilte Einträge ("geteilt, gesamt 500,00"); R13 behält die Aufteilung (R18).
 - **US19 Salden und Ausgleich:** Als Nutzer sehe ich auf der Seite *Teilen* je Person den Saldo ("schuldet dir" / "du schuldest") und die geteilten Einträge und erfasse einen Ausgleich (Betrag, Richtung, Datum). *AK:* R18; Werte entsprechen der Testfixture F2 (Abschnitt 12); ein Ausgleich erscheint nicht im Dashboard.
-- **US20 Sparplan und Prognose:** Als Nutzer lege ich Depots an, verknüpfe Serien als Sparpläne und sehe je Depot die Prognose in drei Szenarien als Tabelle je Jahr und als Diagramm. *AK:* R19; nur Serien mit negativem Betrag (sonst 400); eine Serie gehört zu höchstens einem Depot.
-- **US21 Einmalzahlungen:** Als Nutzer verknüpfe ich eine Transaktion mit einem Depot (Einzahlung, Auszahlung, Ertrag). *AK:* R20; Vorzeichen passend zur Art (sonst 400).
-- **US22 Freistellungsauftrag:** Als Nutzer trage ich den Sparerpauschbetrag des Jahres und je Bank meinen Freistellungsauftrag ein und sehe, wie viel ausgeschöpft ist. *AK:* R21.
+- **US20 Sparplan und Prognose:** *(ersetzt durch Abschnitt 28)*  Als Nutzer lege ich Depots an, verknüpfe Serien als Sparpläne und sehe je Depot die Prognose in drei Szenarien als Tabelle je Jahr und als Diagramm. *AK:* R19; nur Serien mit negativem Betrag (sonst 400); eine Serie gehört zu höchstens einem Depot.
+- **US21 Einmalzahlungen:** *(ersetzt durch Abschnitt 28)*  Als Nutzer verknüpfe ich eine Transaktion mit einem Depot (Einzahlung, Auszahlung, Ertrag). *AK:* R20; Vorzeichen passend zur Art (sonst 400).
+- **US22 Freistellungsauftrag:** *(ersetzt durch Abschnitt 28)*  Als Nutzer trage ich den Sparerpauschbetrag des Jahres und je Bank meinen Freistellungsauftrag ein und sehe, wie viel ausgeschöpft ist. *AK:* R21.
 
 ### Überarbeitung ab 04.11.2026 (Abschnitt 17)
 - **US26 Transaktionen filtern:** Als Nutzer sehe ich auf der Seite *Transaktionen* die Einträge eines Zeitraums (Vorgabe aktueller Monat; Schnellwahl dieser Monat, letzte 3 Monate, dieses Jahr und frei von Datum bis Datum), nach Tagen gruppiert mit Tagessumme, neueste zuerst, bei mehr als einem Monat zusätzlich nach Monaten getrennt, und filtere nach Beschreibung (Suche), Kategorie, Art (wiederkehrend oder einmalig; ab 27b fix oder variabel, ab 27f4 dazu ein eigener Filter Einnahmen / Ausgaben), bei mehr als einem Konto nach Konto (seit dem zweiten Test, 07.11.2026) und, ab AP 32, nach „Importiert“ (Ja / Nein, Entscheidung 75). *AK:* R1, R12: Vorkommen von Serien im Zeitraum erscheinen, als "wiederkehrend" gekennzeichnet; Einträge nach heute sind als "geplant" gekennzeichnet; über der Liste stehen Zeitraum, Anzahl der Einträge und die Summen der Einnahmen und der Ausgaben; in der API ergeben "Von" nach "Bis" oder mehr als 10 Jahre 400; Suche, Kategorie und Art filtern die Einträge des geladenen Zeitraums (dieselbe Filterleiste wie im Import, Ticket #84); die Optionen von Kategorie, Konto und Art zeigen ihre Trefferzahl mit den übrigen Filtern ("Freizeit (3)"), Optionen ohne Treffer fehlen, die gewählte bleibt; der Hinweis auf die Rücklagen bleibt (Entscheidung 15). Auf schmalen Bildschirmen steht "Bis" unter "Von". **Mehrfachauswahl** (Ticket #136, 15.11.2026): "Auswählen" neben "Filter" schaltet die Liste in den Auswahlmodus; jede Zeile hat ein Kästchen, ein Klick wählt sie an, statt sie zu öffnen; Umbuchungen und Sparen haben keine Kategorie (R27) und lassen sich nicht wählen. Eine Leiste "Auswahl" zeigt "N ausgewählt", "Alle N angezeigten auswählen" bzw. "Auswahl aufheben", die Kategorie (mit Unterkategorie und "+ Neue Kategorie …"), "Zuordnen" und "Fertig". Zugeordnet werden nur gewählte Zeilen, die der Filter zeigt; Betrag, Datum, Konto und ein erfüllter Termin bleiben, wie sie sind.
@@ -156,7 +156,7 @@ Sei `M` der gewählte Monat und `N(k)` das Netto der Kategorie `k` in M (R1).
 
 ### Nice
 - **US9 Diagramm** (Soll gegen Ist je Kategorie) mit Recharts. *Ersetzt durch das Diagramm in US13 (Erweiterung).*
-- **US23 Depot mit Positionen (vorgemerkt, eigene Spec-Runde):** R22.
+- **US23 Depot mit Positionen (vorgemerkt, eigene Spec-Runde):** *(ersetzt durch Abschnitt 28)*  R22.
 - **US24 Teilen mit verknüpften Nutzern (vorgemerkt, eigene Spec-Runde):** Eine Person kann mit einem registrierten Nutzer verknüpft werden (Anfrage und Bestätigung). Eine geteilte Ausgabe erscheint beim anderen Nutzer im Posteingang; erst wenn er eine eigene Kategorie wählt, wird sein Anteil bei ihm gebucht (Kategorien sind je Nutzer verschieden). Beide sehen denselben Saldo mit umgekehrtem Vorzeichen; ändert der Ersteller den Eintrag, erscheint die Änderung erneut im Posteingang.
 - **US12 Kategorie aufklappen (vorgemerkt, später):** Im Dashboard zeigt ein Klick auf eine Kategorie ihre Buchungen und Vorkommen wiederkehrender Transaktionen im Monat (R1, R12). Passt gut zusammen mit US9. *Umgesetzt mit der Überarbeitung als Teil von US5 (AP 19e).*
 
@@ -662,7 +662,7 @@ Geklärt am 06.11.2026 (Prüfung von AP 19f, nach einem überarbeiteten klickbar
 41. **Umbuchungen zählen nicht:** Geld zwischen eigenen Konten (Girokonto → Depot-Verrechnungskonto, Kreditkartenabrechnung) ist weder Einnahme noch Ausgabe. Als Kategorie mit ±0 würden beide Kacheln der *Übersicht* größer; eine Umbuchung hat deshalb keine Kategorie und fehlt in allen Rechnungen (R27, Wahl des Nutzers am 07.11.2026). Die beiden Seiten werden nicht verknüpft, weil jede für sich richtig ist und eine Verknüpfung beim Import nur eine zweite Fehlerquelle wäre. (07.11.2026)
 42. **Kategorie-Vorschlag aus dem Verlauf:** Bankdaten haben keine (oder eine fremde) Kategorie. Ein Vorschlag aus den eigenen bisherigen Buchungen lernt mit, ohne dass jemand Regeln pflegt, und hilft auch im Buchungsdialog (Wunsch des Nutzers). Sicher ist er nur, wenn die letzten Buchungen mit demselben Empfänger einig sind; unsichere Zeilen kategorisiert der Nutzer selbst, mit dem Vorschlag als Hilfe. Feste Stichwort-Regeln pflegen kann man später ergänzen. (07.11.2026)
 43. **Ist ersetzt Plan:** Eine Serie (etwa Miete oder Strom) und ihre Bankbuchung würden sonst doppelt zählen. Die Bankbuchung ersetzt das Vorkommen, weil sie den echten Betrag hat (z. B. schwankender Strom), und sie bleibt für R10 wiederkehrend (Wahl des Nutzers am 07.11.2026). Technisch ist das die vorhandene Ausnahme (R13) mit einem Verweis auf die Buchung, damit Löschen das Vorkommen zurückbringt. Der Treffer verlangt ein gemeinsames Wort oder den gleichen Betrag mit passender Kategorie, damit zwei Abos mit gleichem Preis nicht vertauscht werden. Dieselbe Erkennung hilft im Buchungsdialog. Neue Serien aus wiederkehrenden Bankbuchungen vorschlagen kann später kommen. (07.11.2026)
-44. **Wertpapiere als Ausgabe:** Ein Kauf bei Trade Republic ist eine Ausgabe (Vorschlag "Investitionen"), ein Verkauf eine Einnahme, Zinsen und Dividenden sind Einnahmen (Vorschlag "Kapitalerträge"). Das passt zu den Sparplänen als Serien (US20) und zum Sheet, in dem Sparen eine Kategorie ist (Wahl des Nutzers am 07.11.2026). Die Überweisung vom Girokonto auf das Verrechnungskonto ist dann eine Umbuchung. (07.11.2026)
+44. *(ersetzt durch R58 in Abschnitt 28)* **Wertpapiere als Ausgabe:** Ein Kauf bei Trade Republic ist eine Ausgabe (Vorschlag "Investitionen"), ein Verkauf eine Einnahme, Zinsen und Dividenden sind Einnahmen (Vorschlag "Kapitalerträge"). Das passt zu den Sparplänen als Serien (US20) und zum Sheet, in dem Sparen eine Kategorie ist (Wahl des Nutzers am 07.11.2026). Die Überweisung vom Girokonto auf das Verrechnungskonto ist dann eine Umbuchung. (07.11.2026)
 45. **Vorschau ohne Zwischenspeicher, Rückgängig je Import:** Die Vorschau liest die Datei und speichert nichts; zum Übernehmen schickt das Frontend die gewählten Zeilen zurück, und das Backend prüft sie wie jede Buchung (Betrag, Länge, Kategorie, Konto, Vorkommen, R15). So bleibt keine halbe Datei liegen, wenn jemand die Seite verlässt. Jede Buchung merkt sich ihren Import, damit ein Fehlgriff mit einem Klick rückgängig ist; der Fingerabdruck verhindert, dass dieselbe Zeile zweimal angelegt wird, auch bei überlappenden Zeiträumen. (07.11.2026)
 46. **Normalisierte Bankbuchung nach ISO 20022, Serien im Import, nichts vorbelegen** (07.11.2026, nach dem zweiten Test): Jedes Profil übersetzt eine Zeile in einen einheitlichen Datensatz mit den Feldern, die CAMT.053 und die PSD2-Schnittstellen (Berlin Group) für eine Buchung verwenden: Konto (Name, IBAN), Buchungstag, Wertstellung, Betrag mit Vorzeichen, Währung, Status gebucht oder vorgemerkt, Gegenseite (Name, IBAN, BIC), Verwendungszweck, End-to-End-, Mandats- und Gläubiger-ID, Art (Geschäftsvorfall) und ID der Bank; Bankeigenes wie die C24-Kategorie steht in einem Zusatzfeld. Danach weiß keine Regel mehr, woher eine Zeile kommt; ein späterer Import von CAMT.053 oder eine Bank-API wird nur ein weiterer Adapter. Verworfen: die Zeilen erst in CAMT.053-XML umzuwandeln (Umweg ohne Gewinn, CSV-Exporte haben keine Salden) und sie vor dem Übernehmen zu speichern (ungebuchte Bankdaten auf dem Server, siehe Entscheidung 45). Weil eine Regel zur Art nur zu einer Bank passt, liefert das Profil die Art-Hinweise (R29), und der Fingerabdruck nutzt bei jeder Bank die ID, sonst die Prüfsumme (R30). Monatliche Serien erkennt der Import selbst (R31), weil man beim Import am ehesten merkt, dass etwas regelmäßig kommt; ein Gehalt, das je nach Wochenende einige Tage früher oder später kommt, bleibt dieselbe Serie, und die Abweichungen werden über "Ist ersetzt Plan" (R28) zu Ausnahmen. Ein Vorschlag wird nie vorbelegt, auch kein sicherer, weil das verständlicher ist (Wunsch des Nutzers); "Alle Vorschläge übernehmen" spart trotzdem Klicks. Für große Importe genügt "Fertige übernehmen": Der Fingerabdruck sorgt dafür, dass eine erneut hochgeladene Datei nur noch die offenen Zeilen zeigt.
 47. **Sparkasse: ein Profil für vier Exporte** (07.11.2026): Das Online-Banking der Sparkasse bietet CSV-CAMT V2, CSV-CAMT V8, CSV-MT940 und CSV - mit Kategorien. Alle haben dieselbe Form (Semikolon, jedes Feld in Anführungszeichen, `dd.MM.yy`, deutsches Zahlenformat, eine Gutschrift ohne Vorzeichen); V2 und V8 sind gleich, "mit Kategorien" hat die Spalte Kategorie mehr, und CSV-MT940 trägt Mandat, Gläubiger-ID und End-to-End als SEPA-Kennungen im Verwendungszweck. Ein Profil, das sich nach den vorhandenen Spalten richtet, liest alle vier. Verworfen: je ein Profil pro Export (dieselbe Bank, mehr Code, und Quellkonto und Fingerabdruck müssten trotzdem für alle gleich sein) und eine Klassenhierarchie der Profile (Umbau aller Profile ohne Gewinn). Der Fingerabdruck lässt bei der Sparkasse den Zweck weg, weil CSV-MT940 ihn verändert; sonst käme eine Buchung doppelt, sobald man den Export wechselt. Vorgemerkte Umsätze lagen in keiner Beispieldatei vor: Die App nimmt "vorgemerkt" in `Info` oder einen leeren Buchungstag an und liest eine Zeile mit einem anderen unbekannten Wert in `Info` nicht, damit nichts Unfertiges gebucht wird (Abschnitt 16). Die Kategorien der Sparkasse sind nur Bankkategorie (R29); Art-Hinweise gibt es keine, weil sie nicht zu den Kategorien der App passen.
@@ -915,11 +915,11 @@ Umsetzung der Entscheidungen 18 bis 24, nach AP 12d und 13. Das Benutzersystem (
 | 18c | Nutzerübersicht und Rollen (US25): Rolle `SYSTEM_ADMIN`, letzte Anmeldung, Seite *Einstellungen › Nutzer*; E-Mail und Anzeigenamen ändern (US16) | Integrationstests grün |
 | 19 | Betrieb (Abschnitt 15, Entscheidung 21): Dockerfile, `docker-compose.yml`, `.env.example`, Health-Check, Backup-Skript, Impressum und Datenschutzhinweis als Platzhalter | Image baut in der CI |
 | 20 | Teilen Stufe 1 (R16 bis R18, US17 bis US19, Entscheidung 22): `SplitCalculator`, `BalanceCalculator`, Personen, Aufteilung für Transaktionen und Serien, Seite *Teilen* | Fixture F2 grün |
-| 21 | Investment I1: Sparplan und Prognose (R19, US20); vorher Formeln des Blatts "Sparplan"/"Prognosen" analysieren und R19 präzisieren | Fixture F3 grün |
-| 22 | Investment I2: Einmalzahlungen (R20, US21) | Tests grün |
-| 23 | Investment I3: Freistellungsauftrag (R21, US22); vorher Blatt "Freistellungsauftrag" analysieren | Tests grün |
+| 21 | *(ersetzt durch Abschnitt 28)* Investment I1: Sparplan und Prognose (R19, US20); vorher Formeln des Blatts "Sparplan"/"Prognosen" analysieren und R19 präzisieren | Fixture F3 grün |
+| 22 | *(ersetzt durch Abschnitt 28)* Investment I2: Einmalzahlungen (R20, US21) | Tests grün |
+| 23 | *(ersetzt durch Abschnitt 28)* Investment I3: Freistellungsauftrag (R21, US22); vorher Blatt "Freistellungsauftrag" analysieren | Tests grün |
 | 24 | Teilen Stufe 2 mit verknüpften Nutzern (US24): eigene Spec-Runde | Spec-PR, dann Umsetzung |
-| 25 | Investment I4: Depot mit Positionen (R22, US23): eigene Spec-Runde (Kursquelle) | Spec-PR, dann Umsetzung |
+| 25 | *(ersetzt durch Abschnitt 28)* Investment I4: Depot mit Positionen (R22, US23): eigene Spec-Runde (Kursquelle) | Spec-PR, dann Umsetzung |
 
 **Stand 01.11.2026:** AP 14 bis 19 erledigt. AP 18 kam in zwei PRs: 18a (Spring Security, `User`, `owner` an allen Entitäten, Seed je Nutzer, Anmeldeseite) und 18b (Einladung US15, Konto US16). AP 18c (Nutzerübersicht US25) vor AP 19 eingeschoben. AP 19: Einrichtung, Update, Backup und Wiederherstellung beschreibt `docs/betrieb.md`.
 
@@ -1557,3 +1557,148 @@ Mit dem Nutzer abgestimmt am 13.12.2026 über ein klickbares Mockup auf dem Stan
 | E41 | **Übernahme in Töpfe (R51, ersetzt E28 und E34):** Sparziele und Rücklagen „Ich überweise es aufs …“ (ACCOUNT) werden einmal je Topf übernommen; danach ist ihr Stand nur noch „Umbuchungen hinein − heraus“. Die Übernahme bucht eine Umbuchung ohne Kontobewegung, die nicht als Sparen zählt, markiert als automatisch: beim Sparziel „Anfangsstand <Name>“ am Tag der Übernahme mit dem Stand der alten Rechnung (Sparbuchungen seiner Posten + alte Monatsreste − Zahlungen daraus), auf dem Konto des Ziels oder dem Standardkonto; bei der Rücklage „Anfangsstand Rücklage <Name>“ am Monatsersten auf ihrem Konto mit dem Stand der alten Rechnung (P8) vor den Zahlungen des Monats. Alte Monate bleiben unverändert (mit dir am 14.12. so entschieden). Sparbuchungen eines Sparpostens mit Ziel, die nach der Übernahme entstehen, gehen in seinen Topf. Eine Rücklage auf dem Sparkonto bekommt keine automatischen Raten, aber wie IN_APP eine stille Umbuchung aus dem Topf für jede Zahlung (R53); im Budget zählt weiter die Monatsrate laut Plan und, was der Topf bei einer Zahlung nicht deckt (mit dir am 14.12. so entschieden). Monate vor der Übernahme rechnen wie bisher. Eine Rücklage, die erst nach der ersten Übernahme aufs Sparkonto kommt, beginnt bei 0 €; eine, die vorher IN_APP war, behält ihre Raten. Eine gelöschte Anfangsbuchung kommt nicht wieder. | Keine Logik ohne Buchung; die alte Rechnung wird nur noch einmal für den Anfangsstand gebraucht. |
 | E42 | **Ausgabe aus einem Sparziel (R53, ergänzt E37):** Eine Ausgabe hat das Feld „Aus Sparziel“ (keins / die Sparziele mit Stand). Ist ein Ziel gewählt, bucht die App wie bei einer Rücklage still eine Umbuchung „Aus Sparziel <Name>“ ohne Kontobewegung, höchstens bis zum Stand des Ziels, auf dem Konto des Ziels oder sonst dem Konto der Ausgabe (auf einem Alltagskonto als Entsparen mit der Kategorie der Ausgabe, R49, R50). Was das Ziel deckt, zählt nicht im Budget der Kategorie; den Rest zählt es. In den Ausgaben des Monats bleibt die ganze Zahlung („davon aus Rücklagen und Sparzielen bezahlt“). Nur für Ziele nach der Übernahme (E41) und Ausgaben, die danach eingetragen werden; eine solche Ausgabe, die vor dem Tag der Übernahme liegt, zahlt aus dem Anfangsstand. Ältere Ausgaben aus einem Sparziel stecken im Anfangsstand und zählen weiter nicht im Budget. Rücklagen bleiben bei „Geplante Ausgabe“ (mit dir am 15.12. so entschieden). | Vom Ersparten etwas kaufen braucht nur eine Buchung, und das Budget sieht nur den ungedeckten Teil. |
 | E43 | **Geplante Sparrate (P5, ergänzt E37):** Eine Umbuchung mit „Zählt als Sparen“ in Richtung Sparen hat das Feld „Geplante Sparrate“ (keine / die offenen oder schon verknüpften Termine der Sparposten im Monat des Datums und im Monat davor). Ein gewählter Termin wird mit der tragenden Buchung (dem Abgang) verknüpft und gilt als erfüllt, auch außerhalb der Toleranz von P5; „keine“ löst die Verknüpfung. Eine Umbuchung ohne Sparen oder als Entsparen erfüllt weiter keinen Termin (R27); wird eine verknüpfte Umbuchung dazu geändert, verliert sie den Termin. Eine Vorwahl gibt es hier nicht (anders als E37): Die Zuordnung von P5 kennt Sparbuchungen ohne Kategorie nicht. Ein Sparposten bleibt aus „Geplante Ausgabe“ heraus (mit dir am 15.12. so entschieden). | Eine verspätete Sparrate lässt sich auch von Hand mit ihrem Termin verbinden, nicht nur über den Kreis in der Liste. |
+
+## 28. Vermögen ab 14.12.2026
+
+Mit dem Nutzer abgestimmt am 14. bis 16.12.2026 über ein klickbares Mockup (Artifact „Vermögen im Budget-Tracker“, Kommentare im Mockup) auf dem Stand der App 0.10.0-alpha. **Für Aussehen und Bedienung gilt das Mockup**; dieser Abschnitt hält nur fest, was ein Mockup nicht zeigt: Regeln, Rechnungen, Randfälle, Datenmodell und Arbeitspakete. Widersprechen sich Mockup und Regel, gilt das Mockup, und die Regel wird angepasst (Entscheidung des Nutzers vom 16.12.2026). Ersetzt R19 bis R22, US20 bis US23, die Arbeitspakete 21, 22, 23 und 25 und Entscheidung 44.
+
+### 28.0 Abgestimmt
+
+- Umfang: das ganze Vermögen (Konten, Wertpapiere, Krypto, Sachwerte, Schulden).
+- Navigation: Umschalter **Budget | Vermögen** im Kopf, jeder Bereich mit eigenen Reitern (Vermögen: Übersicht, Depots, Sparpläne, Prognose, Steuern); Startseite **Meine Finanzen** mit zwei Karten.
+- Geld in Anlagen ist Sparen im Sinne von 0.10.0 (R49); ein Kursgewinn ändert die Sparquote nie.
+- Erträge, die im Depot bleiben, zählen nur im Vermögen.
+- Kontostand und Depotwert bleiben getrennt.
+- Erfassen per „Bestand übernehmen“ oder mit allen Käufen, beides möglich.
+- Kurse aus einer **sicher kostenlosen** Quelle, wenn möglich; abgefragt wird nur die ISIN. Nur Euro. Ohne Quelle funktioniert alles mit Kursen von Hand.
+- Risiko: SRI 1 bis 7 aus dem Basisinformationsblatt, jede Stufe hat überall ihre eigene Farbe.
+- Rendite je Zeitraum; Verlauf als Liniendiagramm.
+- Ein echter Kauf ist eine Buchung; die Aufteilung eines Sparplans kann sich ändern.
+- Prognose aus der Vergangenheit der Anlagen oder mit eigener Annahme.
+- Freistellungsauftrag: Die App schätzt; ein Wert aus dem Broker ersetzt die Schätzung.
+- Aufteilung: jede Anlage und jede Gruppe abwählbar.
+
+### 28.1 Regeln
+
+| # | Regel |
+|---|---|
+| R55 | **Nettovermögen** zum Stichtag = Konten (Saldo P11) + Depots (Wert der Positionen, R60) + Sachwerte − Schulden (R68). Begriff: „Depots“ für Wertpapiere und Krypto, „Anlage“ für ein einzelnes Wertpapier. Der Kontostand eines Depotkontos ist nur sein Guthaben; der Wert der Anlagen steht daneben. |
+| R56 | **Anlage und Position:** Eine Anlage hat Name, ISIN oder Symbol, Klasse (ETF, Aktie, Fonds, Anleihe, Krypto, Rohstoff) und eine Risikoklasse SRI 1 bis 7 aus dem Basisinformationsblatt; ohne Blatt (z. B. Krypto) wählt der Nutzer sie, Vorschlag 7, markiert als „selbst gewählt“ (F3). Eine Position ist eine Anlage in einem Depot (Konto der Rolle Depot). **Bearbeiten:** Name, Klasse, SRI (mit „zurück“ zum Wert aus dem Blatt) und Kursquelle (automatisch oder von Hand) sind änderbar; die ISIN nicht; das Depot nur, solange die Anlage keinen Bestand hat. Stück und Einstand ergeben sich nur aus Buchungen. Entfernen geht nur ohne Bestand. |
+| R57 | **Wertpapierbuchung:** Kauf und Verkauf (Dialog „Kauf oder Verkauf“). „Bestand übernehmen“ (Stück und Ø Kaufkurs zu einem Datum, ohne Geld; leer = Kurs von heute) gehört zum Anlegen einer Anlage („Hast du davon schon Anteile? Ja, schon im Depot“). Eine Dividende ist keine Wertpapierbuchung, sondern eine normale Kontobuchung (R59). Kauf und Verkauf haben eine **Geldseite**: eine Buchung auf einem eigenen Konto oder „nicht in der App“. Gebühren erhöhen den Einstand eines Kaufs bzw. mindern den Erlös eines Verkaufs. Eine schon gespeicherte Buchung kann die Geldseite werden („Steht der Kauf schon in deinen Transaktionen? Ja, schon da“, R70); dann entsteht keine zweite. |
+| R58 | **Sparen:** Ein Kauf ist eine Umbuchung vom Konto **in die Anlage**, ein Verkauf eine Umbuchung **aus der Anlage** aufs Konto. Eine Anlage ist zurückgelegt (R49). Also: Kauf vom Alltagskonto = Sparen; vom Depot-Guthaben = neutral; Verkauf aufs Alltagskonto = Entsparen. Bestand übernehmen und Wertänderungen zählen nie als Sparen. |
+| R59 | **Erträge:** Ein Ertrag auf einem Konto der Rolle Sparen oder Depot bleibt zurückgelegt; er ist weder Einnahme noch Sparen und zählt nur im Vermögen. Auf einem Alltagskonto ist er eine Einnahme (R1, Kategorie frei). Das gilt auch für Zinsen auf dem Tagesgeld, auch für vergangene Monate (F1). Ein Ertrag ist immer eine normale Kontobuchung mit optionalem Feld „gehört zu Anlage“ (Vorschlag aus dem Verwendungszweck); die Zuordnung zählt für Rendite (R62), Freistellungsauftrag (R67) und die Summe der Erträge. |
+| R60 | **Wert und Einstand:** Bestand = Summe der Stück (bis 8 Nachkommastellen). Wert = Bestand × letzter Kurs am oder vor dem Stichtag; ohne Kurs gilt der Einstand, markiert. Einstand nach Durchschnittskosten; ein Verkauf mindert ihn im Verhältnis der verkauften Stück. **Wertentwicklung** seit Kauf = Wert − Einstand, **Rendite** = Wertentwicklung ÷ Einstand; beides nicht realisiert. Erst ein Verkauf ergibt einen realisierten Gewinn oder Verlust. Begriffe überall einheitlich: Euro-Betrag = Wertentwicklung, Prozent = Rendite. |
+| R61 | **Kurse:** je Anlage automatisch (Schlusskurs der Kursquelle, einmal täglich) oder von Hand. Jeder Kurs hat ein Datum und gilt bis zum nächsten; die Oberfläche zeigt den Stand unter dem Kurs. Ein Kurs von Hand gilt auch bei automatischen Kursen bis zum nächsten automatischen. |
+| R62 | **Rendite je Zeitraum** (1M, 6M, YTD, 1J, 3J, Max): Wertentwicklung = Wert Ende − Wert Anfang − Käufe + Verkäufe + ausgezahlte Erträge. Rendite = Wertentwicklung ÷ (Wert Anfang + Σ Zahlung × Anteil der Restlaufzeit) (Modified Dietz). Ab einem Jahr zusätzlich pro Jahr: (1 + Rendite)^(12/Monate) − 1. |
+| R63 | **Verlauf:** je Monatsende und heute nachgerechnet aus Buchungen, Kursen und den Werten der Sachwerte und Schulden (stufig). Zeigt immer die **Auswahl** der Aufteilung (R64) mit „eingezahlt“ und Wert; die Linie ist grün, wo der Wert über eingezahlt liegt, rot darunter. Sachwerte: der erste Wert im Zeitraum gilt als eingezahlt. Häkchen „Schulden abziehen“ (nur mit Schulden) zieht die Restschuld von Wert und eingezahlt ab; Alles + Schulden abziehen = Nettovermögen. Es werden keine Momentaufnahmen gespeichert. |
+| R64 | **Aufteilung** nach Klasse, einzeln, Risiko oder Ort (Depot, Konto, Sachwerte). Jede Anlage und jede Gruppe ist abwählbar; die Prozente gelten für die Auswahl. Vorlagen: Alles, Ohne Sachwerte (Vorgabe beim ersten Öffnen, F4). Eine Immobilie kann Anlage sein oder nicht; deshalb keine Vorlage „Nur Anlagen“. Die Auswahl wird je Nutzer gespeichert und gilt für Verlauf und Aufteilung. Schulden stehen nicht in der Aufteilung. Über 10 Gruppen zeigen Liste und Diagramm die größten 10 und „Weitere n“. |
+| R65 | **Sparplan:** ein Sparposten (Umbuchung im Plan) von einem Konto auf ein Depot, dazu eine Aufteilung je Anlage, „gilt ab Monat“. Summe < Rate: Rest „offen“ (bleibt Guthaben); Summe > Rate: Fehler. Ein Kauf erfüllt den Termin (P5). Nach dem Termin fragt die App „ausgeführt?“ (F5): Bestätigen legt je Anlage einen Kauf an (Betrag aus der Aufteilung); die Stück trägt der Nutzer aus der Abrechnung ein, die App zeigt nur „ca. … im Tagesschnitt“ als Hinweis und speichert ihn nie als Wert. „Ausgesetzt“ vermerkt den Monat ohne Käufe. Die Spartöpfe (R51) stehen in derselben Ansicht als eigener Fluss. |
+| R66 | **Prognose** (Rechenbeispiel, vor Steuern, keine Empfehlung), zwei Teile, monatlich gerechnet bis 50 Jahre: **Vermögen** S und **Sparplan** W, V = S + W. S beginnt mit dem Wert der angehakten Anlagen (Wertpapiere, Krypto, Sachwerte; Konten nie), wenn „Mit Vermögen von heute starten“ gesetzt ist, sonst mit 0. S = S × (1 + r)^(1/12) mit r = **Rendite Vermögen**: das Mittel der Renditen der angehakten Anlagen, gewichtet nach Wert; ohne angehakte Anlage gibt es sie nicht („–“). Die Rendite einer Anlage ist ihr Vorschlag = Ø pro Jahr aus bis zu 10 Jahren Kursverlauf, über 15 % gekappt (F8); unter 3 Jahren Kursverlauf und bei Sachwerten 5 %; je Anlage überschreibbar, mit „Vorschlag x %“ zurück. W = W × (1 + r_s)^(1/12) + Rate, mit Rate = Summe der Sparpläne und r_s = **Rendite Sparplan**: das Mittel der Renditen der Sparplan-Anlagen, gewichtet nach Betrag. Rendite Vermögen, Rendite Sparplan und Rate sind je überschreibbar, jeweils mit „zurück“ zum Vorschlag. Haken „in heutiger Kaufkraft“: jeder Wert geteilt durch (1 + 2 %)^(Monate/12). **Ziele:** Wunschvermögen → erstes Jahr mit V ≥ Ziel; Ertrag im Monat → nötiges Vermögen = Ertrag × 12 ÷ r_n mit r_n = Rendite Vermögen, wenn gestartet wird und Anlagen angehakt sind, sonst Rendite Sparplan, und das erste Jahr mit V ≥ nötig. Beide Ziele stehen im Diagramm, solange sie in den gezeigten Jahren liegen. Die Annahmen sind nur eine Ansicht und werden nicht gespeichert. |
+| R67 | **Freistellungsauftrag:** Pauschbetrag je Jahr (Einstellung), Auftrag je Bank und Jahr; jede Bank mit einem Konto in der App hat eine Zeile, ein Link führt zu *Konten* zum Anlegen. Genutzt = Wert aus dem Broker (mit Datum), sonst Schätzung = Erträge + Verkaufsgewinne (Ø-Kosten) des Jahres auf Konten und Depots dieser Bank, ohne Teilfreistellung und Vorabpauschale. Hinweise: Summe der Aufträge > Pauschbetrag; genutzt > Auftrag. Keine Steuerberechnung. |
+| R68 | **Sachwerte und Schulden:** Name, Art (Immobilie, Fahrzeug, Sonstiges), Werte mit Datum (jede Änderung ein neuer Wert). Eine Schuld ist eine Restschuld und kann zu einem Sachwert gehören. Beide zählen im Nettovermögen. Ein Sachwert zählt in Verlauf und Prognose, wenn er ausgewählt ist; Schulden stehen nicht in der Aufteilung. Tilgung als Vermögensaufbau kommt später (F6). |
+| R69 | **Zwei Ebenen, Budget und Depot:** Im Budget geht Geld vom Konto ins Depot: Plan = Sparposten mit optionalem Feld „in Depot“, Ist = Umbuchung aufs Depotkonto; sie erfüllt den Termin (P5) und zählt als Sparen (R49). Auf dieser Ebene gibt es keine Anlagen. Im Depot geht Geld auf die Anlagen: Plan = Aufteilung des Sparplans (R65), Ist = Käufe. Konten bleiben im Budget; das Vermögen zeigt sie nur als Gruppe (F7). |
+| R70 | **Kauf zu Kontobuchung zuordnen** (F9, `TradeMatcher`): Für einen Kauf oder Verkauf schlägt die App gespeicherte Buchungen vor, die noch zu keiner Anlage gehören, auf dem Depotkonto des Depots oder dem gewählten Konto liegen, deren Betrag bis auf ±1,00 € dem Betrag des Kaufs (Stück × Kurs + Gebühr) bzw. Erlöses entspricht und deren Datum höchstens 5 Tage abweicht; die beste zuerst (kleinster Abstand im Betrag, dann im Datum). Die App schlägt nur vor; der Nutzer bestätigt („Diese verwenden“) oder lehnt ab („Nein, andere“). Eine zugeordnete Buchung bekommt Anlage und Stück und bleibt sonst, wie sie ist. |
+
+### 28.2 Kritische Punkte
+
+- **K1 Doppelt erfasst:** Importierte Käufe auf dem Verrechnungskonto werden zugeordnet (R57, R70), nicht neu gebucht.
+- **K2 Zinsen:** R59 ändert die Bedeutung von Tagesgeldzinsen auch rückwirkend (F1).
+- **K3 Ø-Kosten ≠ FIFO:** Die Steuer rechnet FIFO; die Schätzung in R67 ist ungefähr und heißt so.
+- **K4 Vergangenheit:** Ohne Kappung zeigt die Prognose für Krypto absurde Werte; daher 15 % und der Hinweis an der Anlage.
+- **K5 Tilgung:** Sie ist Vermögensaufbau, zählt im Budget aber als Ausgabe; vorerst Restschuld von Hand.
+- **K6 Kursquelle:** Für Xetra nach ISIN gibt es kaum eine freie, erlaubte Quelle; alles funktioniert auch mit Kursen von Hand.
+
+### 28.3 Datenmodell (ab V34)
+
+```
+assets              id, owner_id, name, isin, symbol, asset_class, sri, sri_source (KID|OWN), price_mode (AUTO|MANUAL), source_key, depot_account_id, archived
+quotes              source_key, date, price            -- gemeinsamer Kurs-Cache, keine Nutzerdaten, PK (source_key, date)
+asset_prices        id, owner_id, asset_id, date, price -- Kurse von Hand
+security_trades     id, owner_id, asset_id, date, kind (OPENING|BUY|SELL),
+                    units numeric(19,8), price numeric(19,6), amount, fee, transaction_id (Geldseite, nullable)
+wealth_items        id, owner_id, kind (REAL|DEBT), name, item_class, linked_item_id, archived
+wealth_values       id, owner_id, item_id, date, value
+savings_plan_splits id, owner_id, item_key, valid_from, asset_id, amount
+savings_plan_runs   id, owner_id, item_key, month, state (DONE|SKIPPED)
+tax_allowances      owner_id, year, amount
+exemption_orders    id, owner_id, year, bank, amount, broker_used, broker_date
+transactions        + asset_id, units                -- „gehört zu Anlage“ (R59) und Zuordnung (R70)
+bank_accounts       + bank                           -- für R67
+users               + allocation_excluded (json)
+```
+
+Geld ist `numeric(19,2)`, Stück `numeric(19,8)`, Kurse `numeric(19,6)`; im Code `BigDecimal`, Ergebnisse Skala 2, `HALF_UP`.
+
+### 28.4 Rechenklassen (ohne Spring, Tests zuerst)
+
+| Klasse | Regel | Kern-Testfälle |
+|---|---|---|
+| `Holdings` | R60 | Kauf 10 × 100 + 1 Gebühr, Kauf 10 × 120 → Einstand 2.201,00, Ø 110,05; Verkauf 5 → Einstand 1.650,75; Bestand übernehmen ohne Geld |
+| `Valuation` | R55, R60, R61 | letzter Kurs ≤ Stichtag; Kurs von Hand zwischen zwei automatischen; ohne Kurs → Einstand mit Hinweis |
+| `NetWorth` | R55, R68 | Konten + Depots + Sachwerte − Schulden; Sachwert mit zwei Werten → der letzte ≤ Stichtag |
+| `PeriodReturn` | R62 | 10.000 → 11.000 mit 500 Einzahlung zur Hälfte → Wertentwicklung 500, Rendite 500 ÷ 10.250 = 4,88 %; pro Jahr für 36 Monate |
+| `WealthHistory` | R63 | Monatsenden; Sachwert stufig; Schuld sinkt; Monat vor dem ersten Eintrag fehlt |
+| `Allocation` | R64 | Gruppen je Art; Abwahl einer Anlage und einer Gruppe; Summe 100 % über die Auswahl |
+| `HistoricReturn` | R66 | Ø pro Jahr über 10 Jahre; Kappung 61 % → 15 %; unter 3 Jahren → 5 % |
+| `WealthProjection` | R66 | Rendite 0 → Start + Raten; Inflation 2 % über 1 Jahr teilt durch 1,02; Zieljahr; nötiges Vermögen; ersetzt `InvestmentProjection` |
+| `Distribution` | Einmalanlage planen | 1.000 auf 3 × 33,33 % → 333,33/333,33/333,34; € und % gemischt; zu viel → Fehler |
+| `TradeMatcher` | R70 | Betrag ±1 €, Datum ±5 Tage, schon zugeordnet ausgeschlossen, Reihenfolge |
+| `AllowanceEstimate` | R67 | Erträge 120 + Verkaufsgewinn 80 → 200; Broker-Wert ersetzt; über Auftrag → Hinweis |
+| `SavingFlow` (erweitert) | R58, R59 | Kauf vom Girokonto 400 → +400; vom Depot-Guthaben → 0; Verkauf aufs Girokonto → −; Ertrag auf Depotkonto → weder Einnahme noch Sparen |
+
+### 28.5 Kursquelle
+
+- **Nur sicher kostenlose Quellen** (F2, Entscheidung des Nutzers vom 16.12.2026). Eine kostenpflichtige Quelle oder ein bezahlter Tarif nur nach Rücksprache und ausdrücklichem OK des Nutzers.
+- Schnittstelle `QuoteSource` (`latest(Set<String>)`); je Quelle ein Adapter, eingeschaltet nur mit gesetztem Schlüssel bzw. Schalter in `.env` (Vorlage in `.env.example`). Ohne Quelle: nur Kurse von Hand, die Oberfläche sagt das.
+- `QuoteJob` täglich und beim Anlegen einer Anlage; abgefragt wird die Menge der `source_key` aller Nutzer, ohne Stück und ohne Nutzer. Ergebnisse in `quotes`.
+- Welche freien Quellen erlaubt und brauchbar sind (Nutzungsbedingungen, Xetra-Abdeckung, Verlauf), klärt AP 39d; das Ergebnis steht als Entscheidung in 28.8.
+
+### 28.6 REST (Skizze)
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/wealth?date=` | Nettovermögen mit Gruppen (R55) |
+| GET | `/api/wealth/history?months=` | Verlauf der Auswahl (R63) |
+| GET | `/api/wealth/returns?months=` | Wertentwicklung, Rendite, pro Jahr, Einzahlungen (R62) |
+| GET | `/api/wealth/allocation?by=CLASS\|ASSET\|RISK\|PLACE` | Aufteilung (R64) |
+| PUT | `/api/settings/allocation` | abgewählte Anlagen und Gruppen |
+| CRUD | `/api/assets` | Anlagen (R56) |
+| POST | `/api/assets/{id}/prices` | Kurs von Hand (R61) |
+| CRUD | `/api/security-trades`, GET `/api/security-trades/matches` | Wertpapierbuchungen mit Geldseite oder Zuordnung (R57, R58, R70) |
+| CRUD | `/api/wealth-items`, POST `/api/wealth-items/{id}/values` | Sachwerte, Schulden (R68) |
+| GET/PUT | `/api/savings-plans/{itemKey}/split` | Aufteilung ab Monat (R65) |
+| POST | `/api/savings-plans/{itemKey}/runs` | Ausführung bestätigen oder aussetzen (R65) |
+| POST | `/api/distribution` | Einmalanlage planen |
+| POST | `/api/projection` | Prognose und Ziele (R66) |
+| GET/PUT | `/api/tax/{year}` | Pauschbetrag, Aufträge, Schätzung, Broker-Wert (R67) |
+
+Wie überall: Antworten als Records, Fehler als `ProblemDetail`, fremde Ressource in der URL 404, im Body 400 (R15).
+
+### 28.7 Arbeitspakete
+
+| AP | Inhalt | Abnahme |
+|---|---|---|
+| 39·0 | Diesen Abschnitt übernehmen, R19 bis R22 und AP 21 bis 25 als ersetzt markieren | Spec-PR |
+| 39a | Bereiche Budget \| Vermögen, Startseite „Meine Finanzen“ (Frontend) | Tests grün |
+| 39b | Anlagen, Bestand übernehmen, Kurse von Hand, Sachwerte, Schulden, Nettovermögen, Depots (R55 bis R57, R60, R61 von Hand, R68) | Tests grün |
+| 39c | Kauf, Verkauf mit Geldseite, `SavingFlow`, Zuordnung zu gespeicherten Buchungen, Ertrag „gehört zu Anlage“ (R58, R59, R70, K1) | Tests grün |
+| 39d | Kostenlose Kursquelle mit Cache und Job (R61) | Tests grün, Quelle geprüft |
+| 39e | Verlauf, Rendite je Zeitraum, Aufteilung mit Abwahl (R62 bis R64) | Tests grün |
+| 39f | Sparpläne mit Aufteilung, Ausführung bestätigen, Einmalanlage planen (R65) | Tests grün |
+| 39g | Prognose und Ziele (R66) | Tests grün |
+| 39h | Freistellungsauftrag (R67) | Tests grün |
+| später | Broker-Import, Tilgung als Vermögensaufbau, Fremdwährung, gemeinsames Depot | eigene Runde |
+
+### 28.8 Entschiedene Fragen (16.12.2026)
+
+| # | Frage | Entscheidung |
+|---|---|---|
+| F1 | Tagesgeldzinsen nur im Vermögen, auch rückwirkend? | Ja, sonst gilt für Zinsen anderes als für Dividenden. |
+| F2 | Kursquelle frei oder bezahlt? | Nur sicher kostenlose Quellen. Nie etwas Kostenpflichtiges ohne Rücksprache und ausdrückliches OK. |
+| F3 | SRI für Krypto? | Nutzer wählt, Vorschlag 7, markiert als „selbst gewählt“. |
+| F4 | Aufteilung beim ersten Öffnen? | Ohne Sachwerte; die Wahl wird gemerkt. |
+| F5 | Sparplan-Käufe automatisch oder bestätigen? | Bestätigen per Klick; Stück trägt der Nutzer ein. |
+| F6 | Tilgung als Vermögensaufbau? | Später. |
+| F7 | Konten im Bereich Vermögen? | Bleiben im Budget, Vermögen zeigt sie als Gruppe. |
+| F8 | Kappung 15 % für den Vorschlag? | Ja, sichtbar an der Anlage. |
+| F9 | Woran erkennt die App die passende Buchung zu einem Kauf? | Depotkonto, Betrag ±1 €, Datum ±5 Tage; nur Vorschlag (R70). |
