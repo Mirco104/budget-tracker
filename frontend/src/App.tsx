@@ -135,7 +135,7 @@ function Brand({ href }: { href?: string }) {
       <span className="brand-mark" aria-hidden="true">
         B
       </span>
-      Budget-Tracker
+      <span className="brand-name">Budget-Tracker</span>
       {/* Ticket #129: side by side, on the phone one above the other */}
       <span className="brand-badges">
         <ReleaseBadge />

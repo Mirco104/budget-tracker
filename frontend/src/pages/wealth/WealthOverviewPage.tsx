@@ -42,6 +42,10 @@ export function WealthOverviewPage() {
               <dd>{formatEuro(data.accounts)}</dd>
             </div>
             <div>
+              <dt>Sachwerte</dt>
+              <dd>{formatEuro(data.realAssets)}</dd>
+            </div>
+            <div>
               <dt>Schulden</dt>
               <dd>{formatEuro(data.debts)}</dd>
             </div>

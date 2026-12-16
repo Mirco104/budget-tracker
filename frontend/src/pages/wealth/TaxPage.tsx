@@ -4,11 +4,11 @@ import { useSaveTax, useTax, type TaxBank, type TaxData } from '../../api/wealth
 import { parseDecimal } from '../../components/wealth/labels'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { formatDate, formatEuro } from '../../format'
+import { formatAmount, formatDate, formatEuro } from '../../format'
 import { ROUTES } from '../../router'
 
 function text(value: number | null): string {
-  return value === null ? '' : String(value).replace('.', ',')
+  return value === null ? '' : formatAmount(value)
 }
 
 /** Section 28, R67: allowance and exemption orders per bank with the estimate or the value from the broker. */
@@ -87,44 +87,46 @@ function TaxForm({ year, data }: { year: number; data: TaxData }) {
           Noch keine Bank an einem Konto. <a href={ROUTES.accounts}>Konten →</a>
         </p>
       ) : (
-        <table className="tax-table">
-          <thead>
-            <tr>
-              <th>Bank</th>
-              <th>Auftrag</th>
-              <th>Genutzt</th>
-              <th>Wert aus dem Broker</th>
-              <th>vom</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.banks.map((b: TaxBank, index) => (
-              <tr key={b.bank}>
-                <td>{b.bank}</td>
-                <td>
-                  <input inputMode="decimal" aria-label={`Auftrag ${b.bank}`} placeholder="0,00" value={rows[index].amount} onChange={(e) => change(index, 'amount', e.target.value)} />
-                </td>
-                <td className={b.aboveOrder ? 'number warning' : 'number'}>
-                  {formatEuro(b.used)}
-                  <span className="cell-note">{b.fromBroker && b.brokerDate ? ` Broker ${formatDate(b.brokerDate)}` : ' Schätzung'}</span>
-                </td>
-                <td>
-                  <input inputMode="decimal" aria-label={`Wert aus dem Broker ${b.bank}`} placeholder="–" value={rows[index].broker} onChange={(e) => change(index, 'broker', e.target.value)} />
-                </td>
-                <td>
-                  <input type="date" aria-label={`Datum ${b.bank}`} value={rows[index].date} onChange={(e) => change(index, 'date', e.target.value)} />
-                </td>
+        <div className="table-scroll">
+          <table className="tax-table">
+            <thead>
+              <tr>
+                <th>Bank</th>
+                <th>Auftrag</th>
+                <th>Genutzt</th>
+                <th>Wert aus dem Broker</th>
+                <th>vom</th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td>Summe</td>
-              <td className={data.aboveAllowance ? 'number warning' : 'number'}>{formatEuro(data.orders)}</td>
-              <td colSpan={3} />
-            </tr>
-          </tfoot>
-        </table>
+            </thead>
+            <tbody>
+              {data.banks.map((b: TaxBank, index) => (
+                <tr key={b.bank}>
+                  <td>{b.bank}</td>
+                  <td>
+                    <input inputMode="decimal" aria-label={`Auftrag ${b.bank}`} placeholder="0,00" value={rows[index].amount} onChange={(e) => change(index, 'amount', e.target.value)} />
+                  </td>
+                  <td className={b.aboveOrder ? 'number warning' : 'number'}>
+                    {formatEuro(b.used)}
+                    <span className="cell-note">{b.fromBroker && b.brokerDate ? ` Broker ${formatDate(b.brokerDate)}` : ' Schätzung'}</span>
+                  </td>
+                  <td>
+                    <input inputMode="decimal" aria-label={`Wert aus dem Broker ${b.bank}`} placeholder="–" value={rows[index].broker} onChange={(e) => change(index, 'broker', e.target.value)} />
+                  </td>
+                  <td>
+                    <input type="date" aria-label={`Datum ${b.bank}`} value={rows[index].date} onChange={(e) => change(index, 'date', e.target.value)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Summe</td>
+                <td className={data.aboveAllowance ? 'number warning' : 'number'}>{formatEuro(data.orders)}</td>
+                <td colSpan={3} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       )}
       {data.aboveAllowance && <p className="warning">Die Aufträge sind höher als der Pauschbetrag.</p>}
       {data.banks.some((b) => b.aboveOrder) && <p className="warning">Genutzt ist höher als der Auftrag.</p>}
@@ -135,7 +137,7 @@ function TaxForm({ year, data }: { year: number; data: TaxData }) {
       )}
       <p className="cell-note">Schätzung: Erträge und Verkaufsgewinne (Ø-Kosten), ohne Teilfreistellung und Vorabpauschale.</p>
       {error && <p className="error">{error}</p>}
-      <div className="actions">
+      <div className="form-buttons">
         <button type="submit" className="primary" disabled={save.isPending}>
           Speichern
         </button>

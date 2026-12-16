@@ -29,7 +29,7 @@ export function SavingsPlansPage() {
   return (
     <section>
       <PageHeader title="Sparpläne">
-        <button type="button" className="secondary" onClick={() => setOnce(true)}>
+        <button type="button" onClick={() => setOnce(true)}>
           Einmalanlage planen
         </button>
       </PageHeader>
@@ -67,7 +67,7 @@ function PlanCard({ plan, onSplit, onRun }: { plan: SavingsPlan; onSplit: () => 
         <span className="cell-note">
           {plan.accountName} · {formatEuro(plan.rate)}
         </span>
-        <button type="button" className="secondary" onClick={onSplit}>
+        <button type="button" onClick={onSplit}>
           Aufteilung
         </button>
       </div>
@@ -138,8 +138,8 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
 
   return (
     <Dialog title={`Aufteilung ${plan.name}`} onClose={onClose}>
-      <form onSubmit={submit} className="form">
-        <label>
+      <form onSubmit={submit} className="booking-form" noValidate>
+        <label className="field">
           Gilt ab
           <input type="month" value={from} onChange={(e) => setFrom(e.target.value)} required />
         </label>
@@ -163,13 +163,16 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
           {sum < plan.rate && ` · offen ${formatEuro(plan.rate - sum)}`}
         </p>
         {error && <p className="error">{error}</p>}
-        <div className="actions">
-          <button type="button" className="secondary" onClick={onClose}>
-            Abbrechen
-          </button>
-          <button type="submit" className="primary" disabled={save.isPending || sum > plan.rate}>
-            Speichern
-          </button>
+        <div className="dialog-actions">
+          <div />
+          <div className="dialog-buttons">
+            <button type="button" onClick={onClose}>
+              Abbrechen
+            </button>
+            <button type="submit" className="primary" disabled={save.isPending || sum > plan.rate}>
+              Speichern
+            </button>
+          </div>
         </div>
       </form>
     </Dialog>
@@ -203,7 +206,7 @@ function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; on
 
   return (
     <Dialog title={`${plan.name} · ${formatMonth(run.month)}`} onClose={onClose}>
-      <form onSubmit={submit} className="form">
+      <form onSubmit={submit} className="booking-form" noValidate>
         <p className="cell-note">{formatDate(run.date)}</p>
         {run.shares.map((s) => (
           <label key={s.assetId} className="split-row">
@@ -220,13 +223,16 @@ function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; on
           </label>
         ))}
         {error && <p className="error">{error}</p>}
-        <div className="actions">
-          <button type="button" className="secondary" onClick={() => void send('SKIPPED')} disabled={save.isPending}>
-            Ausgesetzt
-          </button>
-          <button type="submit" className="primary" disabled={save.isPending}>
-            Ausgeführt
-          </button>
+        <div className="dialog-actions">
+          <div />
+          <div className="dialog-buttons">
+            <button type="button" onClick={() => void send('SKIPPED')} disabled={save.isPending}>
+              Ausgesetzt
+            </button>
+            <button type="submit" className="primary" disabled={save.isPending}>
+              Ausgeführt
+            </button>
+          </div>
         </div>
       </form>
     </Dialog>
@@ -272,8 +278,8 @@ function OnceDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Einmalanlage planen" onClose={onClose}>
-      <form onSubmit={submit} className="form">
-        <label>
+      <form onSubmit={submit} className="booking-form" noValidate>
+        <label className="field">
           Betrag
           <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
         </label>
@@ -311,13 +317,16 @@ function OnceDialog({ onClose }: { onClose: () => void }) {
           </ul>
         )}
         {error && <p className="error">{error}</p>}
-        <div className="actions">
-          <button type="button" className="secondary" onClick={onClose}>
-            Schließen
-          </button>
-          <button type="submit" className="primary" disabled={distribute.isPending}>
-            Berechnen
-          </button>
+        <div className="dialog-actions">
+          <div />
+          <div className="dialog-buttons">
+            <button type="button" onClick={onClose}>
+              Schließen
+            </button>
+            <button type="submit" className="primary" disabled={distribute.isPending}>
+              Berechnen
+            </button>
+          </div>
         </div>
       </form>
     </Dialog>
