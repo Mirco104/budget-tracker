@@ -98,17 +98,17 @@ describe('WealthOverviewPage', () => {
   it('shows the net worth and its parts', async () => {
     renderWith(<WealthOverviewPage />)
 
-    const tiles = await screen.findByText('Nettovermögen')
+    const tiles = await screen.findByText('Nettovermögen · Stand heute')
     expect(tiles.nextElementSibling).toHaveTextContent('51.700,00 €')
-    expect(screen.getByRole('button', { name: 'Wohnung' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Wohnung/ })).toBeInTheDocument()
     // A debt shows the real asset it belongs to
-    expect(screen.getByRole('button', { name: 'Kredit' }).parentElement).toHaveTextContent('Wohnung')
+    expect(screen.getByRole('button', { name: /^Kredit/ })).toHaveTextContent('Wohnung')
   })
 
   it('opens a real asset to enter a new value', async () => {
     renderWith(<WealthOverviewPage />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Wohnung' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Wohnung/ }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Sachwert bearbeiten' })
     expect(within(dialog).getByRole('button', { name: 'Wert eintragen' })).toBeInTheDocument()
@@ -120,7 +120,7 @@ describe('WealthChartCard', () => {
     const fetchMock = renderWith(<WealthOverviewPage />)
 
     await screen.findByText('Auswahl · gilt für Verlauf und Aufteilung')
-    expect(screen.getByRole('checkbox', { name: 'Immobilie' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Immobilie einbeziehen' })).not.toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Alles' }))
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/settings/allocation')).toBe(true))
@@ -141,20 +141,20 @@ describe('DepotsPage', () => {
   it('shows each position with risk, price, value and performance', async () => {
     renderWith(<DepotsPage />)
 
-    const row = (await screen.findByRole('button', { name: 'Welt-ETF' })).closest('tr') as HTMLElement
-    expect(row).toHaveTextContent('IE00B4L5Y983')
+    const row = (await screen.findAllByText('Welt-ETF'))[0].closest('tr') as HTMLElement
+    expect(row).toHaveTextContent('ETF')
     expect(row).toHaveTextContent('SRI 4')
-    expect(row).toHaveTextContent('10 Stück · 14.12.2026')
+    expect(row).toHaveTextContent('10 Stück · von Hand 14.12.')
     expect(row).toHaveTextContent('1.200,00 €')
     expect(row).toHaveTextContent('+200,00 €')
     expect(row).toHaveTextContent('20 %')
-    expect(screen.getByText('Eingesetzt').nextElementSibling).toHaveTextContent('1.000,00 €')
+    expect(screen.getByText('Eingesetzt').nextElementSibling).toHaveTextContent('1.000 €')
   })
 
   it('opens an asset with its prices and bookings', async () => {
     renderWith(<DepotsPage />)
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Welt-ETF' }))
+    fireEvent.click((await screen.findAllByText('Welt-ETF'))[0].closest('tr') as HTMLElement)
 
     const dialog = await screen.findByRole('dialog', { name: 'Welt-ETF' })
     expect(await within(dialog).findByText(/Bestand übernommen/)).toBeInTheDocument()
@@ -167,7 +167,7 @@ describe('DepotsPage', () => {
   it('adds an asset with its holding', async () => {
     const fetchMock = renderWith(<DepotsPage />)
 
-    fireEvent.click(await screen.findByRole('button', { name: '+ Anlage' }))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Hinzufügen' }))
     const dialog = await screen.findByRole('dialog', { name: 'Was möchtest du hinzufügen?' })
     fireEvent.change(await within(dialog).findByLabelText('ISIN'), { target: { value: 'IE00B4L5Y983' } })
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Welt-ETF' } })

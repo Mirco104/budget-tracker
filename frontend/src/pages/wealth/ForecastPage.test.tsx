@@ -17,8 +17,8 @@ const data = {
   monthly: 200,
   todaysMoney: false,
   years: [
-    { year: 0, wealth: 10000, plan: 0, total: 10000 },
-    { year: 1, wealth: 11500, plan: 2455, total: 13955 },
+    { year: 0, wealth: 10000, plan: 0, total: 10000, paid: 10000 },
+    { year: 1, wealth: 11500, plan: 2455, total: 13955, paid: 12400 },
   ],
   wish: null,
   wishYear: null,
@@ -43,9 +43,11 @@ describe('ForecastPage', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('13.955,00 €')).toBeInTheDocument()
+    expect(await screen.findByText('13.955 €')).toBeInTheDocument()
+    expect(screen.getByText('12.400 €')).toBeInTheDocument()
+    expect(screen.getByText('+1.555 €')).toBeInTheDocument()
     expect(screen.getByText(/gekappt/)).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Rate im Monat'), { target: { value: '300' } })
+    fireEvent.change(screen.getByLabelText('Sparrate im Monat'), { target: { value: '300' } })
 
     await waitFor(() =>
       expect(fetchMock.mock.calls.some((call) => String((call as unknown as [string, RequestInit])[1]?.body).includes('"monthly":300'))).toBe(true),

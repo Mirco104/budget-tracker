@@ -54,10 +54,10 @@ describe('TradeDialog', () => {
 
     fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '4' } })
     fireEvent.change(within(dialog).getByLabelText('Kurs'), { target: { value: '100' } })
-    expect(await within(dialog).findByText('Neutral')).toBeInTheDocument()
+    expect(await within(dialog).findByText(/^Neutral/)).toBeInTheDocument()
 
     fireEvent.change(within(dialog).getByLabelText('Geld kommt von'), { target: { value: '1' } })
-    expect(await within(dialog).findByText('Sparen')).toBeInTheDocument()
+    expect(await within(dialog).findByText(/^Zählt als Sparen/)).toBeInTheDocument()
 
     const match = await within(dialog).findByRole('group', { name: 'Passende Buchung gefunden' })
     fireEvent.click(within(match).getByRole('button', { name: 'Diese verwenden' }))

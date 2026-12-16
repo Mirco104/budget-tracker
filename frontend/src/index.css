@@ -7483,3 +7483,17 @@ a.w-btn:hover {
   width: 72px;
   text-align: right;
 }
+
+.w-tax .main {
+  display: grid;
+  gap: 4px;
+}
+
+.w-tax .w-prog {
+  max-width: 360px;
+}
+
+.w-tax .r {
+  display: grid;
+  justify-items: end;
+}
