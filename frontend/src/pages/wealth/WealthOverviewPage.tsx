@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useWealth, type WealthItem } from '../../api/wealth'
 import { AddWealthDialog } from '../../components/wealth/AddWealthDialog'
 import { itemClassLabel } from '../../components/wealth/labels'
+import { WealthChartCard } from '../../components/wealth/WealthChartCard'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -45,6 +46,8 @@ export function WealthOverviewPage() {
               <dd>{formatEuro(data.debts)}</dd>
             </div>
           </dl>
+
+          <WealthChartCard />
 
           <div className="wealth-lists">
             <div className="card">

@@ -50,6 +50,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             """)
     List<Object[]> sumIncomePerAsset(User owner);
 
+    /** R62: the income bookings that belong to an asset in the period (paid out, they count as gain). */
+    @Query("""
+            select t from Transaction t
+            where t.owner = :owner and t.asset is not null and t.transfer = false and t.amount > 0
+              and t.date between :from and :to
+            """)
+    List<Transaction> findAssetIncomeBetween(User owner, LocalDate from, LocalDate to);
+
     /** R70: the bookings on the accounts in the period, for the money side of a trade. */
     @Query("""
             select t from Transaction t

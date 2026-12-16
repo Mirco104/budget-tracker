@@ -93,6 +93,18 @@ public class User {
     }
 
     /** R35: expects 1 to 4, checked by the request. */
+    // Section 28 (R64): the unselected keys of the allocation as a JSON list; null = "Ohne Sachwerte" (F4)
+    @jakarta.persistence.Column(name = "allocation_excluded", length = 4000)
+    private String allocationExcluded;
+
+    public String getAllocationExcluded() {
+        return allocationExcluded;
+    }
+
+    public void setAllocationExcluded(String allocationExcluded) {
+        this.allocationExcluded = allocationExcluded;
+    }
+
     public void changeIstStage(int istStage) {
         this.istStage = istStage;
     }

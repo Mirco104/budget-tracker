@@ -1,0 +1,110 @@
+package io.github.mirco104.budget.wealth;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import io.github.mirco104.budget.TestUsers;
+import io.github.mirco104.budget.user.User;
+import io.github.mirco104.budget.user.UserService;
+import java.time.Clock;
+import java.time.LocalDate;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+/** AP 39e: allocation with a saved selection (R64, F4), history and return of a period (R62, R63). */
+@SpringBootTest
+@Transactional
+class WealthAnalysisControllerTest {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private Clock clock;
+
+    private MockMvc mockMvc;
+    private LocalDate today;
+    private long etf;
+    private long house;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        User user = TestUsers.create(userService, "person-v@example.test");
+        mockMvc = TestUsers.mockMvcFor(context, user);
+        today = LocalDate.now(clock);
+        String depot = mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Depot A\", \"role\": \"DEPOT\"}"))
+                .andReturn().getResponse().getContentAsString();
+        long depotId = ((Number) JsonPath.read(depot, "$.id")).longValue();
+        etf = asset("Welt-ETF", "IE00B4L5Y983", "ETF", 4, depotId, "60", today.minusMonths(2));
+        asset("Anleihe-ETF", "IE00B3F81R35", "BOND", 2, depotId, "40", today.minusMonths(2));
+        String created = mockMvc.perform(post("/api/wealth-items").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"kind\": \"REAL\", \"name\": \"Wohnung\", \"itemClass\": \"PROPERTY\", \"value\": 100000}"))
+                .andReturn().getResponse().getContentAsString();
+        house = ((Number) JsonPath.read(created, "$.id")).longValue();
+    }
+
+    private long asset(String name, String isin, String assetClass, int sri, long depot, String price, LocalDate date)
+            throws Exception {
+        String created = mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"name\": \"%s\", \"isin\": \"%s\", \"assetClass\": \"%s\", \"sri\": %d, \"depotAccountId\": %d, "
+                                + "\"openingUnits\": 10, \"openingPrice\": %s, \"openingDate\": \"%s\"}")
+                                .formatted(name, isin, assetClass, sri, depot, price, date)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(created, "$.position.id")).longValue();
+    }
+
+    @Test
+    void withoutASavedSelectionRealAssetsAreLeftOut() throws Exception {
+        mockMvc.perform(get("/api/wealth/allocation").param("by", "CLASS"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1000.00))
+                .andExpect(jsonPath("$.groups[0].label").value("ETF"))
+                .andExpect(jsonPath("$.groups[0].share").value(60.00))
+                .andExpect(jsonPath("$.groups[2].label").value("Immobilie"))
+                .andExpect(jsonPath("$.groups[2].selected").value(false))
+                .andExpect(jsonPath("$.excluded[0]").value("R:" + house));
+    }
+
+    @Test
+    void theSavedSelectionHoldsForAllocationAndHistory() throws Exception {
+        mockMvc.perform(put("/api/settings/allocation").param("by", "RISK").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"excluded\": [\"A:%d\"]}".formatted(etf)))
+                .andExpect(jsonPath("$.groups[0].label").value("Sachwerte"))
+                .andExpect(jsonPath("$.total").value(100400.00));
+
+        mockMvc.perform(get("/api/wealth/history").param("period", "M1"))
+                .andExpect(jsonPath("$.points[*].value", org.hamcrest.Matchers.hasItem(100400.0)))
+                .andExpect(jsonPath("$.performance").value(0.00));
+
+        mockMvc.perform(put("/api/settings/allocation").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"excluded\": [\"X:1\"]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aPriceRiseIsPerformanceOfThePeriod() throws Exception {
+        mockMvc.perform(post("/api/assets/{id}/prices", etf).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\": \"%s\", \"price\": 66}".formatted(today)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/wealth/history").param("period", "M1"))
+                .andExpect(jsonPath("$.performance").value(60.00))
+                .andExpect(jsonPath("$.returnRate").value(6.00))
+                .andExpect(jsonPath("$.points[0].paidIn").value(1000.00));
+    }
+}

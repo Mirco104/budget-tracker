@@ -11,6 +11,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 - **Depots und Vermögen:** Anlagen mit ISIN, Klasse und Risikoklasse (SRI 1 bis 7) in einem Depot anlegen, den Bestand mit Stück und Ø Kaufkurs übernehmen und Kurse von Hand eintragen. *Depots* zeigt Wert, Eingesetzt und Wertentwicklung je Anlage und Depot; die *Übersicht* im Vermögen zeigt das Nettovermögen aus Konten, Depots, Sachwerten und Schulden. Sachwerte und Schulden haben Werte mit Datum.
 - **Kauf und Verkauf:** Im Dialog *Kauf oder Verkauf* Stück, Kurs und Gebühr eintragen und wählen, woher das Geld kommt. Vom Girokonto zählt ein Kauf als Sparen, vom Guthaben im Depot ist er neutral, ein Verkauf aufs Girokonto ist Entsparen. Steht die Buchung schon in den Transaktionen, schlägt die App sie vor. In einer Buchung ordnest du einen Wertpapierkauf oder eine Ausschüttung einer Anlage zu; *Depots* zeigt die Erträge.
 - **Kurse automatisch:** Ist eine kostenlose Kursquelle eingeschaltet (zuerst CoinGecko für Krypto), holt die App die Kurse einmal am Tag; ein Kurs von Hand gilt bis zum nächsten automatischen. Ohne Quelle trägst du Kurse wie bisher von Hand ein.
+- **Aufteilung und Verlauf:** Die Übersicht *Vermögen* zeigt die Aufteilung nach Klasse, einzeln, Risiko oder Ort und den Verlauf mit Rendite für 1M bis Max; die Auswahl gilt für beide und bleibt gespeichert.
 
 ### Änderungen
 

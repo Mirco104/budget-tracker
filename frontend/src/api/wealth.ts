@@ -365,3 +365,69 @@ export function useAssignIncome() {
     onSuccess: () => invalidateTrades(queryClient),
   })
 }
+
+// R62 to R64: allocation of the selection, the saved selection and the history
+
+export type AllocationBy = 'CLASS' | 'ASSET' | 'RISK' | 'PLACE'
+export type HistoryPeriod = 'M1' | 'M6' | 'YTD' | 'Y1' | 'Y3' | 'MAX'
+
+export interface AllocationLine {
+  key: string
+  label: string
+  value: number
+  share: number | null
+  selected: boolean
+}
+
+export interface AllocationGroup {
+  key: string
+  label: string
+  value: number
+  share: number | null
+  selected: boolean
+  items: AllocationLine[]
+}
+
+export interface AllocationData {
+  by: AllocationBy
+  total: number
+  groups: AllocationGroup[]
+  excluded: string[]
+  hasDebts: boolean
+}
+
+export interface HistoryPoint {
+  date: string
+  value: number
+  paidIn: number
+}
+
+export interface HistoryData {
+  period: HistoryPeriod
+  subtractDebts: boolean
+  points: HistoryPoint[]
+  performance: number
+  returnRate: number | null
+  perYear: number | null
+}
+
+export function useAllocation(by: AllocationBy) {
+  return useQuery({ queryKey: ['wealth', 'allocation', by], queryFn: () => request<AllocationData>(`/wealth/allocation?by=${by}`) })
+}
+
+export function useWealthHistory(period: HistoryPeriod, subtractDebts: boolean) {
+  return useQuery({
+    queryKey: ['wealth', 'history', period, subtractDebts],
+    queryFn: () => request<HistoryData>(`/wealth/history?period=${period}&subtractDebts=${subtractDebts}`),
+  })
+}
+
+/** R64: the selection holds for history and allocation and is saved per user. */
+export function useSelectAllocation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (excluded: string[]) =>
+      request<AllocationData>('/settings/allocation', { method: 'PUT', body: JSON.stringify({ excluded }) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['wealth'] }),
+  })
+}
