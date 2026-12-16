@@ -272,6 +272,17 @@ export function useDeleteWealthValue() {
   })
 }
 
+/** Section 28.5: the free quote sources that are on; without one, prices by hand only. */
+export interface QuoteSources {
+  sources: string[]
+  crypto: boolean
+  securities: boolean
+}
+
+export function useQuoteSources() {
+  return useQuery({ queryKey: ['quote-sources'], queryFn: () => request<QuoteSources>('/quote-sources'), staleTime: Infinity })
+}
+
 export function useAssets() {
   return useQuery({ queryKey: ['assets'], queryFn: () => request<Position[]>('/assets') })
 }

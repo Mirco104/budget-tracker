@@ -1,0 +1,27 @@
+package io.github.mirco104.budget.wealth.quote;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** 39d: the free crypto source reads its answers; nothing is fetched in the test. */
+class CoinGeckoQuoteSourceTest {
+
+    @Test
+    void readsEuroPricesById() {
+        Map<String, java.math.BigDecimal> prices = CoinGeckoQuoteSource.parsePrices(
+                "{\"bitcoin\": {\"eur\": 82000.5}, \"ethereum\": {\"eur\": 3100}, \"broken\": {}}");
+
+        assertThat(prices).containsOnlyKeys("COINGECKO:bitcoin", "COINGECKO:ethereum");
+        assertThat(prices.get("COINGECKO:bitcoin")).isEqualByComparingTo("82000.5");
+    }
+
+    @Test
+    void findsTheIdOfASymbol() {
+        String search = "{\"coins\": [{\"id\": \"wrapped-bitcoin\", \"symbol\": \"WBTC\"}, {\"id\": \"bitcoin\", \"symbol\": \"BTC\"}]}";
+
+        assertThat(CoinGeckoQuoteSource.parseSearch(search, "btc")).isEqualTo("COINGECKO:bitcoin");
+        assertThat(CoinGeckoQuoteSource.parseSearch(search, "xyz")).isNull();
+    }
+}

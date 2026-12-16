@@ -7,6 +7,7 @@ import {
   useDeleteAsset,
   useDeletePrice,
   useDeleteTrade,
+  useQuoteSources,
   useUpdateAsset,
   type AssetClass,
   type Position,
@@ -199,6 +200,8 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const held = position.units > 0
+  const sources = useQuoteSources().data
+  const automatic = sources ? (assetClass === 'CRYPTO' ? sources.crypto : sources.securities) : false
   const fromKid = position.kidSri !== null && sri === position.kidSri
 
   function run(action: () => Promise<unknown>) {
@@ -267,7 +270,13 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
         </div>
         <div className="field">
           <span>Kurse</span>
-          <Segmented label="Kurse" options={PRICE_MODES} value={priceMode} onChange={setPriceMode} />
+          <Segmented
+            label="Kurse"
+            options={PRICE_MODES.map((m) => ({ ...m, disabled: m.value === 'AUTO' && !automatic && priceMode !== 'AUTO' }))}
+            value={priceMode}
+            onChange={setPriceMode}
+          />
+          {!automatic && <span className="hint">Keine kostenlose Kursquelle</span>}
         </div>
         <label className="field">
           Depot

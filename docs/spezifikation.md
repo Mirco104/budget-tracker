@@ -1702,3 +1702,4 @@ Wie überall: Antworten als Records, Fehler als `ProblemDetail`, fremde Ressourc
 | F7 | Konten im Bereich Vermögen? | Bleiben im Budget, Vermögen zeigt sie als Gruppe. |
 | F8 | Kappung 15 % für den Vorschlag? | Ja, sichtbar an der Anlage. |
 | F9 | Woran erkennt die App die passende Buchung zu einem Kauf? | Depotkonto, Betrag ±1 €, Datum ±5 Tage; nur Vorschlag (R70). |
+| 39d | Welche freie Kursquelle? | *Vorschlag vom 16.12.2026, Bestätigung des Nutzers offen:* CoinGecko für Krypto (kostenloser Demo-Tarif oder ohne Schlüssel, Quellenangabe Pflicht), ab Werk aus, Schalter in `.env`. Für ETFs und Aktien nach ISIN keine Quelle (K6), nur Kurse von Hand. |

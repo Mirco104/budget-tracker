@@ -84,6 +84,10 @@ public class Asset {
         this.priceMode = priceMode;
     }
 
+    public void setSourceKey(String sourceKey) {
+        this.sourceKey = sourceKey;
+    }
+
     public void setDepot(BankAccount depot) {
         this.depot = depot;
     }

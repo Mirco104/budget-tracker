@@ -16,6 +16,10 @@ public interface AssetRepository extends JpaRepository<Asset, Long> {
 
     boolean existsByDepot(BankAccount depot);
 
+    /** Section 28.5: the keys of all automatic assets of all users, without users or units. */
+    @Query("select distinct a.sourceKey from Asset a where a.priceMode = io.github.mirco104.budget.wealth.PriceMode.AUTO and a.sourceKey is not null")
+    java.util.Set<String> findAutomaticSourceKeys();
+
     @Modifying
     @Query("update Asset a set a.depot = :target where a.depot = :source")
     void moveDepot(BankAccount source, BankAccount target);

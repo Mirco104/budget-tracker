@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useWealth, type Depot } from '../../api/wealth'
+import { useQuoteSources, useWealth, type Depot } from '../../api/wealth'
 import { AddWealthDialog } from '../../components/wealth/AddWealthDialog'
 import { AssetDialog } from '../../components/wealth/AssetDialog'
 import { Donut } from '../../components/wealth/Donut'
@@ -27,6 +27,7 @@ export function DepotsPage() {
   const [adding, setAdding] = useState(false)
   const [openAsset, setOpenAsset] = useState<number | null>(null)
   const data = wealth.data
+  const sources = useQuoteSources().data?.sources ?? []
 
   return (
     <section>
@@ -96,6 +97,7 @@ export function DepotsPage() {
           ))}
         </>
       )}
+      {sources.length > 0 && <p className="hint">Kurse: {sources.join(', ')}</p>}
       {adding && <AddWealthDialog onClose={() => setAdding(false)} />}
       {openAsset !== null && <AssetDialog id={openAsset} onClose={() => setOpenAsset(null)} />}
     </section>
