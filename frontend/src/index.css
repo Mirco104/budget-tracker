@@ -6585,3 +6585,26 @@ button.stepper-label:hover {
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: var(--space-3);
 }
+
+/* Section 28 (R67): exemption orders */
+.tax {
+  display: grid;
+  gap: var(--space-3);
+}
+.tax-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tax-table th,
+.tax-table td {
+  text-align: left;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.tax-table input {
+  width: 7rem;
+}
+.tax-table .warning,
+p.warning {
+  color: var(--warn);
+}

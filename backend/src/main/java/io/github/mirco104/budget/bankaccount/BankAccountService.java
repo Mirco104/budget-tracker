@@ -110,6 +110,9 @@ public class BankAccountService {
         if (request.role() != null) {
             account.setRole(request.role());
         }
+        if (request.bank() != null) {
+            account.setBank(request.bank().isBlank() ? null : request.bank().trim());
+        }
         return BankAccountResponse.from(account, isUsed(account));
     }
 

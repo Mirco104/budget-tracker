@@ -50,6 +50,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             """)
     List<Object[]> sumIncomePerAsset(User owner);
 
+    /** R67: income of the period on savings and depot accounts or assigned to an asset (R59). */
+    @Query("""
+            select t from Transaction t
+            where t.owner = :owner and t.transfer = false and t.amount > 0 and t.date between :from and :to
+              and (t.asset is not null or t.account.role <> io.github.mirco104.budget.bankaccount.AccountRole.EVERYDAY)
+            """)
+    List<Transaction> findWealthIncomeBetween(User owner, LocalDate from, LocalDate to);
+
     /** R62: the income bookings that belong to an asset in the period (paid out, they count as gain). */
     @Query("""
             select t from Transaction t

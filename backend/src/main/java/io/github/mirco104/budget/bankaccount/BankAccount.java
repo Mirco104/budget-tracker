@@ -46,6 +46,18 @@ public class BankAccount {
     @Column(nullable = false)
     private boolean archived;
 
+    // R67: the bank of the account, for the exemption order; null until the user enters it
+    @Column(length = 50)
+    private String bank;
+
+    public String getBank() {
+        return bank;
+    }
+
+    public void setBank(String bank) {
+        this.bank = bank;
+    }
+
     // P12 (27h, decision 65): below it the balance is orange on Konten and the bell warns; replaces the comfort amount
     @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
     @Column(name = "lower_limit_mode", nullable = false, length = 6)

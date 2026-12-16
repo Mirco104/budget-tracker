@@ -14,6 +14,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 - **Aufteilung und Verlauf:** Die Übersicht *Vermögen* zeigt die Aufteilung nach Klasse, einzeln, Risiko oder Ort und den Verlauf mit Rendite für 1M bis Max; die Auswahl gilt für beide und bleibt gespeichert.
 - **Sparpläne:** Ein Sparposten bekommt eine Aufteilung auf Anlagen ab einem Monat; nach dem Termin bestätigst du „Ausgeführt“ mit den Stück aus der Abrechnung oder setzt den Monat aus. *Einmalanlage planen* teilt einen Betrag in € oder % auf.
 - **Prognose:** Ein Rechenbeispiel vor Steuern bis 50 Jahre aus deinem Vermögen und deinen Sparplänen, mit der Rendite aus dem Kursverlauf (über 15 % gekappt) oder deiner eigenen Annahme, in heutiger Kaufkraft und mit den Zielen Wunschvermögen und Ertrag im Monat.
+- **Freistellungsauftrag:** Unter *Steuern* trägst du den Pauschbetrag und je Bank deinen Auftrag ein; die App schätzt, was genutzt ist (Erträge und Verkaufsgewinne), ein Wert aus dem Broker ersetzt die Schätzung. Ein Konto hat dafür das neue Feld *Bank*.
 
 ### Änderungen
 
