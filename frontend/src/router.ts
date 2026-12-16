@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 
 /** Pages with their address (US29); the hash keeps the app a single static page. */
 export const ROUTES = {
+  // Section 28: the start page "Meine Finanzen" with the two areas Budget and Vermögen
+  home: '#/start',
   overview: '#/uebersicht',
   transactions: '#/transaktionen',
   planning: '#/planung',
@@ -9,9 +11,28 @@ export const ROUTES = {
   accounts: '#/konten',
   settings: '#/einstellungen',
   setup: '#/einrichtung',
+  // Section 28: the pages of the area Vermögen
+  wealth: '#/vermoegen',
+  depots: '#/vermoegen/depots',
+  savingsPlans: '#/vermoegen/sparplaene',
+  forecast: '#/vermoegen/prognose',
+  tax: '#/vermoegen/steuern',
 } as const
 
 export type Page = keyof typeof ROUTES
+
+/** Section 28: the pages of the area Vermögen; all others belong to the area Budget. */
+export const WEALTH_PAGES: Page[] = ['wealth', 'depots', 'savingsPlans', 'forecast', 'tax']
+
+export type Area = 'budget' | 'wealth'
+
+/** The area a page belongs to; the start page belongs to none. */
+export function areaOf(page: Page): Area | null {
+  if (page === 'home') {
+    return null
+  }
+  return WEALTH_PAGES.includes(page) ? 'wealth' : 'budget'
+}
 
 /** R41: sub pages of the Auswertung in their order; each stage unlocks one more. */
 export const EVALUATION_ROUTES = {
@@ -26,12 +47,17 @@ const FORMER_OUTLOOK_ROUTE = '#/auswertung/vorausschau'
 
 export type EvaluationPage = keyof typeof EVALUATION_ROUTES
 
-// A page also owns the addresses below it, e.g. "#/auswertung/rueckblick"
-function pageOf(hash: string): Page {
-  const match = (Object.keys(ROUTES) as Page[]).find(
+// A page also owns the addresses below it, e.g. "#/auswertung/rueckblick"; the longest address wins, so
+// "#/vermoegen/depots" is the page Depots and not the page Vermögen. An empty address is the start page.
+export function pageOf(hash: string): Page {
+  if (hash === '' || hash === '#' || hash === '#/') {
+    return 'home'
+  }
+  const matches = (Object.keys(ROUTES) as Page[]).filter(
     (page) => ROUTES[page] === hash || hash.startsWith(`${ROUTES[page]}/`) || hash.startsWith(`${ROUTES[page]}?`),
   )
-  return match ?? 'overview'
+  matches.sort((a, b) => ROUTES[b].length - ROUTES[a].length)
+  return matches[0] ?? 'overview'
 }
 
 function subscribe(onChange: () => void) {

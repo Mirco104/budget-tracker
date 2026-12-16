@@ -18,7 +18,9 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { PlanningPage } from './pages/PlanningPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TransactionsRoute } from './pages/TransactionsPage'
-import { IMPORT_ROUTE, ROUTES, useHash, usePage, type Page } from './router'
+import { areaOf, IMPORT_ROUTE, ROUTES, useHash, usePage, type Page } from './router'
+import { HomePage } from './pages/HomePage'
+import { WealthPlaceholder } from './pages/wealth/WealthPlaceholder'
 import { useImportOpen } from './importSession'
 import { ImportPage } from './pages/ImportPage'
 import { hiddenPages } from './stages'
@@ -32,7 +34,7 @@ const EvaluationPage = lazy(() =>
 // US40: the setup wizard brings Recharts for its Sankey diagram as well
 const SetupPage = lazy(() => import('./pages/SetupPage').then((module) => ({ default: module.SetupPage })))
 
-// The main tabs (US29); the settings live in the account menu
+// The main tabs (US29); the settings live in the account menu. Section 28: each area has its own tabs.
 const TABS: { page: Page; label: string; icon: IconName }[] = [
   { page: 'overview', label: 'Übersicht', icon: 'overview' },
   { page: 'transactions', label: 'Transaktionen', icon: 'transactions' },
@@ -40,6 +42,29 @@ const TABS: { page: Page; label: string; icon: IconName }[] = [
   { page: 'evaluation', label: 'Auswertung', icon: 'evaluation' },
   { page: 'accounts', label: 'Konten', icon: 'accounts' },
 ]
+
+const WEALTH_TABS: { page: Page; label: string; icon: IconName }[] = [
+  { page: 'wealth', label: 'Übersicht', icon: 'overview' },
+  { page: 'depots', label: 'Depots', icon: 'depot' },
+  { page: 'savingsPlans', label: 'Sparpläne', icon: 'planning' },
+  { page: 'forecast', label: 'Prognose', icon: 'forecast' },
+  { page: 'tax', label: 'Steuern', icon: 'tax' },
+]
+
+/** Section 28: the switch Budget | Vermögen in the header; on the start page neither is chosen. */
+function AreaSwitch({ page }: { page: Page }) {
+  const area = areaOf(page)
+  return (
+    <nav className="segmented area-switch" aria-label="Bereich">
+      <a href={ROUTES.overview} aria-current={area === 'budget' ? 'true' : undefined}>
+        Budget
+      </a>
+      <a href={ROUTES.wealth} aria-current={area === 'wealth' ? 'true' : undefined}>
+        Vermögen
+      </a>
+    </nav>
+  )
+}
 
 // US15: an invitation link opens the app with ?einladung=<token>
 function invitationToken(): string | null {
@@ -99,9 +124,10 @@ function App() {
   )
 }
 
-function Brand() {
+function Brand({ href }: { href?: string }) {
+  const Tag = href ? 'a' : 'div'
   return (
-    <div className="brand">
+    <Tag className="brand" href={href}>
       <span className="brand-mark" aria-hidden="true">
         B
       </span>
@@ -111,7 +137,7 @@ function Brand() {
         <ReleaseBadge />
         <ModeBadge />
       </span>
-    </div>
+    </Tag>
   )
 }
 
@@ -177,10 +203,11 @@ function SignedIn({ me }: { me: Me }) {
       <LoadingBar />
       <header className="app-header">
         <div className="app-header-inner">
-          <Brand />
+          <Brand href={inSetup ? undefined : ROUTES.home} />
+          {!inSetup && <AreaSwitch page={page} />}
           {!inSetup && (
           <nav className="tabs" aria-label="Hauptnavigation">
-            {TABS.filter((tab) => !hidden.includes(tab.page)).map((tab) => (
+            {(areaOf(page) === 'wealth' ? WEALTH_TABS : TABS).filter((tab) => !hidden.includes(tab.page)).map((tab) => (
               <a
                 key={tab.page}
                 className="tab"
@@ -208,6 +235,20 @@ function SignedIn({ me }: { me: Me }) {
       </header>
 
       <main className="content">
+        {page === 'home' && <HomePage />}
+        {page === 'wealth' && (
+          <WealthPlaceholder title="Vermögen" text="Hier stehen bald dein Nettovermögen, Verlauf und Aufteilung." />
+        )}
+        {page === 'depots' && (
+          <WealthPlaceholder title="Depots" text="Hier stehen bald deine Depots mit ihren Anlagen." />
+        )}
+        {page === 'savingsPlans' && (
+          <WealthPlaceholder title="Sparpläne" text="Hier stehen bald deine Sparpläne mit ihrer Aufteilung." />
+        )}
+        {page === 'forecast' && (
+          <WealthPlaceholder title="Prognose" text="Hier steht bald die Prognose deines Vermögens." />
+        )}
+        {page === 'tax' && <WealthPlaceholder title="Steuern" text="Hier stehen bald deine Freistellungsaufträge." />}
         {page === 'overview' && <DashboardPage month={month} onMonthChange={setMonth} />}
         {page === 'transactions' && !pageHidden && !onImport && <TransactionsRoute />}
         {(onImport || importOpen) && (
