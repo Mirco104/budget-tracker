@@ -677,8 +677,21 @@ a.brand {
   text-decoration: none;
 }
 
+/* Section 28: with the switch Budget | Vermögen the header needs more room; the brand never wraps */
+.brand {
+  white-space: nowrap;
+}
+.app-header-inner {
+  max-width: 1280px;
+}
+
 /* Section 28: the wealth part. The SRI 1 to 7 has one color per level everywhere, green to red */
 :root {
+  /* Spacing of the wealth part, the same steps the rest of the app uses in px */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
   --sri-1: #2e7d4f;
   --sri-2: #5b9a3c;
   --sri-3: #9aa832;
@@ -829,8 +842,23 @@ a.brand {
   margin-bottom: 16px;
 }
 
+.wealth-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
 .wealth-tiles .net-worth-tile dd {
   font-size: 2rem;
+}
+
+/* On the phone the net worth spans the row and the other tiles shrink their amount, so 200.000,00 € fits */
+@media (max-width: 720px) {
+  .wealth-tiles .net-worth-tile {
+    grid-column: 1 / -1;
+  }
+
+  .wealth-tiles > div:not(.net-worth-tile) dd {
+    font-size: 1.15rem;
+  }
 }
 
 .wealth-lists {
@@ -4586,7 +4614,7 @@ button.account-open:hover {
   color: var(--income);
 }
 /* 27h: between the phone and a wide window the tabs show only their icon, so header, bell and avatar fit */
-@media (min-width: 721px) and (max-width: 1000px) {
+@media (min-width: 721px) and (max-width: 1320px) {
   .tab .tab-label {
     position: absolute;
     width: 1px;
@@ -6584,4 +6612,49 @@ button.stepper-label:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: var(--space-3);
+}
+
+/* Section 28 (R67): exemption orders */
+.tax {
+  display: grid;
+  gap: var(--space-3);
+}
+.tax-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tax-table th,
+.tax-table td {
+  text-align: left;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.tax-table input {
+  width: 7rem;
+}
+.tax-table .warning,
+p.warning {
+  color: var(--warn);
+}
+
+/* Section 28, as in the mockup: on the phone the switch Budget | Vermögen takes the place of the name next to the
+   logo, so the header fits (up to 900 px, where the tabs show only icons); the name stays for screen readers */
+@media (max-width: 900px) {
+  .app-header-inner:has(.area-switch) {
+    gap: 10px;
+    padding: 0 8px 0 12px;
+  }
+  .app-header-inner:has(.area-switch) .brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+@media (max-width: 720px) {
+  .area-switch a {
+    padding: 5px 8px;
+  }
 }

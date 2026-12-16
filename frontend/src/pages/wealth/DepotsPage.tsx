@@ -45,7 +45,7 @@ export function DepotsPage() {
       )}
       {data && data.depotList.length > 0 && (
         <>
-          <dl className="summary">
+          <dl className="summary wealth-tiles">
             <div>
               <dt>Wert</dt>
               <dd>{formatEuro(data.depots)}</dd>

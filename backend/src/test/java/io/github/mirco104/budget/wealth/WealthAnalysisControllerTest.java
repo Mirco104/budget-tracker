@@ -97,6 +97,22 @@ class WealthAnalysisControllerTest {
     }
 
     @Test
+    void aDebtOfAnUnselectedRealAssetIsNotTakenOff() throws Exception {
+        mockMvc.perform(post("/api/wealth-items").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kind\": \"DEBT\", \"name\": \"Baukredit\", \"itemClass\": \"LOAN\", \"value\": 80000, \"linkedItemId\": %d}"
+                        .formatted(house)))
+                .andExpect(status().isCreated());
+
+        // Without a saved selection the flat is unselected, and so is its loan
+        mockMvc.perform(get("/api/wealth/history").param("period", "M1").param("subtractDebts", "true"))
+                .andExpect(jsonPath("$.points[*].value", org.hamcrest.Matchers.hasItem(1000.0)));
+
+        mockMvc.perform(put("/api/settings/allocation").contentType(MediaType.APPLICATION_JSON).content("{\"excluded\": []}"));
+        mockMvc.perform(get("/api/wealth/history").param("period", "M1").param("subtractDebts", "true"))
+                .andExpect(jsonPath("$.points[*].value", org.hamcrest.Matchers.hasItem(21000.0)));
+    }
+
+    @Test
     void aPriceRiseIsPerformanceOfThePeriod() throws Exception {
         mockMvc.perform(post("/api/assets/{id}/prices", etf).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\": \"%s\", \"price\": 66}".formatted(today)))

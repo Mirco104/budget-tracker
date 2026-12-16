@@ -19,5 +19,8 @@ public record UpdateBankAccountRequest(
         @NotNull(message = "Standardkonto ist Pflicht.")
         Boolean defaultAccount,
         // Concept 3.4: optional, unchanged without it
-        AccountRole role) {
+        AccountRole role,
+        // R67: optional, unchanged without it; blank removes it
+        @Size(max = 50, message = "Die Bank darf höchstens 50 Zeichen haben.")
+        String bank) {
 }

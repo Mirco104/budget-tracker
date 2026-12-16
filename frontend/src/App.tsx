@@ -22,7 +22,7 @@ import { areaOf, IMPORT_ROUTE, ROUTES, useHash, usePage, type Page } from './rou
 import { HomePage } from './pages/HomePage'
 import { ForecastPage } from './pages/wealth/ForecastPage'
 import { SavingsPlansPage } from './pages/wealth/SavingsPlansPage'
-import { WealthPlaceholder } from './pages/wealth/WealthPlaceholder'
+import { TaxPage } from './pages/wealth/TaxPage'
 import { WealthOverviewPage } from './pages/wealth/WealthOverviewPage'
 import { DepotsPage } from './pages/wealth/DepotsPage'
 import { useImportOpen } from './importSession'
@@ -135,7 +135,7 @@ function Brand({ href }: { href?: string }) {
       <span className="brand-mark" aria-hidden="true">
         B
       </span>
-      Budget-Tracker
+      <span className="brand-name">Budget-Tracker</span>
       {/* Ticket #129: side by side, on the phone one above the other */}
       <span className="brand-badges">
         <ReleaseBadge />
@@ -244,7 +244,7 @@ function SignedIn({ me }: { me: Me }) {
         {page === 'depots' && <DepotsPage />}
         {page === 'savingsPlans' && <SavingsPlansPage />}
         {page === 'forecast' && <ForecastPage />}
-        {page === 'tax' && <WealthPlaceholder title="Steuern" text="Hier stehen bald deine Freistellungsaufträge." />}
+        {page === 'tax' && <TaxPage />}
         {page === 'overview' && <DashboardPage month={month} onMonthChange={setMonth} />}
         {page === 'transactions' && !pageHidden && !onImport && <TransactionsRoute />}
         {(onImport || importOpen) && (

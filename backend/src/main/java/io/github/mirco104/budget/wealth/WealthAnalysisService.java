@@ -127,7 +127,9 @@ public class WealthAnalysisService {
                 .filter(r -> !excluded.contains("R:" + r.id()))
                 .map(r -> values.getOrDefault(r.id(), List.of()))
                 .toList();
+        // A debt that belongs to an unselected real asset is left out with it
         List<List<NetWorth.Value>> debts = wealth.debtList().stream()
+                .filter(d -> d.linkedItemId() == null || !excluded.contains("R:" + d.linkedItemId()))
                 .map(d -> values.getOrDefault(d.id(), List.of()))
                 .toList();
 

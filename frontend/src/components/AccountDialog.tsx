@@ -61,6 +61,7 @@ export function AccountDialog({
   const [name, setName] = useState(account?.name ?? initialName)
   const [iban, setIban] = useState(account?.iban ?? '')
   const [role, setRole] = useState<AccountRole>(account?.role ?? 'EVERYDAY')
+  const [bank, setBank] = useState(account?.bank ?? '')
   const [defaultAccount, setDefaultAccount] = useState(account?.defaultAccount ?? false)
   // P12: a new everyday account starts at 0 €, a savings or depot account without a limit
   const initialMode: LowerLimitMode | null = account?.lowerLimitMode ?? null
@@ -112,11 +113,12 @@ export function AccountDialog({
         name.trim() !== account.name ||
         ibanValue !== account.iban ||
         role !== account.role ||
+        bank.trim() !== (account.bank ?? '') ||
         defaultAccount !== account.defaultAccount
       ) {
         await update.mutateAsync({
           id: account.id,
-          input: { name: name.trim(), iban: ibanValue, archived: account.archived, defaultAccount, role },
+          input: { name: name.trim(), iban: ibanValue, archived: account.archived, defaultAccount, role, bank: bank.trim() },
         })
       }
       const limitChanged = account === null ? limitMode !== null : mode !== initialMode || limitText.trim() !== initialLimit
@@ -215,6 +217,12 @@ export function AccountDialog({
           />
         </label>
         <span className="hint">Mit IBAN erkennt der Import Umbuchungen auf dieses Konto.</span>
+        {account !== null && (
+          <label className="field">
+            Bank (optional)
+            <input value={bank} maxLength={50} autoComplete="off" onChange={(e) => setBank(e.target.value)} />
+          </label>
+        )}
         {account !== null && !account.archived && (
           <label className="check-field">
             <input

@@ -572,3 +572,44 @@ export function useProjection(input: ProjectionInput) {
     placeholderData: (previous) => previous,
   })
 }
+
+// R67: allowance and exemption orders per year
+
+export interface TaxBank {
+  bank: string
+  order: number | null
+  income: number
+  gains: number
+  estimate: number
+  broker: number | null
+  brokerDate: string | null
+  used: number
+  fromBroker: boolean
+  aboveOrder: boolean
+}
+
+export interface TaxData {
+  year: number
+  allowance: number
+  banks: TaxBank[]
+  orders: number
+  aboveAllowance: boolean
+  accountsWithoutBank: boolean
+}
+
+export interface TaxInput {
+  allowance: number
+  orders: { bank: string; amount: number | null; brokerUsed: number | null; brokerDate: string | null }[]
+}
+
+export function useTax(year: number) {
+  return useQuery({ queryKey: ['tax', year], queryFn: () => request<TaxData>(`/tax/${year}`) })
+}
+
+export function useSaveTax(year: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: TaxInput) => request<TaxData>(`/tax/${year}`, { method: 'PUT', body: JSON.stringify(input) }),
+    onSuccess: (data) => queryClient.setQueryData(['tax', year], data),
+  })
+}

@@ -110,7 +110,7 @@ function HistoryView({ hasDebts }: { hasDebts: boolean }) {
         <>
           <p className="history-result">
             <span className={data.performance < 0 ? 'loss' : 'gain'}>{formatSigned(data.performance)}</span>
-            <span>{formatPercent(data.returnRate)}</span>
+            {data.returnRate !== null && <span>{formatPercent(data.returnRate)}</span>}
             {data.perYear !== null && <span className="cell-note">{formatPercent(data.perYear)} pro Jahr</span>}
           </p>
           <div className="chart" role="img" aria-label="Verlauf der Auswahl">

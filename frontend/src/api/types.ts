@@ -371,6 +371,8 @@ export interface BankAccount {
   used: boolean
   /** Concept 3.4: only Alltag counts in income and expenses (P1). */
   role?: AccountRole
+  /** R67: the bank, for the exemption order. */
+  bank?: string | null
 }
 
 export type AccountRole = 'EVERYDAY' | 'SAVINGS' | 'DEPOT'
@@ -393,6 +395,8 @@ export interface AccountLine {
   lowerLimitMode: LowerLimitMode
   lowerLimit: number | null
   belowLimit: boolean
+  /** R67: the bank, for the exemption order. */
+  bank?: string | null
 }
 
 export interface AccountGroup {
@@ -460,6 +464,8 @@ export interface BankAccountUpdate {
   archived: boolean
   defaultAccount: boolean
   role?: AccountRole
+  /** R67: unchanged without it; empty removes it. */
+  bank?: string
 }
 
 export interface FieldError {
