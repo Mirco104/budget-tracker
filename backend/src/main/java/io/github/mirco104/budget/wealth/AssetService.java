@@ -1,0 +1,290 @@
+package io.github.mirco104.budget.wealth;
+
+import io.github.mirco104.budget.bankaccount.AccountRole;
+import io.github.mirco104.budget.bankaccount.BankAccount;
+import io.github.mirco104.budget.bankaccount.BankAccountRepository;
+import io.github.mirco104.budget.common.ConflictException;
+import io.github.mirco104.budget.common.InvalidFieldException;
+import io.github.mirco104.budget.common.NotFoundException;
+import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.user.User;
+import io.github.mirco104.budget.wealth.Holdings.TradeKind;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Assets of the signed-in user (R56, R57 opening holding, R61 prices by hand). */
+@Service
+public class AssetService {
+
+    private final AssetRepository assetRepository;
+    private final AssetPriceRepository priceRepository;
+    private final SecurityTradeRepository tradeRepository;
+    private final BankAccountRepository accountRepository;
+    private final CurrentUser currentUser;
+    private final Clock clock;
+
+    public AssetService(AssetRepository assetRepository, AssetPriceRepository priceRepository,
+            SecurityTradeRepository tradeRepository, BankAccountRepository accountRepository, CurrentUser currentUser,
+            Clock clock) {
+        this.assetRepository = assetRepository;
+        this.priceRepository = priceRepository;
+        this.tradeRepository = tradeRepository;
+        this.accountRepository = accountRepository;
+        this.currentUser = currentUser;
+        this.clock = clock;
+    }
+
+    /**
+     * R56, R57: a new asset in a depot. With openingUnits the user already holds it ("Bestand übernehmen"): units and
+     * average price on openingDate (today without one); without an average price the current price counts. price is
+     * the current price by hand (R61), optional.
+     */
+    public record CreateAssetRequest(
+            @NotBlank(message = "Der Name ist Pflicht.")
+            @Size(max = 100, message = "Der Name darf höchstens 100 Zeichen lang sein.")
+            String name,
+            @Pattern(regexp = "[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]", message = "Die ISIN hat 12 Zeichen, z. B. IE00B4L5Y983.")
+            String isin,
+            @Size(max = 20, message = "Das Symbol darf höchstens 20 Zeichen lang sein.")
+            String symbol,
+            @NotNull(message = "Bitte eine Klasse wählen.")
+            AssetClass assetClass,
+            @NotNull(message = "Bitte eine Risikoklasse wählen.")
+            @Min(value = 1, message = "Die Risikoklasse liegt zwischen 1 und 7.")
+            @Max(value = 7, message = "Die Risikoklasse liegt zwischen 1 und 7.")
+            Integer sri,
+            SriSource sriSource,
+            PriceMode priceMode,
+            @NotNull(message = "Bitte ein Depot wählen.")
+            Long depotAccountId,
+            @Positive(message = "Die Stückzahl muss größer als 0 sein.")
+            @Digits(integer = 11, fraction = 8, message = "Die Stückzahl hat höchstens 8 Nachkommastellen.")
+            BigDecimal openingUnits,
+            @PositiveOrZero(message = "Der Kurs darf nicht negativ sein.")
+            @Digits(integer = 13, fraction = 6, message = "Der Kurs hat höchstens 6 Nachkommastellen.")
+            BigDecimal openingPrice,
+            LocalDate openingDate,
+            @Positive(message = "Der Kurs muss größer als 0 sein.")
+            @Digits(integer = 13, fraction = 6, message = "Der Kurs hat höchstens 6 Nachkommastellen.")
+            BigDecimal price) {
+    }
+
+    /**
+     * R56: name, class, SRI and price mode; sriSource KID takes the SRI back from the key information document. The
+     * depot changes only while the asset has no holding.
+     */
+    public record UpdateAssetRequest(
+            @NotBlank(message = "Der Name ist Pflicht.")
+            @Size(max = 100, message = "Der Name darf höchstens 100 Zeichen lang sein.")
+            String name,
+            @NotNull(message = "Bitte eine Klasse wählen.")
+            AssetClass assetClass,
+            @NotNull(message = "Bitte eine Risikoklasse wählen.")
+            @Min(value = 1, message = "Die Risikoklasse liegt zwischen 1 und 7.")
+            @Max(value = 7, message = "Die Risikoklasse liegt zwischen 1 und 7.")
+            Integer sri,
+            @NotNull(message = "Bitte die Herkunft der Risikoklasse wählen.")
+            SriSource sriSource,
+            @NotNull(message = "Bitte die Kursquelle wählen.")
+            PriceMode priceMode,
+            @NotNull(message = "Bitte ein Depot wählen.")
+            Long depotAccountId) {
+    }
+
+    /** R61: a price by hand on a day; a second price on the same day replaces the first. */
+    public record PriceRequest(
+            @NotNull(message = "Bitte ein Datum wählen.")
+            LocalDate date,
+            @NotNull(message = "Bitte einen Kurs eintragen.")
+            @Positive(message = "Der Kurs muss größer als 0 sein.")
+            @Digits(integer = 13, fraction = 6, message = "Der Kurs hat höchstens 6 Nachkommastellen.")
+            BigDecimal price) {
+    }
+
+    public record PriceLine(long id, LocalDate date, BigDecimal price) {
+    }
+
+    public record TradeLine(long id, LocalDate date, TradeKind kind, BigDecimal units, BigDecimal price,
+            BigDecimal amount, BigDecimal fee, Long transactionId) {
+    }
+
+    /** An asset with its position (R60) and, for the asset dialog, its prices and trades. */
+    public record AssetDetail(Position position, List<PriceLine> prices, List<TradeLine> trades) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<Position> findAll() {
+        User owner = currentUser.get();
+        LocalDate today = LocalDate.now(clock);
+        Positions positions = Positions.load(owner, priceRepository, tradeRepository);
+        return assetRepository.findByOwnerOrderByNameAsc(owner).stream()
+                .map(asset -> positions.of(asset, today))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AssetDetail find(long id) {
+        Asset asset = load(id);
+        LocalDate today = LocalDate.now(clock);
+        Positions positions = Positions.load(currentUser.get(), priceRepository, tradeRepository);
+        List<PriceLine> prices = priceRepository.findByAssetOrderByDateAsc(asset).stream()
+                .map(p -> new PriceLine(p.getId(), p.getDate(), p.getPrice()))
+                .toList();
+        List<TradeLine> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
+                .map(t -> new TradeLine(t.getId(), t.getDate(), t.getKind(), t.getUnits(), t.getPrice(),
+                        t.getAmount(), t.getFee(), t.getTransaction() == null ? null : t.getTransaction().getId()))
+                .toList();
+        return new AssetDetail(positions.of(asset, today), prices, trades);
+    }
+
+    @Transactional
+    public AssetDetail create(CreateAssetRequest request) {
+        User owner = currentUser.get();
+        String isin = blankToNull(request.isin());
+        String symbol = blankToNull(request.symbol());
+        if (isin == null && symbol == null) {
+            throw new InvalidFieldException("isin", "Bitte die ISIN oder ein Symbol eintragen.");
+        }
+        Asset asset = new Asset(owner, isin == null ? null : isin.toUpperCase(Locale.ROOT),
+                symbol == null ? null : symbol.toUpperCase(Locale.ROOT));
+        // F3: without a key information document (e.g. crypto) the user chose the SRI
+        SriSource source = request.sriSource() == null
+                ? (request.assetClass() == AssetClass.CRYPTO ? SriSource.OWN : SriSource.KID)
+                : request.sriSource();
+        asset.update(request.name().trim(), request.assetClass(), request.sri(),
+                source == SriSource.KID ? request.sri() : null, source,
+                request.priceMode() == null ? PriceMode.MANUAL : request.priceMode());
+        asset.setDepot(depot(request.depotAccountId(), "depotAccountId"));
+        assetRepository.save(asset);
+
+        LocalDate today = LocalDate.now(clock);
+        if (request.price() != null) {
+            priceRepository.save(new AssetPrice(owner, asset, today, request.price()));
+        }
+        if (request.openingUnits() != null) {
+            BigDecimal average = request.openingPrice() != null ? request.openingPrice() : request.price();
+            if (average == null) {
+                throw new InvalidFieldException("openingPrice", "Bitte den Ø Kaufkurs oder den Kurs von heute eintragen.");
+            }
+            LocalDate date = request.openingDate() == null ? today : request.openingDate();
+            if (date.isAfter(today)) {
+                throw new InvalidFieldException("openingDate", "Das Datum darf nicht in der Zukunft liegen.");
+            }
+            tradeRepository.save(new SecurityTrade(owner, asset, date, TradeKind.OPENING, request.openingUnits(),
+                    average, BigDecimal.ZERO));
+        }
+        return find(asset.getId());
+    }
+
+    @Transactional
+    public AssetDetail update(long id, UpdateAssetRequest request) {
+        Asset asset = load(id);
+        int sri = request.sri();
+        Integer kidSri = asset.getKidSri();
+        if (request.sriSource() == SriSource.KID) {
+            // R56: "zurück" to the value from the key information document
+            if (kidSri == null) {
+                throw new InvalidFieldException("sriSource", "Für diese Anlage gibt es keinen Wert aus dem Basisinformationsblatt.");
+            }
+            sri = kidSri;
+        }
+        asset.update(request.name().trim(), request.assetClass(), sri, kidSri, request.sriSource(),
+                request.priceMode());
+        if (!request.depotAccountId().equals(asset.getDepot().getId())) {
+            if (hasHolding(asset)) {
+                throw new ConflictException("Das Depot lässt sich nur ändern, solange die Anlage keinen Bestand hat.");
+            }
+            asset.setDepot(depot(request.depotAccountId(), "depotAccountId"));
+        }
+        return find(id);
+    }
+
+    /** R56: only an asset without holding can be removed; its prices and trades go with it. */
+    @Transactional
+    public void delete(long id) {
+        Asset asset = load(id);
+        if (hasHolding(asset)) {
+            throw new ConflictException("Eine Anlage mit Bestand lässt sich nicht entfernen.");
+        }
+        assetRepository.delete(asset);
+    }
+
+    @Transactional
+    public AssetDetail addPrice(long id, PriceRequest request) {
+        Asset asset = load(id);
+        if (request.date().isAfter(LocalDate.now(clock))) {
+            throw new InvalidFieldException("date", "Das Datum darf nicht in der Zukunft liegen.");
+        }
+        priceRepository.findByAssetAndDate(asset, request.date()).ifPresentOrElse(
+                price -> price.setPrice(request.price()),
+                () -> priceRepository.save(new AssetPrice(currentUser.get(), asset, request.date(), request.price())));
+        return find(id);
+    }
+
+    @Transactional
+    public AssetDetail deletePrice(long id, long priceId) {
+        Asset asset = load(id);
+        AssetPrice price = priceRepository.findByIdAndAsset(priceId, asset)
+                .orElseThrow(() -> new NotFoundException("Kurs " + priceId + " wurde nicht gefunden."));
+        priceRepository.delete(price);
+        return find(id);
+    }
+
+    /** R57: the opening holding of an asset can be removed again (e.g. a typo); buys and sells follow in 39c. */
+    @Transactional
+    public AssetDetail deleteTrade(long id, long tradeId) {
+        Asset asset = load(id);
+        SecurityTrade trade = tradeRepository.findById(tradeId)
+                .filter(t -> t.getAsset().getId().equals(asset.getId()))
+                .orElseThrow(() -> new NotFoundException("Buchung " + tradeId + " wurde nicht gefunden."));
+        tradeRepository.delete(trade);
+        return find(id);
+    }
+
+    private boolean hasHolding(Asset asset) {
+        List<Holdings.Trade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
+                .map(SecurityTrade::toTrade)
+                .toList();
+        return Holdings.of(trades, LocalDate.MAX).units().signum() > 0;
+    }
+
+    private Asset load(long id) {
+        return assetRepository.findByIdAndOwner(id, currentUser.get())
+                .orElseThrow(() -> new NotFoundException("Anlage " + id + " wurde nicht gefunden."));
+    }
+
+    private BankAccount depot(Long accountId, String field) {
+        BankAccount account = accountRepository.findByIdAndOwner(accountId, currentUser.get())
+                .orElseThrow(() -> new InvalidFieldException(field, "Das Depot existiert nicht."));
+        if (account.getRole() != AccountRole.DEPOT) {
+            throw new InvalidFieldException(field, "Bitte ein Konto der Rolle Depot wählen.");
+        }
+        return account;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    static BigDecimal percent(BigDecimal part, BigDecimal whole) {
+        if (whole == null || whole.signum() == 0) {
+            return null;
+        }
+        return part.multiply(BigDecimal.valueOf(100)).divide(whole, 2, RoundingMode.HALF_UP);
+    }
+}

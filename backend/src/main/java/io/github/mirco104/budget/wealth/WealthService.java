@@ -1,0 +1,127 @@
+package io.github.mirco104.budget.wealth;
+
+import io.github.mirco104.budget.bankaccount.AccountOverviewService;
+import io.github.mirco104.budget.bankaccount.AccountOverviewService.AccountLine;
+import io.github.mirco104.budget.bankaccount.AccountRole;
+import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.user.User;
+import io.github.mirco104.budget.wealth.WealthItemService.ItemResponse;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** R55: the net worth of the signed-in user today with its parts: accounts, depots, real assets and debts. */
+@Service
+public class WealthService {
+
+    private final AccountOverviewService accountOverviewService;
+    private final AssetRepository assetRepository;
+    private final AssetPriceRepository priceRepository;
+    private final SecurityTradeRepository tradeRepository;
+    private final WealthItemService itemService;
+    private final CurrentUser currentUser;
+    private final Clock clock;
+
+    public WealthService(AccountOverviewService accountOverviewService, AssetRepository assetRepository,
+            AssetPriceRepository priceRepository, SecurityTradeRepository tradeRepository,
+            WealthItemService itemService, CurrentUser currentUser, Clock clock) {
+        this.accountOverviewService = accountOverviewService;
+        this.assetRepository = assetRepository;
+        this.priceRepository = priceRepository;
+        this.tradeRepository = tradeRepository;
+        this.itemService = itemService;
+        this.currentUser = currentUser;
+        this.clock = clock;
+    }
+
+    /** An account with its balance (P11); for a depot account only its cash (R55). */
+    public record AccountItem(long id, String name, AccountRole role, BigDecimal balance) {
+    }
+
+    /** A position with its share of the depot's value in percent. */
+    public record DepotPosition(Position position, BigDecimal share) {
+    }
+
+    /**
+     * A depot (an account of the role Depot, or one that still holds assets): cash is the account balance, value the
+     * sum of its positions (R55); performance and returnRate as in R60.
+     */
+    public record Depot(long accountId, String name, BigDecimal cash, BigDecimal value, BigDecimal cost,
+            BigDecimal performance, BigDecimal returnRate, boolean priceMissing, List<DepotPosition> positions) {
+    }
+
+    public record WealthResponse(
+            LocalDate date, BigDecimal netWorth, BigDecimal accounts, BigDecimal depots, BigDecimal realAssets,
+            BigDecimal debts, BigDecimal depotsCost, BigDecimal depotsPerformance, BigDecimal depotsReturnRate,
+            List<AccountItem> accountList, List<Depot> depotList, List<ItemResponse> realAssetList,
+            List<ItemResponse> debtList) {
+    }
+
+    @Transactional(readOnly = true)
+    public WealthResponse today() {
+        User owner = currentUser.get();
+        LocalDate today = LocalDate.now(clock);
+
+        List<AccountLine> lines = accountOverviewService.groups().stream()
+                .flatMap(group -> group.accounts().stream())
+                .filter(line -> !line.archived() || line.balance().signum() != 0)
+                .toList();
+        List<AccountItem> accounts = lines.stream()
+                .map(line -> new AccountItem(line.id(), line.name(), line.role(), line.balance()))
+                .toList();
+        BigDecimal accountTotal = sum(accounts.stream().map(AccountItem::balance).toList());
+
+        Positions positions = Positions.load(owner, priceRepository, tradeRepository);
+        Map<Long, List<Position>> byDepot = new LinkedHashMap<>();
+        for (AccountLine line : lines) {
+            if (line.role() == AccountRole.DEPOT) {
+                byDepot.put(line.id(), new ArrayList<>());
+            }
+        }
+        for (Asset asset : assetRepository.findByOwnerOrderByNameAsc(owner)) {
+            byDepot.computeIfAbsent(asset.getDepot().getId(), id -> new ArrayList<>()).add(positions.of(asset, today));
+        }
+        List<Depot> depots = new ArrayList<>();
+        for (Map.Entry<Long, List<Position>> entry : byDepot.entrySet()) {
+            AccountLine line = lines.stream().filter(l -> l.id() == entry.getKey()).findFirst().orElse(null);
+            List<Position> held = entry.getValue().stream()
+                    .filter(p -> p.units().signum() > 0)
+                    .sorted(Comparator.comparing(Position::value).reversed())
+                    .toList();
+            BigDecimal value = sum(held.stream().map(Position::value).toList());
+            BigDecimal cost = sum(held.stream().map(Position::cost).toList());
+            BigDecimal performance = value.subtract(cost);
+            String name = line != null ? line.name()
+                    : entry.getValue().isEmpty() ? "" : entry.getValue().get(0).depotName();
+            depots.add(new Depot(entry.getKey(), name, line == null ? BigDecimal.ZERO.setScale(2) : line.balance(),
+                    value, cost, performance, AssetService.percent(performance, cost),
+                    held.stream().anyMatch(Position::priceMissing),
+                    held.stream().map(p -> new DepotPosition(p, AssetService.percent(p.value(), value))).toList()));
+        }
+        BigDecimal depotValue = sum(depots.stream().map(Depot::value).toList());
+        BigDecimal depotCost = sum(depots.stream().map(Depot::cost).toList());
+
+        List<ItemResponse> items = itemService.findAll();
+        List<ItemResponse> realAssets = items.stream().filter(i -> i.kind() == WealthItemKind.REAL).toList();
+        List<ItemResponse> debts = items.stream().filter(i -> i.kind() == WealthItemKind.DEBT).toList();
+        BigDecimal realTotal = sum(realAssets.stream().map(ItemResponse::value).toList());
+        BigDecimal debtTotal = sum(debts.stream().map(ItemResponse::value).toList());
+
+        NetWorth net = NetWorth.of(accountTotal, depotValue, realTotal, debtTotal);
+        return new WealthResponse(today, net.total(), accountTotal, depotValue, realTotal, debtTotal, depotCost,
+                depotValue.subtract(depotCost), AssetService.percent(depotValue.subtract(depotCost), depotCost),
+                accounts, depots, realAssets, debts);
+    }
+
+    private static BigDecimal sum(List<BigDecimal> amounts) {
+        return amounts.stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+    }
+}

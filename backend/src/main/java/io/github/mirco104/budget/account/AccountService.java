@@ -57,6 +57,7 @@ public class AccountService {
     private final io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository;
     private final io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository;
     private final io.github.mirco104.budget.device.DeviceTokenService deviceTokenService;
+    private final io.github.mirco104.budget.wealth.WealthCleanup wealthCleanup;
 
     // 27h: the month closings and the dismissed notifications of the bell
     private final io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository;
@@ -75,7 +76,9 @@ public class AccountService {
             io.github.mirco104.budget.notification.DismissedNotificationRepository dismissedNotificationRepository,
             io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository,
             io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository,
-            io.github.mirco104.budget.device.DeviceTokenService deviceTokenService) {
+            io.github.mirco104.budget.device.DeviceTokenService deviceTokenService,
+            io.github.mirco104.budget.wealth.WealthCleanup wealthCleanup) {
+        this.wealthCleanup = wealthCleanup;
         this.passkeyRepository = passkeyRepository;
         this.deviceTokenRepository = deviceTokenRepository;
         this.deviceTokenService = deviceTokenService;
@@ -220,6 +223,8 @@ public class AccountService {
         if (user.getRole() == Role.SYSTEM_ADMIN) {
             throw new ConflictException("Der Systemadmin kann sein Konto nicht löschen.");
         }
+        // Section 28: the wealth part before the accounts and bookings it refers to
+        wealthCleanup.deleteAllOf(user);
         dismissedNotificationRepository.deleteByOwner(user);
         closedMonthRepository.deleteByOwner(user);
         termRepository.deleteByOwner(user);
