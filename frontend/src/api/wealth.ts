@@ -431,3 +431,83 @@ export function useSelectAllocation() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['wealth'] }),
   })
 }
+
+// R65: savings plans with their split and runs, and the one-time investment
+
+export type RunState = 'OPEN' | 'DONE' | 'SKIPPED'
+
+export interface PlanShare {
+  assetId: number
+  assetName: string
+  sri: number
+  amount: number
+  aboutUnits: number | null
+}
+
+export interface PlanRun {
+  month: string
+  date: string
+  state: RunState
+  shares: PlanShare[]
+}
+
+export interface SavingsPlan {
+  itemKey: string
+  name: string
+  accountName: string
+  rate: number
+  splitFrom: string | null
+  split: PlanShare[]
+  open: number
+  runs: PlanRun[]
+}
+
+export interface DistributionPart {
+  assetId: number
+  euro: number | null
+  percent: number | null
+}
+
+export interface DistributionResult {
+  amounts: PlanShare[]
+  open: number
+}
+
+export function useSavingsPlans() {
+  return useQuery({ queryKey: ['savings-plans'], queryFn: () => request<SavingsPlan[]>('/savings-plans') })
+}
+
+export function useSaveSplit() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { itemKey: string; validFrom: string; shares: { assetId: number; amount: number }[] }) =>
+      request<SavingsPlan[]>(`/savings-plans/${input.itemKey}/split`, {
+        method: 'PUT',
+        body: JSON.stringify({ validFrom: input.validFrom, shares: input.shares }),
+      }),
+    onSuccess: (plans) => queryClient.setQueryData(['savings-plans'], plans),
+  })
+}
+
+export function useSaveRun() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { itemKey: string; month: string; state: 'DONE' | 'SKIPPED'; buys: { assetId: number; units: number }[] }) =>
+      request<SavingsPlan[]>(`/savings-plans/${input.itemKey}/runs`, {
+        method: 'POST',
+        body: JSON.stringify({ month: input.month, state: input.state, buys: input.buys }),
+      }),
+    onSuccess: (plans) => {
+      queryClient.setQueryData(['savings-plans'], plans)
+      void queryClient.invalidateQueries({ queryKey: ['wealth'] })
+      void queryClient.invalidateQueries({ queryKey: ['assets'] })
+    },
+  })
+}
+
+export function useDistribution() {
+  return useMutation({
+    mutationFn: (input: { amount: number; parts: DistributionPart[] }) =>
+      request<DistributionResult>('/distribution', { method: 'POST', body: JSON.stringify(input) }),
+  })
+}

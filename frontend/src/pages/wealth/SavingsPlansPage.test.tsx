@@ -1,0 +1,61 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SavingsPlansPage } from './SavingsPlansPage'
+
+const plan = {
+  itemKey: 'k-1',
+  name: 'Sparplan Welt',
+  accountName: 'Girokonto',
+  rate: 250,
+  splitFrom: '2026-10',
+  split: [{ assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }],
+  open: 50,
+  runs: [
+    { month: '2026-12', date: '2026-12-01', state: 'OPEN', shares: [{ assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }] },
+    { month: '2026-11', date: '2026-11-02', state: 'DONE', shares: [] },
+  ],
+}
+
+function renderPage() {
+  const fetchMock = vi.fn((url: string) => {
+    const body = url === '/api/savings-plans' || url.startsWith('/api/savings-plans/') ? [plan] : url === '/api/assets' ? [] : null
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <SavingsPlansPage />
+    </QueryClientProvider>,
+  )
+  return fetchMock
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('SavingsPlansPage', () => {
+  it('shows the split with its open rest and the runs', async () => {
+    renderPage()
+
+    expect(await screen.findByText('Sparplan Welt')).toBeInTheDocument()
+    expect(screen.getByText('Welt-ETF')).toBeInTheDocument()
+    expect(screen.getByText('50,00 €')).toBeInTheDocument()
+    expect(screen.getByText('ausgeführt')).toBeInTheDocument()
+  })
+
+  it('confirms a run with the units of the statement', async () => {
+    const fetchMock = renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ausgeführt?' }))
+    expect(screen.getByLabelText('Stück Welt-ETF')).toHaveAttribute('placeholder', 'ca. 2,04')
+    fireEvent.change(screen.getByLabelText('Stück Welt-ETF'), { target: { value: '2,051' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ausgeführt' }))
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/savings-plans/k-1/runs')).toBe(true))
+    const call = fetchMock.mock.calls.find(([url]) => url === '/api/savings-plans/k-1/runs') as unknown as [string, RequestInit]
+    expect(JSON.parse(String(call[1].body))).toEqual({ month: '2026-12', state: 'DONE', buys: [{ assetId: 7, units: 2.051 }] })
+  })
+})

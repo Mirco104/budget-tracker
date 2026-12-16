@@ -12,6 +12,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 - **Kauf und Verkauf:** Im Dialog *Kauf oder Verkauf* Stück, Kurs und Gebühr eintragen und wählen, woher das Geld kommt. Vom Girokonto zählt ein Kauf als Sparen, vom Guthaben im Depot ist er neutral, ein Verkauf aufs Girokonto ist Entsparen. Steht die Buchung schon in den Transaktionen, schlägt die App sie vor. In einer Buchung ordnest du einen Wertpapierkauf oder eine Ausschüttung einer Anlage zu; *Depots* zeigt die Erträge.
 - **Kurse automatisch:** Ist eine kostenlose Kursquelle eingeschaltet (zuerst CoinGecko für Krypto), holt die App die Kurse einmal am Tag; ein Kurs von Hand gilt bis zum nächsten automatischen. Ohne Quelle trägst du Kurse wie bisher von Hand ein.
 - **Aufteilung und Verlauf:** Die Übersicht *Vermögen* zeigt die Aufteilung nach Klasse, einzeln, Risiko oder Ort und den Verlauf mit Rendite für 1M bis Max; die Auswahl gilt für beide und bleibt gespeichert.
+- **Sparpläne:** Ein Sparposten bekommt eine Aufteilung auf Anlagen ab einem Monat; nach dem Termin bestätigst du „Ausgeführt“ mit den Stück aus der Abrechnung oder setzt den Monat aus. *Einmalanlage planen* teilt einen Betrag in € oder % auf.
 
 ### Änderungen
 
