@@ -161,7 +161,7 @@ describe('DepotsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bearbeiten' }))
     expect(await screen.findByRole('dialog', { name: 'Anlage bearbeiten' })).toBeInTheDocument()
     // R56: with holding the depot cannot change and the asset cannot go
-    expect(screen.getByRole('button', { name: 'Entfernen' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Anlage entfernen' })).toBeDisabled()
   })
 
   it('adds an asset with its holding', async () => {

@@ -20,9 +20,9 @@ const DEPOT = 'depot'
 const OUTSIDE = 'outside'
 
 const EFFECTS: Record<TradeEffect, { label: string; className: string }> = {
-  SAVING: { label: 'Sparen', className: 'effect saving' },
-  NEUTRAL: { label: 'Neutral', className: 'effect neutral' },
-  WITHDRAWAL: { label: 'Entsparen', className: 'effect withdrawal' },
+  SAVING: { label: 'Zählt als Sparen', className: 'w-effect save' },
+  NEUTRAL: { label: 'Neutral, nur ein Tausch im Vermögen', className: 'w-effect neutral' },
+  WITHDRAWAL: { label: 'Zählt als Entsparen', className: 'w-effect out' },
 }
 
 /**
@@ -46,6 +46,7 @@ export function TradeDialog({
   const [kind, setKind] = useState<Kind>(booking ? (booking.amount > 0 ? 'SELL' : 'BUY') : initialKind)
   const [asset, setAsset] = useState(assetId != null ? String(assetId) : '')
   const [search, setSearch] = useState('')
+  const [picking, setPicking] = useState(assetId == null)
   const [units, setUnits] = useState('')
   const [price, setPrice] = useState('')
   const [fee, setFee] = useState('')
@@ -141,13 +142,37 @@ export function TradeDialog({
             </div>
           </div>
         )}
-        {assetId == null && (
+        {selected && !picking ? (
+          <div className="field">
+            <span>Anlage</span>
+            <div className="w-item" style={{ minHeight: 48 }}>
+              <span className="main">
+                <span className="t">{selected.name}</span>
+                <span className="m">
+                  {[selected.isin ?? selected.symbol, selected.depotName, `${formatUnits(selected.units)} Stück`].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+              {assetId == null && (
+                <button type="button" className="mini" onClick={() => setPicking(true)}>
+                  ändern
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
           <div className="field">
             <span id="trade-asset-label">Anlage</span>
             {assets.length > 8 && (
               <input aria-label="Anlage suchen" placeholder="Suchen" value={search} onChange={(e) => setSearch(e.target.value)} />
             )}
-            <select aria-labelledby="trade-asset-label" value={asset} onChange={(e) => setAsset(e.target.value)}>
+            <select
+              aria-labelledby="trade-asset-label"
+              value={asset}
+              onChange={(e) => {
+                setAsset(e.target.value)
+                if (e.target.value !== '') setPicking(false)
+              }}
+            >
               <option value="">Bitte wählen</option>
               {filtered.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -156,13 +181,6 @@ export function TradeDialog({
               ))}
             </select>
           </div>
-        )}
-        {assetId != null && selected && (
-          <p className="asset-meta">
-            <strong>{selected.name}</strong>
-            <span>{selected.depotName}</span>
-            <span>{formatUnits(selected.units)} Stück</span>
-          </p>
         )}
         <div className="field-row three">
           <label className="field">
@@ -223,10 +241,20 @@ export function TradeDialog({
           </>
         )}
         {preview && (
-          <div className="trade-effect">
-            <span>Betrag {formatEuro(preview.cash)}</span>
-            <span className={EFFECTS[preview.effect].className}>{EFFECTS[preview.effect].label}</span>
-          </div>
+          <>
+            <div className="w-row">
+              <span className="hint">{kind === 'BUY' ? 'Betrag mit Gebühr' : 'Erlös nach Gebühr'}</span>
+              <strong className="num">{formatEuro(Math.abs(preview.cash))}</strong>
+            </div>
+            <div className={EFFECTS[preview.effect].className} role="status">
+              <span>
+                <b>
+                  {EFFECTS[preview.effect].label}
+                  {preview.effect !== 'NEUTRAL' ? `: ${formatEuro(Math.abs(preview.cash))}` : ''}
+                </b>
+              </span>
+            </div>
+          </>
         )}
         {error && (
           <p className="error" role="alert">
@@ -239,7 +267,7 @@ export function TradeDialog({
             <button type="button" onClick={onClose}>
               Abbrechen
             </button>
-            <button type="submit" disabled={busy}>
+            <button type="submit" className="primary" disabled={busy}>
               {kind === 'BUY' ? 'Kauf eintragen' : 'Verkauf eintragen'}
             </button>
           </div>

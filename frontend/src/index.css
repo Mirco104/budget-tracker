@@ -787,6 +787,13 @@ a.brand {
 .sri-picker button {
   min-width: 36px;
 }
+.sri-picker button:nth-child(1)[aria-pressed="true"] { background: var(--sri-1); color: #fff; }
+.sri-picker button:nth-child(2)[aria-pressed="true"] { background: var(--sri-2); color: #fff; }
+.sri-picker button:nth-child(3)[aria-pressed="true"] { background: var(--sri-3); color: #fff; }
+.sri-picker button:nth-child(4)[aria-pressed="true"] { background: var(--sri-4); color: #fff; }
+.sri-picker button:nth-child(5)[aria-pressed="true"] { background: var(--sri-5); color: #fff; }
+.sri-picker button:nth-child(6)[aria-pressed="true"] { background: var(--sri-6); color: #fff; }
+.sri-picker button:nth-child(7)[aria-pressed="true"] { background: var(--sri-7); color: #fff; }
 
 .gain {
   color: var(--saving);

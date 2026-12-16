@@ -15,7 +15,8 @@ import { TOOLTIP, valueAxis } from '../../pages/evaluation/chart'
 import { Dialog } from '../ui/Dialog'
 import { Loading } from '../ui/Loading'
 import { Segmented } from '../ui/Segmented'
-import { limitSlices, Ring, seriesColor, toneClass, WealthIcon } from './WealthUi'
+import { Ring, WealthIcon } from './WealthUi'
+import { limitSlices, seriesColor, toneClass } from './wealthHelpers'
 
 type View = 'allocation' | 'history'
 

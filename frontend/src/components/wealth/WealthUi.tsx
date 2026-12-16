@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { formatEuroWhole, formatPercent } from '../../format'
+import type { RingSlice } from './wealthHelpers'
 
 /** Section 28, as in the mockup: the icons of the wealth part, drawn like the other inline icons of the app. */
 const PATHS = {
@@ -34,17 +35,6 @@ export function WealthIcon({ name, size = 20 }: { name: WealthIconName; size?: n
   )
 }
 
-/** Series colors of the wealth part: the first ten, then a hue per further position. */
-export function seriesColor(index: number): string {
-  return index < 10 ? `var(--alloc-${index + 1})` : `hsl(${(index * 47 + 20) % 360} 42% 55%)`
-}
-
-export interface RingSlice {
-  label: string
-  value: number
-  color: string
-}
-
 interface RingProps {
   slices: RingSlice[]
   total: number
@@ -71,7 +61,9 @@ export function Ring({ slices, total, label, sub, shareOf, active = null, onActi
     setHover(index)
     onActive?.(index ?? pinned)
   }
-  let offset = 0
+  const offsets = slices.map((_, index) =>
+    slices.slice(0, index).reduce((sum, s) => sum + (total > 0 ? s.value / total : 0), 0),
+  )
   const focus = shown !== null ? slices[shown] : undefined
   const name = focus ? (focus.label.length > 22 ? `${focus.label.slice(0, 21)}…` : focus.label) : label
   return (
@@ -101,7 +93,7 @@ export function Ring({ slices, total, label, sub, shareOf, active = null, onActi
             stroke={slice.color}
             strokeWidth="48"
             strokeDasharray={`${dash} ${CIRCUMFERENCE}`}
-            strokeDashoffset={-CIRCUMFERENCE * offset}
+            strokeDashoffset={-CIRCUMFERENCE * offsets[index]}
             transform="rotate(-90 150 150)"
             onMouseEnter={() => highlight(index)}
             onFocus={() => highlight(index)}
@@ -115,7 +107,6 @@ export function Ring({ slices, total, label, sub, shareOf, active = null, onActi
             }}
           />
         )
-        offset += share
         return circle
       })}
       <text x="150" y="128" fontSize="13" fill="var(--muted)" textAnchor="middle">
@@ -131,19 +122,6 @@ export function Ring({ slices, total, label, sub, shareOf, active = null, onActi
   )
 }
 
-/** The largest slices and one grey "Weitere n …" for the rest, as in the mockup (at most 10). */
-export function limitSlices(slices: RingSlice[], noun: string, limit = 10): RingSlice[] {
-  const positive = slices.filter((s) => s.value > 0)
-  if (positive.length <= limit) {
-    return positive
-  }
-  const rest = positive.slice(limit)
-  return [
-    ...positive.slice(0, limit),
-    { label: `Weitere ${rest.length} ${noun}`, value: rest.reduce((sum, s) => sum + s.value, 0), color: 'var(--line-strong)' },
-  ]
-}
-
 export function Tile({ label, value, note, big = false }: { label: string; value: ReactNode; note?: ReactNode; big?: boolean }) {
   return (
     <div className={big ? 'w-tile big' : 'w-tile'}>
@@ -154,7 +132,3 @@ export function Tile({ label, value, note, big = false }: { label: string; value
   )
 }
 
-/** Positive values in the income color, negative ones in the warning color (as in the mockup). */
-export function toneClass(value: number | null): string {
-  return value === null || value >= 0 ? 'pos' : 'neg'
-}

@@ -13,7 +13,9 @@ import {
   type Position,
   type PriceMode,
 } from '../../api/wealth'
-import { formatDate, formatEuro, formatPercent, formatSigned, todayIso } from '../../format'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { formatAmount, formatDate, formatEuro, formatSigned, formatSignedPercent, formatWholeNumber, todayIso } from '../../format'
+import { TOOLTIP } from '../../pages/evaluation/chart'
 import { Dialog } from '../ui/Dialog'
 import { Loading } from '../ui/Loading'
 import { Segmented } from '../ui/Segmented'
@@ -21,6 +23,8 @@ import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, parseDecimal,
 import { SriBadge } from './SriBadge'
 import { SriPicker } from './SriPicker'
 import { TradeDialog } from './TradeDialog'
+import { Tile } from './WealthUi'
+import { toneClass } from './wealthHelpers'
 
 /** Section 28: an asset with value, cost and performance (R60), its prices (R61) and its trades (R57). */
 export function AssetDialog({ id, onClose, edit = false }: { id: number; onClose: () => void; edit?: boolean }) {
@@ -40,6 +44,7 @@ export function AssetDialog({ id, onClose, edit = false }: { id: number; onClose
           prices={data.prices}
           trades={data.trades}
           onEdit={() => setEditing(true)}
+          onClose={onClose}
         />
       )}
     </Dialog>
@@ -51,124 +56,107 @@ function AssetView({
   prices,
   trades,
   onEdit,
+  onClose,
 }: {
   position: Position
   prices: { id: number; date: string; price: number }[]
   trades: { id: number; date: string; kind: 'OPENING' | 'BUY' | 'SELL'; units: number; price: number; amount: number }[]
   onEdit: () => void
+  onClose: () => void
 }) {
-  const addPrice = useAddPrice()
-  const deletePrice = useDeletePrice()
   const deleteTrade = useDeleteTrade()
-  const [date, setDate] = useState(todayIso())
-  const [price, setPrice] = useState('')
-  const [error, setError] = useState<string | null>(null)
   const [trade, setTrade] = useState<'BUY' | 'SELL' | null>(null)
-
-  function handlePrice(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const value = parseDecimal(price)
-    if (value === null || value <= 0) {
-      setError('Bitte einen Kurs wie 81,71 eintragen.')
-      return
-    }
-    setError(null)
-    addPrice
-      .mutateAsync({ id: position.id, date, price: value })
-      .then(() => setPrice(''))
-      .catch((e: unknown) => setError(errorText(e, 'Speichern fehlgeschlagen.')))
-  }
+  const [pricing, setPricing] = useState(false)
 
   const code = position.isin ?? position.symbol
   return (
-    <div className="asset-view">
-      <p className="asset-meta">
-        <span>{code}</span>
-        <span>{assetClassLabel(position.assetClass)}</span>
-        <span>{position.depotName}</span>
-        <SriBadge sri={position.sri} own={position.sriSource === 'OWN'} />
-      </p>
-      <dl className="summary asset-tiles">
-        <div>
-          <dt>Wert</dt>
-          <dd>{formatEuro(position.value)}</dd>
-          <dd className="tile-note">
-            {formatUnits(position.units)} Stück{position.priceMissing ? ' · ohne Kurs' : ''}
-          </dd>
+    <div className="booking-form">
+      <div className="w-row">
+        <span className="hint">
+          {[code, assetClassLabel(position.assetClass), position.depotName].filter(Boolean).join(' · ')}
+        </span>
+        <span>
+          <SriBadge sri={position.sri} own={position.sriSource === 'OWN'} />
+          {position.sriSource === 'OWN' && <span className="w-badge"> selbst gewählt</span>}
+        </span>
+      </div>
+      <div className="w-tiles" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', margin: 0 }}>
+        <Tile label="Wert" value={<span style={{ fontSize: '1.15rem' }}>{formatEuro(position.value)}</span>} note={`${formatUnits(position.units)} Stück`} />
+        <Tile
+          label="Einstand"
+          value={<span style={{ fontSize: '1.15rem' }}>{formatEuro(position.cost)}</span>}
+          note={`Ø ${formatPrice(position.averagePrice)}`}
+        />
+        <Tile
+          label="Wertentwicklung"
+          value={
+            <span className={toneClass(position.performance)} style={{ fontSize: '1.15rem' }}>
+              {formatSigned(position.performance)}
+            </span>
+          }
+          note={`Rendite ${formatSignedPercent(position.returnRate)}`}
+        />
+      </div>
+      {prices.length > 1 && (
+        <div className="chart" role="img" aria-label="Kursverlauf">
+          <ResponsiveContainer width="100%" height={150}>
+            <LineChart data={prices} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <CartesianGrid vertical={false} />
+              <XAxis dataKey="date" fontSize={12} tickFormatter={(d: string) => formatDate(d).slice(3)} minTickGap={24} />
+              <YAxis fontSize={12} width={56} domain={['auto', 'auto']} tickFormatter={(v: number) => formatWholeNumber(v)} />
+              <Tooltip {...TOOLTIP} formatter={(value) => formatPrice(Number(value))} labelFormatter={(label) => formatDate(String(label))} />
+              <Line dataKey="price" name="Kurs" stroke="var(--primary)" strokeWidth={2.4} dot={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
         </div>
-        <div>
-          <dt>Einstand</dt>
-          <dd>{formatEuro(position.cost)}</dd>
-          <dd className="tile-note">Ø {formatPrice(position.averagePrice)}</dd>
-        </div>
-        <div>
-          <dt>Wertentwicklung</dt>
-          <dd className={position.performance < 0 ? 'loss' : 'gain'}>{formatSigned(position.performance)}</dd>
-          <dd className="tile-note">{formatPercent(position.returnRate)}</dd>
-        </div>
-      </dl>
-
-      <h3>Kurse</h3>
-      <form className="price-form" noValidate onSubmit={handlePrice}>
-        <input type="date" aria-label="Datum" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
-        <input inputMode="decimal" aria-label="Kurs" placeholder="Kurs" value={price} onChange={(e) => setPrice(e.target.value)} />
-        <button type="submit" disabled={addPrice.isPending}>
+      )}
+      <div className="w-row">
+        <span className="hint">
+          {position.price === null
+            ? 'Noch kein Kurs'
+            : `Kurs ${formatPrice(position.price)} · ${position.priceMode === 'AUTO' ? 'automatisch' : 'von Hand'}${
+                position.priceDate ? `, Stand ${formatDate(position.priceDate)}` : ''
+              }`}
+        </span>
+        <button type="button" className="mini" onClick={() => setPricing(true)}>
           Kurs eintragen
         </button>
-      </form>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      {prices.length === 0 ? (
-        <p className="hint">Noch kein Kurs.</p>
-      ) : (
-        <ul className="plain-list">
-          {[...prices].reverse().map((p) => (
-            <li key={p.id}>
-              <span>{formatDate(p.date)}</span>
-              <span className="number">{formatPrice(p.price)}</span>
-              <button
-                type="button"
-                className="link-button danger-link"
-                aria-label={`Kurs vom ${formatDate(p.date)} löschen`}
-                onClick={() => void deletePrice.mutateAsync({ id: position.id, priceId: p.id })}
-              >
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      </div>
 
-      <h3>Buchungen</h3>
+      <h3 style={{ margin: '4px 0 0' }}>Buchungen</h3>
       {trades.length === 0 ? (
         <p className="hint">Noch keine Buchung.</p>
       ) : (
-        <ul className="plain-list">
-          {trades.map((t) => (
+        <ul className="w-list">
+          {[...trades].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).map((t) => (
             <li key={t.id}>
-              <span>{formatDate(t.date)}</span>
-              <span>
-                {tradeKindLabel(t.kind)} · {formatUnits(t.units)} × {formatPrice(t.price)}
-              </span>
-              <span className="number">{formatEuro(t.amount)}</span>
+              <div className="w-item">
+                <span className="main">
+                  <span className="t">{t.kind === 'OPENING' ? 'Bestand übernommen' : tradeKindLabel(t.kind)}</span>
+                  <span className="m">
+                    {formatDate(t.date)} · {formatUnits(t.units)} Stück
+                  </span>
+                </span>
+                <span className="r num">{t.kind === 'OPENING' ? `Einstand ${formatEuro(t.amount)}` : formatSigned(t.kind === 'SELL' ? t.amount : -t.amount)}</span>
                 <button
                   type="button"
-                  className="link-button danger-link"
+                  className="w-x"
                   aria-label={`Buchung vom ${formatDate(t.date)} löschen`}
                   onClick={() => void deleteTrade.mutateAsync({ id: position.id, tradeId: t.id })}
                 >
                   ×
                 </button>
+              </div>
             </li>
           ))}
         </ul>
       )}
 
       <div className="dialog-actions">
-        <div>
+        <div className="dialog-buttons">
+          <button type="button" onClick={onClose}>
+            Schließen
+          </button>
           <button type="button" onClick={onEdit}>
             Bearbeiten
           </button>
@@ -177,13 +165,99 @@ function AssetView({
           <button type="button" disabled={position.units <= 0} onClick={() => setTrade('SELL')}>
             Verkauf
           </button>
-          <button type="button" onClick={() => setTrade('BUY')}>
+          <button type="button" className="primary" onClick={() => setTrade('BUY')}>
             Kauf
           </button>
         </div>
       </div>
       {trade && <TradeDialog assetId={position.id} initialKind={trade} onClose={() => setTrade(null)} />}
+      {pricing && <PriceDialog position={position} prices={prices} onClose={() => setPricing(false)} />}
     </div>
+  )
+}
+
+/** R61: a price by hand with its date; it holds until the next one. Own prices can be removed again. */
+function PriceDialog({
+  position,
+  prices,
+  onClose,
+}: {
+  position: Position
+  prices: { id: number; date: string; price: number }[]
+  onClose: () => void
+}) {
+  const addPrice = useAddPrice()
+  const deletePrice = useDeletePrice()
+  const [date, setDate] = useState(todayIso())
+  const [price, setPrice] = useState(position.price !== null ? formatAmount(position.price) : '')
+  const [error, setError] = useState<string | null>(null)
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    event.stopPropagation()
+    const value = parseDecimal(price)
+    if (value === null || value <= 0) {
+      setError('Bitte einen Kurs wie 81,71 eintragen.')
+      return
+    }
+    addPrice
+      .mutateAsync({ id: position.id, date, price: value })
+      .then(onClose)
+      .catch((e: unknown) => setError(errorText(e, 'Speichern fehlgeschlagen.')))
+  }
+
+  return (
+    <Dialog title="Kurs eintragen" onClose={onClose}>
+      <form className="booking-form" noValidate onSubmit={handleSubmit}>
+        <div className="field-row">
+          <label className="field">
+            Kurs
+            <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
+          </label>
+          <label className="field">
+            Datum
+            <input type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
+          </label>
+        </div>
+        <span className="hint">Gilt bis zum nächsten Kurs.{position.priceMode === 'AUTO' ? ' Der nächste automatische Kurs ersetzt ihn.' : ''}</span>
+        {prices.length > 0 && (
+          <ul className="w-list">
+            {[...prices].reverse().slice(0, 5).map((p) => (
+              <li key={p.id}>
+                <div className="w-item" style={{ minHeight: 44 }}>
+                  <span className="main">{formatDate(p.date)}</span>
+                  <span className="r num">{formatPrice(p.price)}</span>
+                  <button
+                    type="button"
+                    className="w-x"
+                    aria-label={`Kurs vom ${formatDate(p.date)} löschen`}
+                    onClick={() => void deletePrice.mutateAsync({ id: position.id, priceId: p.id })}
+                  >
+                    ×
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="dialog-actions">
+          <div />
+          <div className="dialog-buttons">
+            <button type="button" onClick={onClose}>
+              Abbrechen
+            </button>
+            <button type="submit" className="primary" disabled={addPrice.isPending}>
+              Speichern
+            </button>
+          </div>
+        </div>
+      </form>
+    </Dialog>
   )
 }
 
@@ -279,7 +353,7 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
           {!automatic && <span className="hint">Keine kostenlose Kursquelle</span>}
         </div>
         <label className="field">
-          Depot
+          {held ? 'Depot · fest, solange Stück im Bestand sind' : 'Depot'}
           <select value={depotId} disabled={held} onChange={(e) => setDepotId(e.target.value)}>
             {depots.map((d) => (
               <option key={d.id} value={d.id}>
@@ -302,14 +376,14 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
               title={held ? 'Nur ohne Bestand' : undefined}
               onClick={() => run(() => remove.mutateAsync(position.id))}
             >
-              Entfernen
+              Anlage entfernen
             </button>
           </div>
           <div className="dialog-buttons">
             <button type="button" onClick={onBack ?? onClose}>
-              {onBack ? 'Zurück' : 'Abbrechen'}
+              {onBack ? '← Zurück' : 'Abbrechen'}
             </button>
-            <button type="submit" disabled={busy}>
+            <button type="submit" className="primary" disabled={busy}>
               Speichern
             </button>
           </div>
