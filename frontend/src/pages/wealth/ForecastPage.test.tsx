@@ -1,0 +1,54 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ForecastPage } from './ForecastPage'
+
+const data = {
+  startWithWealth: true,
+  items: [
+    { key: 'A:7', name: 'Welt-ETF', real: false, value: 10000, suggestion: 15, history: 60.96, capped: true, fallback: false, rate: 15, selected: true },
+  ],
+  start: 10000,
+  wealthRateSuggestion: 15,
+  wealthRate: 15,
+  planRateSuggestion: null,
+  planRate: 5,
+  monthlySuggestion: 200,
+  monthly: 200,
+  todaysMoney: false,
+  years: [
+    { year: 0, wealth: 10000, plan: 0, total: 10000 },
+    { year: 1, wealth: 11500, plan: 2455, total: 13955 },
+  ],
+  wish: null,
+  wishYear: null,
+  incomePerMonth: null,
+  needed: null,
+  neededYear: null,
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('ForecastPage', () => {
+  it('shows the result, the capped suggestion and sends own assumptions', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ForecastPage />
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('13.955,00 €')).toBeInTheDocument()
+    expect(screen.getByText(/gekappt/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Rate im Monat'), { target: { value: '300' } })
+
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((call) => String((call as unknown as [string, RequestInit])[1]?.body).includes('"monthly":300'))).toBe(true),
+    )
+  })
+})

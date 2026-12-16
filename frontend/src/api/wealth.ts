@@ -511,3 +511,64 @@ export function useDistribution() {
       request<DistributionResult>('/distribution', { method: 'POST', body: JSON.stringify(input) }),
   })
 }
+
+// R66: forecast and goals; the assumptions are a view only
+
+export interface ProjectionItem {
+  key: string
+  name: string
+  real: boolean
+  value: number
+  suggestion: number
+  history: number | null
+  capped: boolean
+  fallback: boolean
+  rate: number
+  selected: boolean
+}
+
+export interface ProjectionYear {
+  year: number
+  wealth: number
+  plan: number
+  total: number
+}
+
+export interface ProjectionInput {
+  startWithWealth?: boolean
+  items?: { key: string; selected?: boolean; rate?: number | null }[]
+  wealthRate?: number | null
+  planRate?: number | null
+  monthly?: number | null
+  years?: number
+  todaysMoney?: boolean
+  wish?: number | null
+  incomePerMonth?: number | null
+}
+
+export interface ProjectionData {
+  startWithWealth: boolean
+  items: ProjectionItem[]
+  start: number
+  wealthRateSuggestion: number | null
+  wealthRate: number | null
+  planRateSuggestion: number | null
+  planRate: number
+  monthlySuggestion: number
+  monthly: number
+  todaysMoney: boolean
+  years: ProjectionYear[]
+  wish: number | null
+  wishYear: number | null
+  incomePerMonth: number | null
+  needed: number | null
+  neededYear: number | null
+}
+
+export function useProjection(input: ProjectionInput) {
+  return useQuery({
+    queryKey: ['wealth', 'projection', input],
+    queryFn: () => request<ProjectionData>('/projection', { method: 'POST', body: JSON.stringify(input) }),
+    placeholderData: (previous) => previous,
+  })
+}

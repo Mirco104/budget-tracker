@@ -6536,3 +6536,52 @@ button.stepper-label:hover {
   gap: var(--space-2);
   align-items: center;
 }
+
+/* Section 28 (R66): forecast */
+.forecast {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .forecast {
+    grid-template-columns: 1fr;
+  }
+}
+.forecast-chart,
+.forecast-assumptions {
+  display: grid;
+  gap: var(--space-3);
+}
+.forecast-total {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.forecast-field {
+  display: grid;
+  gap: var(--space-1);
+}
+.forecast-input {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.forecast-input input {
+  width: 8rem;
+}
+.forecast-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) 0;
+}
+.forecast-item .forecast-field {
+  grid-column: 2 / -1;
+}
+.forecast-goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}

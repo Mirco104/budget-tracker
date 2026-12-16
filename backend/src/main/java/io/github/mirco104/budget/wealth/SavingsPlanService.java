@@ -78,8 +78,9 @@ public class SavingsPlanService {
     public record RunResponse(YearMonth month, LocalDate date, RunState state, List<ShareResponse> shares) {
     }
 
-    public record PlanResponse(UUID itemKey, String name, String accountName, BigDecimal rate, YearMonth splitFrom,
-            List<ShareResponse> split, BigDecimal open, List<RunResponse> runs) {
+    /** monthly is the monthly share of the rate (P2), for the forecast (R66). */
+    public record PlanResponse(UUID itemKey, String name, String accountName, BigDecimal rate, BigDecimal monthly,
+            YearMonth splitFrom, List<ShareResponse> split, BigDecimal open, List<RunResponse> runs) {
     }
 
     public record ShareRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
@@ -153,8 +154,11 @@ public class SavingsPlanService {
                             .limit(RUNS_SHOWN)
                             .map(r -> new RunResponse(r.month(), r.date(), r.state(), shares(r.shares(), assets, prices)))
                             .toList();
+            BigDecimal monthly = current.getRhythmUnit() == null ? current.getAmount().abs()
+                    : io.github.mirco104.budget.plan.PlanCalculator.monthlyShare(current.getAmount().abs(),
+                            current.getRhythmUnit(), current.getRhythmCount());
             plans.add(new PlanResponse(entry.getKey(), current.getName(), current.getAccount().getName(),
-                    current.getAmount().abs(), splitFrom, shares(split, assets, prices),
+                    current.getAmount().abs(), monthly, splitFrom, shares(split, assets, prices),
                     // A rate lowered below the split later leaves nothing open
                     current.getAmount().abs().subtract(sum(split)).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP),
                     runList));
