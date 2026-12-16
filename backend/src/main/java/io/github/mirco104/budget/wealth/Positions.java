@@ -52,6 +52,14 @@ final class Positions {
         return new Positions(prices, trades, income);
     }
 
+    List<Holdings.Trade> trades(long assetId) {
+        return trades.getOrDefault(assetId, List.of());
+    }
+
+    List<Valuation.Price> prices(long assetId) {
+        return prices.getOrDefault(assetId, List.of());
+    }
+
     Position of(Asset asset, LocalDate day) {
         Holdings holdings = Holdings.of(trades.getOrDefault(asset.getId(), List.of()), day);
         List<Valuation.Price> assetPrices = prices.getOrDefault(asset.getId(), List.of());

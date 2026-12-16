@@ -39,6 +39,31 @@ const accounts = [
   { id: 3, name: 'Depot A', iban: null, defaultAccount: false, archived: false, used: true, role: 'DEPOT' },
 ]
 
+const allocation = {
+  by: 'CLASS',
+  total: 1000,
+  excluded: ['R:3'],
+  hasDebts: true,
+  groups: [
+    { key: 'C:ETF', label: 'ETF', value: 1000, share: 100, selected: true,
+      items: [{ key: 'A:7', label: 'Welt-ETF', value: 1000, share: 100, selected: true }] },
+    { key: 'I:PROPERTY', label: 'Immobilie', value: 200000, share: null, selected: false,
+      items: [{ key: 'R:3', label: 'Wohnung', value: 200000, share: null, selected: false }] },
+  ],
+}
+
+const history = {
+  period: 'Y1',
+  subtractDebts: false,
+  points: [
+    { date: '2025-12-16', value: 900, paidIn: 1000 },
+    { date: '2026-12-16', value: 1200, paidIn: 1000 },
+  ],
+  performance: 200,
+  returnRate: 20,
+  perYear: 20,
+}
+
 function renderWith(ui: React.ReactElement) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -47,6 +72,10 @@ function renderWith(ui: React.ReactElement) {
     }
     const body = url === '/api/wealth'
       ? wealth
+      : url.startsWith('/api/wealth/allocation') || url === '/api/settings/allocation'
+        ? allocation
+        : url.startsWith('/api/wealth/history')
+          ? history
       : url === '/api/bank-accounts'
         ? accounts
         : url === '/api/assets/7'
@@ -83,6 +112,28 @@ describe('WealthOverviewPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Sachwert bearbeiten' })
     expect(within(dialog).getByRole('button', { name: 'Wert eintragen' })).toBeInTheDocument()
+  })
+})
+
+describe('WealthChartCard', () => {
+  it('shows the allocation and saves a changed selection', async () => {
+    const fetchMock = renderWith(<WealthOverviewPage />)
+
+    await screen.findByText('Auswahl · gilt für Verlauf und Aufteilung')
+    expect(screen.getByRole('checkbox', { name: 'Immobilie' })).not.toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Alles' }))
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/settings/allocation')).toBe(true))
+    const put = fetchMock.mock.calls.find(([url]) => url === '/api/settings/allocation')
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ excluded: [] })
+  })
+
+  it('shows the history with its return', async () => {
+    renderWith(<WealthOverviewPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Verlauf' }))
+    expect(await screen.findByText('pro Jahr', { exact: false })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Schulden abziehen' })).toBeInTheDocument()
   })
 })
 
