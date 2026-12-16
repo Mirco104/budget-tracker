@@ -33,7 +33,11 @@ public record TransactionResponse(
         String potFrom,
         String potTo,
         BigDecimal savingAmount,
-        Long potSourceId) {
+        Long potSourceId,
+        // Section 28 (R59, R70): the asset the booking belongs to and, for the money side of a trade, its units
+        Long assetId,
+        String assetName,
+        BigDecimal units) {
 
     /**
      * Ticket #238: the other side of a transfer, the pair of 27f3 or the counterpart of an import, so the dialog can
@@ -85,7 +89,10 @@ public record TransactionResponse(
                 potFrom(carrier(transaction)),
                 potTo(carrier(transaction)),
                 savingAmount(transaction),
-                transaction.getPotSource() == null ? null : transaction.getPotSource().getId());
+                transaction.getPotSource() == null ? null : transaction.getPotSource().getId(),
+                transaction.getAsset() == null ? null : transaction.getAsset().getId(),
+                transaction.getAsset() == null ? null : transaction.getAsset().getName(),
+                transaction.getUnits());
     }
 
     /** R48: the pots and Sparen of a transfer are on its carrying booking, the outflow of a pair (section 27.2). */

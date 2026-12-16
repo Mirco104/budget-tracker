@@ -903,6 +903,49 @@ a.brand {
   }
 }
 
+.match-card {
+  display: grid;
+  gap: 6px;
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.trade-effect {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.effect {
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.effect.saving {
+  background: var(--saving-soft);
+  color: var(--saving);
+}
+
+.effect.neutral {
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+.effect.withdrawal {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.field-row.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 /* Section 28: the start page "Meine Finanzen" */
 .home {
   display: grid;

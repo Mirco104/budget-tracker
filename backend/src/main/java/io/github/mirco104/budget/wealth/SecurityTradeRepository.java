@@ -13,6 +13,11 @@ public interface SecurityTradeRepository extends JpaRepository<SecurityTrade, Lo
 
     List<SecurityTrade> findByAssetOrderByDateAscIdAsc(Asset asset);
 
+    java.util.Optional<SecurityTrade> findByIdAndOwner(Long id, User owner);
+
+    @Query("select t.transaction.id from SecurityTrade t where t.owner = :owner and t.transaction is not null")
+    java.util.Set<Long> findLinkedTransactionIds(User owner);
+
     @Modifying
     @Query("delete from SecurityTrade t where t.owner = :owner")
     void deleteByOwner(User owner);

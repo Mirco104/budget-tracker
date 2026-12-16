@@ -10,19 +10,19 @@ const etf: Position = {
   id: 7, name: 'Welt-ETF', isin: 'IE00B4L5Y983', symbol: null, assetClass: 'ETF', sri: 4, kidSri: 4,
   sriSource: 'KID', priceMode: 'MANUAL', depotAccountId: 3, depotName: 'Depot A', units: 10, cost: 1000,
   averagePrice: 100, price: 120, priceDate: '2026-12-14', value: 1200, priceMissing: false, performance: 200,
-  returnRate: 20, realized: 0,
+  returnRate: 20, realized: 0, income: 0,
 }
 
 const wealth: Wealth = {
   date: '2026-12-16', netWorth: 51700, accounts: 500, depots: 1200, realAssets: 200000, debts: 150000,
-  depotsCost: 1000, depotsPerformance: 200, depotsReturnRate: 20,
+  depotsCost: 1000, depotsPerformance: 200, depotsReturnRate: 20, depotsIncome: 0,
   accountList: [
     { id: 1, name: 'Girokonto', role: 'EVERYDAY', balance: 500 },
     { id: 3, name: 'Depot A', role: 'DEPOT', balance: 0 },
   ],
   depotList: [
     { accountId: 3, name: 'Depot A', cash: 0, value: 1200, cost: 1000, performance: 200, returnRate: 20,
-      priceMissing: false, positions: [{ position: etf, share: 100 }] },
+      priceMissing: false, income: 0, positions: [{ position: etf, share: 100 }] },
   ],
   realAssetList: [
     { id: 11, kind: 'REAL', name: 'Wohnung', itemClass: 'PROPERTY', linkedItemId: null, linkedItemName: null,

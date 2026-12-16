@@ -8,6 +8,7 @@ import { Dialog } from '../ui/Dialog'
 import { Segmented } from '../ui/Segmented'
 import { ASSET_CLASSES, DEBT_CLASSES, parseDecimal, REAL_CLASSES } from './labels'
 import { SriPicker } from './SriPicker'
+import { TradeDialog } from './TradeDialog'
 
 type Tab = 'asset' | 'real' | 'debt'
 
@@ -20,10 +21,15 @@ const TABS: { value: Tab; label: string }[] = [
 /** Section 28: "Was möchtest du hinzufügen?" an asset in a depot (R56, R57), a real asset or a debt (R68). */
 export function AddWealthDialog({ onClose, initial = 'asset' }: { onClose: () => void; initial?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial)
+  // "Nein, ich kaufe jetzt": the new asset goes on to "Kauf oder Verkauf"
+  const [buying, setBuying] = useState<number | null>(null)
+  if (buying !== null) {
+    return <TradeDialog assetId={buying} onClose={onClose} />
+  }
   return (
     <Dialog title="Was möchtest du hinzufügen?" onClose={onClose}>
       <Segmented label="Art" className="wealth-add-tabs" options={TABS} value={tab} onChange={setTab} />
-      {tab === 'asset' ? <AssetForm onClose={onClose} /> : <ItemForm key={tab} kind={tab} onClose={onClose} />}
+      {tab === 'asset' ? <AssetForm onClose={onClose} onBuy={setBuying} /> : <ItemForm key={tab} kind={tab} onClose={onClose} />}
     </Dialog>
   )
 }
@@ -44,7 +50,7 @@ function Actions({ busy, label, onClose }: { busy: boolean; label: string; onClo
   )
 }
 
-function AssetForm({ onClose }: { onClose: () => void }) {
+function AssetForm({ onClose, onBuy }: { onClose: () => void; onBuy: (id: number) => void }) {
   const depots = (useBankAccounts().data ?? []).filter((a) => a.role === 'DEPOT' && !a.archived)
   const create = useCreateAsset()
   const [code, setCode] = useState('')
@@ -107,7 +113,7 @@ function AssetForm({ onClose }: { onClose: () => void }) {
         openingDate: null,
         price: todayPrice,
       })
-      .then(onClose)
+      .then((created) => (held === 'no' ? onBuy(created.position.id) : onClose()))
       .catch((e: unknown) => {
         setError(errorText(e, 'Speichern fehlgeschlagen.'))
         setBusy(false)
@@ -172,7 +178,7 @@ function AssetForm({ onClose }: { onClose: () => void }) {
           label="Hast du davon schon Anteile?"
           options={[
             { value: 'yes', label: 'Ja, schon im Depot' },
-            { value: 'no', label: 'Nein, noch nicht' },
+            { value: 'no', label: 'Nein, ich kaufe jetzt' },
           ]}
           value={held}
           onChange={setHeld}

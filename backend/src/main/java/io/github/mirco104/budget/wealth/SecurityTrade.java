@@ -58,6 +58,10 @@ public class SecurityTrade {
     @JoinColumn(name = "transaction_id")
     private Transaction transaction;
 
+    // R57: true when the trade created its money side, false when it took a saved booking (R70) or has none
+    @Column(name = "money_created", nullable = false)
+    private boolean moneyCreated;
+
     protected SecurityTrade() {
     }
 
@@ -77,8 +81,13 @@ public class SecurityTrade {
         return new Holdings.Trade(date, kind, units, price, fee);
     }
 
-    public void setTransaction(Transaction transaction) {
+    public void setTransaction(Transaction transaction, boolean created) {
         this.transaction = transaction;
+        this.moneyCreated = transaction != null && created;
+    }
+
+    public boolean isMoneyCreated() {
+        return moneyCreated;
     }
 
     public Long getId() {

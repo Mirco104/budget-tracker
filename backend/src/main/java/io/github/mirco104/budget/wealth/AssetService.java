@@ -37,10 +37,15 @@ public class AssetService {
     private final BankAccountRepository accountRepository;
     private final CurrentUser currentUser;
     private final Clock clock;
+    private final TradeService tradeService;
+    private final io.github.mirco104.budget.transaction.TransactionRepository transactionRepository;
 
     public AssetService(AssetRepository assetRepository, AssetPriceRepository priceRepository,
             SecurityTradeRepository tradeRepository, BankAccountRepository accountRepository, CurrentUser currentUser,
-            Clock clock) {
+            Clock clock, TradeService tradeService,
+            io.github.mirco104.budget.transaction.TransactionRepository transactionRepository) {
+        this.transactionRepository = transactionRepository;
+        this.tradeService = tradeService;
         this.assetRepository = assetRepository;
         this.priceRepository = priceRepository;
         this.tradeRepository = tradeRepository;
@@ -131,7 +136,7 @@ public class AssetService {
     public List<Position> findAll() {
         User owner = currentUser.get();
         LocalDate today = LocalDate.now(clock);
-        Positions positions = Positions.load(owner, priceRepository, tradeRepository);
+        Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository);
         return assetRepository.findByOwnerOrderByNameAsc(owner).stream()
                 .map(asset -> positions.of(asset, today))
                 .toList();
@@ -141,7 +146,7 @@ public class AssetService {
     public AssetDetail find(long id) {
         Asset asset = load(id);
         LocalDate today = LocalDate.now(clock);
-        Positions positions = Positions.load(currentUser.get(), priceRepository, tradeRepository);
+        Positions positions = Positions.load(currentUser.get(), priceRepository, tradeRepository, transactionRepository);
         List<PriceLine> prices = priceRepository.findByAssetOrderByDateAsc(asset).stream()
                 .map(p -> new PriceLine(p.getId(), p.getDate(), p.getPrice()))
                 .toList();
@@ -245,14 +250,14 @@ public class AssetService {
         return find(id);
     }
 
-    /** R57: the opening holding of an asset can be removed again (e.g. a typo); buys and sells follow in 39c. */
+    /** R57: a trade of the asset goes again, with the money side it created (TradeService). */
     @Transactional
     public AssetDetail deleteTrade(long id, long tradeId) {
         Asset asset = load(id);
-        SecurityTrade trade = tradeRepository.findById(tradeId)
+        tradeRepository.findById(tradeId)
                 .filter(t -> t.getAsset().getId().equals(asset.getId()))
                 .orElseThrow(() -> new NotFoundException("Buchung " + tradeId + " wurde nicht gefunden."));
-        tradeRepository.delete(trade);
+        tradeService.delete(tradeId);
         return find(id);
     }
 

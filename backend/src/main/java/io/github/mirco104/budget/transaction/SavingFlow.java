@@ -65,4 +65,21 @@ public final class SavingFlow {
     public static Side unknownTarget(Side from) {
         return from == Side.AVAILABLE ? Side.SET_ASIDE : Side.AVAILABLE;
     }
+
+    /**
+     * R58 (section 28): the saving amount of a trade with cash as its money side. A buy is a transfer from the account
+     * into the asset, which is set aside: from available money it is Sparen (+cash). A sale onto available money is
+     * Entsparen (−cash). From or to set-aside money (the depot cash) and outside the app it is neutral.
+     */
+    public static BigDecimal tradeSaving(boolean buy, Side money, BigDecimal cash) {
+        if (money != Side.AVAILABLE) {
+            return BigDecimal.ZERO;
+        }
+        return buy ? cash.abs() : cash.abs().negate();
+    }
+
+    /** R59: income counts as income only on available money; on a savings or depot account it stays set aside. */
+    public static boolean incomeCounts(Side account) {
+        return account == Side.AVAILABLE;
+    }
 }

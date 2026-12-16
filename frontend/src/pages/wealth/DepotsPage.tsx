@@ -58,6 +58,10 @@ export function DepotsPage() {
               <dd className={data.depotsPerformance < 0 ? 'loss' : 'gain'}>{formatSigned(data.depotsPerformance)}</dd>
               <dd className="tile-note">{formatPercent(data.depotsReturnRate)}</dd>
             </div>
+            <div>
+              <dt>Erträge</dt>
+              <dd>{formatEuro(data.depotsIncome)}</dd>
+            </div>
           </dl>
           {data.depotList.length > 1 && (
             <div className="card depot-card">

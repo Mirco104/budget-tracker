@@ -21,15 +21,41 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     /**
      * R27: the transactions of the period without transfers, for every calculation. 27f4 (decision 60, P1): from every
-     * account; the role of an account only decides whether a transfer is Sparen.
+     * account; the role of an account only decides whether a transfer is Sparen. R59 (section 28, F1): income on a
+     * savings or depot account stays set aside and is no income, also in past months.
      */
+    @EntityGraph(attributePaths = {"category", "account"})
+    @Query("""
+            select t from Transaction t
+            where t.owner = :owner and t.transfer = false and t.date between :from and :to
+              and (t.amount <= 0 or t.account.role = io.github.mirco104.budget.bankaccount.AccountRole.EVERYDAY)
+            order by t.date desc, t.id desc
+            """)
+    List<Transaction> findCountedBetween(User owner, LocalDate from, LocalDate to);
+
+    /** R27: all transactions of the period without transfers, from every account (for the import, R30). */
     @EntityGraph(attributePaths = {"category", "account"})
     @Query("""
             select t from Transaction t
             where t.owner = :owner and t.transfer = false and t.date between :from and :to
             order by t.date desc, t.id desc
             """)
-    List<Transaction> findCountedBetween(User owner, LocalDate from, LocalDate to);
+    List<Transaction> findNonTransfersBetween(User owner, LocalDate from, LocalDate to);
+
+    /** R59: the income per asset as rows [asset id, sum], income that belongs to an asset ("Erträge"). */
+    @Query("""
+            select t.asset.id, sum(t.amount) from Transaction t
+            where t.owner = :owner and t.asset is not null and t.transfer = false and t.amount > 0
+            group by t.asset.id
+            """)
+    List<Object[]> sumIncomePerAsset(User owner);
+
+    /** R70: the bookings on the accounts in the period, for the money side of a trade. */
+    @Query("""
+            select t from Transaction t
+            where t.owner = :owner and t.account.id in :accountIds and t.date between :from and :to
+            """)
+    List<Transaction> findOnAccountsBetween(User owner, java.util.Collection<Long> accountIds, LocalDate from, LocalDate to);
 
     /** R49: the bookings that count as Sparen in the period, on every account; SavingService picks the carrying side. */
     @EntityGraph(attributePaths = {"account", "category", "transferPeer", "transferPeer.account",
