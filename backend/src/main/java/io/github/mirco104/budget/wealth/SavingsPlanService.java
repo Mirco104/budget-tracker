@@ -12,7 +12,6 @@ import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.wealth.SavingsPlan.RunState;
 import io.github.mirco104.budget.wealth.SavingsPlan.Share;
 import io.github.mirco104.budget.wealth.SavingsPlan.Version;
-import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.wealth.TradeService.TradeRequest;
 import io.github.mirco104.budget.wealth.quote.QuoteRepository;
 import jakarta.validation.Valid;
@@ -232,26 +231,15 @@ public class SavingsPlanService {
                 }
                 Asset asset = assetRepository.findByIdAndOwner(share.assetId(), owner).orElseThrow();
                 BigDecimal price = share.amount().divide(u, 6, RoundingMode.HALF_UP);
-                // R69: without an import the buys take the money directly from the account of the saving item
+                // R69: the budget moves the money to the depot account; the buys pay from the depot cash (neutral)
                 tradeService.create(new TradeRequest(asset.getId(), Holdings.TradeKind.BUY, run.date().isAfter(today) ? today : run.date(),
-                        u, price, BigDecimal.ZERO, moneyAccount(items, run.date(), asset).getId(), null));
+                        u, price, BigDecimal.ZERO, asset.getDepot().getId(), null));
             }
         } else if (request.state() != RunState.SKIPPED) {
             throw new InvalidFieldException("state", "Bitte ausgeführt oder ausgesetzt wählen.");
         }
         runRepository.save(new SavingsPlanRun(owner, itemKey, request.month().atDay(1), request.state()));
         return list();
-    }
-
-    /** The account of the version of the saving item valid on the date; without one the depot cash of the asset. */
-    private static BankAccount moneyAccount(List<PlannedItem> items, LocalDate date, Asset asset) {
-        return items.stream()
-                .filter(i -> !i.getValidFrom().isAfter(YearMonth.from(date))
-                        && (i.getValidTo() == null || !i.getValidTo().isBefore(YearMonth.from(date))))
-                .map(PlannedItem::getAccount)
-                .filter(java.util.Objects::nonNull)
-                .findFirst()
-                .orElse(asset.getDepot());
     }
 
     /** Section 28.4: plan a one-time investment; nothing is booked. */

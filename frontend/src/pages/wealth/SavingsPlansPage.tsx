@@ -356,7 +356,7 @@ function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; on
   return (
     <Dialog title={`${plan.name} am ${formatDate(run.date)}`} onClose={onClose}>
       <form onSubmit={submit} className="booking-form" noValidate>
-        <span className="hint">Geld vom {plan.accountName}</span>
+        <span className="hint">Bezahlt aus dem Guthaben im Depot</span>
         <table className="w-table">
           <thead>
             <tr>
