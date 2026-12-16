@@ -12,10 +12,15 @@ public class WealthCleanup {
     private final AssetRepository assetRepository;
     private final WealthValueRepository valueRepository;
     private final WealthItemRepository itemRepository;
+    private final SavingsPlanSplitRepository splitRepository;
+    private final SavingsPlanRunRepository runRepository;
 
     public WealthCleanup(SecurityTradeRepository tradeRepository, AssetPriceRepository priceRepository,
             AssetRepository assetRepository, WealthValueRepository valueRepository,
-            WealthItemRepository itemRepository) {
+            WealthItemRepository itemRepository, SavingsPlanSplitRepository splitRepository,
+            SavingsPlanRunRepository runRepository) {
+        this.splitRepository = splitRepository;
+        this.runRepository = runRepository;
         this.tradeRepository = tradeRepository;
         this.priceRepository = priceRepository;
         this.assetRepository = assetRepository;
@@ -24,6 +29,8 @@ public class WealthCleanup {
     }
 
     public void deleteAllOf(User user) {
+        splitRepository.deleteByOwner(user);
+        runRepository.deleteByOwner(user);
         tradeRepository.deleteByOwner(user);
         priceRepository.deleteByOwner(user);
         assetRepository.deleteByOwner(user);

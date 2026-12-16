@@ -20,6 +20,7 @@ import { SettingsPage } from './pages/SettingsPage'
 import { TransactionsRoute } from './pages/TransactionsPage'
 import { areaOf, IMPORT_ROUTE, ROUTES, useHash, usePage, type Page } from './router'
 import { HomePage } from './pages/HomePage'
+import { SavingsPlansPage } from './pages/wealth/SavingsPlansPage'
 import { WealthPlaceholder } from './pages/wealth/WealthPlaceholder'
 import { WealthOverviewPage } from './pages/wealth/WealthOverviewPage'
 import { DepotsPage } from './pages/wealth/DepotsPage'
@@ -240,9 +241,7 @@ function SignedIn({ me }: { me: Me }) {
         {page === 'home' && <HomePage />}
         {page === 'wealth' && <WealthOverviewPage />}
         {page === 'depots' && <DepotsPage />}
-        {page === 'savingsPlans' && (
-          <WealthPlaceholder title="Sparpläne" text="Hier stehen bald deine Sparpläne mit ihrer Aufteilung." />
-        )}
+        {page === 'savingsPlans' && <SavingsPlansPage />}
         {page === 'forecast' && (
           <WealthPlaceholder title="Prognose" text="Hier steht bald die Prognose deines Vermögens." />
         )}

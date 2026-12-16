@@ -1,0 +1,327 @@
+package io.github.mirco104.budget.wealth;
+
+import io.github.mirco104.budget.common.ConflictException;
+import io.github.mirco104.budget.common.InvalidFieldException;
+import io.github.mirco104.budget.common.NotFoundException;
+import io.github.mirco104.budget.plan.PlannedItem;
+import io.github.mirco104.budget.plan.PlannedItemRepository;
+import io.github.mirco104.budget.plan.TermSchedule;
+import io.github.mirco104.budget.transaction.TransactionRepository;
+import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.user.User;
+import io.github.mirco104.budget.wealth.SavingsPlan.RunState;
+import io.github.mirco104.budget.wealth.SavingsPlan.Share;
+import io.github.mirco104.budget.wealth.SavingsPlan.Version;
+import io.github.mirco104.budget.wealth.TradeService.TradeRequest;
+import io.github.mirco104.budget.wealth.quote.QuoteRepository;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** R65: savings plans with their split, the runs to confirm (F5) and the one-time investment. */
+@Service
+public class SavingsPlanService {
+
+    /** How many runs back the page shows. */
+    private static final int RUNS_SHOWN = 12;
+
+    private final PlannedItemRepository itemRepository;
+    private final SavingsPlanSplitRepository splitRepository;
+    private final SavingsPlanRunRepository runRepository;
+    private final AssetRepository assetRepository;
+    private final AssetPriceRepository priceRepository;
+    private final SecurityTradeRepository tradeRepository;
+    private final TransactionRepository transactionRepository;
+    private final QuoteRepository quoteRepository;
+    private final TradeService tradeService;
+    private final CurrentUser currentUser;
+    private final Clock clock;
+
+    public SavingsPlanService(PlannedItemRepository itemRepository, SavingsPlanSplitRepository splitRepository,
+            SavingsPlanRunRepository runRepository, AssetRepository assetRepository,
+            AssetPriceRepository priceRepository, SecurityTradeRepository tradeRepository,
+            TransactionRepository transactionRepository, QuoteRepository quoteRepository, TradeService tradeService,
+            CurrentUser currentUser, Clock clock) {
+        this.itemRepository = itemRepository;
+        this.splitRepository = splitRepository;
+        this.runRepository = runRepository;
+        this.assetRepository = assetRepository;
+        this.priceRepository = priceRepository;
+        this.tradeRepository = tradeRepository;
+        this.transactionRepository = transactionRepository;
+        this.quoteRepository = quoteRepository;
+        this.tradeService = tradeService;
+        this.currentUser = currentUser;
+        this.clock = clock;
+    }
+
+    public record ShareResponse(long assetId, String assetName, int sri, BigDecimal amount, BigDecimal aboutUnits) {
+    }
+
+    public record RunResponse(YearMonth month, LocalDate date, RunState state, List<ShareResponse> shares) {
+    }
+
+    public record PlanResponse(UUID itemKey, String name, String accountName, BigDecimal rate, YearMonth splitFrom,
+            List<ShareResponse> split, BigDecimal open, List<RunResponse> runs) {
+    }
+
+    public record ShareRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
+            @NotNull(message = "Bitte einen Betrag eintragen.")
+            @Positive(message = "Der Betrag muss größer als 0 sein.")
+            @Digits(integer = 17, fraction = 2, message = "Der Betrag hat höchstens 2 Nachkommastellen.")
+            BigDecimal amount) {
+    }
+
+    public record SplitRequest(@NotNull(message = "„Gilt ab“ ist Pflicht.") YearMonth validFrom,
+            @NotNull List<@Valid ShareRequest> shares) {
+    }
+
+    public record BuyRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
+            @NotNull(message = "Bitte die Stück eintragen.")
+            @Positive(message = "Die Stückzahl muss größer als 0 sein.")
+            @Digits(integer = 11, fraction = 8, message = "Die Stückzahl hat höchstens 8 Nachkommastellen.")
+            BigDecimal units) {
+    }
+
+    public record RunRequest(@NotNull(message = "Bitte einen Monat wählen.") YearMonth month,
+            @NotNull(message = "Bitte ausgeführt oder ausgesetzt wählen.") RunState state,
+            List<@Valid BuyRequest> buys) {
+    }
+
+    public record PartRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
+            @Positive(message = "Der Betrag muss größer als 0 sein.") BigDecimal euro,
+            @Positive(message = "Der Anteil muss größer als 0 sein.") BigDecimal percent) {
+    }
+
+    public record DistributionRequest(@NotNull(message = "Bitte einen Betrag eintragen.")
+            @Positive(message = "Der Betrag muss größer als 0 sein.") BigDecimal amount,
+            @NotNull List<@Valid PartRequest> parts) {
+    }
+
+    public record DistributionResponse(List<ShareResponse> amounts, BigDecimal open) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<PlanResponse> list() {
+        User owner = currentUser.get();
+        LocalDate today = LocalDate.now(clock);
+        Map<UUID, List<PlannedItem>> items = itemRepository.findAllOf(owner).stream()
+                .filter(PlannedItem::isSaving)
+                .collect(Collectors.groupingBy(PlannedItem::getItemKey, LinkedHashMap::new, Collectors.toList()));
+        Map<UUID, List<SavingsPlanSplit>> splits = splitRepository.findAllOf(owner).stream()
+                .collect(Collectors.groupingBy(SavingsPlanSplit::getItemKey));
+        Map<UUID, Map<YearMonth, RunState>> runs = new HashMap<>();
+        runRepository.findAllOf(owner).forEach(r -> runs.computeIfAbsent(r.getItemKey(), k -> new HashMap<>())
+                .put(YearMonth.from(r.getMonth()), r.getState()));
+        Map<Long, Asset> assets = assetRepository.findByOwnerOrderByNameAsc(owner).stream()
+                .collect(Collectors.toMap(Asset::getId, a -> a));
+        Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository,
+                assetRepository, quoteRepository);
+        Map<Long, BigDecimal> prices = new HashMap<>();
+        assets.values().forEach(a -> prices.put(a.getId(), dayPrice(positions.of(a, today))));
+
+        List<PlanResponse> plans = new ArrayList<>();
+        for (Map.Entry<UUID, List<PlannedItem>> entry : items.entrySet()) {
+            PlannedItem current = current(entry.getValue(), today);
+            if (current.getValidTo() != null && current.getValidTo().isBefore(YearMonth.from(today))) {
+                continue;
+            }
+            List<Version> versions = versions(splits.getOrDefault(entry.getKey(), List.of()));
+            List<Share> split = SavingsPlan.splitAt(versions, YearMonth.from(today));
+            YearMonth splitFrom = versions.stream().map(Version::validFrom).filter(m -> !m.isAfter(YearMonth.from(today)))
+                    .max(Comparator.naturalOrder()).orElse(null);
+            List<RunResponse> runList = versions.isEmpty() ? List.of()
+                    : SavingsPlan.runs(terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions,
+                                    runs.getOrDefault(entry.getKey(), Map.of())).stream()
+                            .limit(RUNS_SHOWN)
+                            .map(r -> new RunResponse(r.month(), r.date(), r.state(), shares(r.shares(), assets, prices)))
+                            .toList();
+            plans.add(new PlanResponse(entry.getKey(), current.getName(), current.getAccount().getName(),
+                    current.getAmount().abs(), splitFrom, shares(split, assets, prices),
+                    // A rate lowered below the split later leaves nothing open
+                    current.getAmount().abs().subtract(sum(split)).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP),
+                    runList));
+        }
+        return plans;
+    }
+
+    /** R65: the split from a month; an empty list ends the split from then on. */
+    @Transactional
+    public List<PlanResponse> split(UUID itemKey, SplitRequest request) {
+        User owner = currentUser.get();
+        List<PlannedItem> versions = items(itemKey);
+        PlannedItem at = versions.stream()
+                .filter(v -> !v.getValidFrom().isAfter(request.validFrom())
+                        && (v.getValidTo() == null || !v.getValidTo().isBefore(request.validFrom())))
+                .findFirst().orElse(current(versions, LocalDate.now(clock)));
+        List<Share> shares = new ArrayList<>();
+        Map<Long, Asset> assets = new HashMap<>();
+        for (ShareRequest s : request.shares()) {
+            Asset asset = assetRepository.findByIdAndOwner(s.assetId(), owner)
+                    .orElseThrow(() -> new InvalidFieldException("shares", "Die Anlage existiert nicht."));
+            if (assets.put(asset.getId(), asset) != null) {
+                throw new InvalidFieldException("shares", "Jede Anlage nur einmal.");
+            }
+            shares.add(new Share(asset.getId(), s.amount().setScale(2, RoundingMode.HALF_UP)));
+        }
+        try {
+            SavingsPlan.open(at.getAmount(), shares);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidFieldException("shares", "Die Aufteilung ist größer als die Rate.");
+        }
+        LocalDate from = request.validFrom().atDay(1);
+        splitRepository.deleteVersion(owner, itemKey, from);
+        splitRepository.flush();
+        if (shares.isEmpty()) {
+            // An empty split from a month: one marker would be needed; without shares the plan simply keeps none
+            return list();
+        }
+        for (Share s : shares) {
+            splitRepository.save(new SavingsPlanSplit(owner, itemKey, from, assets.get(s.assetId()), s.amount()));
+        }
+        return list();
+    }
+
+    /** F5: confirm a run with the units of each buy, or skip it. */
+    @Transactional
+    public List<PlanResponse> run(UUID itemKey, RunRequest request) {
+        User owner = currentUser.get();
+        LocalDate today = LocalDate.now(clock);
+        List<PlannedItem> items = items(itemKey);
+        List<Version> versions = versions(splitRepository.findAllOf(owner).stream()
+                .filter(s -> s.getItemKey().equals(itemKey)).toList());
+        SavingsPlan.Run run = versions.isEmpty() ? null
+                : SavingsPlan.runs(terms(items, versions.get(0).validFrom().atDay(1), today), versions, Map.of()).stream()
+                        .filter(r -> r.month().equals(request.month()))
+                        .findFirst().orElse(null);
+        if (run == null) {
+            throw new InvalidFieldException("month", "In diesem Monat ist keine Ausführung fällig.");
+        }
+        if (runRepository.find(owner, itemKey, request.month().atDay(1)).isPresent()) {
+            throw new ConflictException("Dieser Monat ist schon erledigt.");
+        }
+        if (request.state() == RunState.DONE) {
+            Map<Long, BigDecimal> units = new HashMap<>();
+            (request.buys() == null ? List.<BuyRequest>of() : request.buys()).forEach(b -> units.put(b.assetId(), b.units()));
+            for (Share share : run.shares()) {
+                BigDecimal u = units.get(share.assetId());
+                if (u == null) {
+                    throw new InvalidFieldException("buys", "Bitte für jede Anlage die Stück eintragen.");
+                }
+                Asset asset = assetRepository.findByIdAndOwner(share.assetId(), owner).orElseThrow();
+                BigDecimal price = share.amount().divide(u, 6, RoundingMode.HALF_UP);
+                tradeService.create(new TradeRequest(asset.getId(), Holdings.TradeKind.BUY, run.date().isAfter(today) ? today : run.date(),
+                        u, price, BigDecimal.ZERO, asset.getDepot().getId(), null));
+            }
+        } else if (request.state() != RunState.SKIPPED) {
+            throw new InvalidFieldException("state", "Bitte ausgeführt oder ausgesetzt wählen.");
+        }
+        runRepository.save(new SavingsPlanRun(owner, itemKey, request.month().atDay(1), request.state()));
+        return list();
+    }
+
+    /** Section 28.4: plan a one-time investment; nothing is booked. */
+    @Transactional(readOnly = true)
+    public DistributionResponse distribute(DistributionRequest request) {
+        User owner = currentUser.get();
+        LocalDate today = LocalDate.now(clock);
+        Map<Long, Asset> assets = new HashMap<>();
+        List<Distribution.Part> parts = new ArrayList<>();
+        for (PartRequest p : request.parts()) {
+            Asset asset = assetRepository.findByIdAndOwner(p.assetId(), owner)
+                    .orElseThrow(() -> new InvalidFieldException("parts", "Die Anlage existiert nicht."));
+            assets.put(asset.getId(), asset);
+            parts.add(new Distribution.Part(asset.getId(), p.euro(), p.euro() == null ? p.percent() : null));
+        }
+        Distribution distribution;
+        try {
+            distribution = Distribution.of(request.amount(), parts);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidFieldException("parts", "Die Aufteilung ist größer als der Betrag.");
+        }
+        Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository,
+                assetRepository, quoteRepository);
+        List<ShareResponse> amounts = new ArrayList<>();
+        for (int i = 0; i < parts.size(); i++) {
+            Asset asset = assets.get(parts.get(i).assetId());
+            BigDecimal amount = distribution.amounts().get(i);
+            amounts.add(new ShareResponse(asset.getId(), asset.getName(), asset.getSri(), amount,
+                    SavingsPlan.aboutUnits(amount, dayPrice(positions.of(asset, today)))));
+        }
+        return new DistributionResponse(amounts, distribution.open());
+    }
+
+    private List<PlannedItem> items(UUID itemKey) {
+        List<PlannedItem> versions = itemRepository.findByItemKeyAndOwner(itemKey, currentUser.get()).stream()
+                .filter(PlannedItem::isSaving).toList();
+        if (versions.isEmpty()) {
+            throw new NotFoundException("Sparplan " + itemKey + " wurde nicht gefunden.");
+        }
+        return versions;
+    }
+
+    private static PlannedItem current(List<PlannedItem> versions, LocalDate today) {
+        YearMonth month = YearMonth.from(today);
+        Optional<PlannedItem> now = versions.stream()
+                .filter(v -> !v.getValidFrom().isAfter(month) && (v.getValidTo() == null || !v.getValidTo().isBefore(month)))
+                .findFirst();
+        return now.orElseGet(() -> versions.stream().max(Comparator.comparing(PlannedItem::getValidFrom)).orElseThrow());
+    }
+
+    /** The terms of all versions of the item from the day to today. */
+    private static List<LocalDate> terms(List<PlannedItem> versions, LocalDate from, LocalDate today) {
+        List<LocalDate> terms = new ArrayList<>();
+        for (PlannedItem v : versions) {
+            if (v.getRhythmUnit() == null || v.getAnchorDate() == null) {
+                continue;
+            }
+            terms.addAll(new TermSchedule(v.getRhythmUnit(), v.getRhythmCount(), v.getAnchorDate(), v.getValidFrom(),
+                    v.getValidTo()).termsBetween(from, today));
+        }
+        return terms.stream().distinct().sorted().toList();
+    }
+
+    private static List<Version> versions(List<SavingsPlanSplit> splits) {
+        Map<LocalDate, List<Share>> byFrom = new java.util.TreeMap<>();
+        splits.forEach(s -> byFrom.computeIfAbsent(s.getValidFrom(), k -> new ArrayList<>())
+                .add(new Share(s.getAsset().getId(), s.getAmount())));
+        return byFrom.entrySet().stream().map(e -> new Version(YearMonth.from(e.getKey()), e.getValue())).toList();
+    }
+
+    private static List<ShareResponse> shares(List<Share> shares, Map<Long, Asset> assets, Map<Long, BigDecimal> prices) {
+        return shares.stream()
+                .filter(s -> assets.containsKey(s.assetId()))
+                .map(s -> {
+                    Asset a = assets.get(s.assetId());
+                    return new ShareResponse(a.getId(), a.getName(), a.getSri(), s.amount(),
+                            SavingsPlan.aboutUnits(s.amount(), prices.get(a.getId())));
+                })
+                .toList();
+    }
+
+    /** The last price; without one the average price of the holding (a hint only). */
+    private static BigDecimal dayPrice(Position position) {
+        return position.price() != null ? position.price() : position.averagePrice();
+    }
+
+    private static BigDecimal sum(List<Share> shares) {
+        return shares.stream().map(Share::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+}
