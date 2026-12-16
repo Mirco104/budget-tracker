@@ -209,7 +209,7 @@ export function ForecastPage() {
                       <tr>
                         <th />
                         <th>Anlage</th>
-                        <th className="r">Wert heute</th>
+                        <th className="r w-hide-phone">Wert heute</th>
                         <th className="r">Rendite im Jahr</th>
                       </tr>
                     </thead>
@@ -226,6 +226,10 @@ export function ForecastPage() {
                           </td>
                           <td>
                             {item.name}
+                            <span className="w-phone-only hint">
+                              <br />
+                              {formatEuro(item.value)}
+                            </span>
                             {item.capped && item.history !== null && (
                               <>
                                 <br />
@@ -233,7 +237,7 @@ export function ForecastPage() {
                               </>
                             )}
                           </td>
-                          <td className="r num">{formatEuro(item.value)}</td>
+                          <td className="r num w-hide-phone">{formatEuro(item.value)}</td>
                           <td className="r">
                             <NumberField
                               label={`Rendite ${item.name}`}

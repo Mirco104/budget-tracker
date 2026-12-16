@@ -138,7 +138,7 @@ function AllDepots({ depots, total }: { depots: Depot[]; total: number }) {
                   <span className="main">
                     <span className="t">{d.name}</span>
                     <span className="m">
-                      {d.positions.length} Positionen · {formatPercent(total > 0 ? (d.value / total) * 100 : 0)}
+                      {d.positions.length} {d.positions.length === 1 ? 'Position' : 'Positionen'} · {formatPercent(total > 0 ? (d.value / total) * 100 : 0)}
                     </span>
                   </span>
                   <span className="r num">
@@ -194,7 +194,7 @@ function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => vo
               slices={slices}
               total={depot.value}
               label="Depotwert"
-              sub={`${positions.length} Positionen`}
+              sub={`${positions.length} ${positions.length === 1 ? 'Position' : 'Positionen'}`}
               shareOf="des Depots"
               active={active}
               onActive={setActive}

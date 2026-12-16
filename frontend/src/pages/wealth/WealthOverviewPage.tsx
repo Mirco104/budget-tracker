@@ -38,7 +38,7 @@ const TILES: Record<TileKey, TileDef> = {
       </>
     ),
   },
-  acc: { label: 'Konten', value: (w) => formatEuroWhole(w.accounts), note: (w) => `${w.accountList.length} Konten` },
+  acc: { label: 'Konten', value: (w) => formatEuroWhole(w.accounts), note: (w) => (w.accountList.length === 1 ? '1 Konto' : `${w.accountList.length} Konten`) },
   real: { label: 'Sachwerte', value: (w) => formatEuroWhole(w.realAssets), note: () => 'geschätzt', shown: (w) => w.realAssetList.length > 0 },
   debt: {
     label: 'Schulden',
@@ -183,7 +183,7 @@ function Lists({ data, onItem }: { data: Wealth; onItem: (item: WealthItem) => v
                   <span className="main">
                     <span className="t">{d.name}</span>
                     <span className="m">
-                      {d.positions.length} Positionen · Guthaben {formatEuro(d.cash)} separat
+                      {d.positions.length} {d.positions.length === 1 ? 'Position' : 'Positionen'} · Guthaben {formatEuro(d.cash)} separat
                     </span>
                   </span>
                   <span className="r num">

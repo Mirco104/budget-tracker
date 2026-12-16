@@ -99,7 +99,7 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
             {view === 'allocation' && data && (
               <>
                 <strong>{formatEuroWhole(data.total)}</strong>{' '}
-                <span className="hint">ausgewählt · {slices.length} Gruppen</span>
+                <span className="hint">ausgewählt · {slices.length === 1 ? '1 Gruppe' : `${slices.length} Gruppen`}</span>
               </>
             )}
             {view === 'history' && h && (
@@ -123,7 +123,7 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
         {view === 'allocation' && data && (
           <>
             <div className="w-chart-ring">
-              <Ring slices={slices} total={data.total} label="ausgewählt" sub={`${slices.length} Gruppen`} shareOf="der Auswahl" />
+              <Ring slices={slices} total={data.total} label="ausgewählt" sub={slices.length === 1 ? '1 Gruppe' : `${slices.length} Gruppen`} shareOf="der Auswahl" />
             </div>
             <div className="w-legend">
               {slices.map((s) => (

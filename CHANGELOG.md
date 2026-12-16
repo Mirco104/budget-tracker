@@ -18,6 +18,8 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 ### Änderungen
 
+- **Vermögen wie im Entwurf:** Übersicht mit Kacheln (*Kacheln anpassen*), Ring und Auswahl in einer Karte und Listen mit Symbolen; *Depots* mit Ring und Tabelle je Depot; neue Dialoge für Anlage, *Kurs eintragen*, *Kauf oder Verkauf* und *Sparplan ändern*; *Sparpläne*, *Prognose* (mit eingezahlt und Wertentwicklung) und *Steuern* (Balken je Bank, *Wert aus Broker*) neu aufgebaut; die Startseite zeigt einen kleinen Verlauf des Vermögens. Die Risikoklassen haben eigene Farben.
+- **Sparplan bestätigen:** Die Käufe nehmen das Geld jetzt vom Konto des Sparpostens statt vom Guthaben im Depot und zählen so als Sparen.
 - **Zinsen und Erträge auf Tagesgeld und Depot** zählen nicht mehr als Einnahme, auch in vergangenen Monaten: Das Geld bleibt zurückgelegt und zählt im Vermögen. Auf dem Girokonto bleibt ein Ertrag eine Einnahme.
 
 ## 0.10.0-alpha (15.12.2026)

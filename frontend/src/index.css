@@ -7497,3 +7497,36 @@ a.w-btn:hover {
   display: grid;
   justify-items: end;
 }
+
+@media (max-width: 720px) {
+  .w-hide-phone {
+    display: none;
+  }
+}
+
+.w-phone-only {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .w-phone-only {
+    display: inline;
+  }
+
+  .w-tax {
+    flex-wrap: wrap;
+  }
+
+  .w-tax .main {
+    flex: 1 1 100%;
+  }
+
+  .w-tax .r {
+    justify-items: start;
+    margin-right: auto;
+  }
+}
+
+.home-spark {
+  margin: 4px 0;
+}

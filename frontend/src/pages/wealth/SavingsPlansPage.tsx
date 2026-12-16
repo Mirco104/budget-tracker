@@ -31,6 +31,9 @@ export function SavingsPlansPage() {
   const [creating, setCreating] = useState(false)
   const list = plans.data ?? []
   const total = list.reduce((sum, p) => sum + p.monthly, 0)
+  // One color per asset on the whole page, in the order the assets first appear
+  const assetIds = [...new Set(list.flatMap((p) => p.split.map((s) => s.assetId)))]
+  const colorOf = (assetId: number) => seriesColor(assetIds.indexOf(assetId))
   const due = list.flatMap((plan) => plan.runs.filter((r) => r.state === 'OPEN').map((run) => ({ plan, run })))
 
   return (
@@ -65,16 +68,16 @@ export function SavingsPlansPage() {
           </div>
           <div className="w-stackbar" role="img" aria-label="Aufteilung aller Sparpläne">
             {list.flatMap((plan) => [
-              ...plan.split.map((s) => ({ key: `${plan.itemKey}-${s.assetId}`, label: s.assetName, value: s.amount, sri: s.sri })),
-              ...(plan.open > 0 ? [{ key: `${plan.itemKey}-open`, label: 'noch frei', value: plan.open, sri: 0 }] : []),
+              ...plan.split.map((s) => ({ key: `${plan.itemKey}-${s.assetId}`, label: s.assetName, value: s.amount, color: colorOf(s.assetId) })),
+              ...(plan.open > 0 ? [{ key: `${plan.itemKey}-open`, label: 'noch frei', value: plan.open, color: null }] : []),
             ]).map((part) => (
               <span
                 key={part.key}
                 title={`${part.label} · ${formatEuro(part.value)}`}
                 style={{
                   flex: part.value,
-                  background: part.sri > 0 ? `var(--sri-${part.sri})` : 'var(--surface-3)',
-                  color: part.sri > 0 ? '#fff' : 'var(--muted)',
+                  background: part.color ?? 'var(--surface-3)',
+                  color: part.color ? '#fff' : 'var(--muted)',
                 }}
               >
                 {part.label}
@@ -102,7 +105,7 @@ export function SavingsPlansPage() {
         </section>
       ))}
       {list.map((plan) => (
-        <PlanCard key={plan.itemKey} plan={plan} onSplit={() => setSplitting(plan)} />
+        <PlanCard key={plan.itemKey} plan={plan} colorOf={colorOf} onSplit={() => setSplitting(plan)} />
       ))}
       {splitting && <SplitDialog plan={splitting} onClose={() => setSplitting(null)} />}
       {running && <RunDialog plan={running.plan} run={running.run} onClose={() => setRunning(null)} />}
@@ -131,7 +134,7 @@ function NewPlanDialog({ onClose }: { onClose: () => void }) {
 
 const STATE_LABELS = { OPEN: 'offen', DONE: 'ausgeführt', SKIPPED: 'ausgesetzt' } as const
 
-function PlanCard({ plan, onSplit }: { plan: SavingsPlan; onSplit: () => void }) {
+function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (assetId: number) => string; onSplit: () => void }) {
   const runs = [...plan.runs].reverse().slice(0, 6)
   return (
     <section className="card">
@@ -152,8 +155,8 @@ function PlanCard({ plan, onSplit }: { plan: SavingsPlan; onSplit: () => void })
       ) : (
         <>
           <div className="w-stackbar" role="img" aria-label={`Aufteilung ${plan.name}`}>
-            {plan.split.map((s, i) => (
-              <span key={s.assetId} style={{ flex: s.amount, background: seriesColor(i), color: '#fff' }} title={s.assetName}>
+            {plan.split.map((s) => (
+              <span key={s.assetId} style={{ flex: s.amount, background: colorOf(s.assetId), color: '#fff' }} title={s.assetName}>
                 {s.assetName}
               </span>
             ))}
@@ -166,19 +169,19 @@ function PlanCard({ plan, onSplit }: { plan: SavingsPlan; onSplit: () => void })
               <thead>
                 <tr>
                   <th>Anlage</th>
-                  <th>Risiko</th>
+                  <th className="w-hide-phone">Risiko</th>
                   <th className="r">im Monat</th>
                   <th className="r">Anteil</th>
                 </tr>
               </thead>
               <tbody>
-                {plan.split.map((s, i) => (
+                {plan.split.map((s) => (
                   <tr key={s.assetId}>
                     <td>
-                      <span className="w-pdot" style={{ background: seriesColor(i) }} />
+                      <span className="w-pdot" style={{ background: colorOf(s.assetId) }} />
                       {s.assetName}
                     </td>
-                    <td>
+                    <td className="w-hide-phone">
                       <SriBadge sri={s.sri} />
                     </td>
                     <td className="r num">{formatEuro(s.amount)}</td>
@@ -188,7 +191,7 @@ function PlanCard({ plan, onSplit }: { plan: SavingsPlan; onSplit: () => void })
                 {plan.open > 0 && (
                   <tr>
                     <td className="hint">noch frei</td>
-                    <td />
+                    <td className="w-hide-phone" />
                     <td className="r num neg">{formatEuro(plan.open)}</td>
                     <td className="r num">{formatPercent(plan.rate > 0 ? (plan.open / plan.rate) * 100 : 0)}</td>
                   </tr>
