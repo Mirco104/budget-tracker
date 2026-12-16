@@ -456,6 +456,8 @@ export interface SavingsPlan {
   name: string
   accountName: string
   rate: number
+  /** Monthly share of the rate (P2). */
+  monthly: number
   splitFrom: string | null
   split: PlanShare[]
   open: number

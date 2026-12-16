@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { useCategories } from '../../api/categories'
 import { errorText } from '../../api/client'
 import {
   useAssets,
@@ -6,17 +7,19 @@ import {
   useSaveRun,
   useSaveSplit,
   useSavingsPlans,
-  type DistributionResult,
+  type DistributionPart,
   type PlanRun,
   type SavingsPlan,
 } from '../../api/wealth'
+import { PlannedItemDialog } from '../../components/PlannedItemDialog'
 import { formatUnits, parseDecimal } from '../../components/wealth/labels'
 import { SriBadge } from '../../components/wealth/SriBadge'
+import { seriesColor } from '../../components/wealth/wealthHelpers'
 import { Dialog } from '../../components/ui/Dialog'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Segmented } from '../../components/ui/Segmented'
-import { currentMonth, formatDate, formatEuro, formatMonth } from '../../format'
+import { currentMonth, formatAmount, formatDate, formatEuro, formatMonth, formatPercent } from '../../format'
 import { ROUTES } from '../../router'
 
 /** Section 28, R65: the savings plans with their split and the runs to confirm (F5), and the one-time investment. */
@@ -25,90 +28,189 @@ export function SavingsPlansPage() {
   const [splitting, setSplitting] = useState<SavingsPlan | null>(null)
   const [running, setRunning] = useState<{ plan: SavingsPlan; run: PlanRun } | null>(null)
   const [once, setOnce] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const list = plans.data ?? []
+  const total = list.reduce((sum, p) => sum + p.monthly, 0)
+  const due = list.flatMap((plan) => plan.runs.filter((r) => r.state === 'OPEN').map((run) => ({ plan, run })))
 
   return (
     <section>
       <PageHeader title="Sparpläne">
-        <button type="button" onClick={() => setOnce(true)}>
-          Einmalanlage planen
-        </button>
+        <div className="w-head-actions">
+          <button type="button" onClick={() => setOnce(true)}>
+            Einmalanlage planen
+          </button>
+          <button type="button" className="primary" onClick={() => setCreating(true)}>
+            + Sparplan
+          </button>
+        </div>
       </PageHeader>
       {plans.isPending && <Loading text="Lade Sparpläne …" />}
       {plans.error && <p className="error">{errorText(plans.error, 'Sparpläne konnten nicht geladen werden.')}</p>}
-      {plans.data && plans.data.length === 0 && (
+      {plans.data && list.length === 0 && (
         <div className="card empty">
-          <p>Noch kein Sparposten.</p>
-          <a href={ROUTES.planning}>Zur Planung →</a>
+          <p>Noch kein Sparplan.</p>
+          <button type="button" className="primary" onClick={() => setCreating(true)}>
+            + Sparplan
+          </button>
         </div>
       )}
-      {plans.data?.map((plan) => (
-        <PlanCard
-          key={plan.itemKey}
-          plan={plan}
-          onSplit={() => setSplitting(plan)}
-          onRun={(run) => setRunning({ plan, run })}
-        />
+      {list.length > 0 && (
+        <section className="card">
+          <div className="w-row">
+            <h2>
+              Sparpläne im Plan: <span className="num">{formatEuro(total)}</span> im Monat
+            </h2>
+            <a href={ROUTES.planning}>im Plan ändern</a>
+          </div>
+          <div className="w-stackbar" role="img" aria-label="Aufteilung aller Sparpläne">
+            {list.flatMap((plan) => [
+              ...plan.split.map((s) => ({ key: `${plan.itemKey}-${s.assetId}`, label: s.assetName, value: s.amount, sri: s.sri })),
+              ...(plan.open > 0 ? [{ key: `${plan.itemKey}-open`, label: 'noch frei', value: plan.open, sri: 0 }] : []),
+            ]).map((part) => (
+              <span
+                key={part.key}
+                title={`${part.label} · ${formatEuro(part.value)}`}
+                style={{
+                  flex: part.value,
+                  background: part.sri > 0 ? `var(--sri-${part.sri})` : 'var(--surface-3)',
+                  color: part.sri > 0 ? '#fff' : 'var(--muted)',
+                }}
+              >
+                {part.label}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+      {due.map(({ plan, run }) => (
+        <section className="card w-row" key={`${plan.itemKey}-${run.month}`}>
+          <span>
+            <strong>
+              {plan.name} am {formatDate(run.date)} ausgeführt?
+            </strong>
+            <br />
+            <span className="hint">
+              {formatEuro(run.shares.reduce((sum, s) => sum + s.amount, 0))} in {run.shares.map((s) => s.assetName).join(', ')}
+            </span>
+          </span>
+          <span className="dialog-buttons">
+            <button type="button" className="primary" onClick={() => setRunning({ plan, run })}>
+              Bestätigen
+            </button>
+          </span>
+        </section>
+      ))}
+      {list.map((plan) => (
+        <PlanCard key={plan.itemKey} plan={plan} onSplit={() => setSplitting(plan)} />
       ))}
       {splitting && <SplitDialog plan={splitting} onClose={() => setSplitting(null)} />}
       {running && <RunDialog plan={running.plan} run={running.run} onClose={() => setRunning(null)} />}
       {once && <OnceDialog onClose={() => setOnce(false)} />}
+      {creating && <NewPlanDialog onClose={() => setCreating(false)} />}
     </section>
+  )
+}
+
+/** A savings plan is a saving item of the plan (R65); "+ Sparplan" opens the dialog of the plan for it. */
+function NewPlanDialog({ onClose }: { onClose: () => void }) {
+  const month = currentMonth()
+  const categories = useCategories(month).data ?? []
+  return (
+    <PlannedItemDialog
+      categories={categories}
+      month={month}
+      group="SAVING"
+      item={null}
+      preset={{ name: 'Sparplan', rhythm: 'MONTH:1' }}
+      onClose={onClose}
+      onDone={onClose}
+    />
   )
 }
 
 const STATE_LABELS = { OPEN: 'offen', DONE: 'ausgeführt', SKIPPED: 'ausgesetzt' } as const
 
-function PlanCard({ plan, onSplit, onRun }: { plan: SavingsPlan; onSplit: () => void; onRun: (run: PlanRun) => void }) {
-  const due = plan.runs.filter((r) => r.state === 'OPEN')
+function PlanCard({ plan, onSplit }: { plan: SavingsPlan; onSplit: () => void }) {
+  const runs = [...plan.runs].reverse().slice(0, 6)
   return (
-    <div className="card savings-plan">
-      <div className="depot-head">
-        <h2>{plan.name}</h2>
-        <span className="cell-note">
-          {plan.accountName} · {formatEuro(plan.rate)}
+    <section className="card">
+      <div className="w-row">
+        <span>
+          <h2 style={{ margin: 0 }}>{plan.name}</h2>
+          <span className="hint">
+            {formatEuro(plan.rate)} vom {plan.accountName}
+            {plan.monthly !== plan.rate ? ` · ${formatEuro(plan.monthly)} im Monat` : ''}
+          </span>
         </span>
         <button type="button" onClick={onSplit}>
-          Aufteilung
+          Sparplan ändern
         </button>
       </div>
       {plan.split.length === 0 ? (
-        <p className="hint">Noch keine Aufteilung.</p>
+        <p className="hint">Noch keine Anlage.</p>
       ) : (
-        <ul className="plain-list">
-          {plan.split.map((s) => (
-            <li key={s.assetId}>
-              <SriBadge sri={s.sri} />
-              <span>{s.assetName}</span>
-              <span className="number">{formatEuro(s.amount)}</span>
-            </li>
-          ))}
-          {plan.open > 0 && (
-            <li>
-              <span />
-              <span className="cell-note">offen</span>
-              <span className="number">{formatEuro(plan.open)}</span>
-            </li>
-          )}
-        </ul>
+        <>
+          <div className="w-stackbar" role="img" aria-label={`Aufteilung ${plan.name}`}>
+            {plan.split.map((s, i) => (
+              <span key={s.assetId} style={{ flex: s.amount, background: seriesColor(i), color: '#fff' }} title={s.assetName}>
+                {s.assetName}
+              </span>
+            ))}
+            {plan.open > 0 && (
+              <span style={{ flex: plan.open, background: 'var(--surface-3)', color: 'var(--muted)' }}>noch frei</span>
+            )}
+          </div>
+          <div className="w-scroll">
+            <table className="w-table">
+              <thead>
+                <tr>
+                  <th>Anlage</th>
+                  <th>Risiko</th>
+                  <th className="r">im Monat</th>
+                  <th className="r">Anteil</th>
+                </tr>
+              </thead>
+              <tbody>
+                {plan.split.map((s, i) => (
+                  <tr key={s.assetId}>
+                    <td>
+                      <span className="w-pdot" style={{ background: seriesColor(i) }} />
+                      {s.assetName}
+                    </td>
+                    <td>
+                      <SriBadge sri={s.sri} />
+                    </td>
+                    <td className="r num">{formatEuro(s.amount)}</td>
+                    <td className="r num">{formatPercent(plan.rate > 0 ? (s.amount / plan.rate) * 100 : 0)}</td>
+                  </tr>
+                ))}
+                {plan.open > 0 && (
+                  <tr>
+                    <td className="hint">noch frei</td>
+                    <td />
+                    <td className="r num neg">{formatEuro(plan.open)}</td>
+                    <td className="r num">{formatPercent(plan.rate > 0 ? (plan.open / plan.rate) * 100 : 0)}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
-      {plan.runs.length > 0 && (
-        <ul className="plain-list runs">
-          {plan.runs.map((run) => (
-            <li key={run.month}>
-              <span>{formatMonth(run.month)}</span>
-              <span className={`cell-note run-${run.state.toLowerCase()}`}>{STATE_LABELS[run.state]}</span>
-              {run.state === 'OPEN' ? (
-                <button type="button" className={due[0] === run ? 'primary' : 'secondary'} onClick={() => onRun(run)}>
-                  Ausgeführt?
-                </button>
-              ) : (
-                <span />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+      <div className="w-row">
+        <span className="hint">{plan.splitFrom ? `Gilt ab ${formatMonth(plan.splitFrom)}` : ''}</span>
+        {runs.length > 0 && (
+          <span className="w-chips" aria-label="Ausführungen">
+            {runs.map((run) => (
+              <span key={run.month} className={`w-badge${run.state === 'DONE' ? ' green' : run.state === 'OPEN' ? ' blue' : ''}`}>
+                {formatMonth(run.month)}: {STATE_LABELS[run.state]}
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -116,52 +218,94 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
   const assets = useAssets().data ?? []
   const save = useSaveSplit()
   const [from, setFrom] = useState(currentMonth())
-  const [amounts, setAmounts] = useState<Record<number, string>>(() =>
-    Object.fromEntries(plan.split.map((s) => [s.assetId, String(s.amount).replace('.', ',')])),
+  const [rows, setRows] = useState<{ assetId: number; amount: string }[]>(() =>
+    plan.split.map((s) => ({ assetId: s.assetId, amount: formatAmount(s.amount) })),
   )
   const [error, setError] = useState<string | null>(null)
-  const sum = Object.values(amounts).reduce((total, text) => total + (parseDecimal(text) ?? 0), 0)
+  const sum = rows.reduce((total, row) => total + (parseDecimal(row.amount) ?? 0), 0)
+  const rest = Math.round((plan.rate - sum) * 100) / 100
+  const free = assets.filter((a) => !rows.some((r) => r.assetId === a.id))
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     event.stopPropagation()
-    const shares = Object.entries(amounts)
-      .map(([id, text]) => ({ assetId: Number(id), amount: parseDecimal(text) ?? 0 }))
-      .filter((s) => s.amount > 0)
+    const shares = rows.map((r) => ({ assetId: r.assetId, amount: parseDecimal(r.amount) ?? 0 })).filter((s) => s.amount > 0)
     try {
       await save.mutateAsync({ itemKey: plan.itemKey, validFrom: from, shares })
       onClose()
     } catch (e) {
-      setError(errorText(e, 'Die Aufteilung konnte nicht gespeichert werden.'))
+      setError(errorText(e, 'Der Sparplan konnte nicht gespeichert werden.'))
     }
   }
 
   return (
-    <Dialog title={`Aufteilung ${plan.name}`} onClose={onClose}>
+    <Dialog title="Sparplan ändern" onClose={onClose}>
       <form onSubmit={submit} className="booking-form" noValidate>
-        <label className="field">
-          Gilt ab
-          <input type="month" value={from} onChange={(e) => setFrom(e.target.value)} required />
-        </label>
-        {assets.length === 0 && <p className="hint">Noch keine Anlage.</p>}
-        {assets.map((a) => (
-          <label key={a.id} className="split-row">
-            <span>
-              <SriBadge sri={a.sri} /> {a.name}
+        <div className="w-row">
+          <span>
+            <strong>{plan.name}</strong>
+            <br />
+            <span className="hint">
+              {formatEuro(plan.rate)} vom {plan.accountName} · <a href={ROUTES.planning}>im Plan ändern</a>
             </span>
-            <input
-              inputMode="decimal"
-              aria-label={a.name}
-              placeholder="0,00"
-              value={amounts[a.id] ?? ''}
-              onChange={(e) => setAmounts({ ...amounts, [a.id]: e.target.value })}
-            />
+          </span>
+          <label className="field" style={{ minWidth: 150 }}>
+            Gilt ab
+            <input type="month" value={from} onChange={(e) => setFrom(e.target.value)} required />
           </label>
-        ))}
-        <p className={sum > plan.rate ? 'error' : 'cell-note'}>
-          {formatEuro(sum)} von {formatEuro(plan.rate)}
-          {sum < plan.rate && ` · offen ${formatEuro(plan.rate - sum)}`}
-        </p>
+        </div>
+        {rows.map((row, index) => {
+          const asset = assets.find((a) => a.id === row.assetId)
+          return (
+            <div key={row.assetId} className="w-split-row">
+              <span>
+                {asset?.name ?? 'Anlage'} {asset && <SriBadge sri={asset.sri} />}
+              </span>
+              <input
+                inputMode="decimal"
+                aria-label={asset?.name ?? 'Betrag'}
+                placeholder="0,00"
+                value={row.amount}
+                onChange={(e) => setRows(rows.map((r, i) => (i === index ? { ...r, amount: e.target.value } : r)))}
+              />
+              <button
+                type="button"
+                className="w-x"
+                aria-label={`${asset?.name ?? 'Anlage'} entfernen`}
+                onClick={() => setRows(rows.filter((_, i) => i !== index))}
+              >
+                ×
+              </button>
+            </div>
+          )
+        })}
+        {free.length > 0 && (
+          <select
+            aria-label="Anlage hinzufügen"
+            value=""
+            onChange={(e) =>
+              e.target.value !== '' &&
+              setRows([...rows, { assetId: Number(e.target.value), amount: rest > 0 ? formatAmount(rest) : '' }])
+            }
+          >
+            <option value="">+ Anlage hinzufügen</option>
+            {free.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} · {a.depotName}
+              </option>
+            ))}
+          </select>
+        )}
+        {assets.length === 0 && <p className="hint">Noch keine Anlage.</p>}
+        <div className={rest < 0 ? 'w-effect out' : rest === 0 ? 'w-effect save' : 'w-effect neutral'} role="status">
+          <b>
+            {rest < 0
+              ? `${formatEuro(-rest)} zu viel verteilt`
+              : rest === 0
+                ? 'Ganz verteilt'
+                : `Noch zu verteilen: ${formatEuro(rest)}`}
+          </b>
+        </div>
         {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
           <div />
@@ -169,7 +313,7 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
             <button type="button" onClick={onClose}>
               Abbrechen
             </button>
-            <button type="submit" className="primary" disabled={save.isPending || sum > plan.rate}>
+            <button type="submit" className="primary" disabled={save.isPending || rest < 0}>
               Speichern
             </button>
           </div>
@@ -181,7 +325,9 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
 
 function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; onClose: () => void }) {
   const save = useSaveRun()
-  const [units, setUnits] = useState<Record<number, string>>({})
+  const [units, setUnits] = useState<Record<number, string>>(() =>
+    Object.fromEntries(run.shares.map((s) => [s.assetId, s.aboutUnits !== null ? formatUnits(s.aboutUnits) : ''])),
+  )
   const [error, setError] = useState<string | null>(null)
 
   async function send(state: 'DONE' | 'SKIPPED') {
@@ -205,32 +351,56 @@ function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; on
   }
 
   return (
-    <Dialog title={`${plan.name} · ${formatMonth(run.month)}`} onClose={onClose}>
+    <Dialog title={`${plan.name} am ${formatDate(run.date)}`} onClose={onClose}>
       <form onSubmit={submit} className="booking-form" noValidate>
-        <p className="cell-note">{formatDate(run.date)}</p>
-        {run.shares.map((s) => (
-          <label key={s.assetId} className="split-row">
-            <span>
-              {s.assetName} · {formatEuro(s.amount)}
-            </span>
-            <input
-              inputMode="decimal"
-              aria-label={`Stück ${s.assetName}`}
-              placeholder={s.aboutUnits !== null ? `ca. ${formatUnits(s.aboutUnits)}` : 'Stück'}
-              value={units[s.assetId] ?? ''}
-              onChange={(e) => setUnits({ ...units, [s.assetId]: e.target.value })}
-            />
-          </label>
-        ))}
+        <span className="hint">Geld vom {plan.accountName}</span>
+        <table className="w-table">
+          <thead>
+            <tr>
+              <th>Anlage</th>
+              <th className="r">Betrag</th>
+              <th className="r">Stück</th>
+            </tr>
+          </thead>
+          <tbody>
+            {run.shares.map((s) => (
+              <tr key={s.assetId}>
+                <td>
+                  {s.assetName}
+                  {s.aboutUnits !== null && (
+                    <>
+                      <br />
+                      <span className="hint">ca. {formatUnits(s.aboutUnits)} im Tagesschnitt</span>
+                    </>
+                  )}
+                </td>
+                <td className="r num">{formatEuro(s.amount)}</td>
+                <td className="r">
+                  <input
+                    inputMode="decimal"
+                    aria-label={`Stück ${s.assetName}`}
+                    style={{ width: 110, textAlign: 'right' }}
+                    value={units[s.assetId] ?? ''}
+                    onChange={(e) => setUnits({ ...units, [s.assetId]: e.target.value })}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
-          <div />
-          <div className="dialog-buttons">
+          <div>
             <button type="button" onClick={() => void send('SKIPPED')} disabled={save.isPending}>
               Ausgesetzt
             </button>
+          </div>
+          <div className="dialog-buttons">
+            <button type="button" onClick={onClose}>
+              Abbrechen
+            </button>
             <button type="submit" className="primary" disabled={save.isPending}>
-              Ausgeführt
+              Käufe anlegen
             </button>
           </div>
         </div>
@@ -248,83 +418,81 @@ const UNITS: { value: Unit; label: string }[] = [
 
 export function OnceDialog({ onClose }: { onClose: () => void }) {
   const assets = useAssets().data ?? []
-  const distribute = useDistribution()
+  const { mutate, data: result, error, reset } = useDistribution()
   const [amount, setAmount] = useState('')
-  const [unit, setUnit] = useState<Unit>('percent')
-  const [parts, setParts] = useState<Record<number, string>>({})
-  const [result, setResult] = useState<DistributionResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [rows, setRows] = useState<Record<number, { value: string; unit: Unit }>>({})
+  const total = parseDecimal(amount)
+  const list = Object.entries(rows)
+    .map(([id, row]) => ({ id: Number(id), value: parseDecimal(row.value), unit: row.unit }))
+    .filter((p): p is { id: number; value: number; unit: Unit } => p.value !== null && p.value > 0)
+    .map((p) => ({ assetId: p.id, euro: p.unit === 'euro' ? p.value : null, percent: p.unit === 'percent' ? p.value : null }))
+  const request = total !== null && total > 0 ? JSON.stringify({ amount: total, parts: list }) : null
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    event.stopPropagation()
-    const total = parseDecimal(amount)
-    if (total === null || total <= 0) {
-      setError('Bitte einen Betrag eintragen.')
+  // The split is calculated by the backend (section 28.4) as soon as the amount or a row changes
+  useEffect(() => {
+    if (request === null) {
+      reset()
       return
     }
-    const list = Object.entries(parts)
-      .map(([id, text]) => ({ id: Number(id), value: parseDecimal(text) }))
-      .filter((p): p is { id: number; value: number } => p.value !== null && p.value > 0)
-      .map((p) => ({ assetId: p.id, euro: unit === 'euro' ? p.value : null, percent: unit === 'percent' ? p.value : null }))
-    try {
-      setResult(await distribute.mutateAsync({ amount: total, parts: list }))
-      setError(null)
-    } catch (e) {
-      setResult(null)
-      setError(errorText(e, 'Die Einmalanlage konnte nicht geplant werden.'))
-    }
-  }
+    const timer = window.setTimeout(() => mutate(JSON.parse(request) as { amount: number; parts: DistributionPart[] }), 250)
+    return () => window.clearTimeout(timer)
+  }, [request, mutate, reset])
+
+  const row = (id: number) => rows[id] ?? { value: '', unit: 'euro' as Unit }
+  const share = (id: number) => result?.amounts.find((a) => a.assetId === id)
 
   return (
     <Dialog title="Einmalanlage planen" onClose={onClose}>
-      <form onSubmit={submit} className="booking-form" noValidate>
+      <form onSubmit={(e) => e.preventDefault()} className="booking-form" noValidate>
         <label className="field">
           Betrag
-          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
+          <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" autoFocus />
         </label>
-        <Segmented label="Aufteilen in" options={UNITS} value={unit} onChange={setUnit} />
-        {assets.map((a) => (
-          <label key={a.id} className="split-row">
-            <span>
-              <SriBadge sri={a.sri} /> {a.name}
-            </span>
-            <input
-              inputMode="decimal"
-              aria-label={a.name}
-              placeholder={unit === 'euro' ? '0,00' : '0 %'}
-              value={parts[a.id] ?? ''}
-              onChange={(e) => setParts({ ...parts, [a.id]: e.target.value })}
-            />
-          </label>
-        ))}
+        {assets.length === 0 && <p className="hint">Noch keine Anlage.</p>}
+        {assets.map((a) => {
+          const r = row(a.id)
+          const s = share(a.id)
+          return (
+            <div key={a.id} className="w-once-row">
+              <span>
+                <strong>{a.name}</strong> <SriBadge sri={a.sri} />
+                {s && (
+                  <>
+                    <br />
+                    <span className="hint">
+                      {formatEuro(s.amount)}
+                      {s.aboutUnits !== null ? ` · ca. ${formatUnits(s.aboutUnits)} Stück` : ''}
+                    </span>
+                  </>
+                )}
+              </span>
+              <input
+                inputMode="decimal"
+                aria-label={a.name}
+                placeholder={r.unit === 'euro' ? '0,00' : '0'}
+                value={r.value}
+                onChange={(e) => setRows({ ...rows, [a.id]: { ...r, value: e.target.value } })}
+              />
+              <Segmented
+                label={`Einheit ${a.name}`}
+                options={UNITS}
+                value={r.unit}
+                onChange={(unit) => setRows({ ...rows, [a.id]: { ...r, unit } })}
+              />
+            </div>
+          )
+        })}
         {result && (
-          <ul className="plain-list">
-            {result.amounts.map((s) => (
-              <li key={s.assetId}>
-                <span>{s.assetName}</span>
-                <span className="cell-note">{s.aboutUnits !== null ? `ca. ${formatUnits(s.aboutUnits)} Stück` : ''}</span>
-                <span className="number">{formatEuro(s.amount)}</span>
-              </li>
-            ))}
-            {result.open > 0 && (
-              <li>
-                <span>offen</span>
-                <span />
-                <span className="number">{formatEuro(result.open)}</span>
-              </li>
-            )}
-          </ul>
+          <div className={result.open > 0 ? 'w-effect neutral' : 'w-effect save'} role="status">
+            <b>{result.open > 0 ? `Noch zu verteilen: ${formatEuro(result.open)}` : 'Ganz verteilt'}</b>
+          </div>
         )}
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error">{errorText(error, 'Die Einmalanlage konnte nicht geplant werden.')}</p>}
         <div className="dialog-actions">
           <div />
           <div className="dialog-buttons">
-            <button type="button" onClick={onClose}>
-              Schließen
-            </button>
-            <button type="submit" className="primary" disabled={distribute.isPending}>
-              Berechnen
+            <button type="button" className="primary" onClick={onClose}>
+              Fertig
             </button>
           </div>
         </div>

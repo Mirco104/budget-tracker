@@ -7463,3 +7463,14 @@ a.w-btn {
 a.w-btn:hover {
   background: var(--surface-2);
 }
+
+.w-once-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.w-once-row input {
+  text-align: right;
+}
