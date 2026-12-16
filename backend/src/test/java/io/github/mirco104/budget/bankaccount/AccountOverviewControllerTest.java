@@ -71,12 +71,12 @@ class AccountOverviewControllerTest {
                 .formatted(today, category("Gehalt/Lohn (netto)")));
         // Sparen: a transfer from the everyday account
         book("{\"amount\": -300, \"description\": \"Auf Tagesgeld\", \"date\": \"%s\", \"saving\": true}".formatted(today));
-        // 27f4 (decision 60, P1): interest on the savings account is income like on every account
+        // R59 (section 28, F1, replaces decision 60 for income): interest on the savings account stays set aside, no income
         book("{\"amount\": 5, \"description\": \"Zinsen\", \"date\": \"%s\", \"categoryId\": %d, \"accountId\": %d}"
                 .formatted(today, category("Kapitalerträge"), tagesgeld));
 
         mockMvc.perform(get("/api/dashboard").param("month", YearMonth.from(today).toString()))
-                .andExpect(jsonPath("$.incomeTotal").value(2005.00))
+                .andExpect(jsonPath("$.incomeTotal").value(2000.00))
                 .andExpect(jsonPath("$.expenses.actual").value(0.00))
                 .andExpect(jsonPath("$.saving.actual").value(300.00));
         mockMvc.perform(get("/api/accounts"))

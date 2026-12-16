@@ -19,6 +19,7 @@ import { Segmented } from '../ui/Segmented'
 import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, parseDecimal, PRICE_MODES, tradeKindLabel } from './labels'
 import { SriBadge } from './SriBadge'
 import { SriPicker } from './SriPicker'
+import { TradeDialog } from './TradeDialog'
 
 /** Section 28: an asset with value, cost and performance (R60), its prices (R61) and its trades (R57). */
 export function AssetDialog({ id, onClose, edit = false }: { id: number; onClose: () => void; edit?: boolean }) {
@@ -38,7 +39,6 @@ export function AssetDialog({ id, onClose, edit = false }: { id: number; onClose
           prices={data.prices}
           trades={data.trades}
           onEdit={() => setEditing(true)}
-          onClose={onClose}
         />
       )}
     </Dialog>
@@ -50,13 +50,11 @@ function AssetView({
   prices,
   trades,
   onEdit,
-  onClose,
 }: {
   position: Position
   prices: { id: number; date: string; price: number }[]
   trades: { id: number; date: string; kind: 'OPENING' | 'BUY' | 'SELL'; units: number; price: number; amount: number }[]
   onEdit: () => void
-  onClose: () => void
 }) {
   const addPrice = useAddPrice()
   const deletePrice = useDeletePrice()
@@ -64,6 +62,7 @@ function AssetView({
   const [date, setDate] = useState(todayIso())
   const [price, setPrice] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [trade, setTrade] = useState<'BUY' | 'SELL' | null>(null)
 
   function handlePrice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -154,7 +153,6 @@ function AssetView({
                 {tradeKindLabel(t.kind)} · {formatUnits(t.units)} × {formatPrice(t.price)}
               </span>
               <span className="number">{formatEuro(t.amount)}</span>
-              {t.kind === 'OPENING' && (
                 <button
                   type="button"
                   className="link-button danger-link"
@@ -163,7 +161,6 @@ function AssetView({
                 >
                   ×
                 </button>
-              )}
             </li>
           ))}
         </ul>
@@ -176,11 +173,15 @@ function AssetView({
           </button>
         </div>
         <div className="dialog-buttons">
-          <button type="button" onClick={onClose}>
-            Schließen
+          <button type="button" disabled={position.units <= 0} onClick={() => setTrade('SELL')}>
+            Verkauf
+          </button>
+          <button type="button" onClick={() => setTrade('BUY')}>
+            Kauf
           </button>
         </div>
       </div>
+      {trade && <TradeDialog assetId={position.id} initialKind={trade} onClose={() => setTrade(null)} />}
     </div>
   )
 }

@@ -29,10 +29,13 @@ public class WealthService {
     private final WealthItemService itemService;
     private final CurrentUser currentUser;
     private final Clock clock;
+    private final io.github.mirco104.budget.transaction.TransactionRepository transactionRepository;
 
     public WealthService(AccountOverviewService accountOverviewService, AssetRepository assetRepository,
             AssetPriceRepository priceRepository, SecurityTradeRepository tradeRepository,
-            WealthItemService itemService, CurrentUser currentUser, Clock clock) {
+            WealthItemService itemService, CurrentUser currentUser, Clock clock,
+            io.github.mirco104.budget.transaction.TransactionRepository transactionRepository) {
+        this.transactionRepository = transactionRepository;
         this.accountOverviewService = accountOverviewService;
         this.assetRepository = assetRepository;
         this.priceRepository = priceRepository;
@@ -55,12 +58,14 @@ public class WealthService {
      * sum of its positions (R55); performance and returnRate as in R60.
      */
     public record Depot(long accountId, String name, BigDecimal cash, BigDecimal value, BigDecimal cost,
-            BigDecimal performance, BigDecimal returnRate, boolean priceMissing, List<DepotPosition> positions) {
+            BigDecimal performance, BigDecimal returnRate, boolean priceMissing, BigDecimal income,
+            List<DepotPosition> positions) {
     }
 
     public record WealthResponse(
             LocalDate date, BigDecimal netWorth, BigDecimal accounts, BigDecimal depots, BigDecimal realAssets,
             BigDecimal debts, BigDecimal depotsCost, BigDecimal depotsPerformance, BigDecimal depotsReturnRate,
+            BigDecimal depotsIncome,
             List<AccountItem> accountList, List<Depot> depotList, List<ItemResponse> realAssetList,
             List<ItemResponse> debtList) {
     }
@@ -79,7 +84,7 @@ public class WealthService {
                 .toList();
         BigDecimal accountTotal = sum(accounts.stream().map(AccountItem::balance).toList());
 
-        Positions positions = Positions.load(owner, priceRepository, tradeRepository);
+        Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository);
         Map<Long, List<Position>> byDepot = new LinkedHashMap<>();
         for (AccountLine line : lines) {
             if (line.role() == AccountRole.DEPOT) {
@@ -104,6 +109,7 @@ public class WealthService {
             depots.add(new Depot(entry.getKey(), name, line == null ? BigDecimal.ZERO.setScale(2) : line.balance(),
                     value, cost, performance, AssetService.percent(performance, cost),
                     held.stream().anyMatch(Position::priceMissing),
+                    sum(entry.getValue().stream().map(Position::income).toList()),
                     held.stream().map(p -> new DepotPosition(p, AssetService.percent(p.value(), value))).toList()));
         }
         BigDecimal depotValue = sum(depots.stream().map(Depot::value).toList());
@@ -118,6 +124,7 @@ public class WealthService {
         NetWorth net = NetWorth.of(accountTotal, depotValue, realTotal, debtTotal);
         return new WealthResponse(today, net.total(), accountTotal, depotValue, realTotal, debtTotal, depotCost,
                 depotValue.subtract(depotCost), AssetService.percent(depotValue.subtract(depotCost), depotCost),
+                sum(depots.stream().map(Depot::income).toList()),
                 accounts, depots, realAssets, debts);
     }
 

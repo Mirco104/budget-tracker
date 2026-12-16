@@ -13,6 +13,7 @@ import { formatDate, formatEuro, formatIban, formatSigned, parseAmountInput, shi
 import { useTermMatch, useTerms, type TermProbe } from '../api/terms'
 import { CategoryIcon } from './ui/CategoryIcon'
 import { Dialog } from './ui/Dialog'
+import { AssetLink } from './wealth/AssetLink'
 import { Segmented } from './ui/Segmented'
 
 // R47: what a booking is; the category says what it is for
@@ -750,6 +751,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
               .join(' · ')}
           </p>
         )}
+
+        {entry && <AssetLink entry={entry} />}
 
         {generalError && (
           <p className="error" role="alert">

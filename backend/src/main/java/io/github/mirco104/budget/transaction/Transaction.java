@@ -156,6 +156,27 @@ public class Transaction {
         this.account = account;
     }
 
+    // Section 28 (R59, R70): the asset a booking belongs to (income or the money side of a trade) and its units
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "asset_id")
+    private io.github.mirco104.budget.wealth.Asset asset;
+
+    @Column(precision = 19, scale = 8)
+    private BigDecimal units;
+
+    public io.github.mirco104.budget.wealth.Asset getAsset() {
+        return asset;
+    }
+
+    public BigDecimal getUnits() {
+        return units;
+    }
+
+    public void setAsset(io.github.mirco104.budget.wealth.Asset asset, BigDecimal units) {
+        this.asset = asset;
+        this.units = asset == null ? null : units;
+    }
+
     public Long getId() {
         return id;
     }

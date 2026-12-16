@@ -76,6 +76,10 @@ export interface Transaction {
   savingAmount?: number | null
   /** R53: the expense a silent transfer out of a reserve belongs to. */
   potSourceId?: number | null
+  /** Section 28 (R59, R70): the asset the booking belongs to and, for the money side of a trade, its units. */
+  assetId?: number | null
+  assetName?: string | null
+  units?: number | null
 }
 
 export interface TransferCounterpart {

@@ -34,6 +34,8 @@ export interface Position {
   performance: number
   returnRate: number | null
   realized: number
+  /** R59: the income bookings that belong to the asset. */
+  income: number
 }
 
 export interface PriceLine {
@@ -125,6 +127,7 @@ export interface Depot {
   performance: number
   returnRate: number | null
   priceMissing: boolean
+  income: number
   positions: DepotPosition[]
 }
 
@@ -146,6 +149,7 @@ export interface Wealth {
   depotsCost: number
   depotsPerformance: number
   depotsReturnRate: number | null
+  depotsIncome: number
   accountList: WealthAccount[]
   depotList: Depot[]
   realAssetList: WealthItem[]
@@ -219,7 +223,7 @@ export function useDeleteTrade() {
   return useMutation({
     mutationFn: ({ id, tradeId }: { id: number; tradeId: number }) =>
       request<AssetDetail>(`/assets/${id}/trades/${tradeId}`, { method: 'DELETE' }),
-    onSuccess: () => invalidateWealth(queryClient),
+    onSuccess: () => invalidateTrades(queryClient),
   })
 }
 
@@ -265,5 +269,88 @@ export function useDeleteWealthValue() {
     mutationFn: ({ id, valueId }: { id: number; valueId: number }) =>
       request<WealthItem>(`/wealth-items/${id}/values/${valueId}`, { method: 'DELETE' }),
     onSuccess: () => invalidateWealth(queryClient),
+  })
+}
+
+export function useAssets() {
+  return useQuery({ queryKey: ['assets'], queryFn: () => request<Position[]>('/assets') })
+}
+
+export type TradeEffect = 'SAVING' | 'NEUTRAL' | 'WITHDRAWAL'
+
+export interface TradeMatch {
+  id: number
+  date: string
+  amount: number
+  description: string
+  accountId: number
+  accountName: string
+}
+
+/** R57, R58, R70: the money of a planned trade (− for a buy), its effect on Sparen and matching saved bookings. */
+export interface TradePreview {
+  cash: number
+  effect: TradeEffect
+  saving: number
+  matches: TradeMatch[]
+}
+
+export interface TradeInput {
+  assetId: number
+  kind: 'BUY' | 'SELL'
+  date: string
+  units: number
+  price: number
+  fee: number
+  /** The account of the money side; null with transactionId or for "nicht in der App". */
+  accountId: number | null
+  /** R70: a saved booking that becomes the money side. */
+  transactionId: number | null
+}
+
+export function useTradePreview(input: Omit<TradeInput, 'transactionId'> | null) {
+  const params = input
+    ? new URLSearchParams({
+        assetId: String(input.assetId),
+        kind: input.kind,
+        date: input.date,
+        units: String(input.units),
+        price: String(input.price),
+        fee: String(input.fee),
+        ...(input.accountId !== null ? { accountId: String(input.accountId) } : {}),
+      }).toString()
+    : ''
+  return useQuery({
+    queryKey: ['trade-preview', params],
+    queryFn: () => request<TradePreview>(`/security-trades/matches?${params}`),
+    enabled: input !== null,
+  })
+}
+
+function invalidateTrades(queryClient: QueryClient) {
+  // The money side is a booking: transactions, dashboard and accounts change with it
+  void queryClient.invalidateQueries({ queryKey: ['transactions'] })
+  void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+  void queryClient.invalidateQueries({ queryKey: ['accounts'] })
+  void queryClient.invalidateQueries({ queryKey: ['trade-preview'] })
+  return invalidateWealth(queryClient)
+}
+
+export function useCreateTrade() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: TradeInput) =>
+      request<unknown>('/security-trades', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => invalidateTrades(queryClient),
+  })
+}
+
+/** R59: "gehört zu Anlage" of an income booking; null removes it. */
+export function useAssignIncome() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ transactionId, assetId }: { transactionId: number; assetId: number | null }) =>
+      request<unknown>(`/transactions/${transactionId}/asset`, { method: 'PUT', body: JSON.stringify({ assetId }) }),
+    onSuccess: () => invalidateTrades(queryClient),
   })
 }

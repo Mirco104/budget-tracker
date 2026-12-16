@@ -1,0 +1,196 @@
+package io.github.mirco104.budget.wealth;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import io.github.mirco104.budget.TestUsers;
+import io.github.mirco104.budget.category.CategoryRepository;
+import io.github.mirco104.budget.user.User;
+import io.github.mirco104.budget.user.UserService;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+/** AP 39c: buys and sales with their money side (R57, R58), suggested bookings (R70) and income of an asset (R59). */
+@SpringBootTest
+@Transactional
+class TradeControllerTest {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private CategoryRepository categoryRepository;
+
+    @Autowired
+    private Clock clock;
+
+    private MockMvc mockMvc;
+    private User user;
+    private LocalDate today;
+    private long girokonto;
+    private long depot;
+    private long asset;
+
+    @BeforeEach
+    void signIn() throws Exception {
+        user = TestUsers.create(userService, "person-y@example.test");
+        mockMvc = TestUsers.mockMvcFor(context, user);
+        today = LocalDate.now(clock);
+        String accounts = mockMvc.perform(get("/api/bank-accounts")).andReturn().getResponse().getContentAsString();
+        girokonto = ((Number) JsonPath.read(accounts, "$[0].id")).longValue();
+        String created = mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Depot A\", \"role\": \"DEPOT\"}"))
+                .andReturn().getResponse().getContentAsString();
+        depot = ((Number) JsonPath.read(created, "$.id")).longValue();
+        String a = mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"name\": \"Welt-ETF\", \"isin\": \"IE00B4L5Y983\", \"assetClass\": \"ETF\", \"sri\": 4, "
+                                + "\"depotAccountId\": %d}").formatted(depot)))
+                .andReturn().getResponse().getContentAsString();
+        asset = ((Number) JsonPath.read(a, "$.position.id")).longValue();
+    }
+
+    private String trade(String kind, String units, String price, String fee, Long account, Long transaction) {
+        return ("{\"assetId\": %d, \"kind\": \"%s\", \"date\": \"%s\", \"units\": %s, \"price\": %s, \"fee\": %s, "
+                + "\"accountId\": %s, \"transactionId\": %s}")
+                .formatted(asset, kind, today, units, price, fee, account, transaction);
+    }
+
+    private String book(String body) throws Exception {
+        return mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private long booking(String amount, long account) throws Exception {
+        String created = mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": %s, \"description\": \"Wertpapier\", \"date\": \"%s\", \"accountId\": %d, \"transfer\": true}"
+                                .formatted(amount, today, account)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return ((Number) JsonPath.read(created, "$.id")).longValue();
+    }
+
+    private String month() {
+        return YearMonth.from(today).toString();
+    }
+
+    @Test
+    void aBuyFromTheEverydayAccountIsSavingAndRaisesTheCost() throws Exception {
+        book(trade("BUY", "4", "100", "1", girokonto, null));
+
+        mockMvc.perform(get("/api/dashboard").param("month", month()))
+                .andExpect(jsonPath("$.saving.actual").value(401.00))
+                .andExpect(jsonPath("$.expenses.actual").value(0.00));
+        mockMvc.perform(get("/api/assets/{id}", asset))
+                .andExpect(jsonPath("$.position.units").value(4))
+                .andExpect(jsonPath("$.position.cost").value(401.00))
+                .andExpect(jsonPath("$.trades[0].transactionId").isNumber());
+    }
+
+    @Test
+    void aBuyFromTheDepotCashIsNeutralAndASaleOntoTheEverydayAccountIsWithdrawal() throws Exception {
+        String buy = book(trade("BUY", "4", "100", "0", depot, null));
+        org.assertj.core.api.Assertions.assertThat((String) JsonPath.read(buy, "$.effect")).isEqualTo("NEUTRAL");
+        mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(0.00));
+
+        String sale = book(trade("SELL", "1", "120", "0", girokonto, null));
+        org.assertj.core.api.Assertions.assertThat((String) JsonPath.read(sale, "$.effect")).isEqualTo("WITHDRAWAL");
+        mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(-120.00));
+        mockMvc.perform(get("/api/assets/{id}", asset))
+                .andExpect(jsonPath("$.position.units").value(3))
+                .andExpect(jsonPath("$.position.realized").value(20.00));
+    }
+
+    @Test
+    void aSaleCannotSellMoreThanTheHolding() throws Exception {
+        book(trade("BUY", "1", "100", "0", null, null));
+
+        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON)
+                        .content(trade("SELL", "2", "100", "0", null, null)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("units"));
+    }
+
+    @Test
+    void aSavedBookingIsSuggestedAndBecomesTheMoneySide() throws Exception {
+        long saved = booking("-400.50", depot);
+        booking("-380.00", depot);
+
+        mockMvc.perform(get("/api/security-trades/matches").param("assetId", String.valueOf(asset)).param("kind", "BUY")
+                        .param("date", today.toString()).param("units", "4").param("price", "100").param("fee", "0"))
+                .andExpect(jsonPath("$.cash").value(-400.00))
+                .andExpect(jsonPath("$.matches.length()").value(1))
+                .andExpect(jsonPath("$.matches[0].id").value(saved));
+
+        book(trade("BUY", "4", "100", "0", null, saved));
+
+        // R70: the booking gets asset and units and is not suggested again
+        mockMvc.perform(get("/api/transactions/{id}", saved))
+                .andExpect(jsonPath("$.assetName").value("Welt-ETF"))
+                .andExpect(jsonPath("$.units").value(4))
+                .andExpect(jsonPath("$.amount").value(-400.50));
+        mockMvc.perform(get("/api/security-trades/matches").param("assetId", String.valueOf(asset)).param("kind", "BUY")
+                        .param("date", today.toString()).param("units", "4").param("price", "100"))
+                .andExpect(jsonPath("$.matches.length()").value(0));
+        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON)
+                        .content(trade("BUY", "4", "100", "0", null, saved)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void deletingATradeDeletesTheBookingItCreatedAndKeepsATakenOne() throws Exception {
+        String created = book(trade("BUY", "1", "100", "0", girokonto, null));
+        long createdBooking = ((Number) JsonPath.read(created, "$.transactionId")).longValue();
+        mockMvc.perform(delete("/api/security-trades/{id}", ((Number) JsonPath.read(created, "$.id")).longValue()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/transactions/{id}", createdBooking)).andExpect(status().isNotFound());
+
+        long saved = booking("-100.00", depot);
+        String taken = book(trade("BUY", "1", "100", "0", null, saved));
+        mockMvc.perform(delete("/api/security-trades/{id}", ((Number) JsonPath.read(taken, "$.id")).longValue()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/transactions/{id}", saved))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assetId").doesNotExist());
+    }
+
+    @Test
+    void incomeOnADepotAccountIsNoIncomeAndCountsForTheAsset() throws Exception {
+        long category = categoryRepository.findAllByOwner(user).stream()
+                .filter(c -> c.getName().equals("Kapitalerträge")).findFirst().orElseThrow().getId();
+        String created = mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 12.40, \"description\": \"Ausschüttung\", \"date\": \"%s\", \"accountId\": %d, \"categoryId\": %d}"
+                                .formatted(today, depot, category)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long income = ((Number) JsonPath.read(created, "$.id")).longValue();
+
+        mockMvc.perform(put("/api/transactions/{id}/asset", income).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assetId\": %d}".formatted(asset)))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/dashboard").param("month", month()))
+                .andExpect(jsonPath("$.incomeTotal").value(0.00))
+                .andExpect(jsonPath("$.saving.actual").value(0.00));
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.depotsIncome").value(12.40))
+                .andExpect(jsonPath("$.accounts").value(12.40));
+    }
+}

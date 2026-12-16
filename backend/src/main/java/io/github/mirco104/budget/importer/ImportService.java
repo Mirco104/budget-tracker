@@ -340,7 +340,7 @@ public class ImportService {
         }
         LocalDate from = fresh.stream().map(c -> c.line().row().bookingDate()).min(Comparator.naturalOrder()).orElseThrow();
         LocalDate to = fresh.stream().map(c -> c.line().row().bookingDate()).max(Comparator.naturalOrder()).orElseThrow();
-        return transactionRepository.findCountedBetween(owner, from.minusDays(ImportMatcher.MAX_TRANSFER_DAYS),
+        return transactionRepository.findNonTransfersBetween(owner, from.minusDays(ImportMatcher.MAX_TRANSFER_DAYS),
                 to.plusDays(ImportMatcher.MAX_TRANSFER_DAYS));
     }
 

@@ -9,6 +9,11 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 - **Budget und Vermögen:** Oben im Kopf wechselt der Umschalter *Budget | Vermögen* zwischen den beiden Bereichen; jeder hat seine eigenen Reiter. Das Vermögen hat die Reiter *Übersicht*, *Depots*, *Sparpläne*, *Prognose* und *Steuern*.
 - **Meine Finanzen:** Nach der Anmeldung öffnet die Startseite mit einer Karte für das Budget des Monats und einer für das Vermögen, darunter, was du diesen Monat gespart hast. Ein Klick auf den Namen der App führt jederzeit dorthin.
 - **Depots und Vermögen:** Anlagen mit ISIN, Klasse und Risikoklasse (SRI 1 bis 7) in einem Depot anlegen, den Bestand mit Stück und Ø Kaufkurs übernehmen und Kurse von Hand eintragen. *Depots* zeigt Wert, Eingesetzt und Wertentwicklung je Anlage und Depot; die *Übersicht* im Vermögen zeigt das Nettovermögen aus Konten, Depots, Sachwerten und Schulden. Sachwerte und Schulden haben Werte mit Datum.
+- **Kauf und Verkauf:** Im Dialog *Kauf oder Verkauf* Stück, Kurs und Gebühr eintragen und wählen, woher das Geld kommt. Vom Girokonto zählt ein Kauf als Sparen, vom Guthaben im Depot ist er neutral, ein Verkauf aufs Girokonto ist Entsparen. Steht die Buchung schon in den Transaktionen, schlägt die App sie vor. In einer Buchung ordnest du einen Wertpapierkauf oder eine Ausschüttung einer Anlage zu; *Depots* zeigt die Erträge.
+
+### Änderungen
+
+- **Zinsen und Erträge auf Tagesgeld und Depot** zählen nicht mehr als Einnahme, auch in vergangenen Monaten: Das Geld bleibt zurückgelegt und zählt im Vermögen. Auf dem Girokonto bleibt ein Ertrag eine Einnahme.
 
 ## 0.10.0-alpha (15.12.2026)
 
