@@ -6,16 +6,20 @@ import {
   useWealthHistory,
   type AllocationBy,
   type AllocationData,
+  type AllocationGroup,
   type HistoryPeriod,
   type HistoryPoint,
 } from '../../api/wealth'
-import { formatDate, formatEuro, formatPercent, formatSigned, formatWholeNumber } from '../../format'
+import { formatDate, formatEuro, formatEuroWhole, formatPercent, formatSignedPercent, formatSigned, formatWholeNumber } from '../../format'
 import { TOOLTIP, valueAxis } from '../../pages/evaluation/chart'
+import { Dialog } from '../ui/Dialog'
 import { Loading } from '../ui/Loading'
 import { Segmented } from '../ui/Segmented'
-import { Donut } from './Donut'
+import { limitSlices, Ring, seriesColor, toneClass, WealthIcon } from './WealthUi'
 
-const VIEWS: { value: 'allocation' | 'history'; label: string }[] = [
+type View = 'allocation' | 'history'
+
+const VIEWS: { value: View; label: string }[] = [
   { value: 'allocation', label: 'Aufteilung' },
   { value: 'history', label: 'Verlauf' },
 ]
@@ -38,45 +42,144 @@ const PERIODS: { value: HistoryPeriod; label: string }[] = [
 
 const LIMIT = 10
 
-/** Section 28: the card Aufteilung | Verlauf of the overview with the selection that holds for both (R62 to R64). */
-export function WealthChartCard() {
-  const [view, setView] = useState<'allocation' | 'history'>('allocation')
-  const [by, setBy] = useState<AllocationBy>('CLASS')
-  const allocation = useAllocation(by)
-  const data = allocation.data
-
-  return (
-    <div className="card wealth-chart-card">
-      <Segmented label="Ansicht" options={VIEWS} value={view} onChange={setView} />
-      {allocation.isPending && <Loading text="Lade Aufteilung …" />}
-      {data && (view === 'allocation' ? <AllocationView data={data} /> : <HistoryView hasDebts={data.hasDebts} />)}
-      {data && <Selection data={data} by={by} onBy={setBy} />}
-    </div>
-  )
+/** As in the mockup: a class keeps its color, a risk class the color of its level, else the series colors. */
+const CLASS_COLORS: Record<string, string> = {
+  'C:ETF': 'var(--alloc-1)',
+  'C:STOCK': 'var(--alloc-5)',
+  'C:BOND': 'var(--alloc-2)',
+  'C:CRYPTO': 'var(--alloc-4)',
+  'C:FUND': 'var(--alloc-8)',
+  'C:COMMODITY': 'var(--alloc-7)',
+  K: 'var(--alloc-10)',
+  'I:PROPERTY': 'var(--alloc-3)',
+  'I:VEHICLE': 'var(--alloc-7)',
+  'I:OTHER': 'var(--alloc-9)',
 }
 
-function AllocationView({ data }: { data: AllocationData }) {
-  const selected = data.groups.filter((g) => g.selected)
+function groupColor(group: AllocationGroup, index: number): string {
+  if (group.key.startsWith('S:')) {
+    return `var(--sri-${group.key.slice(2)})`
+  }
+  return CLASS_COLORS[group.key] ?? seriesColor(index)
+}
+
+const fullValue = (g: AllocationGroup) => g.items.reduce((sum, i) => sum + i.value, 0)
+
+/** Section 28 (R62 to R64): the card Aufteilung | Verlauf of the overview with the selection that holds for both. */
+export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
+  const [view, setView] = useState<View>('allocation')
+  const [by, setBy] = useState<AllocationBy>('CLASS')
+  const [period, setPeriod] = useState<HistoryPeriod>('Y1')
+  const [debts, setDebts] = useState(false)
+  const [explain, setExplain] = useState(false)
+  const allocation = useAllocation(by)
+  const data = allocation.data
+  const hasDebts = data?.hasDebts ?? false
+  const history = useWealthHistory(period, hasDebts && debts)
+  const groups = data ? [...data.groups].sort((a, b) => fullValue(b) - fullValue(a)) : []
+  const slices = limitSlices(
+    groups.filter((g) => g.selected).map((g) => ({ label: g.label, value: g.value, color: groupColor(g, groups.indexOf(g)) })),
+    by === 'ASSET' ? 'Positionen' : 'Gruppen',
+    LIMIT,
+  )
+  const excluded = data?.excluded.length ?? 0
+  const h = history.data
+
   return (
-    <div className="allocation-view">
-      <Donut label="Aufteilung der Auswahl" slices={selected.map((g) => ({ name: g.label, value: g.value }))} />
-      <ul className="plain-list">
-        {selected.slice(0, LIMIT).map((g, index) => (
-          <li key={g.key}>
-            <span className="legend-dot" style={{ background: `var(--alloc-${index + 1})` }} aria-hidden="true" />
-            <span>{g.label}</span>
-            <span className="cell-note">{formatPercent(g.share)}</span>
-            <span className="number">{formatEuro(g.value)}</span>
-          </li>
-        ))}
-        {selected.length > LIMIT && (
-          <li>
-            <span className="legend-dot" style={{ background: 'var(--alloc-11)' }} aria-hidden="true" />
-            <span>Weitere {selected.length - LIMIT}</span>
-          </li>
+    <section className="card w-combo">
+      <div>
+        <div className="w-row">
+          <Segmented label="Ansicht" options={VIEWS} value={view} onChange={setView} />
+          {view === 'history' && <Segmented label="Zeitraum" options={PERIODS} value={period} onChange={setPeriod} />}
+        </div>
+        <div className="w-row" style={{ margin: '10px 0 4px' }}>
+          <span />
+          <div className="num" style={{ textAlign: 'right' }}>
+            {view === 'allocation' && data && (
+              <>
+                <strong>{formatEuroWhole(data.total)}</strong>{' '}
+                <span className="hint">ausgewählt · {slices.length} Gruppen</span>
+              </>
+            )}
+            {view === 'history' && h && (
+              <>
+                <span className="hint">Wertentwicklung</span> <strong className={toneClass(h.performance)}>{formatSigned(h.performance)}</strong>
+                {h.returnRate !== null && (
+                  <>
+                    {' · '}
+                    <span className="hint">Rendite</span> <strong className={toneClass(h.returnRate)}>{formatSignedPercent(h.returnRate)}</strong>
+                  </>
+                )}
+                {h.perYear !== null && <span className="hint"> ({formatSignedPercent(h.perYear)} pro Jahr)</span>}{' '}
+                <button type="button" className="w-info" aria-label="Wie wird die Rendite gerechnet?" onClick={() => setExplain(true)}>
+                  ⓘ
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+        {allocation.isPending && <Loading text="Lade Aufteilung …" />}
+        {view === 'allocation' && data && (
+          <>
+            <div className="w-chart-ring">
+              <Ring slices={slices} total={data.total} label="ausgewählt" sub={`${slices.length} Gruppen`} shareOf="der Auswahl" />
+            </div>
+            <div className="w-legend">
+              {slices.map((s) => (
+                <span key={s.label} style={{ ['--k' as string]: s.color }}>
+                  {s.label} {formatPercent(Math.round((s.value / (data.total || 1)) * 100))}
+                </span>
+              ))}
+            </div>
+          </>
         )}
-      </ul>
-    </div>
+        {view === 'history' && (
+          <>
+            {history.isPending && <Loading text="Lade Verlauf …" />}
+            {h && <HistoryChart points={h.points} />}
+            <div className="w-legend">
+              <span style={{ ['--k' as string]: 'var(--saving)' }}>Wert über eingezahlt (im Plus)</span>
+              <span style={{ ['--k' as string]: 'var(--danger)' }}>Wert unter eingezahlt (im Minus)</span>
+              <span style={{ ['--k' as string]: 'var(--muted)' }}>eingezahlt</span>
+              <em>
+                {excluded > 0 ? `Auswahl der Aufteilung, ${excluded} abgewählt` : 'alles ausgewählt'}
+                {hasDebts && debts ? ` · abzgl. Schulden${excluded > 0 ? '' : ' = Nettovermögen'}` : ''}
+              </em>
+            </div>
+            {hasDebts && (
+              <label className="w-debt-toggle">
+                <input type="checkbox" checked={debts} onChange={(e) => setDebts(e.target.checked)} />
+                Schulden abziehen
+              </label>
+            )}
+          </>
+        )}
+      </div>
+      {data && (
+        <div className="w-combo-r">
+          <h2>Auswahl · gilt für Verlauf und Aufteilung</h2>
+          <Selection data={data} groups={groups} by={by} onBy={setBy} onEdit={onEdit} />
+        </div>
+      )}
+      {explain && (
+        <Dialog title="So rechnet die Rendite" onClose={() => setExplain(false)}>
+          <div className="booking-form">
+            <p style={{ margin: 0 }}>
+              <strong>Wertentwicklung</strong> = Wert am Ende − Wert am Anfang − was du in dem Zeitraum eingezahlt hast.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Rendite</strong> = Wertentwicklung ÷ Geld, das im Schnitt angelegt war. Geld, das erst spät dazukam, zählt nur anteilig.
+            </p>
+            <p style={{ margin: 0 }}>
+              <strong>Pro Jahr</strong> rechnet einen längeren Zeitraum auf ein Jahr um.
+            </p>
+            <p className="hint" style={{ margin: 0 }}>
+              Fachbegriff: Modified Dietz.
+            </p>
+          </div>
+        </Dialog>
+      )}
+    </section>
   )
 }
 
@@ -86,74 +189,62 @@ function split(points: HistoryPoint[]) {
     const up = p.value >= p.paidIn
     const prev = points[i - 1]
     const next = points[i + 1]
-    const crossing = (prev && (prev.value >= prev.paidIn) !== up) || (next && (next.value >= next.paidIn) !== up)
+    const crossing = (prev && prev.value >= prev.paidIn !== up) || (next && next.value >= next.paidIn !== up)
     return {
       date: p.date,
       paidIn: p.paidIn,
       up: up || crossing ? p.value : null,
       down: !up || crossing ? p.value : null,
-      value: p.value,
     }
   })
 }
 
-function HistoryView({ hasDebts }: { hasDebts: boolean }) {
-  const [period, setPeriod] = useState<HistoryPeriod>('Y1')
-  const [debts, setDebts] = useState(false)
-  const history = useWealthHistory(period, hasDebts && debts)
-  const data = history.data
+function HistoryChart({ points }: { points: HistoryPoint[] }) {
   return (
-    <div className="history-view">
-      <Segmented label="Zeitraum" options={PERIODS} value={period} onChange={setPeriod} />
-      {history.isPending && <Loading text="Lade Verlauf …" />}
-      {data && (
-        <>
-          <p className="history-result">
-            <span className={data.performance < 0 ? 'loss' : 'gain'}>{formatSigned(data.performance)}</span>
-            {data.returnRate !== null && <span>{formatPercent(data.returnRate)}</span>}
-            {data.perYear !== null && <span className="cell-note">{formatPercent(data.perYear)} pro Jahr</span>}
-          </p>
-          <div className="chart" role="img" aria-label="Verlauf der Auswahl">
-            <ResponsiveContainer width="100%" height={240}>
-              <LineChart data={split(data.points)} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="date" fontSize={12} tickFormatter={(d: string) => formatDate(d).slice(3)} minTickGap={24} />
-                <YAxis
-                  {...valueAxis(data.points.flatMap((p) => [p.value, p.paidIn]))}
-                  tickFormatter={formatWholeNumber}
-                  fontSize={12}
-                  width={64}
-                />
-                <Tooltip
-                  {...TOOLTIP}
-                  formatter={(value) => formatEuro(Number(value))}
-                  labelFormatter={(label) => formatDate(String(label))}
-                />
-                <Line dataKey="paidIn" name="eingezahlt" stroke="var(--muted)" strokeDasharray="6 3" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line dataKey="up" name="Wert" stroke="var(--saving)" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} />
-                <Line dataKey="down" name="Wert" stroke="var(--danger)" strokeWidth={2} dot={false} connectNulls={false} isAnimationActive={false} legendType="none" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </>
-      )}
-      {hasDebts && (
-        <label className="check">
-          <input type="checkbox" checked={debts} onChange={(e) => setDebts(e.target.checked)} />
-          Schulden abziehen
-        </label>
-      )}
+    <div className="chart" role="img" aria-label="Verlauf der Auswahl">
+      <ResponsiveContainer width="100%" height={240}>
+        <LineChart data={split(points)} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} />
+          <XAxis
+            dataKey="date"
+            fontSize={12}
+            tickFormatter={(d: string) => new Date(d).toLocaleDateString('de-DE', { month: 'short', year: '2-digit' })}
+            minTickGap={24}
+          />
+          <YAxis {...valueAxis(points.flatMap((p) => [p.value, p.paidIn]))} tickFormatter={formatWholeNumber} fontSize={12} width={64} />
+          <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => formatDate(String(label))} />
+          <Line dataKey="paidIn" name="eingezahlt" stroke="var(--muted)" strokeDasharray="5 5" strokeWidth={1.8} dot={false} isAnimationActive={false} />
+          <Line dataKey="up" name="Wert" stroke="var(--saving)" strokeWidth={2.4} dot={false} connectNulls={false} isAnimationActive={false} />
+          <Line dataKey="down" name="Wert" stroke="var(--danger)" strokeWidth={2.4} dot={false} connectNulls={false} isAnimationActive={false} legendType="none" />
+        </LineChart>
+      </ResponsiveContainer>
     </div>
   )
 }
 
-/** R64: every item and every group can be unselected; templates Alles and Ohne Sachwerte. */
-function Selection({ data, by, onBy }: { data: AllocationData; by: AllocationBy; onBy: (by: AllocationBy) => void }) {
+/** R64: every item and every group can be unselected; templates Alles and Ohne Sachwerte; the selection is saved. */
+function Selection({
+  data,
+  groups,
+  by,
+  onBy,
+  onEdit,
+}: {
+  data: AllocationData
+  groups: AllocationGroup[]
+  by: AllocationBy
+  onBy: (by: AllocationBy) => void
+  onEdit: (key: string) => void
+}) {
   const select = useSelectAllocation()
   const [open, setOpen] = useState<string[]>([])
+  const [all, setAll] = useState(false)
   const excluded = new Set(data.excluded)
   const realKeys = data.groups.flatMap((g) => g.items.map((i) => i.key)).filter((k) => k.startsWith('R:'))
-  const withoutReal = realKeys.length > 0 && realKeys.every((k) => excluded.has(k)) && excluded.size === realKeys.length
+  const withoutReal = realKeys.length > 0 && excluded.size === realKeys.length && realKeys.every((k) => excluded.has(k))
+  const total = data.total
+  const single = by === 'ASSET'
+  const shown = groups.length > LIMIT && !all ? groups.slice(0, LIMIT) : groups
 
   function save(next: Set<string>) {
     void select.mutateAsync([...next])
@@ -165,70 +256,122 @@ function Selection({ data, by, onBy }: { data: AllocationData; by: AllocationBy;
     save(next)
   }
 
+  const share = (value: number) => (total > 0 ? (value / total) * 100 : 0)
+
   return (
-    <div className="selection">
-      <div className="selection-head">
-        <strong>Auswahl · gilt für Verlauf und Aufteilung</strong>
-        <Segmented label="Gruppieren nach" options={GROUPINGS} value={by} onChange={onBy} />
-      </div>
-      <div className="chips">
-        <button type="button" className="chip" aria-pressed={excluded.size === 0} onClick={() => save(new Set())}>
-          Alles
-        </button>
-        {realKeys.length > 0 && (
-          <button type="button" className="chip" aria-pressed={withoutReal} onClick={() => save(new Set(realKeys))}>
-            Ohne Sachwerte
+    <>
+      <div className="w-row">
+        <Segmented label="Aufteilen nach" options={GROUPINGS} value={by} onChange={onBy} />
+        <div className="w-chips">
+          <button type="button" className="w-chip" aria-pressed={excluded.size === 0} onClick={() => save(new Set())}>
+            Alles
           </button>
-        )}
+          {realKeys.length > 0 && (
+            <button type="button" className="w-chip" aria-pressed={withoutReal} onClick={() => save(new Set(realKeys))}>
+              Ohne Sachwerte
+            </button>
+          )}
+        </div>
       </div>
-      <ul className="selection-list">
-        {data.groups.map((g) => {
+      <div className="w-row hint" style={{ marginTop: 8 }}>
+        <span>Ausgewählt {formatEuroWhole(total)}</span>
+        <span>{excluded.size > 0 ? `${excluded.size} abgewählt · Prozente über die Auswahl` : 'alles ausgewählt'}</span>
+      </div>
+      <ul className="w-alloc">
+        {shown.map((g) => {
+          const color = groupColor(g, groups.indexOf(g))
           const keys = g.items.map((i) => i.key)
-          const all = g.items.every((i) => i.selected)
-          const single = g.items.length === 1 && g.items[0].key === g.key
-          return (
-            <li key={g.key}>
-              <div className="selection-row">
-                <input
-                  type="checkbox"
-                  aria-label={g.label}
-                  checked={g.selected}
-                  ref={(el) => {
-                    if (el) {
-                      el.indeterminate = g.selected && !all
-                    }
-                  }}
-                  onChange={(e) => toggle(keys, e.target.checked)}
-                />
-                {single ? (
-                  <span>{g.label}</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="link-button row-link"
-                    aria-expanded={open.includes(g.key)}
-                    onClick={() => setOpen(open.includes(g.key) ? open.filter((k) => k !== g.key) : [...open, g.key])}
-                  >
-                    {g.label} ({g.items.length})
-                  </button>
-                )}
-                <span className="number">{formatEuro(g.value)}</span>
-              </div>
-              {open.includes(g.key) && !single && (
-                <ul className="selection-items">
-                  {g.items.map((i) => (
-                    <li key={i.key} className="selection-row">
-                      <input type="checkbox" aria-label={i.label} checked={i.selected} onChange={(e) => toggle([i.key], e.target.checked)} />
-                      <span>{i.label}</span>
-                      <span className="number">{formatEuro(i.value)}</span>
-                    </li>
-                  ))}
-                </ul>
+          const every = g.items.every((i) => i.selected)
+          const subs = !single && g.items.length > 1
+          const unfolded = open.includes(g.key)
+          const name = (
+            <>
+              <span className="dot" style={{ background: color }} />
+              {g.label}
+              {subs && <span className="w-badge">{g.items.length}</span>}
+            </>
+          )
+          const editKey = g.items.length === 1 ? g.items[0].key : null
+          const row = (
+            <li
+              key={g.key}
+              className={g.selected ? undefined : 'off'}
+              data-edit={editKey && !editKey.startsWith('K:') ? editKey : undefined}
+              title={editKey && !editKey.startsWith('K:') ? 'Bearbeiten' : undefined}
+              onClick={(e) => {
+                if (editKey && !editKey.startsWith('K:') && !(e.target as HTMLElement).closest('input,button')) {
+                  onEdit(editKey)
+                }
+              }}
+            >
+              <input
+                type="checkbox"
+                aria-label={`${g.label} einbeziehen`}
+                checked={g.selected}
+                ref={(el) => {
+                  if (el) {
+                    el.indeterminate = g.selected && !every
+                  }
+                }}
+                onChange={(e) => toggle(keys, e.target.checked)}
+              />
+              {subs ? (
+                <button
+                  type="button"
+                  className="nm fold"
+                  aria-expanded={unfolded}
+                  onClick={() => setOpen(unfolded ? open.filter((k) => k !== g.key) : [...open, g.key])}
+                >
+                  <span className="chev">
+                    <WealthIcon name="chevron" size={14} />
+                  </span>
+                  {name}
+                </button>
+              ) : (
+                <span className="nm">
+                  {!single && <span className="chev" />}
+                  {name}
+                </span>
               )}
+              <span className="num">
+                {g.selected ? formatPercent(share(g.value)) : '–'} <span className="hint">{formatEuroWhole(g.selected ? g.value : fullValue(g))}</span>
+              </span>
+              <span className="pb">
+                <b style={{ width: `${g.selected ? share(g.value) : 0}%`, background: color }} />
+              </span>
             </li>
           )
+          if (!subs || !unfolded) {
+            return row
+          }
+          return [
+            row,
+            ...g.items.map((i) => (
+              <li
+                key={i.key}
+                className={i.selected ? 'sub' : 'sub off'}
+                data-edit={i.key.startsWith('K:') ? undefined : i.key}
+                title={i.key.startsWith('K:') ? undefined : 'Bearbeiten'}
+                onClick={(e) => {
+                  if (!i.key.startsWith('K:') && !(e.target as HTMLElement).closest('input,button')) {
+                    onEdit(i.key)
+                  }
+                }}
+              >
+                <input type="checkbox" aria-label={`${i.label} einbeziehen`} checked={i.selected} onChange={(e) => toggle([i.key], e.target.checked)} />
+                <span className="nm">{i.label}</span>
+                <span className="num">{i.selected ? formatPercent(share(i.value)) : '–'}</span>
+              </li>
+            )),
+          ]
         })}
       </ul>
-    </div>
+      {groups.length > LIMIT && (
+        <button type="button" className="mini" style={{ marginTop: 8 }} onClick={() => setAll(!all)}>
+          {all ? 'Weniger zeigen' : `Alle ${groups.length} ${single ? 'Positionen' : 'Gruppen'} zeigen`}
+        </button>
+      )}
+    </>
   )
 }
+

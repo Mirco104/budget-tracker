@@ -240,8 +240,12 @@ public class WealthAnalysisService {
                 continue;
             }
             String key = "K:" + a.id();
-            items.add(by == AllocationBy.ASSET ? new Allocation.Item(key, a.name(), key, a.name(), a.balance())
-                    : new Allocation.Item(key, a.name(), "K", "Konten", a.balance()));
+            // As in the mockup: an account is risk class 1 and its own place
+            items.add(switch (by) {
+                case ASSET, PLACE -> new Allocation.Item(key, a.name(), key, a.name(), a.balance());
+                case RISK -> new Allocation.Item(key, a.name(), "S:1", "SRI 1", a.balance());
+                case CLASS -> new Allocation.Item(key, a.name(), "K", "Konten", a.balance());
+            });
         }
         for (ItemResponse r : wealth.realAssetList()) {
             String key = "R:" + r.id();

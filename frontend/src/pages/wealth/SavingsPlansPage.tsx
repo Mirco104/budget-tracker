@@ -246,7 +246,7 @@ const UNITS: { value: Unit; label: string }[] = [
   { value: 'percent', label: '%' },
 ]
 
-function OnceDialog({ onClose }: { onClose: () => void }) {
+export function OnceDialog({ onClose }: { onClose: () => void }) {
   const assets = useAssets().data ?? []
   const distribute = useDistribution()
   const [amount, setAmount] = useState('')
