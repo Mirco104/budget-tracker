@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.wealth;
 
+import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.wealth.Holdings.TradeKind;
@@ -54,6 +55,11 @@ public class SecurityTrade {
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal fee = BigDecimal.ZERO;
 
+    // Decision 127: the depot of the trade; a position is asset x depot
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "depot_account_id", nullable = false)
+    private BankAccount depot;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "transaction_id")
     private Transaction transaction;
@@ -65,16 +71,34 @@ public class SecurityTrade {
     protected SecurityTrade() {
     }
 
-    public SecurityTrade(User owner, Asset asset, LocalDate date, TradeKind kind, BigDecimal units, BigDecimal price,
-            BigDecimal fee) {
+    public SecurityTrade(User owner, Asset asset, BankAccount depot, LocalDate date,
+            TradeKind kind, BigDecimal units, BigDecimal price, BigDecimal fee) {
         this.owner = owner;
         this.asset = asset;
+        this.depot = depot;
+        set(date, kind, units, price, fee);
+    }
+
+    /** Sets the values of the trade, also when it is edited. */
+    public void set(LocalDate date, TradeKind kind, BigDecimal units, BigDecimal price, BigDecimal fee) {
         this.date = date;
         this.kind = kind;
         this.units = units;
         this.price = price;
         this.fee = fee == null ? BigDecimal.ZERO : fee;
         this.amount = units.multiply(price).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public void setAsset(Asset asset) {
+        this.asset = asset;
+    }
+
+    public BankAccount getDepot() {
+        return depot;
+    }
+
+    public void setDepot(BankAccount depot) {
+        this.depot = depot;
     }
 
     public Holdings.Trade toTrade() {

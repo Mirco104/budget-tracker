@@ -27,6 +27,7 @@ function toAmountText(amount: number | null): string {
 export function AccountDialog({
   account,
   initialName = '',
+  initialRole = 'EVERYDAY',
   initialDate,
   onCreated,
   onClose,
@@ -36,6 +37,8 @@ export function AccountDialog({
   initialDate?: string
   /** Decision 66: the name a new account starts with, e.g. the suggestion of the import. */
   initialName?: string
+  /** Decision 126: the Kontoart a new account starts with, e.g. Depot from "Depot anlegen". */
+  initialRole?: AccountRole
   /** Decision 66: gets the id of a new account, e.g. to choose it in the selection that opened the window. */
   onCreated?: (id: number) => void
   onClose: () => void
@@ -60,7 +63,7 @@ export function AccountDialog({
 
   const [name, setName] = useState(account?.name ?? initialName)
   const [iban, setIban] = useState(account?.iban ?? '')
-  const [role, setRole] = useState<AccountRole>(account?.role ?? 'EVERYDAY')
+  const [role, setRole] = useState<AccountRole>(account?.role ?? initialRole)
   const [bank, setBank] = useState(account?.bank ?? '')
   const [defaultAccount, setDefaultAccount] = useState(account?.defaultAccount ?? false)
   // P12: a new everyday account starts at 0 €, a savings or depot account without a limit
@@ -107,7 +110,7 @@ export function AccountDialog({
     try {
       let id = account?.id
       if (account === null) {
-        id = (await create.mutateAsync({ name: name.trim(), iban: ibanValue, role })).id
+        id = (await create.mutateAsync({ name: name.trim(), iban: ibanValue, role, ...(bank.trim() !== '' ? { bank: bank.trim() } : {}) })).id
         onCreated?.(id)
       } else if (
         name.trim() !== account.name ||
@@ -217,12 +220,10 @@ export function AccountDialog({
           />
         </label>
         <span className="hint">Mit IBAN erkennt der Import Umbuchungen auf dieses Konto.</span>
-        {account !== null && (
-          <label className="field">
-            Bank (optional)
-            <input value={bank} maxLength={50} autoComplete="off" onChange={(e) => setBank(e.target.value)} />
-          </label>
-        )}
+        <label className="field">
+          Bank (optional)
+          <input value={bank} maxLength={50} autoComplete="off" onChange={(e) => setBank(e.target.value)} />
+        </label>
         {account !== null && !account.archived && (
           <label className="check-field">
             <input

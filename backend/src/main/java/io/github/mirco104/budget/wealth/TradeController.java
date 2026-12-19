@@ -31,14 +31,20 @@ public class TradeController {
     @GetMapping("/api/security-trades/matches")
     public Preview matches(@RequestParam long assetId, @RequestParam TradeKind kind, @RequestParam LocalDate date,
             @RequestParam BigDecimal units, @RequestParam BigDecimal price,
-            @RequestParam(required = false) BigDecimal fee, @RequestParam(required = false) Long accountId) {
-        return tradeService.preview(assetId, kind, date, units, price, fee, accountId);
+            @RequestParam(required = false) BigDecimal fee, @RequestParam(required = false) Long depotAccountId,
+            @RequestParam(required = false) Long accountId) {
+        return tradeService.preview(assetId, kind, date, units, price, fee, depotAccountId, accountId);
     }
 
     @PostMapping("/api/security-trades")
     @ResponseStatus(HttpStatus.CREATED)
     public TradeResponse create(@Valid @RequestBody TradeRequest request) {
         return tradeService.create(request);
+    }
+
+    @PutMapping("/api/security-trades/{id}")
+    public TradeResponse update(@PathVariable long id, @Valid @RequestBody TradeRequest request) {
+        return tradeService.update(id, request);
     }
 
     @DeleteMapping("/api/security-trades/{id}")

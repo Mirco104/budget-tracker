@@ -42,11 +42,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             """)
     List<Transaction> findNonTransfersBetween(User owner, LocalDate from, LocalDate to);
 
-    /** R59: the income per asset as rows [asset id, sum], income that belongs to an asset ("Erträge"). */
+    /**
+     * R59: the income per asset and account as rows [asset id, account id, account role, account name, sum]
+     * ("Erträge", decision 127).
+     */
     @Query("""
-            select t.asset.id, sum(t.amount) from Transaction t
+            select t.asset.id, t.account.id, t.account.role, t.account.name, sum(t.amount) from Transaction t
             where t.owner = :owner and t.asset is not null and t.transfer = false and t.amount > 0
-            group by t.asset.id
+            group by t.asset.id, t.account.id, t.account.role, t.account.name
             """)
     List<Object[]> sumIncomePerAsset(User owner);
 

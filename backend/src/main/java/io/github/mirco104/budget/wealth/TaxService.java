@@ -92,15 +92,21 @@ public class TaxService {
         }
         Map<String, BigDecimal> gains = new HashMap<>();
         for (Asset asset : assetRepository.findByOwnerOrderByNameAsc(owner)) {
-            String bank = asset.getDepot().getBank();
-            if (bank == null) {
-                continue;
+            // Decision 127: a position per depot; its bank is the bank of the depot
+            Map<io.github.mirco104.budget.bankaccount.BankAccount, List<Holdings.Trade>> byDepot = new java.util.LinkedHashMap<>();
+            for (SecurityTrade trade : tradeRepository.findByAssetOrderByDateAscIdAsc(asset)) {
+                byDepot.computeIfAbsent(trade.getDepot(), d -> new ArrayList<>()).add(trade.toTrade());
             }
-            List<Holdings.Trade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
-                    .map(SecurityTrade::toTrade).toList();
-            // K3: the gain of the sales of the year at average cost
-            BigDecimal gain = Holdings.of(trades, to).realized().subtract(Holdings.of(trades, from.minusDays(1)).realized());
-            gains.merge(bank, gain, BigDecimal::add);
+            for (Map.Entry<io.github.mirco104.budget.bankaccount.BankAccount, List<Holdings.Trade>> entry : byDepot.entrySet()) {
+                String bank = entry.getKey().getBank();
+                if (bank == null) {
+                    continue;
+                }
+                List<Holdings.Trade> trades = entry.getValue();
+                // K3: the gain of the sales of the year at average cost
+                BigDecimal gain = Holdings.of(trades, to).realized().subtract(Holdings.of(trades, from.minusDays(1)).realized());
+                gains.merge(bank, gain, BigDecimal::add);
+            }
         }
 
         List<AllowanceEstimate.Bank> banks = new ArrayList<>();

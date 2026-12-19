@@ -51,6 +51,8 @@ public class SavingsPlanService {
     private final TransactionRepository transactionRepository;
     private final QuoteRepository quoteRepository;
     private final TradeService tradeService;
+    private final io.github.mirco104.budget.bankaccount.BankAccountRepository accountRepository;
+    private final io.github.mirco104.budget.bankaccount.AccountOverviewService accountOverviewService;
     private final CurrentUser currentUser;
     private final Clock clock;
 
@@ -58,7 +60,11 @@ public class SavingsPlanService {
             SavingsPlanRunRepository runRepository, AssetRepository assetRepository,
             AssetPriceRepository priceRepository, SecurityTradeRepository tradeRepository,
             TransactionRepository transactionRepository, QuoteRepository quoteRepository, TradeService tradeService,
-            CurrentUser currentUser, Clock clock) {
+            io.github.mirco104.budget.bankaccount.BankAccountRepository accountRepository,
+            io.github.mirco104.budget.bankaccount.AccountOverviewService accountOverviewService, CurrentUser currentUser,
+            Clock clock) {
+        this.accountRepository = accountRepository;
+        this.accountOverviewService = accountOverviewService;
         this.itemRepository = itemRepository;
         this.splitRepository = splitRepository;
         this.runRepository = runRepository;
@@ -75,7 +81,9 @@ public class SavingsPlanService {
     public record ShareResponse(long assetId, String assetName, int sri, BigDecimal amount, BigDecimal aboutUnits) {
     }
 
-    public record RunResponse(YearMonth month, LocalDate date, RunState state, List<ShareResponse> shares) {
+    /** shortfall: what the depot cash lacks for an open run (R69), null when it is enough. */
+    public record RunResponse(YearMonth month, LocalDate date, RunState state, List<ShareResponse> shares,
+            BigDecimal shortfall) {
     }
 
     /** monthly is the monthly share of the rate (P2), for the forecast (R66). */
@@ -137,6 +145,9 @@ public class SavingsPlanService {
                 assetRepository, quoteRepository);
         Map<Long, BigDecimal> prices = new HashMap<>();
         assets.values().forEach(a -> prices.put(a.getId(), dayPrice(positions.of(a, today))));
+        Map<Long, BigDecimal> cash = new HashMap<>();
+        accountOverviewService.groups().stream().flatMap(g -> g.accounts().stream())
+                .forEach(line -> cash.put(line.id(), line.balance()));
 
         List<PlanResponse> plans = new ArrayList<>();
         for (Map.Entry<UUID, List<PlannedItem>> entry : items.entrySet()) {
@@ -152,7 +163,8 @@ public class SavingsPlanService {
                     : SavingsPlan.runs(terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions,
                                     runs.getOrDefault(entry.getKey(), Map.of())).stream()
                             .limit(RUNS_SHOWN)
-                            .map(r -> new RunResponse(r.month(), r.date(), r.state(), shares(r.shares(), assets, prices)))
+                            .map(r -> new RunResponse(r.month(), r.date(), r.state(), shares(r.shares(), assets, prices),
+                                    r.state() == RunState.OPEN ? shortfall(r.shares(), entry.getValue(), cash) : null))
                             .toList();
             BigDecimal monthly = current.getRhythmUnit() == null ? current.getAmount().abs()
                     : io.github.mirco104.budget.plan.PlanCalculator.monthlyShare(current.getAmount().abs(),
@@ -231,8 +243,10 @@ public class SavingsPlanService {
                 }
                 Asset asset = assetRepository.findByIdAndOwner(share.assetId(), owner).orElseThrow();
                 BigDecimal price = share.amount().divide(u, 6, RoundingMode.HALF_UP);
+                // R69: the budget moves the money to the depot account; the buys pay from the depot cash (neutral)
+                long depot = depotOf(asset, items);
                 tradeService.create(new TradeRequest(asset.getId(), Holdings.TradeKind.BUY, run.date().isAfter(today) ? today : run.date(),
-                        u, price, BigDecimal.ZERO, asset.getDepot().getId(), null));
+                        u, price, BigDecimal.ZERO, depot, depot, null));
             }
         } else if (request.state() != RunState.SKIPPED) {
             throw new InvalidFieldException("state", "Bitte ausgeführt oder ausgesetzt wählen.");
@@ -321,6 +335,45 @@ public class SavingsPlanService {
     }
 
     /** The last price; without one the average price of the holding (a hint only). */
+    /**
+     * Decision 127: the depot a run buys into. The plan item's own account when it is a depot, else the depot of the
+     * last trade of the asset, else the first depot of the user.
+     */
+    private long depotOf(Asset asset, List<PlannedItem> items) {
+        PlannedItem item = items.get(items.size() - 1);
+        if (item.getAccount() != null && item.getAccount().getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT) {
+            return item.getAccount().getId();
+        }
+        List<SecurityTrade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset);
+        if (!trades.isEmpty()) {
+            return trades.get(trades.size() - 1).getDepot().getId();
+        }
+        return accountRepository.findAllOrdered(currentUser.get()).stream()
+                .filter(a -> a.getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT && !a.isArchived())
+                .findFirst()
+                .orElseThrow(() -> new InvalidFieldException("buys", "Bitte zuerst ein Depot anlegen."))
+                .getId();
+    }
+
+    /** R69: what the depot cash lacks for the buys of an open run. */
+    private BigDecimal shortfall(List<Share> shares, List<PlannedItem> items, Map<Long, BigDecimal> cash) {
+        Map<Long, BigDecimal> need = new HashMap<>();
+        for (Share share : shares) {
+            Optional<Asset> asset = assetRepository.findByIdAndOwner(share.assetId(), currentUser.get());
+            if (asset.isEmpty()) {
+                continue;
+            }
+            Long depot;
+            try {
+                depot = depotOf(asset.get(), items);
+            } catch (InvalidFieldException e) {
+                continue;
+            }
+            need.merge(depot, share.amount(), BigDecimal::add);
+        }
+        return SavingsPlan.shortfall(need, cash);
+    }
+
     private static BigDecimal dayPrice(Position position) {
         return position.price() != null ? position.price() : position.averagePrice();
     }

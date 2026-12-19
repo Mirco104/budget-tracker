@@ -36,7 +36,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ConflictException.class)
     public ProblemDetail handleConflict(ConflictException ex) {
-        return problem(HttpStatus.CONFLICT, "Konflikt", ex.getMessage());
+        ProblemDetail problem = problem(HttpStatus.CONFLICT, "Konflikt", ex.getMessage());
+        if (ex.getExistingId() != null) {
+            problem.setProperty("existingId", ex.getExistingId());
+        }
+        return problem;
     }
 
     @ExceptionHandler(GoneException.class)

@@ -60,8 +60,8 @@ class TaxControllerTest {
                 .andReturn().getResponse().getContentAsString(), "$.position.id")).longValue();
         // A sale of 5 at 116 is a gain of 80, interest on the depot account 120
         mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON).content(
-                        "{\"assetId\": %d, \"kind\": \"SELL\", \"date\": \"%s\", \"units\": 5, \"price\": 116, \"fee\": 0, \"accountId\": %d}"
-                                .formatted(asset, today, depot)))
+                        "{\"assetId\": %d, \"kind\": \"SELL\", \"date\": \"%s\", \"units\": 5, \"price\": 116, \"fee\": 0, \"depotAccountId\": %d, \"accountId\": %d}"
+                                .formatted(asset, today, depot, depot)))
                 .andExpect(status().isCreated());
         long category = categoryRepository.findAllByOwner(user).stream().findFirst().orElseThrow().getId();
         mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content(

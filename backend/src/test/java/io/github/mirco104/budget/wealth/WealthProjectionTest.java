@@ -23,6 +23,9 @@ class WealthProjectionTest {
         assertThat(years.get(1).wealth()).isEqualByComparingTo("10000.00");
         assertThat(years.get(1).plan()).isEqualByComparingTo("1200.00");
         assertThat(years.get(2).total()).isEqualByComparingTo("12400.00");
+        // Section 28 (mockup): paid in is the start plus every rate, the rest of the total is the growth
+        assertThat(years.get(0).paid()).isEqualByComparingTo("10000.00");
+        assertThat(years.get(2).paid()).isEqualByComparingTo("12400.00");
     }
 
     @Test
@@ -30,6 +33,7 @@ class WealthProjectionTest {
         List<Year> years = WealthProjection.years(b("10000"), b("6"), b("0"), b("0"), 1, false);
 
         assertThat(years.get(1).wealth()).isEqualByComparingTo("10600.00");
+        assertThat(years.get(1).paid()).isEqualByComparingTo("10000.00");
     }
 
     @Test

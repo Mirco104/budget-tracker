@@ -41,13 +41,16 @@ public class AssetService {
     private final io.github.mirco104.budget.transaction.TransactionRepository transactionRepository;
     private final io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository;
     private final io.github.mirco104.budget.wealth.quote.QuoteService quoteService;
+    private final io.github.mirco104.budget.wealth.quote.QuoteHistoryService historyService;
 
     public AssetService(AssetRepository assetRepository, AssetPriceRepository priceRepository,
             SecurityTradeRepository tradeRepository, BankAccountRepository accountRepository, CurrentUser currentUser,
             Clock clock, TradeService tradeService,
             io.github.mirco104.budget.transaction.TransactionRepository transactionRepository,
             io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository,
-            io.github.mirco104.budget.wealth.quote.QuoteService quoteService) {
+            io.github.mirco104.budget.wealth.quote.QuoteService quoteService,
+            io.github.mirco104.budget.wealth.quote.QuoteHistoryService historyService) {
+        this.historyService = historyService;
         this.transactionRepository = transactionRepository;
         this.quoteRepository = quoteRepository;
         this.quoteService = quoteService;
@@ -61,9 +64,10 @@ public class AssetService {
     }
 
     /**
-     * R56, R57: a new asset in a depot. With openingUnits the user already holds it ("Bestand übernehmen"): units and
-     * average price on openingDate (today without one); without an average price the current price counts. price is
-     * the current price by hand (R61), optional.
+     * R56, R57: a new asset; ISIN and symbol are optional (decision 126), it belongs to no depot (decision 127). With
+     * openingUnits the user already holds it in depotAccountId ("Bestand übernehmen"): units and average price on
+     * openingDate (today without one). price is the current
+     * price by hand (R61), optional. sourceKey is the hit the user chose in the search of a quote source.
      */
     public record CreateAssetRequest(
             @NotBlank(message = "Der Name ist Pflicht.")
@@ -81,7 +85,6 @@ public class AssetService {
             Integer sri,
             SriSource sriSource,
             PriceMode priceMode,
-            @NotNull(message = "Bitte ein Depot wählen.")
             Long depotAccountId,
             @Positive(message = "Die Stückzahl muss größer als 0 sein.")
             @Digits(integer = 11, fraction = 8, message = "Die Stückzahl hat höchstens 8 Nachkommastellen.")
@@ -92,17 +95,23 @@ public class AssetService {
             LocalDate openingDate,
             @Positive(message = "Der Kurs muss größer als 0 sein.")
             @Digits(integer = 13, fraction = 6, message = "Der Kurs hat höchstens 6 Nachkommastellen.")
-            BigDecimal price) {
+            BigDecimal price,
+            @Size(max = 120, message = "Der Schlüssel der Kursquelle ist zu lang.")
+            String sourceKey) {
     }
 
     /**
-     * R56: name, class, SRI and price mode; sriSource KID takes the SRI back from the key information document. The
-     * depot changes only while the asset has no holding.
+     * R56: name, ISIN or symbol (decision 126), class, SRI and price mode; sriSource KID takes the SRI back from the
+     * key information document.
      */
     public record UpdateAssetRequest(
             @NotBlank(message = "Der Name ist Pflicht.")
             @Size(max = 100, message = "Der Name darf höchstens 100 Zeichen lang sein.")
             String name,
+            @Pattern(regexp = "[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]", message = "Die ISIN hat 12 Zeichen, z. B. IE00B4L5Y983.")
+            String isin,
+            @Size(max = 20, message = "Das Symbol darf höchstens 20 Zeichen lang sein.")
+            String symbol,
             @NotNull(message = "Bitte eine Klasse wählen.")
             AssetClass assetClass,
             @NotNull(message = "Bitte eine Risikoklasse wählen.")
@@ -113,8 +122,8 @@ public class AssetService {
             SriSource sriSource,
             @NotNull(message = "Bitte die Kursquelle wählen.")
             PriceMode priceMode,
-            @NotNull(message = "Bitte ein Depot wählen.")
-            Long depotAccountId) {
+            @Size(max = 120, message = "Der Schlüssel der Kursquelle ist zu lang.")
+            String sourceKey) {
     }
 
     /** R61: a price by hand on a day; a second price on the same day replaces the first. */
@@ -130,12 +139,21 @@ public class AssetService {
     public record PriceLine(long id, LocalDate date, BigDecimal price) {
     }
 
+    /**
+     * Decision 128: a price of the chart, from the quote source or by hand (R61: by hand wins on its day); history
+     * names the source of a past price (e.g. Kraken), else null.
+     */
+    public record QuoteLine(LocalDate date, BigDecimal price, String history) {
+    }
+
+    /** A trade with its depot and money side: accountId of the booking, moneyCreated when the trade made it (R57). */
     public record TradeLine(long id, LocalDate date, TradeKind kind, BigDecimal units, BigDecimal price,
-            BigDecimal amount, BigDecimal fee, Long transactionId) {
+            BigDecimal amount, BigDecimal fee, Long transactionId, long depotAccountId, String depotName,
+            Long accountId, boolean moneyCreated) {
     }
 
     /** An asset with its position (R60) and, for the asset dialog, its prices and trades. */
-    public record AssetDetail(Position position, List<PriceLine> prices, List<TradeLine> trades) {
+    public record AssetDetail(Position position, List<PriceLine> prices, List<QuoteLine> quotes, List<TradeLine> trades) {
     }
 
     @Transactional(readOnly = true)
@@ -158,21 +176,27 @@ public class AssetService {
                 .toList();
         List<TradeLine> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
                 .map(t -> new TradeLine(t.getId(), t.getDate(), t.getKind(), t.getUnits(), t.getPrice(),
-                        t.getAmount(), t.getFee(), t.getTransaction() == null ? null : t.getTransaction().getId()))
+                        t.getAmount(), t.getFee(), t.getTransaction() == null ? null : t.getTransaction().getId(),
+                        t.getDepot().getId(), t.getDepot().getName(),
+                        t.getTransaction() == null ? null : t.getTransaction().getAccount().getId(),
+                        t.isMoneyCreated()))
                 .toList();
-        return new AssetDetail(positions.of(asset, today), prices, trades);
+        java.util.TreeMap<LocalDate, QuoteLine> chart = new java.util.TreeMap<>();
+        if (asset.getPriceMode() == PriceMode.AUTO && asset.getSourceKey() != null) {
+            quoteRepository.findByKeys(List.of(asset.getSourceKey())).stream()
+                    .filter(q -> !q.getDate().isAfter(today))
+                    .forEach(q -> chart.put(q.getDate(), new QuoteLine(q.getDate(), q.getPrice(),
+                            q.getOrigin() == null ? null : historyService.nameOf(q.getOrigin()))));
+        }
+        prices.forEach(p -> chart.put(p.date(), new QuoteLine(p.date(), p.price(), null)));
+        List<QuoteLine> quotes = List.copyOf(chart.values());
+        return new AssetDetail(positions.of(asset, today), prices, quotes, trades);
     }
 
     @Transactional
     public AssetDetail create(CreateAssetRequest request) {
         User owner = currentUser.get();
-        String isin = blankToNull(request.isin());
-        String symbol = blankToNull(request.symbol());
-        if (isin == null && symbol == null) {
-            throw new InvalidFieldException("isin", "Bitte die ISIN oder ein Symbol eintragen.");
-        }
-        Asset asset = new Asset(owner, isin == null ? null : isin.toUpperCase(Locale.ROOT),
-                symbol == null ? null : symbol.toUpperCase(Locale.ROOT));
+        Asset asset = new Asset(owner, code(request.isin()), code(request.symbol()));
         // F3: without a key information document (e.g. crypto) the user chose the SRI
         SriSource source = request.sriSource() == null
                 ? (request.assetClass() == AssetClass.CRYPTO ? SriSource.OWN : SriSource.KID)
@@ -180,26 +204,28 @@ public class AssetService {
         asset.update(request.name().trim(), request.assetClass(), request.sri(),
                 source == SriSource.KID ? request.sri() : null, source,
                 request.priceMode() == null ? PriceMode.MANUAL : request.priceMode());
-        asset.setDepot(depot(request.depotAccountId(), "depotAccountId"));
-        connectSource(asset);
+        connectSource(asset, request.sourceKey(), true);
+        rejectDuplicate(asset, null);
+        BankAccount openingDepot = request.openingUnits() == null ? null
+                : depot(request.depotAccountId(), "depotAccountId");
         assetRepository.save(asset);
-        fetchQuote(asset);
 
         LocalDate today = LocalDate.now(clock);
         if (request.price() != null) {
             priceRepository.save(new AssetPrice(owner, asset, today, request.price()));
         }
         if (request.openingUnits() != null) {
-            BigDecimal average = request.openingPrice() != null ? request.openingPrice() : request.price();
+            // Decision 126: the average price is required, today's price is no stand-in
+            BigDecimal average = request.openingPrice();
             if (average == null) {
-                throw new InvalidFieldException("openingPrice", "Bitte den Ø Kaufkurs oder den Kurs von heute eintragen.");
+                throw new InvalidFieldException("openingPrice", "Bitte den Ø Kaufkurs eintragen.");
             }
             LocalDate date = request.openingDate() == null ? today : request.openingDate();
             if (date.isAfter(today)) {
                 throw new InvalidFieldException("openingDate", "Das Datum darf nicht in der Zukunft liegen.");
             }
-            tradeRepository.save(new SecurityTrade(owner, asset, date, TradeKind.OPENING, request.openingUnits(),
-                    average, BigDecimal.ZERO));
+            tradeRepository.save(new SecurityTrade(owner, asset, openingDepot, date, TradeKind.OPENING,
+                    request.openingUnits(), average, BigDecimal.ZERO));
         }
         return find(asset.getId());
     }
@@ -216,16 +242,15 @@ public class AssetService {
             }
             sri = kidSri;
         }
+        String isin = code(request.isin());
+        String symbol = code(request.symbol());
+        boolean recheck = asset.getPriceMode() != PriceMode.AUTO || asset.getAssetClass() != request.assetClass()
+                || !java.util.Objects.equals(isin, asset.getIsin()) || !java.util.Objects.equals(symbol, asset.getSymbol());
+        asset.setCode(isin, symbol);
         asset.update(request.name().trim(), request.assetClass(), sri, kidSri, request.sriSource(),
                 request.priceMode());
-        connectSource(asset);
-        fetchQuote(asset);
-        if (!request.depotAccountId().equals(asset.getDepot().getId())) {
-            if (hasHolding(asset)) {
-                throw new ConflictException("Das Depot lässt sich nur ändern, solange die Anlage keinen Bestand hat.");
-            }
-            asset.setDepot(depot(request.depotAccountId(), "depotAccountId"));
-        }
+        connectSource(asset, request.sourceKey(), recheck);
+        rejectDuplicate(asset, asset.getId());
         return find(id);
     }
 
@@ -272,28 +297,54 @@ public class AssetService {
     }
 
     /**
-     * R61, section 28.5: an automatic asset needs a free source that knows it; without one the user enters prices by
-     * hand (400 on priceMode).
+     * R61, decision 126: an automatic asset needs a source that knows its class, a key (the chosen hit, else found by
+     * ISIN or symbol) and today's price from it; otherwise 400 on priceMode and nothing is saved. recheck is false
+     * only for an automatic asset whose class and code stay the same.
      */
-    private void connectSource(Asset asset) {
+    private void connectSource(Asset asset, String requestedKey, boolean recheck) {
         if (asset.getPriceMode() != PriceMode.AUTO) {
             return;
         }
         if (!quoteService.supports(asset.getAssetClass())) {
             throw new InvalidFieldException("priceMode",
-                    "Für diese Anlage gibt es keine kostenlose Kursquelle. Bitte Kurse von Hand eintragen.");
+                    "Für diese Anlage gibt es keine Kursquelle. Bitte Kurse von Hand eintragen.");
         }
-        if (asset.getSourceKey() == null) {
-            asset.setSourceKey(quoteService.keyFor(asset.getAssetClass(), asset.getIsin(), asset.getSymbol())
+        String key = blankToNull(requestedKey);
+        if (!recheck && asset.getSourceKey() != null && (key == null || key.equals(asset.getSourceKey()))) {
+            return;
+        }
+        if (key == null) {
+            key = quoteService.keyFor(asset.getAssetClass(), asset.getIsin(), asset.getSymbol())
                     .orElseThrow(() -> new InvalidFieldException("priceMode",
-                            "Die Kursquelle kennt diese Anlage nicht. Bitte Kurse von Hand eintragen.")));
+                            "Die Kursquelle kennt diese Anlage nicht. Bitte Kurse von Hand eintragen."));
         }
+        if (quoteService.lookup(key).isEmpty()) {
+            throw new InvalidFieldException("priceMode",
+                    "Für diese Anlage ist gerade kein Kurs abrufbar. Bitte Kurse von Hand eintragen.");
+        }
+        asset.setSourceKey(key);
     }
 
-    /** Section 28.5: the first price right after an asset becomes automatic. */
-    private void fetchQuote(Asset asset) {
-        if (asset.getPriceMode() == PriceMode.AUTO && asset.getSourceKey() != null) {
-            quoteService.fetch(java.util.Set.of(asset.getSourceKey()));
+    private static String code(String value) {
+        String code = blankToNull(value);
+        return code == null ? null : code.toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Decision 127: one asset per security; another asset with the same ISIN, symbol or source key is 409 with its id,
+     * so the client can take it.
+     */
+    private void rejectDuplicate(Asset asset, Long self) {
+        for (Asset other : assetRepository.findByOwnerOrderByNameAsc(currentUser.get())) {
+            if (other.getId().equals(self)) {
+                continue;
+            }
+            boolean same = (asset.getIsin() != null && asset.getIsin().equals(other.getIsin()))
+                    || (asset.getSymbol() != null && asset.getSymbol().equals(other.getSymbol()))
+                    || (asset.getSourceKey() != null && asset.getSourceKey().equals(other.getSourceKey()));
+            if (same) {
+                throw new ConflictException("Diese Anlage gibt es schon: " + other.getName() + ".", other.getId());
+            }
         }
     }
 
@@ -310,6 +361,9 @@ public class AssetService {
     }
 
     private BankAccount depot(Long accountId, String field) {
+        if (accountId == null) {
+            throw new InvalidFieldException(field, "Bitte ein Depot wählen.");
+        }
         BankAccount account = accountRepository.findByIdAndOwner(accountId, currentUser.get())
                 .orElseThrow(() -> new InvalidFieldException(field, "Das Depot existiert nicht."));
         if (account.getRole() != AccountRole.DEPOT) {

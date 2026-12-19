@@ -68,8 +68,8 @@ class TradeControllerTest {
 
     private String trade(String kind, String units, String price, String fee, Long account, Long transaction) {
         return ("{\"assetId\": %d, \"kind\": \"%s\", \"date\": \"%s\", \"units\": %s, \"price\": %s, \"fee\": %s, "
-                + "\"accountId\": %s, \"transactionId\": %s}")
-                .formatted(asset, kind, today, units, price, fee, account, transaction);
+                + "\"depotAccountId\": %d, \"accountId\": %s, \"transactionId\": %s}")
+                .formatted(asset, kind, today, units, price, fee, depot, account, transaction);
     }
 
     private String book(String body) throws Exception {
@@ -133,7 +133,7 @@ class TradeControllerTest {
         long saved = booking("-400.50", depot);
         booking("-380.00", depot);
 
-        mockMvc.perform(get("/api/security-trades/matches").param("assetId", String.valueOf(asset)).param("kind", "BUY")
+        mockMvc.perform(get("/api/security-trades/matches").param("assetId", String.valueOf(asset)).param("depotAccountId", String.valueOf(depot)).param("kind", "BUY")
                         .param("date", today.toString()).param("units", "4").param("price", "100").param("fee", "0"))
                 .andExpect(jsonPath("$.cash").value(-400.00))
                 .andExpect(jsonPath("$.matches.length()").value(1))
@@ -146,7 +146,7 @@ class TradeControllerTest {
                 .andExpect(jsonPath("$.assetName").value("Welt-ETF"))
                 .andExpect(jsonPath("$.units").value(4))
                 .andExpect(jsonPath("$.amount").value(-400.50));
-        mockMvc.perform(get("/api/security-trades/matches").param("assetId", String.valueOf(asset)).param("kind", "BUY")
+        mockMvc.perform(get("/api/security-trades/matches").param("assetId", String.valueOf(asset)).param("depotAccountId", String.valueOf(depot)).param("kind", "BUY")
                         .param("date", today.toString()).param("units", "4").param("price", "100"))
                 .andExpect(jsonPath("$.matches.length()").value(0));
         mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON)
@@ -192,5 +192,106 @@ class TradeControllerTest {
         mockMvc.perform(get("/api/wealth"))
                 .andExpect(jsonPath("$.depotsIncome").value(12.40))
                 .andExpect(jsonPath("$.accounts").value(12.40));
+    }
+
+    private String edit(String created, String body) throws Exception {
+        return mockMvc.perform(put("/api/security-trades/{id}", id(created)).contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    private static long id(String trade) {
+        return ((Number) JsonPath.read(trade, "$.id")).longValue();
+    }
+
+    @Test
+    void aBuyBecomesASaleAndKeepsItsId() throws Exception {
+        book(trade("BUY", "4", "100", "0", depot, null));
+        String created = book(trade("BUY", "2", "100", "0", girokonto, null));
+        mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(200.00));
+
+        String edited = edit(created, trade("SELL", "1", "120", "0", girokonto, null));
+
+        org.assertj.core.api.Assertions.assertThat(id(edited)).isEqualTo(id(created));
+        org.assertj.core.api.Assertions.assertThat((String) JsonPath.read(edited, "$.effect")).isEqualTo("WITHDRAWAL");
+        mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(-120.00));
+        mockMvc.perform(get("/api/assets/{id}", asset)).andExpect(jsonPath("$.position.units").value(3));
+        mockMvc.perform(get("/api/transactions/{id}", ((Number) JsonPath.read(created, "$.transactionId")).longValue()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void theMoneySideMovesToAnotherAccount() throws Exception {
+        String created = book(trade("BUY", "4", "100", "0", girokonto, null));
+
+        String edited = edit(created, trade("BUY", "4", "100", "0", depot, null));
+
+        org.assertj.core.api.Assertions.assertThat((String) JsonPath.read(edited, "$.effect")).isEqualTo("NEUTRAL");
+        mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(0.00));
+        mockMvc.perform(get("/api/assets/{id}", asset))
+                .andExpect(jsonPath("$.trades[0].accountId").value(depot))
+                .andExpect(jsonPath("$.trades[0].moneyCreated").value(true))
+                .andExpect(jsonPath("$.trades[0].depotAccountId").value(depot));
+    }
+
+    @Test
+    void aHoldingBecomesABuyWithMoneyAndBack() throws Exception {
+        String created = book(trade("BUY", "4", "100", "0", girokonto, null));
+
+        String holding = edit(created, trade("OPENING", "4", "90", "5", girokonto, null));
+        org.assertj.core.api.Assertions.assertThat((Object) JsonPath.read(holding, "$.transactionId")).isNull();
+        org.assertj.core.api.Assertions.assertThat(((Number) JsonPath.read(holding, "$.fee")).doubleValue()).isZero();
+        mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(0.00));
+
+        String buy = edit(created, trade("BUY", "4", "90", "0", girokonto, null));
+        org.assertj.core.api.Assertions.assertThat((Object) JsonPath.read(buy, "$.transactionId")).isNotNull();
+        mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(360.00));
+    }
+
+    @Test
+    void aTakenBookingStaysAndLosesItsAssetWhenTheMoneyIsOutside() throws Exception {
+        long saved = booking("-400.50", depot);
+        String created = book(trade("BUY", "4", "100", "0", null, saved));
+
+        edit(created, trade("BUY", "4", "100", "0", null, null));
+
+        mockMvc.perform(get("/api/transactions/{id}", saved))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assetId").doesNotExist());
+    }
+
+    @Test
+    void aDebitCannotBeTheMoneySideOfASale() throws Exception {
+        book(trade("BUY", "4", "100", "0", null, null));
+        long saved = booking("-100.00", depot);
+        String created = book(trade("BUY", "1", "100", "0", null, saved));
+
+        mockMvc.perform(put("/api/security-trades/{id}", id(created)).contentType(MediaType.APPLICATION_JSON)
+                        .content(trade("SELL", "1", "100", "0", null, saved)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("kind"));
+    }
+
+    @Test
+    void anEditCannotLeaveANegativeHolding() throws Exception {
+        String created = book(trade("BUY", "2", "100", "0", null, null));
+        book(trade("SELL", "2", "100", "0", null, null));
+
+        mockMvc.perform(put("/api/security-trades/{id}", id(created)).contentType(MediaType.APPLICATION_JSON)
+                        .content(trade("BUY", "1", "100", "0", null, null)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("units"));
+    }
+
+    @Test
+    void aTakenBookingWithAnotherAmountIsSavedWithAHint() throws Exception {
+        long saved = booking("-400.50", depot);
+
+        String created = book(trade("BUY", "4", "110", "0", null, saved));
+
+        org.assertj.core.api.Assertions.assertThat((Boolean) JsonPath.read(created, "$.amountMismatch")).isTrue();
+        String close = edit(created, trade("BUY", "4", "100", "0.50", null, saved));
+        org.assertj.core.api.Assertions.assertThat((Boolean) JsonPath.read(close, "$.amountMismatch")).isFalse();
     }
 }

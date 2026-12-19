@@ -1,126 +1,346 @@
 import { useState } from 'react'
-import { useWealth, type WealthItem } from '../../api/wealth'
+import { useTax, useWealth, type Wealth, type WealthItem } from '../../api/wealth'
 import { AddWealthDialog } from '../../components/wealth/AddWealthDialog'
-import { itemClassLabel } from '../../components/wealth/labels'
+import { AssetDialog } from '../../components/wealth/AssetDialog'
+import { TradeDialog } from '../../components/wealth/TradeDialog'
 import { WealthChartCard } from '../../components/wealth/WealthChartCard'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
+import { Tile, WealthIcon } from '../../components/wealth/WealthUi'
+import { toneClass } from '../../components/wealth/wealthHelpers'
+import { Dialog } from '../../components/ui/Dialog'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { formatDate, formatEuro, formatSigned } from '../../format'
+import { formatDate, formatEuro, formatEuroWhole, formatSigned, formatSignedPercent, formatSignedWhole } from '../../format'
 import { ROUTES } from '../../router'
 
 const ROLE_LABELS = { EVERYDAY: 'Alltag', SAVINGS: 'Sparen', DEPOT: 'Depot' } as const
 
-/** Section 28: the overview of the area Vermögen with net worth (R55) and the lists of its parts. */
+type TileKey = 'inv' | 'acc' | 'real' | 'debt' | 'gain' | 'inc' | 'allow'
+
+const DEFAULT_TILES: TileKey[] = ['inv', 'acc', 'debt']
+const STORE = 'budget.wealthTiles'
+const YEAR = new Date().getFullYear()
+
+interface TileDef {
+  label: string
+  value: (w: Wealth, left: number | null) => React.ReactNode
+  note: (w: Wealth) => React.ReactNode
+  shown?: (w: Wealth) => boolean
+}
+
+const TILES: Record<TileKey, TileDef> = {
+  inv: {
+    label: 'Depots',
+    value: (w) => formatEuroWhole(w.depots),
+    note: (w) => (
+      <>
+        <span className={toneClass(w.depotsPerformance)}>{formatSignedWhole(w.depotsPerformance)}</span> seit Kauf
+      </>
+    ),
+  },
+  acc: { label: 'Konten', value: (w) => formatEuroWhole(w.accounts), note: (w) => (w.accountList.length === 1 ? '1 Konto' : `${w.accountList.length} Konten`) },
+  real: { label: 'Sachwerte', value: (w) => formatEuroWhole(w.realAssets), note: () => 'geschätzt', shown: (w) => w.realAssetList.length > 0 },
+  debt: {
+    label: 'Schulden',
+    value: (w) => <span className="neg">−{formatEuroWhole(w.debts)}</span>,
+    note: (w) => `Restschuld${w.debtList[0]?.valueDate ? ` · Stand ${formatDate(w.debtList[0].valueDate)}` : ''}`,
+    shown: (w) => w.debtList.length > 0,
+  },
+  gain: {
+    label: 'Wertentwicklung seit Kauf',
+    value: (w) => <span className={toneClass(w.depotsPerformance)}>{formatSignedWhole(w.depotsPerformance)}</span>,
+    note: (w) => `Rendite ${formatSignedPercent(w.depotsReturnRate)}, Depots`,
+  },
+  inc: { label: `Erträge ${YEAR}`, value: (w) => formatEuroWhole(w.depotsIncome), note: () => 'Dividenden und Zinsen' },
+  allow: { label: 'Freibetrag übrig', value: (_w, left) => formatEuroWhole(left), note: () => `${YEAR}` },
+}
+
+function loadTiles(): TileKey[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as TileKey[] | null
+    return Array.isArray(saved) ? saved.filter((k) => k in TILES) : DEFAULT_TILES
+  } catch {
+    return DEFAULT_TILES
+  }
+}
+
+/** Section 28: the overview of the area Vermögen with net worth (R55), the card Aufteilung | Verlauf and the lists. */
 export function WealthOverviewPage() {
   const wealth = useWealth()
+  const tax = useTax(YEAR)
   const [adding, setAdding] = useState(false)
+  const [trading, setTrading] = useState(false)
+  const [editingTiles, setEditingTiles] = useState(false)
+  const [tiles, setTiles] = useState<TileKey[]>(loadTiles)
   const [openItem, setOpenItem] = useState<WealthItem | null>(null)
+  const [openAsset, setOpenAsset] = useState<number | null>(null)
   const data = wealth.data
+  const left = tax.data ? Math.max(0, tax.data.allowance - tax.data.banks.reduce((s, b) => s + b.used, 0)) : null
+
+  function edit(key: string) {
+    const id = Number(key.slice(2))
+    if (key.startsWith('A:')) {
+      setOpenAsset(id)
+    } else if (key.startsWith('R:') && data) {
+      setOpenItem(data.realAssetList.find((r) => r.id === id) ?? null)
+    }
+  }
 
   return (
     <section>
       <PageHeader title="Vermögen">
-        <button type="button" onClick={() => setAdding(true)}>
-          + Hinzufügen
-        </button>
+        <div className="w-head-actions">
+          <button type="button" className="w-tile-edit" onClick={() => setEditingTiles(true)}>
+            <WealthIcon name="tiles" size={16} />
+            Kacheln anpassen
+          </button>
+          <button type="button" onClick={() => setAdding(true)}>
+            + Bestehende Vermögenswerte
+          </button>
+          <button type="button" className="primary" onClick={() => setTrading(true)}>
+            + Kauf oder Verkauf
+          </button>
+        </div>
       </PageHeader>
       {wealth.isPending && <Loading text="Lade Vermögen …" />}
       {data && (
         <>
-          <dl className="summary wealth-tiles">
-            <div className="net-worth-tile">
-              <dt>Nettovermögen</dt>
-              <dd>{formatEuro(data.netWorth)}</dd>
-            </div>
-            <div>
-              <dt>Depots</dt>
-              <dd>{formatEuro(data.depots)}</dd>
-            </div>
-            <div>
-              <dt>Konten</dt>
-              <dd>{formatEuro(data.accounts)}</dd>
-            </div>
-            <div>
-              <dt>Sachwerte</dt>
-              <dd>{formatEuro(data.realAssets)}</dd>
-            </div>
-            <div>
-              <dt>Schulden</dt>
-              <dd>{formatEuro(data.debts)}</dd>
-            </div>
-          </dl>
+          <div className="w-tiles net1">
+            <Tile big label="Nettovermögen · Stand heute" value={formatEuro(data.netWorth)} note="Konten + Depots + Sachwerte − Schulden" />
+            {tiles
+              .filter((k) => TILES[k].shown?.(data) ?? true)
+              .map((k) => (
+                <Tile key={k} label={TILES[k].label} value={TILES[k].value(data, left)} note={TILES[k].note(data)} />
+              ))}
+          </div>
 
-          <WealthChartCard />
-
-          <div className="wealth-lists">
-            <div className="card">
-              <div className="depot-head">
-                <h2>Konten</h2>
-                <a href={ROUTES.accounts}>Konten →</a>
-              </div>
-              <ul className="plain-list">
-                {data.accountList.map((a) => (
-                  <li key={a.id}>
-                    <span>{a.name}</span>
-                    <span className="cell-note">{ROLE_LABELS[a.role]}</span>
-                    <span className="number">{formatEuro(a.balance)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="card">
-              <div className="depot-head">
-                <h2>Depots</h2>
-                <a href={ROUTES.depots}>Depots →</a>
-              </div>
-              {data.depotList.length === 0 ? (
-                <p className="hint">Noch kein Depot.</p>
-              ) : (
-                <ul className="plain-list">
-                  {data.depotList.map((d) => (
-                    <li key={d.accountId}>
-                      <span>{d.name}</span>
-                      <span className={`cell-note ${d.performance < 0 ? 'loss' : 'gain'}`}>{formatSigned(d.performance)}</span>
-                      <span className="number">{formatEuro(d.value)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <ItemList title="Sachwerte" items={data.realAssetList} onOpen={setOpenItem} />
-            <ItemList title="Schulden" items={data.debtList} onOpen={setOpenItem} />
+          <div className="w-stack">
+            <WealthChartCard onEdit={edit} />
+            <Lists data={data} onItem={setOpenItem} />
           </div>
         </>
       )}
       {adding && <AddWealthDialog onClose={() => setAdding(false)} />}
+      {trading && <TradeDialog onClose={() => setTrading(false)} />}
       {openItem && <WealthItemDialog item={openItem} onClose={() => setOpenItem(null)} />}
+      {openAsset !== null && <AssetDialog id={openAsset} onClose={() => setOpenAsset(null)} />}
+      {editingTiles && data && (
+        <TilesDialog
+          data={data}
+          selected={tiles}
+          onClose={() => setEditingTiles(false)}
+          onSave={(next) => {
+            setTiles(next)
+            localStorage.setItem(STORE, JSON.stringify(next))
+            setEditingTiles(false)
+          }}
+        />
+      )}
     </section>
   )
 }
 
-function ItemList({ title, items, onOpen }: { title: string; items: WealthItem[]; onOpen: (item: WealthItem) => void }) {
+function Lists({ data, onItem }: { data: Wealth; onItem: (item: WealthItem) => void }) {
+  const depots = [...data.depotList].sort((a, b) => b.value - a.value)
   return (
-    <div className="card">
-      <h2>{title}</h2>
-      {items.length === 0 ? (
-        <p className="hint">Noch keine.</p>
-      ) : (
-        <ul className="plain-list">
-          {items.map((item) => (
-            <li key={item.id}>
-              <button type="button" className="link-button row-link" onClick={() => onOpen(item)}>
-                {item.name}
-              </button>
-              <span className="cell-note">
-                {item.linkedItemName ?? itemClassLabel(item.itemClass)}
-                {item.valueDate ? ` · ${formatDate(item.valueDate)}` : ''}
+    <section>
+      <div className="w-group-h">
+        <span>Konten</span>
+        <span className="num">{formatEuro(data.accounts)}</span>
+      </div>
+      <ul className="w-list">
+        {data.accountList.map((a) => (
+          <li key={a.id}>
+            <a className="w-item" href={ROUTES.accounts}>
+              <span className="w-ico">
+                <WealthIcon name="bank" />
               </span>
-              <span className="number">{formatEuro(item.value)}</span>
-            </li>
-          ))}
-        </ul>
+              <span className="main">
+                <span className="t">{a.name}</span>
+                <span className="m">{ROLE_LABELS[a.role]}</span>
+              </span>
+              <span className="r num">
+                <strong>{formatEuro(a.balance)}</strong>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+
+      {depots.length > 0 && (
+        <>
+          <div className="w-group-h">
+            <span>Depots</span>
+            <span className="num">{formatEuro(data.depots)}</span>
+          </div>
+          <ul className="w-list">
+            {depots.map((d) => (
+              <li key={d.accountId}>
+                <a className="w-item" href={`${ROUTES.depots}`}>
+                  <span className="w-ico">
+                    <WealthIcon name="etf" />
+                  </span>
+                  <span className="main">
+                    <span className="t">{d.name}</span>
+                    <span className="m">
+                      {d.positions.length} {d.positions.length === 1 ? 'Position' : 'Positionen'} · Guthaben {formatEuro(d.cash)} separat
+                    </span>
+                  </span>
+                  <span className="r num">
+                    <strong>{formatEuro(d.value)}</strong>
+                    <span className={toneClass(d.performance)} style={{ fontSize: '.87rem' }}>
+                      {formatSigned(d.performance)}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
-    </div>
+
+      {data.realAssetList.length > 0 && (
+        <>
+          <div className="w-group-h">
+            <span>Sachwerte</span>
+            <span className="num">{formatEuro(data.realAssets)}</span>
+          </div>
+          <ul className="w-list">
+            {data.realAssetList.map((r) => (
+              <li key={r.id}>
+                <button type="button" className="w-item" onClick={() => onItem(r)}>
+                  <span className="w-ico">
+                    <WealthIcon name={r.itemClass === 'VEHICLE' ? 'car' : 'house'} />
+                  </span>
+                  <span className="main">
+                    <span className="t">{r.name}</span>
+                    <span className="m">geschätzt{r.valueDate ? ` · Stand ${formatDate(r.valueDate)}` : ''}</span>
+                  </span>
+                  <span className="r num">
+                    <strong>{formatEuro(r.value)}</strong>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {data.debtList.length > 0 && (
+        <>
+          <div className="w-group-h">
+            <span>Schulden</span>
+            <span className="num">−{formatEuro(data.debts)}</span>
+          </div>
+          <ul className="w-list">
+            {data.debtList.map((d) => (
+              <li key={d.id}>
+                <button type="button" className="w-item" onClick={() => onItem(d)}>
+                  <span className="w-ico">
+                    <WealthIcon name="debt" />
+                  </span>
+                  <span className="main">
+                    <span className="t">{d.name}</span>
+                    <span className="m">
+                      Restschuld{d.valueDate ? ` · Stand ${formatDate(d.valueDate)}` : ''}
+                      {d.linkedItemName ? ` · gehört zu ${d.linkedItemName}` : ''}
+                    </span>
+                  </span>
+                  <span className="r num">
+                    <strong className="neg">−{formatEuro(d.value)}</strong>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+const MAX_TILES = 6
+
+/** As in the mockup: up to six tiles in a chosen order; Nettovermögen always comes first. */
+function TilesDialog({
+  data,
+  selected,
+  onClose,
+  onSave,
+}: {
+  data: Wealth
+  selected: TileKey[]
+  onClose: () => void
+  onSave: (tiles: TileKey[]) => void
+}) {
+  const [sel, setSel] = useState<TileKey[]>(selected)
+  const keys = [...sel, ...(Object.keys(TILES) as TileKey[]).filter((k) => !sel.includes(k))]
+
+  function move(key: TileKey, delta: number) {
+    const i = sel.indexOf(key)
+    const next = [...sel]
+    ;[next[i], next[i + delta]] = [next[i + delta], next[i]]
+    setSel(next)
+  }
+
+  return (
+    <Dialog title="Kacheln anpassen" onClose={onClose}>
+      <div className="booking-form">
+        <div>
+          {keys.map((k) => {
+            const on = sel.includes(k)
+            const i = sel.indexOf(k)
+            const note = TILES[k].note(data)
+            return (
+              <div key={k} className={on ? 'w-tl-row' : 'w-tl-row off'}>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={!on && sel.length >= MAX_TILES}
+                  aria-label={`${TILES[k].label} zeigen`}
+                  onChange={(e) => setSel(e.target.checked ? [...sel, k] : sel.filter((x) => x !== k))}
+                />
+                <span className="w-tl-name">
+                  <strong>{TILES[k].label}</strong>
+                  <br />
+                  <span className="hint">{typeof note === 'string' ? note : TILES[k].label === 'Depots' ? 'seit Kauf' : ''}</span>
+                </span>
+                {on ? (
+                  <>
+                    <button type="button" className="w-x" disabled={i === 0} aria-label={`${TILES[k].label} nach vorn`} onClick={() => move(k, -1)}>
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="w-x"
+                      disabled={i === sel.length - 1}
+                      aria-label={`${TILES[k].label} nach hinten`}
+                      onClick={() => move(k, 1)}
+                    >
+                      ↓
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span />
+                    <span />
+                  </>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <div className="dialog-actions">
+          <button type="button" onClick={() => setSel(DEFAULT_TILES)}>
+            Zurücksetzen
+          </button>
+          <div className="dialog-buttons">
+            <button type="button" className="primary" onClick={() => onSave(sel)}>
+              Speichern
+            </button>
+          </div>
+        </div>
+      </div>
+    </Dialog>
   )
 }

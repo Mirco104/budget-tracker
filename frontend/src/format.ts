@@ -123,3 +123,26 @@ const percent = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 0, maxim
 export function formatPercent(value: number | null): string {
   return value === null ? EMPTY : `${percent.format(value)} %`
 }
+
+const euroWhole = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+
+/** Section 28, as in the mockup: tiles and charts of the wealth part show whole euros ("12.345 €"). */
+export function formatEuroWhole(value: number | null): string {
+  return value === null ? EMPTY : euroWhole.format(value)
+}
+
+/** "+1.234 €" or "−1.234 €" in whole euros, "0 €" without a sign. */
+export function formatSignedWhole(value: number): string {
+  if (Math.round(value) === 0) {
+    return euroWhole.format(0)
+  }
+  return `${value > 0 ? '+' : '−'}${euroWhole.format(Math.abs(value))}`
+}
+
+/** "+6,8 %" or "−2,1 %"; the value is already a percentage from the backend. */
+export function formatSignedPercent(value: number | null): string {
+  if (value === null) {
+    return EMPTY
+  }
+  return `${value >= 0 ? '+' : '−'}${percent.format(Math.abs(value))} %`
+}

@@ -24,4 +24,14 @@ class CoinGeckoQuoteSourceTest {
         assertThat(CoinGeckoQuoteSource.parseSearch(search, "btc")).isEqualTo("COINGECKO:bitcoin");
         assertThat(CoinGeckoQuoteSource.parseSearch(search, "xyz")).isNull();
     }
+
+    @Test
+    void listsTheCoinsOfASearch() {
+        String search = "{\"coins\": [{\"id\": \"bitcoin\", \"name\": \"Bitcoin\", \"symbol\": \"BTC\", \"market_cap_rank\": 1}, "
+                + "{\"id\": \"bitcoin-cash\", \"name\": \"Bitcoin Cash\", \"symbol\": \"BCH\", \"market_cap_rank\": null}]}";
+
+        assertThat(CoinGeckoQuoteSource.parseHits(search)).containsExactly(
+                new QuoteHit("COINGECKO:bitcoin", "Bitcoin", "BTC", null),
+                new QuoteHit("COINGECKO:bitcoin-cash", "Bitcoin Cash", "BCH", null));
+    }
 }

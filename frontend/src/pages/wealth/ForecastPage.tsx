@@ -1,24 +1,19 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { errorText } from '../../api/client'
 import { useProjection, type ProjectionData, type ProjectionInput } from '../../api/wealth'
 import { parseDecimal } from '../../components/wealth/labels'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { Segmented } from '../../components/ui/Segmented'
-import { formatEuro, formatPercent, formatWholeNumber } from '../../format'
+import { Tile } from '../../components/wealth/WealthUi'
+import { toneClass } from '../../components/wealth/wealthHelpers'
+import { formatEuro, formatEuroWhole, formatPercent, formatSignedWhole, formatWholeNumber } from '../../format'
 import { TOOLTIP, valueAxis } from '../evaluation/chart'
 
-const SPANS: { value: string; label: string }[] = [
-  { value: '10', label: '10 J' },
-  { value: '20', label: '20 J' },
-  { value: '30', label: '30 J' },
-  { value: '50', label: '50 J' },
-]
-
 /** A number field that sends null while empty, so the suggestion counts again. */
-function NumberField({ label, value, suggestion, suffix, onChange }: {
+function NumberField({ label, value, suggestion, suffix, compact = false, onChange }: {
   label: string
+  compact?: boolean
   value: number | null | undefined
   suggestion: number | null
   suffix: string
@@ -27,8 +22,8 @@ function NumberField({ label, value, suggestion, suffix, onChange }: {
   const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
   const own = value != null
   return (
-    <label className="forecast-field">
-      <span>{label}</span>
+    <label className={compact ? 'forecast-field compact' : 'forecast-field'}>
+      {!compact && <span>{label}</span>}
       <span className="forecast-input">
         <input
           inputMode="decimal"
@@ -42,28 +37,63 @@ function NumberField({ label, value, suggestion, suffix, onChange }: {
           }}
         />
         <span className="cell-note">{suffix}</span>
+        {/* Decision 126: next to the field, not below it; no way back to a monthly amount of 0 € */}
+        {own && suggestion != null && !(suffix === '€' && suggestion === 0) && (
+          <button
+            type="button"
+            className="link-button"
+            title="Zurück zum Vorschlag"
+            onClick={() => {
+              setText('')
+              onChange(null)
+            }}
+          >
+            ↺ {suffix === '%' ? formatPercent(suggestion) : formatEuro(suggestion)}
+          </button>
+        )}
       </span>
-      {own && suggestion != null && (
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            setText('')
-            onChange(null)
-          }}
-        >
-          Vorschlag {suffix === '%' ? formatPercent(suggestion) : formatEuro(suggestion)}
-        </button>
-      )}
     </label>
   )
 }
 
+const NOW = new Date().getFullYear()
+const STORE = 'budget.forecast'
+const DEFAULT_INPUT: ProjectionInput = { years: 30, todaysMoney: true }
+
+/** Decision 126: the forecast keeps its input in this browser, like the tiles of the overview. */
+function loadInput(): ProjectionInput {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as ProjectionInput | null
+    return saved && typeof saved === 'object' ? { ...DEFAULT_INPUT, ...saved } : DEFAULT_INPUT
+  } catch {
+    return DEFAULT_INPUT
+  }
+}
+
+function inYears(years: number): string {
+  return years === 1 ? '1 Jahr' : `${years} Jahren`
+}
+
+function reached(year: number | null, span: number): string {
+  if (year === null) {
+    return `nicht erreicht in ${inYears(span)}`
+  }
+  return year === 0 ? 'schon heute erreicht' : `erreicht ${NOW + year} (in ${inYears(year)})`
+}
+
 /** Section 28, R66: the forecast as an example before tax with its assumptions and goals. */
 export function ForecastPage() {
-  const [input, setInput] = useState<ProjectionInput>({ years: 30 })
+  const [input, setStoredInput] = useState<ProjectionInput>(loadInput)
+
+  function setInput(next: ProjectionInput) {
+    setStoredInput(next)
+    localStorage.setItem(STORE, JSON.stringify(next))
+  }
+  const [search, setSearch] = useState('')
   const projection = useProjection(input)
   const data = projection.data
+  const last = data?.years[data.years.length - 1]
+  const span = data ? data.years.length - 1 : (input.years ?? 30)
 
   function itemChange(key: string, change: { selected?: boolean; rate?: number | null }) {
     const items = [...(input.items ?? [])]
@@ -78,92 +108,186 @@ export function ForecastPage() {
     setInput({ ...input, items })
   }
 
+  const items = (data?.items ?? []).filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()))
+
   return (
     <section>
-      <PageHeader title="Prognose" />
+      <PageHeader title="Prognose">
+        <span className="hint">Rechenbeispiel vor Steuern, keine Empfehlung</span>
+      </PageHeader>
       {projection.isPending && <Loading text="Lade Prognose …" />}
       {projection.error && <p className="error">{errorText(projection.error, 'Die Prognose konnte nicht berechnet werden.')}</p>}
-      {data && (
-        <div className="forecast">
-          <div className="card forecast-chart">
-            <div className="depot-head">
-              <Segmented label="Zeitraum" options={SPANS} value={String(input.years ?? 30)} onChange={(v) => setInput({ ...input, years: Number(v) })} />
+      {data && last && (
+        <>
+          <div className="w-tiles net1">
+            <Tile
+              big
+              label={`In ${inYears(span)} (${NOW + span}) · ${data.todaysMoney ? 'in heutiger Kaufkraft' : 'ohne Inflation'}`}
+              value={formatEuroWhole(last.total)}
+              note={`aus ${formatEuroWhole(data.startWithWealth ? data.start : 0)} heute und ${formatEuroWhole(data.monthly)} im Monat`}
+            />
+            <Tile label="davon eingezahlt" value={formatEuroWhole(last.paid)} />
+            <Tile
+              label="davon Wertentwicklung"
+              value={<span className={toneClass(last.total - last.paid)}>{formatSignedWhole(last.total - last.paid)}</span>}
+            />
+          </div>
+
+          <section className="card">
+            <div className="w-row">
+              <h2>Verlauf</h2>
               <label className="check">
-                <input
-                  type="checkbox"
-                  checked={data.todaysMoney}
-                  onChange={(e) => setInput({ ...input, todaysMoney: e.target.checked })}
-                />
+                <input type="checkbox" checked={data.todaysMoney} onChange={(e) => setInput({ ...input, todaysMoney: e.target.checked })} />
                 in heutiger Kaufkraft
               </label>
             </div>
-            <p className="forecast-total">
-              <strong>{formatEuro(data.years[data.years.length - 1].total)}</strong>
-              <span className="cell-note"> in {data.years.length - 1} Jahren · Rechenbeispiel vor Steuern</span>
-            </p>
             <ForecastChart data={data} />
-            <Goals data={data} input={input} onChange={setInput} />
+          </section>
+
+          <h2 className="w-group-h">Ziele</h2>
+          <div className="w-grid2">
+            <section className="card w-goal">
+              <NumberField label="Wunschvermögen" value={input.wish} suggestion={null} suffix="€" onChange={(wish) => setInput({ ...input, wish })} />
+              {data.wish !== null && (
+                <p className={data.wishYear !== null ? 'pos' : 'neg'}>
+                  <strong>
+                    {reached(data.wishYear, span)}
+                  </strong>
+                </p>
+              )}
+            </section>
+            <section className="card w-goal">
+              <NumberField
+                label="Ertrag im Monat"
+                value={input.incomePerMonth}
+                suggestion={null}
+                suffix="€"
+                onChange={(incomePerMonth) => setInput({ ...input, incomePerMonth })}
+              />
+              {data.incomePerMonth !== null && (
+                <p className={data.neededYear !== null ? 'pos' : 'neg'}>
+                  <strong>
+                    {data.needed === null
+                      ? 'Ohne Rendite nicht erreichbar'
+                      : reached(data.neededYear, span)}
+                  </strong>
+                  {data.needed !== null && (
+                    <>
+                      <br />
+                      <span className="hint">dafür nötig {formatEuroWhole(data.needed)}</span>
+                    </>
+                  )}
+                </p>
+              )}
+            </section>
           </div>
 
-          <div className="card forecast-assumptions">
+          <section className="card forecast-assumptions">
             <h2>Annahmen</h2>
-            <label className="check">
+            <label className="field">
+              <span>
+                Jahre: <strong className="num">{span}</strong>
+              </span>
               <input
-                type="checkbox"
-                checked={data.startWithWealth}
-                onChange={(e) => setInput({ ...input, startWithWealth: e.target.checked })}
+                type="range"
+                min={1}
+                max={50}
+                value={input.years ?? 30}
+                aria-label="Jahre"
+                onChange={(e) => setInput({ ...input, years: Number(e.target.value) })}
               />
+            </label>
+            <h3>Sparplan</h3>
+            <div className="w-grid2">
+              <NumberField
+                label="Rendite Sparplan"
+                value={input.planRate}
+                suggestion={data.planRateSuggestion ?? 5}
+                suffix="%"
+                onChange={(planRate) => setInput({ ...input, planRate })}
+              />
+              <NumberField
+                label="Sparrate im Monat"
+                value={input.monthly}
+                suggestion={data.monthlySuggestion}
+                suffix="€"
+                onChange={(monthly) => setInput({ ...input, monthly })}
+              />
+            </div>
+            <h3>Vermögen</h3>
+            <label className="check">
+              <input type="checkbox" checked={data.startWithWealth} onChange={(e) => setInput({ ...input, startWithWealth: e.target.checked })} />
               Mit Vermögen von heute starten
             </label>
             {data.startWithWealth && (
-              <ul className="selection-list">
-                {data.items.map((item) => (
-                  <li key={item.key} className="forecast-item">
-                    <input
-                      type="checkbox"
-                      aria-label={item.name}
-                      checked={item.selected}
-                      onChange={(e) => itemChange(item.key, { selected: e.target.checked })}
-                    />
-                    <span>{item.name}</span>
-                    <span className="number">{formatEuro(item.value)}</span>
-                    <NumberField
-                      label={`Rendite ${item.name}`}
-                      value={input.items?.find((i) => i.key === item.key)?.rate}
-                      suggestion={item.suggestion}
-                      suffix="%"
-                      onChange={(rate) => itemChange(item.key, { rate })}
-                    />
-                    {item.capped && item.history !== null && (
-                      <span className="cell-note">Ø {formatPercent(item.history)}, gekappt</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <NumberField
+                  label="Rendite Vermögen"
+                  value={input.wealthRate}
+                  suggestion={data.wealthRateSuggestion}
+                  suffix="%"
+                  onChange={(wealthRate) => setInput({ ...input, wealthRate })}
+                />
+                {data.items.length > 8 && (
+                  <input aria-label="Vermögen suchen" placeholder="Suchen" value={search} onChange={(e) => setSearch(e.target.value)} />
+                )}
+                {data.items.length === 0 && <p className="hint">Noch kein Vermögen.</p>}
+                {data.items.length > 0 && (
+                  <div className="w-scroll">
+                    <table className="w-table">
+                      <thead>
+                        <tr>
+                          <th />
+                          <th>Anlage</th>
+                          <th className="r w-hide-phone">Wert heute</th>
+                          <th className="r">Rendite im Jahr</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {items.map((item) => (
+                          <tr key={item.key}>
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={item.name}
+                                checked={item.selected}
+                                onChange={(e) => itemChange(item.key, { selected: e.target.checked })}
+                              />
+                            </td>
+                            <td>
+                              {item.name}
+                              <span className="w-phone-only hint">
+                                <br />
+                                {formatEuro(item.value)}
+                              </span>
+                              {item.capped && item.history !== null && (
+                                <>
+                                  <br />
+                                  <span className="hint">bisher Ø {formatPercent(item.history)}, gekappt</span>
+                                </>
+                              )}
+                            </td>
+                            <td className="r num w-hide-phone">{formatEuro(item.value)}</td>
+                            <td className="r">
+                              <NumberField
+                                label={`Rendite ${item.name}`}
+                                value={input.items?.find((i) => i.key === item.key)?.rate}
+                                suggestion={item.suggestion}
+                                suffix="%"
+                                compact
+                                onChange={(rate) => itemChange(item.key, { rate })}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
-            <NumberField
-              label="Rendite Vermögen"
-              value={input.wealthRate}
-              suggestion={data.wealthRateSuggestion}
-              suffix="%"
-              onChange={(wealthRate) => setInput({ ...input, wealthRate })}
-            />
-            <NumberField
-              label="Rate im Monat"
-              value={input.monthly}
-              suggestion={data.monthlySuggestion}
-              suffix="€"
-              onChange={(monthly) => setInput({ ...input, monthly })}
-            />
-            <NumberField
-              label="Rendite Sparplan"
-              value={input.planRate}
-              suggestion={data.planRateSuggestion ?? 5}
-              suffix="%"
-              onChange={(planRate) => setInput({ ...input, planRate })}
-            />
-          </div>
-        </div>
+          </section>
+        </>
       )}
     </section>
   )
@@ -171,25 +295,26 @@ export function ForecastPage() {
 
 function ForecastChart({ data }: { data: ProjectionData }) {
   const max = data.years.length - 1
+  const points = data.years.map((y) => ({ year: y.year, paid: y.paid, growth: y.total - y.paid, total: y.total }))
   const lines = [
     data.wish !== null ? { y: data.wish, label: 'Wunschvermögen' } : null,
-    data.needed !== null ? { y: data.needed, label: 'nötiges Vermögen' } : null,
+    data.needed !== null ? { y: data.needed, label: 'nötig für den Ertrag' } : null,
   ].filter((l): l is { y: number; label: string } => l !== null && l.y <= Math.max(...data.years.map((y) => y.total)) * 1.5)
   return (
     <div className="chart" role="img" aria-label="Prognose des Vermögens">
-      <ResponsiveContainer width="100%" height={280}>
-        <AreaChart data={data.years} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+      <ResponsiveContainer width="100%" height={300}>
+        <AreaChart data={points} margin={{ top: 8, right: 24, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="year" fontSize={12} tickFormatter={(y: number) => `${y} J`} interval={max > 20 ? 9 : 4} />
+          <XAxis dataKey="year" fontSize={12} tickFormatter={(y: number) => String(NOW + y)} interval={max > 20 ? 9 : max > 8 ? 4 : 0} />
           <YAxis
-            {...valueAxis([...data.years.map((y) => y.total), ...lines.map((l) => l.y)])}
+            {...valueAxis([...points.map((p) => p.total), ...lines.map((l) => l.y)])}
             tickFormatter={formatWholeNumber}
             fontSize={12}
             width={72}
           />
-          <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => `nach ${label} Jahren`} />
-          <Area dataKey="wealth" name="Vermögen" stackId="v" stroke="var(--plan-budget)" fill="var(--plan-budget)" fillOpacity={0.25} isAnimationActive={false} />
-          <Area dataKey="plan" name="Sparplan" stackId="v" stroke="var(--saving)" fill="var(--saving)" fillOpacity={0.25} isAnimationActive={false} />
+          <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} labelFormatter={(label) => String(NOW + Number(label))} />
+          <Area dataKey="paid" name="eingezahlt" stackId="v" stroke="var(--line-strong)" fill="var(--surface-3)" fillOpacity={0.9} isAnimationActive={false} />
+          <Area dataKey="growth" name="Wertentwicklung" stackId="v" stroke="var(--saving)" fill="var(--saving)" fillOpacity={0.3} isAnimationActive={false} />
           {lines.map((l) => (
             <ReferenceLine
               key={l.label}
@@ -197,36 +322,15 @@ function ForecastChart({ data }: { data: ProjectionData }) {
               ifOverflow="extendDomain"
               stroke="var(--muted)"
               strokeDasharray="4 4"
-              label={{ value: l.label, position: 'insideTopLeft', fontSize: 11, fill: 'var(--muted)' }}
+              label={{ value: l.label, position: 'insideTopLeft', fontSize: 11 }}
             />
           ))}
         </AreaChart>
       </ResponsiveContainer>
-    </div>
-  )
-}
-
-function Goals({ data, input, onChange }: { data: ProjectionData; input: ProjectionInput; onChange: (input: ProjectionInput) => void }) {
-  return (
-    <div className="forecast-goals">
-      <NumberField label="Wunschvermögen" value={input.wish} suggestion={null} suffix="€" onChange={(wish) => onChange({ ...input, wish })} />
-      {data.wish !== null && (
-        <p className="cell-note">{data.wishYear !== null ? `erreicht in ${data.wishYear} Jahren` : 'nicht erreicht'}</p>
-      )}
-      <NumberField
-        label="Ertrag im Monat"
-        value={input.incomePerMonth}
-        suggestion={null}
-        suffix="€"
-        onChange={(incomePerMonth) => onChange({ ...input, incomePerMonth })}
-      />
-      {data.incomePerMonth !== null && (
-        <p className="cell-note">
-          {data.needed === null
-            ? 'Ohne Rendite nicht erreichbar'
-            : `nötig ${formatEuro(data.needed)} · ${data.neededYear !== null ? `erreicht in ${data.neededYear} Jahren` : 'nicht erreicht'}`}
-        </p>
-      )}
+      <div className="w-legend">
+        <span style={{ '--k': 'var(--line-strong)' } as CSSProperties}>eingezahlt</span>
+        <span style={{ '--k': 'var(--saving)' } as CSSProperties}>Wertentwicklung</span>
+      </div>
     </div>
   )
 }

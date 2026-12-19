@@ -1,6 +1,7 @@
 import { useDashboard } from '../api/dashboard'
-import { useWealth } from '../api/wealth'
-import { currentMonth, formatEuro, formatMonthName } from '../format'
+import { Area, AreaChart, ResponsiveContainer, YAxis } from 'recharts'
+import { useWealth, useWealthHistory } from '../api/wealth'
+import { currentMonth, formatEuro, formatMonthName, formatSigned } from '../format'
 import { ROUTES } from '../router'
 import { PageHeader } from '../components/ui/PageHeader'
 import { ProgressBar } from '../components/ui/ProgressBar'
@@ -11,6 +12,7 @@ export function HomePage() {
   const month = currentMonth()
   const dashboard = useDashboard(month)
   const wealth = useWealth()
+  const history = useWealthHistory('YTD', true).data
   const data = dashboard.data
   const expenses = data?.expenses
   const share = expenses && expenses.target > 0 ? expenses.actual / expenses.target : 0
@@ -50,6 +52,22 @@ export function HomePage() {
             <>
               <span className="hint">Nettovermögen heute</span>
               <span className="home-big">{formatEuro(wealth.data.netWorth)}</span>
+              {history && history.points.length > 1 && (
+                <>
+                  <div className="home-spark" aria-hidden="true">
+                    <ResponsiveContainer width="100%" height={48}>
+                      <AreaChart data={history.points} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+                        <YAxis hide domain={['auto', 'auto']} />
+                        <Area dataKey="value" stroke="var(--saving)" fill="var(--saving)" fillOpacity={0.15} strokeWidth={2} isAnimationActive={false} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <span className="hint">
+                    Wertentwicklung seit Jahresbeginn{' '}
+                    <strong className={history.performance < 0 ? 'neg' : 'pos'}>{formatSigned(history.performance)}</strong>
+                  </span>
+                </>
+              )}
             </>
           ) : (
             <Loading text="Lade Vermögen …" />

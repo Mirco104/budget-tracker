@@ -455,6 +455,8 @@ export interface BankAccountInput {
   iban?: string | null
   /** 27f3: Alltag without it */
   role?: AccountRole
+  /** Decision 126: optional, e.g. for a new depot */
+  bank?: string | null
 }
 
 /** defaultAccount true makes this the default account; the previous one becomes a normal account. */
@@ -480,6 +482,8 @@ export interface ProblemDetail {
   errors?: FieldError[]
   /** US45: "confirm-required" when a session from the device token must confirm first */
   code?: string
+  /** Decision 127: on a 409 the id of what is already there, e.g. the asset with the same ISIN */
+  existingId?: number
 }
 
 /** US45: a device that stays signed in; instants are ISO strings. current is this device. */

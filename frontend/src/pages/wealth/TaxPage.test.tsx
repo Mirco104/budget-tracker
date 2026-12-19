@@ -31,10 +31,12 @@ describe('TaxPage', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('Bank A')).toBeInTheDocument()
-    expect(screen.getByText('Die Aufträge sind höher als der Pauschbetrag.')).toBeInTheDocument()
+    expect((await screen.findAllByText('Bank A')).length).toBeGreaterThan(0)
+    expect(screen.getByText('Die Aufträge sind höher als der Sparerpauschbetrag.')).toBeInTheDocument()
+    expect(screen.getByText(/laut Broker, 30\.11\.2026/)).toBeInTheDocument()
     expect(screen.getByText('Genutzt ist höher als der Auftrag.')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Auftrag Bank B'), { target: { value: '600' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Wert aus Broker' }))
+    fireEvent.change(screen.getByLabelText('Auftrag'), { target: { value: '600' } })
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(fetchMock.mock.calls.some((c) => (c as unknown as [string, RequestInit])[1]?.method === 'PUT')).toBe(true))

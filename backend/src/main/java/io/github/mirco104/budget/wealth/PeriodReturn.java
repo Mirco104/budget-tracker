@@ -35,8 +35,10 @@ public record PeriodReturn(BigDecimal performance, BigDecimal returnRate, BigDec
         long months = ChronoUnit.MONTHS.between(from, to);
         BigDecimal perYear = null;
         if (months >= 12) {
-            double yearly = Math.pow(1 + rate.doubleValue(), 12.0 / months) - 1;
-            perYear = percent(new BigDecimal(yearly, MC));
+            BigDecimal exponent = BigDecimal.valueOf(12).divide(BigDecimal.valueOf(months), MC);
+            BigDecimal growth = BigDecimal.ONE.add(rate);
+            perYear = growth.signum() <= 0 ? null
+                    : percent(DecimalPower.pow(growth, exponent).subtract(BigDecimal.ONE));
         }
         return new PeriodReturn(performance, percent(rate), perYear);
     }
