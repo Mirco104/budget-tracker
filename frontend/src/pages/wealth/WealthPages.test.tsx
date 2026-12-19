@@ -77,8 +77,13 @@ function renderWith(ui: React.ReactElement) {
     if (url === '/api/assets' && method === 'POST') {
       return Promise.resolve(new Response(JSON.stringify({ position: etf, prices: [], trades: [] }), { status: 201 }))
     }
+    if (url.startsWith('/api/identifiers/lookup') && url !== '/api/identifiers/lookup?code=A0RPWH') {
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
     const body = url === '/api/quote-sources'
       ? quoteSources
+      : url.startsWith('/api/identifiers/lookup')
+        ? { name: 'ANLAGE A', assetClass: 'STOCK', ticker: 'AAA' }
       : url.startsWith('/api/quotes/search')
         ? [{ key: 'FAKE:coin-a', name: 'Coin A', symbol: 'COINA', price: 50 }]
         : url.startsWith('/api/quotes/lookup')
@@ -213,7 +218,7 @@ describe('DepotsPage', () => {
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Aktuell ist für ETF kein Abruf von Kursen möglich.')
     expect(within(dialog).getByRole('button', { name: 'Von Hand' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(dialog).queryByText(/Hast du davon schon Anteile/)).not.toBeInTheDocument()
-    fireEvent.change(within(dialog).getByLabelText('ISIN oder Symbol (optional)'), { target: { value: 'IE00B4L5Y983' } })
+    fireEvent.change(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'IE00B4L5Y983' } })
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Welt-ETF' } })
     fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '12,5' } })
     fireEvent.change(within(dialog).getByLabelText('Ø Kaufkurs'), { target: { value: '81,71' } })
@@ -224,6 +229,37 @@ describe('DepotsPage', () => {
       isin: 'IE00B4L5Y983', symbol: null, assetClass: 'ETF', sri: 4, sriSource: 'KID', priceMode: 'MANUAL',
       sourceKey: null, depotAccountId: 3, openingUnits: 12.5, openingPrice: 81.71,
     })
+  })
+
+  it('proposes name and class for a WKN and saves the ticker instead of it', async () => {
+    const fetchMock = renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'a0rpwh' } })
+    // Decision 129: OpenFIGI proposes the name and the class; the price mode stays by hand
+    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
+    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('STOCK')
+    expect(within(dialog).getByRole('button', { name: 'Von Hand' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '2' } })
+    fireEvent.change(within(dialog).getByLabelText('Ø Kaufkurs'), { target: { value: '50' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bestand eintragen' }))
+
+    await waitFor(() => expect(postedAsset(fetchMock)).not.toBeNull())
+    expect(postedAsset(fetchMock)).toMatchObject({ name: 'ANLAGE A', isin: null, symbol: 'AAA', assetClass: 'STOCK' })
+  })
+
+  it('keeps what the user entered when a proposal comes', async () => {
+    const fetchMock = renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('Klasse'), { target: { value: 'FUND' } })
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Mein Fonds' } })
+    fireEvent.change(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/identifiers/lookup?code=A0RPWH')).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Mein Fonds')
+    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('FUND')
   })
 
   it('needs the average price of a holding', async () => {

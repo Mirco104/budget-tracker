@@ -1,16 +1,17 @@
-import { useState } from 'react'
-import { useQuoteLookup, useQuoteSearch, useQuoteSources, type AssetClass, type PriceMode, type QuoteHit } from '../../api/wealth'
+import { useEffect, useState } from 'react'
+import { useIdentifierLookup, useQuoteLookup, useQuoteSearch, useQuoteSources, type AssetClass, type PriceMode, type QuoteHit } from '../../api/wealth'
 import { formatDate, todayIso } from '../../format'
 import { useDebounced } from '../../useDebounced'
 import { Segmented } from '../ui/Segmented'
-import { canFetch, type AssetDraft } from './assetDraft'
+import { canFetch, identifierCode, type AssetDraft } from './assetDraft'
 import { ASSET_CLASSES, assetClassLabel, formatPrice } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
 import { SriPicker } from './SriPicker'
 
 /**
- * Decision 126: class, "Kurse: Von Hand | Automatisch" and, by that choice, ISIN or symbol (optional) or the search in
- * the quote source with the confirmation of today's price; then name and SRI.
+ * Decision 126: class, "Kurse: Von Hand | Automatisch" and, by that choice, ISIN, WKN or symbol (optional) or the
+ * search in the quote source with the confirmation of today's price; then name and SRI. Decision 129: for an ISIN or
+ * WKN by hand OpenFIGI proposes the name and, unless the user chose one, the class.
  */
 export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: (draft: AssetDraft) => void }) {
   const sources = useQuoteSources().data
@@ -22,9 +23,27 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
     onChange({ ...draft, ...patch })
   }
 
+  const typed = useDebounced(draft.code, 400)
+  const lookupCode = !automatic && !crypto ? identifierCode(typed) : null
+  const proposal = useIdentifierLookup(lookupCode)
+  useEffect(() => {
+    if (lookupCode === null || !proposal.isSuccess || draft.proposal?.code === lookupCode) {
+      return
+    }
+    const found = proposal.data
+    onChange({
+      ...draft,
+      proposal: { code: lookupCode, ticker: found?.ticker ?? null },
+      // never overwrites what the user entered; the price mode stays "Von Hand"
+      name: draft.name.trim() === '' && found ? found.name : draft.name,
+      assetClass: !draft.classChosen && found?.assetClass ? found.assetClass : draft.assetClass,
+    })
+  }, [lookupCode, proposal.isSuccess, proposal.data, draft, onChange])
+
   function chooseClass(next: AssetClass) {
     set({
       assetClass: next,
+      classChosen: true,
       // F3: without a key information document the user chooses the SRI, suggestion 7
       sri: next === 'CRYPTO' ? 7 : draft.sri,
       mode: canFetch(sources, next) ? 'AUTO' : 'MANUAL',
@@ -56,7 +75,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
       />
       {!automatic ? (
         <label className="field">
-          ISIN oder Symbol (optional)
+          ISIN, WKN oder Symbol (optional)
           <input
             value={draft.code}
             maxLength={20}

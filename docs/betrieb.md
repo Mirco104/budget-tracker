@@ -72,6 +72,8 @@ Kurse kommen nur aus **sicher kostenlosen** Quellen (Spezifikation 28.5, F2); je
   - Endet die Nutzung, verlangt CoinGecko das Löschen der Daten: Schalter aus und `delete from quotes where source_key like 'COINGECKO:%';` (automatische Anlagen danach auf *Von Hand* stellen).
 - Für ETFs und Aktien nach ISIN ist noch keine kostenlose, erlaubte Quelle eingebaut (K6).
 
+**Name und Klasse aus ISIN oder WKN** (Entscheidung 129): OpenFIGI (Bloomberg) liefert zu einer ISIN oder WKN Name, Art und Börsenkürzel, keine Kurse. Ab Werk an, ohne Schlüssel; ausschalten mit `IDENTIFIERS_OPENFIGI_ENABLED=false`. Gesendet wird nur die Kennung, eine Abfrage je eingegebener ISIN oder WKN (nach einer Tipp-Pause). Ohne Schlüssel erlaubt OpenFIGI 25 Abfragen pro Minute je IP; darüber (429) oder bei einem Fehler macht der Dialog nur keinen Vorschlag. Die Kennungen stehen laut Bedingungen (Public Domain Dedication) für jeden Zweck frei, auch kommerziell; eine Quellenangabe ist nicht verlangt, die App darf nur nicht so tun, als empfehle Bloomberg sie. Die Datenschutzseite nennt OpenFIGI.
+
 ## Version
 
 Die App hat eine Version nach SemVer mit Vorabkennung (Ticket #129, Entscheidung 69): `0.1.0-alpha` ist die erste. Solange nur der Bekanntenkreis testet, bleibt die Null vorne und die Kennung `-alpha`, später `-beta`; `1.0.0` erst für eine öffentliche Nutzung. Die Stufe steht neben dem Namen der App auf jeder Seite (Alpha, Beta), die Version in der Fußzeile (der Commit beim Darüberfahren); angemeldet liefert `/actuator/info` sie auch.

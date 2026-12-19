@@ -5,8 +5,12 @@ export interface AssetDraft {
   assetClass: AssetClass
   mode: PriceMode
   name: string
-  /** ISIN or symbol by hand, optional. */
+  /** ISIN, WKN or symbol by hand, optional. */
   code: string
+  /** Decision 129: whether the user chose the class; a proposal from OpenFIGI changes it only when not. */
+  classChosen: boolean
+  /** Decision 129: the code the proposal from OpenFIGI was applied for, with its ticker. */
+  proposal: { code: string; ticker: string | null } | null
   sri: number
   /** The search words for automatic prices and the hit chosen from the list. */
   query: string
@@ -14,6 +18,14 @@ export interface AssetDraft {
 }
 
 const ISIN = /^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/
+/** Six letters or digits with at least one digit; six letters alone are a symbol. */
+const WKN = /^(?=.*[0-9])[A-Za-z0-9]{6}$/
+
+/** Decision 129: the code in capitals when it looks like an ISIN or WKN (the backend checks the ISIN), else null. */
+export function identifierCode(value: string): string | null {
+  const code = value.trim()
+  return ISIN.test(code) || WKN.test(code) ? code.toUpperCase() : null
+}
 
 /** Whether a quote source that is on knows the class (section 28.5). */
 export function canFetch(sources: QuoteSources | undefined, assetClass: AssetClass): boolean {
@@ -26,6 +38,8 @@ export function newDraft(sources: QuoteSources | undefined): AssetDraft {
     mode: canFetch(sources, 'ETF') ? 'AUTO' : 'MANUAL',
     name: '',
     code: '',
+    classChosen: false,
+    proposal: null,
     sri: 4,
     query: '',
     hit: null,
@@ -51,10 +65,13 @@ export function draftFields(draft: AssetDraft): {
 } {
   const automatic = draft.mode === 'AUTO'
   const code = splitCode(draft.code)
+  // Decision 129: a WKN is not stored; with a proposal its ticker is the symbol
+  const wkn = identifierCode(draft.code)
+  const ticker = wkn !== null && code.isin === null && draft.proposal?.code === wkn ? draft.proposal.ticker : null
   return {
     name: draft.name.trim(),
     isin: automatic ? null : code.isin,
-    symbol: automatic ? (draft.hit?.symbol ?? null) : code.symbol,
+    symbol: automatic ? (draft.hit?.symbol ?? null) : (ticker ?? code.symbol),
     assetClass: draft.assetClass,
     sri: draft.sri,
     // F3: without a key information document (e.g. crypto) the user chose the SRI
