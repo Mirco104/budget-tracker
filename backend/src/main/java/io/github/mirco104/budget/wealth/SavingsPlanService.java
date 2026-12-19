@@ -231,6 +231,7 @@ public class SavingsPlanService {
                 }
                 Asset asset = assetRepository.findByIdAndOwner(share.assetId(), owner).orElseThrow();
                 BigDecimal price = share.amount().divide(u, 6, RoundingMode.HALF_UP);
+                // R69: the budget moves the money to the depot account; the buys pay from the depot cash (neutral)
                 tradeService.create(new TradeRequest(asset.getId(), Holdings.TradeKind.BUY, run.date().isAfter(today) ? today : run.date(),
                         u, price, BigDecimal.ZERO, asset.getDepot().getId(), null));
             }

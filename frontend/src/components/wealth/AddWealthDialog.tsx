@@ -1,35 +1,33 @@
 import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../../api/bankAccounts'
 import { errorText } from '../../api/client'
-import { useCreateAsset, useCreateWealthItem, useWealth, type AssetClass, type WealthItemClass } from '../../api/wealth'
-import { parseAmountInput } from '../../format'
-import { ROUTES } from '../../router'
+import { useCreateAsset, useCreateWealthItem, useQuoteLookup, useQuoteSources, useWealth, type WealthItemClass } from '../../api/wealth'
+import { parseAmountInput, todayIso } from '../../format'
+import { AccountDialog } from '../AccountDialog'
 import { Dialog } from '../ui/Dialog'
 import { Segmented } from '../ui/Segmented'
-import { ASSET_CLASSES, DEBT_CLASSES, parseDecimal, REAL_CLASSES } from './labels'
-import { SriPicker } from './SriPicker'
-import { TradeDialog } from './TradeDialog'
+import { draftError, draftFields, newDraft, type AssetDraft } from './assetDraft'
+import { AssetFields } from './AssetFields'
+import { DEBT_CLASSES, parseDecimal, REAL_CLASSES } from './labels'
 
-type Tab = 'asset' | 'real' | 'debt'
+type Tab = 'holding' | 'real' | 'debt'
 
 const TABS: { value: Tab; label: string }[] = [
-  { value: 'asset', label: 'Anlage' },
+  { value: 'holding', label: 'Bestand' },
   { value: 'real', label: 'Sachwert' },
   { value: 'debt', label: 'Schuld' },
 ]
 
-/** Section 28: "Was möchtest du hinzufügen?" an asset in a depot (R56, R57), a real asset or a debt (R68). */
-export function AddWealthDialog({ onClose, initial = 'asset' }: { onClose: () => void; initial?: Tab }) {
+/**
+ * Decision 126: "Bestehende Vermögenswerte": units already in a depot (Bestand, R57), a real asset or a debt (R68). A new
+ * asset for a purchase comes from "Kauf oder Verkauf".
+ */
+export function AddWealthDialog({ onClose, initial = 'holding' }: { onClose: () => void; initial?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial)
-  // "Nein, ich kaufe jetzt": the new asset goes on to "Kauf oder Verkauf"
-  const [buying, setBuying] = useState<number | null>(null)
-  if (buying !== null) {
-    return <TradeDialog assetId={buying} onClose={onClose} />
-  }
   return (
-    <Dialog title="Was möchtest du hinzufügen?" onClose={onClose}>
+    <Dialog title="Bestehende Vermögenswerte" onClose={onClose}>
       <Segmented label="Art" className="wealth-add-tabs" options={TABS} value={tab} onChange={setTab} />
-      {tab === 'asset' ? <AssetForm onClose={onClose} onBuy={setBuying} /> : <ItemForm key={tab} kind={tab} onClose={onClose} />}
+      {tab === 'holding' ? <HoldingForm onClose={onClose} /> : <ItemForm key={tab} kind={tab} onClose={onClose} />}
     </Dialog>
   )
 }
@@ -42,7 +40,7 @@ function Actions({ busy, label, onClose }: { busy: boolean; label: string; onClo
         <button type="button" onClick={onClose}>
           Abbrechen
         </button>
-        <button type="submit" disabled={busy}>
+        <button type="submit" className="primary" disabled={busy}>
           {label}
         </button>
       </div>
@@ -50,70 +48,66 @@ function Actions({ busy, label, onClose }: { busy: boolean; label: string; onClo
   )
 }
 
-function AssetForm({ onClose, onBuy }: { onClose: () => void; onBuy: (id: number) => void }) {
+/** Decision 126: without a depot the account window opens with the Kontoart Depot, in place. */
+export function NoDepot() {
+  const [creating, setCreating] = useState(false)
+  return (
+    <div className="card empty wealth-no-depot">
+      <p>Noch kein Depot.</p>
+      <button type="button" className="primary" onClick={() => setCreating(true)}>
+        + Depot anlegen
+      </button>
+      {creating && <AccountDialog account={null} initialRole="DEPOT" onClose={() => setCreating(false)} />}
+    </div>
+  )
+}
+
+/** R57, decision 126: units and average price of an asset already in a depot, without money and without a purchase. */
+function HoldingForm({ onClose }: { onClose: () => void }) {
   const depots = (useBankAccounts().data ?? []).filter((a) => a.role === 'DEPOT' && !a.archived)
+  const sources = useQuoteSources().data
   const create = useCreateAsset()
-  const [code, setCode] = useState('')
-  const [name, setName] = useState('')
-  const [assetClass, setAssetClass] = useState<AssetClass>('ETF')
-  const [sri, setSri] = useState(4)
+  const [draft, setDraft] = useState<AssetDraft>(() => newDraft(sources))
   const [depotId, setDepotId] = useState('')
-  const [held, setHeld] = useState<'yes' | 'no'>('yes')
   const [units, setUnits] = useState('')
   const [average, setAverage] = useState('')
+  const [date, setDate] = useState(todayIso())
   const [price, setPrice] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const crypto = assetClass === 'CRYPTO'
+  const found = useQuoteLookup(draft.mode === 'AUTO' ? (draft.hit?.key ?? null) : null).isSuccess
   const depot = depotId !== '' ? depotId : depots.length > 0 ? String(depots[0].id) : ''
-
-  function chooseClass(next: AssetClass) {
-    setAssetClass(next)
-    // F3: without a key information document the user chooses the SRI, suggestion 7
-    if (next === 'CRYPTO') {
-      setSri(7)
-    }
-  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
-    if (name.trim() === '' || code.trim() === '') {
-      setError(crypto ? 'Bitte Name und Symbol eintragen.' : 'Bitte Name und ISIN eintragen.')
+    const missing = draftError(draft, found)
+    if (missing) {
+      setError(missing)
       return
     }
-    if (depot === '') {
-      setError('Bitte zuerst ein Depot anlegen.')
-      return
-    }
-    const openingUnits = held === 'yes' ? parseDecimal(units) : null
-    if (held === 'yes' && openingUnits === null) {
+    const openingUnits = parseDecimal(units)
+    if (openingUnits === null || openingUnits <= 0) {
       setError('Bitte die Stück eintragen, z. B. 12,5.')
       return
     }
-    const openingPrice = average.trim() === '' ? null : parseDecimal(average)
+    const openingPrice = parseDecimal(average)
     const todayPrice = price.trim() === '' ? null : parseDecimal(price)
-    if ((average.trim() !== '' && openingPrice === null) || (price.trim() !== '' && todayPrice === null)) {
-      setError('Bitte einen Kurs wie 81,71 eintragen.')
+    if (openingPrice === null || (price.trim() !== '' && todayPrice === null)) {
+      setError('Bitte den Ø Kaufkurs eintragen, z. B. 81,71.')
       return
     }
     setBusy(true)
     create
       .mutateAsync({
-        name: name.trim(),
-        isin: crypto ? null : code.trim(),
-        symbol: crypto ? code.trim() : null,
-        assetClass,
-        sri,
-        sriSource: crypto ? 'OWN' : 'KID',
-        priceMode: 'MANUAL',
+        ...draftFields(draft),
         depotAccountId: Number(depot),
         openingUnits,
         openingPrice,
-        openingDate: null,
-        price: todayPrice,
+        openingDate: date,
+        price: draft.mode === 'MANUAL' ? todayPrice : null,
       })
-      .then((created) => (held === 'no' ? onBuy(created.position.id) : onClose()))
+      .then(onClose)
       .catch((e: unknown) => {
         setError(errorText(e, 'Speichern fehlgeschlagen.'))
         setBusy(false)
@@ -121,47 +115,12 @@ function AssetForm({ onClose, onBuy }: { onClose: () => void; onBuy: (id: number
   }
 
   if (depots.length === 0) {
-    return (
-      <div className="card empty wealth-no-depot">
-        <p>Noch kein Depot.</p>
-        <a href={ROUTES.accounts} onClick={onClose}>
-          + Depot anlegen →
-        </a>
-      </div>
-    )
+    return <NoDepot />
   }
 
   return (
     <form className="booking-form" noValidate onSubmit={handleSubmit}>
-      <label className="field">
-        Klasse
-        <select value={assetClass} onChange={(e) => chooseClass(e.target.value as AssetClass)}>
-          {ASSET_CLASSES.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="field-row">
-        <label className="field">
-          {crypto ? 'Symbol' : 'ISIN'}
-          <input
-            value={code}
-            maxLength={crypto ? 20 : 12}
-            placeholder={crypto ? 'BTC' : 'IE00B4L5Y983'}
-            onChange={(e) => setCode(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          Name
-          <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-        </label>
-      </div>
-      <div className="field">
-        <span>Risikoklasse (SRI){crypto ? ' · selbst gewählt' : ''}</span>
-        <SriPicker value={sri} onChange={setSri} />
-      </div>
+      <AssetFields draft={draft} onChange={setDraft} />
       <label className="field">
         In Depot
         <select value={depot} onChange={(e) => setDepotId(e.target.value)}>
@@ -172,40 +131,38 @@ function AssetForm({ onClose, onBuy }: { onClose: () => void; onBuy: (id: number
           ))}
         </select>
       </label>
-      <div className="field">
-        <span>Hast du davon schon Anteile?</span>
-        <Segmented
-          label="Hast du davon schon Anteile?"
-          options={[
-            { value: 'yes', label: 'Ja, schon im Depot' },
-            { value: 'no', label: 'Nein, ich kaufe jetzt' },
-          ]}
-          value={held}
-          onChange={setHeld}
-        />
+      <div className="field-row three">
+        <label className="field">
+          Stück
+          <input inputMode="decimal" placeholder="z. B. 12,5" value={units} onChange={(e) => setUnits(e.target.value)} />
+        </label>
+        <label className="field">
+          Ø Kaufkurs
+          <span className="unit-input">
+            <input inputMode="decimal" aria-label="Ø Kaufkurs" placeholder="z. B. 81,71" value={average} onChange={(e) => setAverage(e.target.value)} />
+            <span className="unit">€</span>
+          </span>
+        </label>
+        <label className="field">
+          Stand vom
+          <input type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
+        </label>
       </div>
-      {held === 'yes' && (
-        <div className="field-row">
-          <label className="field">
-            Stück heute
-            <input inputMode="decimal" placeholder="0" value={units} onChange={(e) => setUnits(e.target.value)} />
-          </label>
-          <label className="field">
-            Ø Kaufkurs
-            <input inputMode="decimal" placeholder="Kurs von heute" value={average} onChange={(e) => setAverage(e.target.value)} />
-          </label>
-        </div>
+      {draft.mode === 'MANUAL' && (
+        <label className="field">
+          Kurs heute (optional)
+          <span className="unit-input">
+            <input inputMode="decimal" aria-label="Kurs heute (optional)" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
+            <span className="unit">€</span>
+          </span>
+        </label>
       )}
-      <label className="field">
-        Kurs heute (optional)
-        <input inputMode="decimal" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
-      </label>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      <Actions busy={busy} label="Anlage anlegen" onClose={onClose} />
+      <Actions busy={busy} label="Bestand eintragen" onClose={onClose} />
     </form>
   )
 }

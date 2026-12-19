@@ -28,6 +28,7 @@ import { DepotsPage } from './pages/wealth/DepotsPage'
 import { useImportOpen } from './importSession'
 import { ImportPage } from './pages/ImportPage'
 import { hiddenPages } from './stages'
+import { QuoteAttribution } from './components/wealth/QuoteAttribution'
 import { Loading, LoadingBar } from './components/ui/Loading'
 
 // Loaded when the tab is first opened: the page brings Recharts, which would otherwise double the initial bundle
@@ -147,7 +148,7 @@ function Brand({ href }: { href?: string }) {
 
 // Static pages in public/, reachable with and without sign-in (section 15); ticket #129: the version, the commit on hover;
 // ticket #159: a click on it shows the changes
-function LegalLinks() {
+function LegalLinks({ signedIn = false }: { signedIn?: boolean }) {
   const [changes, setChanges] = useState(false)
   return (
     <footer className="legal">
@@ -162,6 +163,8 @@ function LegalLinks() {
       >
         Version {APP_VERSION}
       </button>
+      {/* Section 28.5: the attribution of a quote source that is on, e.g. CoinGecko */}
+      {signedIn && <QuoteAttribution />}
       {changes && <ChangelogDialog onClose={() => setChanges(false)} />}
     </footer>
   )
@@ -265,7 +268,7 @@ function SignedIn({ me }: { me: Me }) {
             <SetupPage me={me} />
           </Suspense>
         )}
-        <LegalLinks />
+        <LegalLinks signedIn />
       </main>
     </>
   )

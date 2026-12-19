@@ -1,5 +1,5 @@
 import { useShowsCategories } from '../useShowsCategories'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../api/bankAccounts'
 import { ApiError } from '../api/client'
 import { useSavingGoals } from '../api/goals'
@@ -14,6 +14,7 @@ import { useTermMatch, useTerms, type TermProbe } from '../api/terms'
 import { CategoryIcon } from './ui/CategoryIcon'
 import { Dialog } from './ui/Dialog'
 import { AssetLink } from './wealth/AssetLink'
+import { useDebounced } from '../useDebounced'
 import { Segmented } from './ui/Segmented'
 
 // R47: what a booking is; the category says what it is for
@@ -72,16 +73,6 @@ interface Pot {
 
 function toAmountText(amount: number): string {
   return Math.abs(amount).toFixed(2).replace('.', ',')
-}
-
-/** The value after it has not changed for the delay, so typing does not send a request per key. */
-function useDebounced<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(timer)
-  }, [value, delay])
-  return debounced
 }
 
 /** The categories last used with the sign, newest first, without archived ones and transfers (display only). */

@@ -1,147 +1,252 @@
 import { useState, type FormEvent } from 'react'
 import { errorText } from '../../api/client'
-import { useSaveTax, useTax, type TaxBank, type TaxData } from '../../api/wealth'
+import { useSaveTax, useTax, type TaxBank, type TaxData, type TaxInput } from '../../api/wealth'
 import { parseDecimal } from '../../components/wealth/labels'
+import { seriesColor } from '../../components/wealth/wealthHelpers'
+import { Dialog } from '../../components/ui/Dialog'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
-import { formatAmount, formatDate, formatEuro } from '../../format'
+import { formatAmount, formatDate, formatEuro, todayIso } from '../../format'
 import { ROUTES } from '../../router'
 
 function text(value: number | null): string {
   return value === null ? '' : formatAmount(value)
 }
 
+/** The whole input of a year with one bank or the allowance changed; the backend stores all orders of a year at once. */
+function inputOf(data: TaxData, change: { allowance?: number; bank?: string; order?: Partial<TaxInput['orders'][number]> }): TaxInput {
+  return {
+    allowance: change.allowance ?? data.allowance,
+    orders: data.banks.map((b) => {
+      const order = { bank: b.bank, amount: b.order, brokerUsed: b.broker, brokerDate: b.brokerDate }
+      return b.bank === change.bank ? { ...order, ...change.order } : order
+    }),
+  }
+}
+
 /** Section 28, R67: allowance and exemption orders per bank with the estimate or the value from the broker. */
 export function TaxPage() {
   const [year, setYear] = useState(new Date().getFullYear())
   const tax = useTax(year)
+  const [allowance, setAllowance] = useState(false)
+  const [bank, setBank] = useState<TaxBank | null>(null)
+  const data = tax.data
 
   return (
     <section>
-      <PageHeader title="Steuern">
-        <div className="segmented" role="group" aria-label="Jahr">
-          <button type="button" aria-label="Voriges Jahr" onClick={() => setYear(year - 1)}>
-            ‹
-          </button>
-          <button type="button" aria-pressed="true">
-            {year}
-          </button>
-          <button type="button" aria-label="Nächstes Jahr" onClick={() => setYear(year + 1)}>
-            ›
-          </button>
+      <PageHeader title={`Steuern ${year}`}>
+        <div className="w-head-actions">
+          {data && (
+            <span className="hint">
+              Sparerpauschbetrag {formatEuro(data.allowance)} ·{' '}
+              <button type="button" className="link-button" onClick={() => setAllowance(true)}>
+                ändern
+              </button>
+            </span>
+          )}
+          <div className="segmented" role="group" aria-label="Jahr">
+            <button type="button" aria-label="Voriges Jahr" onClick={() => setYear(year - 1)}>
+              ‹
+            </button>
+            <button type="button" aria-pressed="true">
+              {year}
+            </button>
+            <button type="button" aria-label="Nächstes Jahr" onClick={() => setYear(year + 1)}>
+              ›
+            </button>
+          </div>
         </div>
       </PageHeader>
       {tax.isPending && <Loading text="Lade Freistellungsaufträge …" />}
       {tax.error && <p className="error">{errorText(tax.error, 'Die Freistellungsaufträge konnten nicht geladen werden.')}</p>}
-      {tax.data && <TaxForm key={`${year}-${JSON.stringify(tax.data)}`} year={year} data={tax.data} />}
+      {data && <Orders data={data} onBank={setBank} />}
+      {data && allowance && <AllowanceDialog year={year} data={data} onClose={() => setAllowance(false)} />}
+      {data && bank && <BankDialog year={year} data={data} bank={bank} onClose={() => setBank(null)} />}
     </section>
   )
 }
 
-function TaxForm({ year, data }: { year: number; data: TaxData }) {
-  const save = useSaveTax(year)
-  const [allowance, setAllowance] = useState(text(data.allowance))
-  const [rows, setRows] = useState(() =>
-    data.banks.map((b) => ({ bank: b.bank, amount: text(b.order), broker: text(b.broker), date: b.brokerDate ?? '' })),
+function Orders({ data, onBank }: { data: TaxData; onBank: (bank: TaxBank) => void }) {
+  const free = data.allowance - data.orders
+  const parts = data.banks.filter((b) => (b.order ?? 0) > 0)
+  return (
+    <>
+      <section className="card">
+        <div className="w-row">
+          <h2>Freistellungsaufträge</h2>
+          <span className={data.aboveAllowance ? 'neg' : 'hint'}>
+            Verteilt {formatEuro(data.orders)} von {formatEuro(data.allowance)}
+            {free > 0 ? ` · noch ${formatEuro(free)} frei` : free < 0 ? ` · ${formatEuro(-free)} zu viel` : ''}
+          </span>
+        </div>
+        <div className="w-stackbar" role="img" aria-label="Verteilung des Sparerpauschbetrags">
+          {parts.map((b, i) => (
+            <span key={b.bank} style={{ flex: b.order ?? 0, background: seriesColor(i), color: '#fff' }} title={`${b.bank} · ${formatEuro(b.order ?? 0)}`}>
+              {b.bank}
+            </span>
+          ))}
+          {free > 0 && (
+            <span style={{ flex: free, background: 'var(--surface-3)', color: 'var(--muted)' }}>frei</span>
+          )}
+        </div>
+        {data.banks.length === 0 ? (
+          <p className="hint">
+            Kein Spar- oder Depotkonto gehört zu einer Bank. <a href={ROUTES.accounts}>Konten →</a>
+          </p>
+        ) : (
+          <ul className="w-list" style={{ marginTop: 12 }}>
+            {data.banks.map((b) => {
+              const order = b.order ?? 0
+              const share = order > 0 ? Math.min(100, (b.used / order) * 100) : b.used > 0 ? 100 : 0
+              return (
+                <li key={b.bank}>
+                  <div className="w-item w-tax">
+                    <span className="main">
+                      <span className="t">
+                        {b.bank} <span className="hint">· Auftrag {formatEuro(order)}</span>
+                      </span>
+                      <span className={b.aboveOrder ? 'w-prog warn' : 'w-prog'}>
+                        <b style={{ width: `${share}%` }} />
+                      </span>
+                      <span className="m">
+                        {b.fromBroker && b.brokerDate ? (
+                          <>
+                            genutzt {formatEuro(b.used)} laut Broker, {formatDate(b.brokerDate)}
+                          </>
+                        ) : (
+                          <>
+                            genutzt ca. {formatEuro(b.used)} <span className="w-badge">geschätzt</span>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    <span className="r num">
+                      <span className="hint">Rest</span>
+                      <strong className={order - b.used < 0 ? 'neg' : undefined}>{formatEuro(order - b.used)}</strong>
+                    </span>
+                    <button type="button" className="mini" onClick={() => onBank(b)}>
+                      {b.fromBroker ? 'Wert ändern' : 'Wert aus Broker'}
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {data.aboveAllowance && <p className="warning">Die Aufträge sind höher als der Sparerpauschbetrag.</p>}
+        {data.banks.some((b) => b.aboveOrder) && <p className="warning">Genutzt ist höher als der Auftrag.</p>}
+        <p className="hint">Schätzung: Erträge und Verkaufsgewinne (Ø-Kosten), ohne Teilfreistellung und Vorabpauschale.</p>
+      </section>
+      <section className="card w-row">
+        <span>
+          <strong>Bank fehlt?</strong>
+          <br />
+          <span className="hint">
+            Ein Spar- oder Depotkonto muss zu einer Bank gehören, damit es angezeigt wird.
+          </span>
+        </span>
+        <a className="w-btn" href={ROUTES.accounts}>
+          Zu den Konten
+        </a>
+      </section>
+    </>
   )
+}
+
+function AllowanceDialog({ year, data, onClose }: { year: number; data: TaxData; onClose: () => void }) {
+  const save = useSaveTax(year)
+  const [value, setValue] = useState(text(data.allowance))
   const [error, setError] = useState<string | null>(null)
 
-  function change(index: number, field: 'amount' | 'broker' | 'date', value: string) {
-    setRows(rows.map((r, i) => (i === index ? { ...r, [field]: value } : r)))
-  }
-
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault()
-    const total = parseDecimal(allowance)
-    if (total === null) {
-      setError('Bitte den Pauschbetrag eintragen.')
+    const allowance = parseDecimal(value)
+    if (allowance === null) {
+      setError('Bitte den Betrag eintragen, z. B. 1.000 oder 2.000 bei Zusammenveranlagung.')
       return
     }
-    try {
-      await save.mutateAsync({
-        allowance: total,
-        orders: rows.map((r) => ({
-          bank: r.bank,
-          amount: parseDecimal(r.amount),
-          brokerUsed: parseDecimal(r.broker),
-          brokerDate: r.date === '' ? null : r.date,
-        })),
-      })
-      setError(null)
-    } catch (e) {
-      setError(errorText(e, 'Die Freistellungsaufträge konnten nicht gespeichert werden.'))
-    }
+    save
+      .mutateAsync(inputOf(data, { allowance }))
+      .then(onClose)
+      .catch((e: unknown) => setError(errorText(e, 'Speichern fehlgeschlagen.')))
   }
 
   return (
-    <form className="card tax" onSubmit={submit}>
-      <label className="forecast-field">
-        <span>Pauschbetrag {year}</span>
-        <span className="forecast-input">
-          <input inputMode="decimal" aria-label="Pauschbetrag" value={allowance} onChange={(e) => setAllowance(e.target.value)} />
-          <span className="cell-note">€</span>
-        </span>
-      </label>
-      {data.banks.length === 0 ? (
-        <p className="hint">
-          Noch keine Bank an einem Konto. <a href={ROUTES.accounts}>Konten →</a>
-        </p>
-      ) : (
-        <div className="table-scroll">
-          <table className="tax-table">
-            <thead>
-              <tr>
-                <th>Bank</th>
-                <th>Auftrag</th>
-                <th>Genutzt</th>
-                <th>Wert aus dem Broker</th>
-                <th>vom</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.banks.map((b: TaxBank, index) => (
-                <tr key={b.bank}>
-                  <td>{b.bank}</td>
-                  <td>
-                    <input inputMode="decimal" aria-label={`Auftrag ${b.bank}`} placeholder="0,00" value={rows[index].amount} onChange={(e) => change(index, 'amount', e.target.value)} />
-                  </td>
-                  <td className={b.aboveOrder ? 'number warning' : 'number'}>
-                    {formatEuro(b.used)}
-                    <span className="cell-note">{b.fromBroker && b.brokerDate ? ` Broker ${formatDate(b.brokerDate)}` : ' Schätzung'}</span>
-                  </td>
-                  <td>
-                    <input inputMode="decimal" aria-label={`Wert aus dem Broker ${b.bank}`} placeholder="–" value={rows[index].broker} onChange={(e) => change(index, 'broker', e.target.value)} />
-                  </td>
-                  <td>
-                    <input type="date" aria-label={`Datum ${b.bank}`} value={rows[index].date} onChange={(e) => change(index, 'date', e.target.value)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>Summe</td>
-                <td className={data.aboveAllowance ? 'number warning' : 'number'}>{formatEuro(data.orders)}</td>
-                <td colSpan={3} />
-              </tr>
-            </tfoot>
-          </table>
+    <Dialog title={`Sparerpauschbetrag ${year}`} onClose={onClose}>
+      <form className="booking-form" noValidate onSubmit={submit}>
+        <label className="field">
+          Betrag
+          <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <div className="dialog-actions">
+          <div />
+          <div className="dialog-buttons">
+            <button type="button" onClick={onClose}>
+              Abbrechen
+            </button>
+            <button type="submit" className="primary" disabled={save.isPending}>
+              Speichern
+            </button>
+          </div>
         </div>
-      )}
-      {data.aboveAllowance && <p className="warning">Die Aufträge sind höher als der Pauschbetrag.</p>}
-      {data.banks.some((b) => b.aboveOrder) && <p className="warning">Genutzt ist höher als der Auftrag.</p>}
-      {data.accountsWithoutBank && (
-        <p className="hint">
-          Ein Spar- oder Depotkonto hat noch keine Bank. <a href={ROUTES.accounts}>Konten →</a>
-        </p>
-      )}
-      <p className="cell-note">Schätzung: Erträge und Verkaufsgewinne (Ø-Kosten), ohne Teilfreistellung und Vorabpauschale.</p>
-      {error && <p className="error">{error}</p>}
-      <div className="form-buttons">
-        <button type="submit" className="primary" disabled={save.isPending}>
-          Speichern
-        </button>
-      </div>
-    </form>
+      </form>
+    </Dialog>
+  )
+}
+
+function BankDialog({ year, data, bank, onClose }: { year: number; data: TaxData; bank: TaxBank; onClose: () => void }) {
+  const save = useSaveTax(year)
+  const [used, setUsed] = useState(text(bank.broker))
+  const [date, setDate] = useState(bank.brokerDate ?? todayIso())
+  const [order, setOrder] = useState(text(bank.order))
+  const [error, setError] = useState<string | null>(null)
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const brokerUsed = used.trim() === '' ? null : parseDecimal(used)
+    const amount = order.trim() === '' ? null : parseDecimal(order)
+    if ((used.trim() !== '' && brokerUsed === null) || (order.trim() !== '' && amount === null)) {
+      setError('Bitte Beträge wie 120,50 eintragen.')
+      return
+    }
+    save
+      .mutateAsync(inputOf(data, { bank: bank.bank, order: { amount, brokerUsed, brokerDate: brokerUsed === null ? null : date } }))
+      .then(onClose)
+      .catch((e: unknown) => setError(errorText(e, 'Speichern fehlgeschlagen.')))
+  }
+
+  return (
+    <Dialog title={bank.bank} onClose={onClose}>
+      <form className="booking-form" noValidate onSubmit={submit}>
+        <span className="hint">Geschätzt {formatEuro(bank.estimate)}</span>
+        <div className="field-row">
+          <label className="field">
+            Genutzt laut Broker
+            <input inputMode="decimal" placeholder="leer = Schätzung" value={used} onChange={(e) => setUsed(e.target.value)} autoFocus />
+          </label>
+          <label className="field">
+            Stand
+            <input type="date" value={date} max={todayIso()} onChange={(e) => setDate(e.target.value)} />
+          </label>
+        </div>
+        <label className="field">
+          Auftrag
+          <input inputMode="decimal" placeholder="0,00" value={order} onChange={(e) => setOrder(e.target.value)} />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <div className="dialog-actions">
+          <div />
+          <div className="dialog-buttons">
+            <button type="button" onClick={onClose}>
+              Abbrechen
+            </button>
+            <button type="submit" className="primary" disabled={save.isPending}>
+              Speichern
+            </button>
+          </div>
+        </div>
+      </form>
+    </Dialog>
   )
 }

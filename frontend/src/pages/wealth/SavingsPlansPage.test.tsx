@@ -8,6 +8,7 @@ const plan = {
   name: 'Sparplan Welt',
   accountName: 'Girokonto',
   rate: 250,
+  monthly: 250,
   splitFrom: '2026-10',
   split: [{ assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }],
   open: 50,
@@ -41,18 +42,19 @@ describe('SavingsPlansPage', () => {
     renderPage()
 
     expect(await screen.findByText('Sparplan Welt')).toBeInTheDocument()
-    expect(screen.getByText('Welt-ETF')).toBeInTheDocument()
+    expect(screen.getAllByText('Welt-ETF').length).toBeGreaterThan(0)
     expect(screen.getByText('50,00 €')).toBeInTheDocument()
-    expect(screen.getByText('ausgeführt')).toBeInTheDocument()
+    expect(screen.getByText(/: ausgeführt$/)).toBeInTheDocument()
+    expect(screen.getByText('Sparplan Welt am 01.12.2026 ausgeführt?')).toBeInTheDocument()
   })
 
   it('confirms a run with the units of the statement', async () => {
     const fetchMock = renderPage()
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Ausgeführt?' }))
-    expect(screen.getByLabelText('Stück Welt-ETF')).toHaveAttribute('placeholder', 'ca. 2,04')
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestätigen' }))
+    expect(screen.getByLabelText('Stück Welt-ETF')).toHaveValue('2,04')
     fireEvent.change(screen.getByLabelText('Stück Welt-ETF'), { target: { value: '2,051' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Ausgeführt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Käufe anlegen' }))
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/savings-plans/k-1/runs')).toBe(true))
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/savings-plans/k-1/runs') as unknown as [string, RequestInit]

@@ -8,14 +8,15 @@ import java.util.List;
 /**
  * R66: an example forecast before tax, no advice. Wealth S and savings plan W are counted per month:
  * S = S × (1 + r)^(1/12), W = W × (1 + r_s)^(1/12) + rate, V = S + W. Without a return of the wealth (null) S stays
- * as it is. In today's money every value is divided by (1 + 2 %)^(months / 12). Rates in percent per year.
+ * as it is. In today's money every value is divided by (1 + 2 %)^(months / 12). Rates in percent per year. Paid in
+ * is the start plus every rate, each in the money of its month (section 28, Prognose).
  */
 public final class WealthProjection {
 
     public static final BigDecimal INFLATION = new BigDecimal("2");
     public static final int MAX_YEARS = 50;
 
-    public record Year(int year, BigDecimal wealth, BigDecimal plan, BigDecimal total) {
+    public record Year(int year, BigDecimal wealth, BigDecimal plan, BigDecimal total, BigDecimal paid) {
     }
 
     private WealthProjection() {
@@ -31,14 +32,16 @@ public final class WealthProjection {
         double w = 0;
         double rate = monthly.doubleValue();
         double deflator = 1;
+        double paid = s;
         List<Year> result = new ArrayList<>();
-        result.add(year(0, s, w, 1));
+        result.add(year(0, s, w, 1, paid));
         for (int month = 1; month <= count * 12; month++) {
             s = s * growS;
             w = w * growW + rate;
             deflator = deflator * inflation;
+            paid = paid + (todaysMoney ? rate / deflator : rate);
             if (month % 12 == 0) {
-                result.add(year(month / 12, s, w, todaysMoney ? deflator : 1));
+                result.add(year(month / 12, s, w, todaysMoney ? deflator : 1, paid));
             }
         }
         return result;
@@ -61,10 +64,10 @@ public final class WealthProjection {
         return percent == null ? 1 : Math.pow(1 + percent.doubleValue() / 100, 1.0 / 12);
     }
 
-    private static Year year(int year, double s, double w, double deflator) {
+    private static Year year(int year, double s, double w, double deflator, double paid) {
         BigDecimal wealth = money(s / deflator);
         BigDecimal plan = money(w / deflator);
-        return new Year(year, wealth, plan, wealth.add(plan));
+        return new Year(year, wealth, plan, wealth.add(plan), money(paid));
     }
 
     private static BigDecimal money(double value) {

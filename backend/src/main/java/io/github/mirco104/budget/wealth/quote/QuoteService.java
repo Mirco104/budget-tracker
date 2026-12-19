@@ -46,6 +46,93 @@ public class QuoteService {
                 .findFirst();
     }
 
+    /** Decision 126: today's price of a key, as shown before an automatic asset is saved. */
+    public record Found(String source, BigDecimal price, LocalDate date) {
+    }
+
+    /**
+     * Decision 126: hits of the sources that know the class, at most ten, with today's price from one request per
+     * source; the prices are stored, so the lookup of a chosen hit asks no more. A failing source is left out.
+     */
+    @Transactional
+    public List<QuoteHit> search(AssetClass assetClass, String query) {
+        String q = query == null ? "" : query.trim();
+        if (q.length() < 2) {
+            return List.of();
+        }
+        List<QuoteHit> hits = new java.util.ArrayList<>();
+        for (QuoteSource source : sources) {
+            if (!source.supports(assetClass)) {
+                continue;
+            }
+            try {
+                hits.addAll(withPrices(source, source.search(q).stream().limit(10 - hits.size()).toList()));
+            } catch (RuntimeException e) {
+                LOG.warn("Kursquelle {} nicht erreichbar: {}", source.name(), e.getMessage());
+            }
+            if (hits.size() == 10) {
+                break;
+            }
+        }
+        return hits;
+    }
+
+    /** Today's prices of the hits of one source, in one request; without them the hits stay without a price. */
+    private List<QuoteHit> withPrices(QuoteSource source, List<QuoteHit> hits) {
+        if (hits.isEmpty()) {
+            return hits;
+        }
+        Map<String, BigDecimal> prices;
+        try {
+            prices = source.latest(hits.stream().map(QuoteHit::key).collect(java.util.stream.Collectors.toSet()));
+        } catch (RuntimeException e) {
+            LOG.warn("Kursquelle {} nicht erreichbar: {}", source.name(), e.getMessage());
+            return hits;
+        }
+        store(prices, LocalDate.now(clock));
+        return hits.stream().map(h -> h.withPrice(prices.get(h.key()))).toList();
+    }
+
+    private void store(Map<String, BigDecimal> prices, LocalDate day) {
+        for (Map.Entry<String, BigDecimal> entry : prices.entrySet()) {
+            quoteRepository.findById(new Quote.Key(entry.getKey(), day)).ifPresentOrElse(
+                    q -> q.setPrice(entry.getValue()),
+                    () -> quoteRepository.save(new Quote(entry.getKey(), day, entry.getValue())));
+        }
+    }
+
+    /**
+     * Decision 126: today's price of a key; a price already fetched today is used again, otherwise the source is asked
+     * and the price is stored. Empty when no source has a price.
+     */
+    @Transactional
+    public Optional<Found> lookup(String key) {
+        if (key == null || key.isBlank()) {
+            return Optional.empty();
+        }
+        LocalDate today = LocalDate.now(clock);
+        Optional<Quote> cached = quoteRepository.findById(new Quote.Key(key, today));
+        if (cached.isPresent()) {
+            String name = sources.stream().filter(s -> s.owns(key)).map(QuoteSource::name).findFirst()
+                    .orElse(String.join(", ", names()));
+            return Optional.of(new Found(name, cached.get().getPrice(), today));
+        }
+        for (QuoteSource source : sources) {
+            BigDecimal price;
+            try {
+                price = source.latest(Set.of(key)).get(key);
+            } catch (RuntimeException e) {
+                LOG.warn("Kursquelle {} nicht erreichbar: {}", source.name(), e.getMessage());
+                continue;
+            }
+            if (price != null) {
+                quoteRepository.save(new Quote(key, today, price));
+                return Optional.of(new Found(source.name(), price, today));
+            }
+        }
+        return Optional.empty();
+    }
+
     /** Fetches today's prices of the keys and stores them; a failing source is logged and skipped. */
     @Transactional
     public int fetch(Set<String> keys) {
@@ -62,12 +149,8 @@ public class QuoteService {
                 LOG.warn("Kursquelle {} nicht erreichbar: {}", source.name(), e.getMessage());
                 continue;
             }
-            for (Map.Entry<String, BigDecimal> entry : prices.entrySet()) {
-                quoteRepository.findById(new Quote.Key(entry.getKey(), today)).ifPresentOrElse(
-                        q -> q.setPrice(entry.getValue()),
-                        () -> quoteRepository.save(new Quote(entry.getKey(), today, entry.getValue())));
-                stored++;
-            }
+            store(prices, today);
+            stored += prices.size();
         }
         return stored;
     }

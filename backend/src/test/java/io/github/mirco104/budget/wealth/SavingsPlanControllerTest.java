@@ -90,6 +90,10 @@ class SavingsPlanControllerTest {
                         .content("{\"month\": \"%s\", \"state\": \"DONE\", \"buys\": [{\"assetId\": %d, \"units\": 1.5}, {\"assetId\": %d, \"units\": 1}]}"
                                 .formatted(month.minusMonths(2), etf, bond)))
                 .andExpect(jsonPath("$[0].runs[2].state").value("DONE"));
+        // R69: the buys pay from the depot cash; the money came there by the transfer of the budget
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.depotList[0].cash").value(-200.0))
+                .andExpect(jsonPath("$.depotList[0].cost").value(350.0));
         mockMvc.perform(get("/api/assets/{id}", etf)).andExpect(jsonPath("$.position.units").value(2.5));
         mockMvc.perform(post("/api/savings-plans/{key}/runs", itemKey).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"month\": \"%s\", \"state\": \"SKIPPED\"}".formatted(month.minusMonths(1))))

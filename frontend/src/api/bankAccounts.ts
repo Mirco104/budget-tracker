@@ -28,7 +28,8 @@ function useInvalidateAfterAccountChange() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['bank-accounts', 'transactions', 'accounts', 'dashboard'].map((key) =>
+      // Section 28: a depot, its name or its role also shows in the wealth pages and on the assets
+      ['bank-accounts', 'transactions', 'accounts', 'dashboard', 'wealth', 'assets'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     )

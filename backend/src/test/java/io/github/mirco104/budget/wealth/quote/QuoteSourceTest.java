@@ -13,8 +13,10 @@ import io.github.mirco104.budget.user.UserService;
 import io.github.mirco104.budget.wealth.AssetClass;
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +38,7 @@ class QuoteSourceTest {
     /** A fictional free source for crypto; nothing leaves the test. */
     static class FakeSource implements QuoteSource {
         final Map<String, BigDecimal> prices = new HashMap<>(Map.of("FAKE:coin-a", new BigDecimal("50")));
+        int calls;
 
         @Override
         public String name() {
@@ -49,11 +52,28 @@ class QuoteSourceTest {
 
         @Override
         public String keyFor(String isin, String symbol) {
+            if ("coinb".equalsIgnoreCase(symbol)) {
+                return "FAKE:coin-b"; // known, but without a price
+            }
             return "coina".equalsIgnoreCase(symbol) ? "FAKE:coin-a" : null;
         }
 
         @Override
+        public boolean owns(String key) {
+            return key.startsWith("FAKE:");
+        }
+
+        @Override
+        public List<QuoteHit> search(String query) {
+            return Stream.of(new QuoteHit("FAKE:coin-a", "Coin A", "COINA", null),
+                            new QuoteHit("FAKE:coin-b", "Coin B", "COINB", null))
+                    .filter(h -> h.name().toLowerCase().contains(query.toLowerCase()))
+                    .toList();
+        }
+
+        @Override
         public Map<String, BigDecimal> latest(Set<String> keys) {
+            calls++;
             Map<String, BigDecimal> found = new HashMap<>(prices);
             found.keySet().retainAll(keys);
             return found;
@@ -121,6 +141,51 @@ class QuoteSourceTest {
         mockMvc.perform(post("/api/assets/{id}/prices", id).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\": \"%s\", \"price\": 55}".formatted(java.time.LocalDate.now())))
                 .andExpect(jsonPath("$.position.value").value(110.00));
+    }
+
+    @Test
+    void theSearchListsHitsWithTodaysPriceAndTheLookupConfirmsAPrice() throws Exception {
+        source.calls = 0;
+        mockMvc.perform(get("/api/quotes/search").param("assetClass", "CRYPTO").param("q", "coin"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].key").value("FAKE:coin-a"))
+                .andExpect(jsonPath("$[0].name").value("Coin A"))
+                .andExpect(jsonPath("$[0].symbol").value("COINA"))
+                .andExpect(jsonPath("$[0].price").value(50))
+                .andExpect(jsonPath("$[1].price").doesNotExist());
+        // the prices of all hits come from one request to the source
+        org.assertj.core.api.Assertions.assertThat(source.calls).isEqualTo(1);
+        mockMvc.perform(get("/api/quotes/search").param("assetClass", "CRYPTO").param("q", "c"))
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/quotes/search").param("assetClass", "ETF").param("q", "coin"))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mockMvc.perform(get("/api/quotes/lookup").param("key", "FAKE:coin-a"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value("Testquelle"))
+                .andExpect(jsonPath("$.price").value(50))
+                .andExpect(jsonPath("$.date").value(java.time.LocalDate.now().toString()));
+        // the price of the search is used again
+        org.assertj.core.api.Assertions.assertThat(source.calls).isEqualTo(1);
+        mockMvc.perform(get("/api/quotes/lookup").param("key", "FAKE:coin-b"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anAutomaticAssetTakesTheChosenHitAndIsSavedOnlyWithAPrice() throws Exception {
+        mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"name\": \"Coin A\", \"assetClass\": \"CRYPTO\", \"sri\": 7, \"priceMode\": \"AUTO\", "
+                                + "\"sourceKey\": \"FAKE:coin-a\", \"depotAccountId\": %d, \"openingUnits\": 2, \"openingPrice\": 40}")
+                                .formatted(depot)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.position.value").value(100.00));
+
+        // Decision 126: the source knows the coin but has no price, so nothing is saved
+        mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(asset("coinb", "CRYPTO", null)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("priceMode"));
+        mockMvc.perform(get("/api/assets")).andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test

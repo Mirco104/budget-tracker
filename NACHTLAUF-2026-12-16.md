@@ -26,7 +26,6 @@ Merge-Reihenfolge: #256 → #264. Nach jedem Merge den nächsten PR auf `main` u
 
 ## Abweichungen und eigene Entscheidungen
 
-- **Anpassbare Kacheln** der Übersicht (aus dem Mockup) sind nicht gebaut; die Kacheln sind fest.
 - **Rendite im Verlauf (R62)** gilt nur für die gewählten Anlagen. Konten und Sachwerte stehen in der Linie, aber nicht in der Rendite.
 - **Prognose:** Sachwerte sind am Anfang nicht angehakt, wie bei der Aufteilung (F4); die Spezifikation sagt dazu nichts.
 - **Hinweis „ca. … Stück“:** Ohne Kurs nimmt die App den Ø-Kaufkurs.
@@ -38,7 +37,7 @@ Merge-Reihenfolge: #256 → #264. Nach jedem Merge den nächsten PR auf `main` u
 
 ## Nicht geprüft
 
-- **Nichts davon habe ich im Browser angesehen.** Geprüft haben nur Unit-, Controller- und Komponententests. Bitte klick dich durch die fünf Reiter und vergleiche mit dem Mockup, vor allem Aufteilung | Verlauf, *Sparpläne* und *Prognose* (Layout und mobile Ansicht).
+- **Browser:** im zweiten Lauf nachgeholt, siehe `NACHTLAUF-2026-12-16-browser.md` (Branch `feat/wealth-ui`).
 - Nicht mit echten Dateien oder Daten getestet. Die Migrationen V34–V39 liefen nur gegen H2 und die CI-Datenbank; ein Wiederherstellungstest mit einer Kopie (`scripts/test-copy.sh`) steht noch aus.
 - CoinGecko wurde nie live abgefragt; die Tests nutzen eine erfundene Quelle.
 

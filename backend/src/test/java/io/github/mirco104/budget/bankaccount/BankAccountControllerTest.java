@@ -76,6 +76,15 @@ class BankAccountControllerTest {
     }
 
     @Test
+    void aNewDepotCanNameItsBank() throws Exception {
+        // Decision 126: "Depot anlegen" sets the bank right away, so the depot shows on the tax page
+        create("{\"name\": \"Depot A\", \"role\": \"DEPOT\", \"bank\": \" Bank A \"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("DEPOT"))
+                .andExpect(jsonPath("$.bank").value("Bank A"));
+    }
+
+    @Test
     void rejectsInvalidIbanAndDuplicates() throws Exception {
         create("{\"name\": \"Tagesgeld\", \"iban\": \"DE88370400440532013000\"}")
                 .andExpect(status().isBadRequest())
