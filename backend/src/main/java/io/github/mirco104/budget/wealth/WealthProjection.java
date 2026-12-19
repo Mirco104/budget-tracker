@@ -1,6 +1,7 @@
 package io.github.mirco104.budget.wealth;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +16,7 @@ public final class WealthProjection {
 
     public static final BigDecimal INFLATION = new BigDecimal("2");
     public static final int MAX_YEARS = 50;
+    private static final MathContext MC = MathContext.DECIMAL128;
 
     public record Year(int year, BigDecimal wealth, BigDecimal plan, BigDecimal total, BigDecimal paid) {
     }
@@ -25,23 +27,22 @@ public final class WealthProjection {
     public static List<Year> years(BigDecimal start, BigDecimal wealthRate, BigDecimal monthly, BigDecimal planRate,
             int years, boolean todaysMoney) {
         int count = Math.max(1, Math.min(MAX_YEARS, years));
-        double growS = monthlyFactor(wealthRate);
-        double growW = monthlyFactor(planRate);
-        double inflation = monthlyFactor(INFLATION);
-        double s = start.doubleValue();
-        double w = 0;
-        double rate = monthly.doubleValue();
-        double deflator = 1;
-        double paid = s;
+        BigDecimal growS = monthlyFactor(wealthRate);
+        BigDecimal growW = monthlyFactor(planRate);
+        BigDecimal inflation = monthlyFactor(INFLATION);
+        BigDecimal s = start;
+        BigDecimal w = BigDecimal.ZERO;
+        BigDecimal deflator = BigDecimal.ONE;
+        BigDecimal paid = start;
         List<Year> result = new ArrayList<>();
-        result.add(year(0, s, w, 1, paid));
+        result.add(year(0, s, w, BigDecimal.ONE, paid));
         for (int month = 1; month <= count * 12; month++) {
-            s = s * growS;
-            w = w * growW + rate;
-            deflator = deflator * inflation;
-            paid = paid + (todaysMoney ? rate / deflator : rate);
+            s = s.multiply(growS, MC);
+            w = w.multiply(growW, MC).add(monthly);
+            deflator = deflator.multiply(inflation, MC);
+            paid = paid.add(todaysMoney ? monthly.divide(deflator, MC) : monthly);
             if (month % 12 == 0) {
-                result.add(year(month / 12, s, w, todaysMoney ? deflator : 1, paid));
+                result.add(year(month / 12, s, w, todaysMoney ? deflator : BigDecimal.ONE, paid));
             }
         }
         return result;
@@ -60,17 +61,17 @@ public final class WealthProjection {
         return incomePerMonth.multiply(BigDecimal.valueOf(1200)).divide(rate, 2, RoundingMode.HALF_UP);
     }
 
-    private static double monthlyFactor(BigDecimal percent) {
-        return percent == null ? 1 : Math.pow(1 + percent.doubleValue() / 100, 1.0 / 12);
+    private static BigDecimal monthlyFactor(BigDecimal percent) {
+        if (percent == null) {
+            return BigDecimal.ONE;
+        }
+        BigDecimal base = BigDecimal.ONE.add(percent.divide(BigDecimal.valueOf(100), MC));
+        return DecimalPower.pow(base, BigDecimal.ONE.divide(BigDecimal.valueOf(12), MC));
     }
 
-    private static Year year(int year, double s, double w, double deflator, double paid) {
-        BigDecimal wealth = money(s / deflator);
-        BigDecimal plan = money(w / deflator);
-        return new Year(year, wealth, plan, wealth.add(plan), money(paid));
-    }
-
-    private static BigDecimal money(double value) {
-        return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP);
+    private static Year year(int year, BigDecimal s, BigDecimal w, BigDecimal deflator, BigDecimal paid) {
+        BigDecimal wealth = s.divide(deflator, 2, RoundingMode.HALF_UP);
+        BigDecimal plan = w.divide(deflator, 2, RoundingMode.HALF_UP);
+        return new Year(year, wealth, plan, wealth.add(plan), paid.setScale(2, RoundingMode.HALF_UP));
     }
 }
