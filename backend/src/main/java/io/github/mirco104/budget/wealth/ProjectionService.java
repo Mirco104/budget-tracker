@@ -95,14 +95,20 @@ public class ProjectionService {
 
         List<ItemLine> items = new ArrayList<>();
         Map<Long, BigDecimal> assetRates = new HashMap<>();
+        // Decision 127: an asset in two depots is one line with its value over both
+        Map<Long, Position> held = new java.util.LinkedHashMap<>();
+        Map<Long, BigDecimal> values = new HashMap<>();
         for (WealthService.Depot depot : wealth.depotList()) {
             for (WealthService.DepotPosition dp : depot.positions()) {
-                Position p = dp.position();
-                HistoricReturn suggestion = HistoricReturn.suggest(positions.prices(p.id()), today);
-                ItemLine line = line("A:" + p.id(), p.name(), false, p.value(), suggestion, choices, true);
-                assetRates.put(p.id(), line.rate());
-                items.add(line);
+                held.putIfAbsent(dp.position().id(), dp.position());
+                values.merge(dp.position().id(), dp.position().value(), BigDecimal::add);
             }
+        }
+        for (Position p : held.values()) {
+            HistoricReturn suggestion = HistoricReturn.suggest(positions.prices(p.id()), today);
+            ItemLine line = line("A:" + p.id(), p.name(), false, values.get(p.id()), suggestion, choices, true);
+            assetRates.put(p.id(), line.rate());
+            items.add(line);
         }
         for (ItemResponse r : wealth.realAssetList()) {
             items.add(line("R:" + r.id(), r.name(), true, r.value(), HistoricReturn.fallbackRate(), choices, false));

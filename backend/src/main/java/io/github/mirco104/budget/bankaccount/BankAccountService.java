@@ -28,15 +28,15 @@ public class BankAccountService {
     private final DismissedNotificationRepository dismissedRepository;
     private final ItemTermRepository termRepository;
     private final SavingGoalRepository goalRepository;
-    private final io.github.mirco104.budget.wealth.AssetRepository assetRepository;
+    private final io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository;
 
     public BankAccountService(
             BankAccountRepository bankAccountRepository, TransactionRepository transactionRepository,
             PlannedItemRepository itemRepository, BankStatementRepository statementRepository, BankAccountSourceRepository sourceRepository,
             CurrentUser currentUser, DismissedNotificationRepository dismissedRepository,
             ItemTermRepository termRepository, SavingGoalRepository goalRepository,
-            io.github.mirco104.budget.wealth.AssetRepository assetRepository) {
-        this.assetRepository = assetRepository;
+            io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository) {
+        this.tradeRepository = tradeRepository;
         this.goalRepository = goalRepository;
         this.termRepository = termRepository;
         this.dismissedRepository = dismissedRepository;
@@ -173,7 +173,7 @@ public class BankAccountService {
         itemRepository.moveReserveAccount(source, target);
         goalRepository.moveAccount(source, target);
         // Section 28: the assets of a merged depot move to the target
-        assetRepository.moveDepot(source, target);
+        tradeRepository.moveDepot(source, target);
         sourceRepository.moveAccount(source, target);
         statementRepository.deleteByAccount(source);
         dismissedRepository.deleteByOwnerAndKey(currentUser.get(), NotificationService.LIMIT_PREFIX + id);
@@ -214,7 +214,7 @@ public class BankAccountService {
                 || itemRepository.existsByAccountId(account.getId())
                 || statementRepository.existsByAccountId(account.getId())
                 // Section 28 (R56): a depot with assets is in use
-                || assetRepository.existsByDepot(account);
+                || tradeRepository.existsByDepot(account);
     }
 
     private void checkName(String name, Long id) {

@@ -51,6 +51,7 @@ public class SavingsPlanService {
     private final TransactionRepository transactionRepository;
     private final QuoteRepository quoteRepository;
     private final TradeService tradeService;
+    private final io.github.mirco104.budget.bankaccount.BankAccountRepository accountRepository;
     private final CurrentUser currentUser;
     private final Clock clock;
 
@@ -58,7 +59,9 @@ public class SavingsPlanService {
             SavingsPlanRunRepository runRepository, AssetRepository assetRepository,
             AssetPriceRepository priceRepository, SecurityTradeRepository tradeRepository,
             TransactionRepository transactionRepository, QuoteRepository quoteRepository, TradeService tradeService,
-            CurrentUser currentUser, Clock clock) {
+            io.github.mirco104.budget.bankaccount.BankAccountRepository accountRepository, CurrentUser currentUser,
+            Clock clock) {
+        this.accountRepository = accountRepository;
         this.itemRepository = itemRepository;
         this.splitRepository = splitRepository;
         this.runRepository = runRepository;
@@ -232,8 +235,9 @@ public class SavingsPlanService {
                 Asset asset = assetRepository.findByIdAndOwner(share.assetId(), owner).orElseThrow();
                 BigDecimal price = share.amount().divide(u, 6, RoundingMode.HALF_UP);
                 // R69: the budget moves the money to the depot account; the buys pay from the depot cash (neutral)
+                long depot = depotOf(asset, items);
                 tradeService.create(new TradeRequest(asset.getId(), Holdings.TradeKind.BUY, run.date().isAfter(today) ? today : run.date(),
-                        u, price, BigDecimal.ZERO, asset.getDepot().getId(), null));
+                        u, price, BigDecimal.ZERO, depot, depot, null));
             }
         } else if (request.state() != RunState.SKIPPED) {
             throw new InvalidFieldException("state", "Bitte ausgeführt oder ausgesetzt wählen.");
@@ -322,6 +326,26 @@ public class SavingsPlanService {
     }
 
     /** The last price; without one the average price of the holding (a hint only). */
+    /**
+     * Decision 127: the depot a run buys into. The plan item's own account when it is a depot, else the depot of the
+     * last trade of the asset, else the first depot of the user.
+     */
+    private long depotOf(Asset asset, List<PlannedItem> items) {
+        PlannedItem item = items.get(items.size() - 1);
+        if (item.getAccount() != null && item.getAccount().getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT) {
+            return item.getAccount().getId();
+        }
+        List<SecurityTrade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset);
+        if (!trades.isEmpty()) {
+            return trades.get(trades.size() - 1).getDepot().getId();
+        }
+        return accountRepository.findAllOrdered(currentUser.get()).stream()
+                .filter(a -> a.getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT && !a.isArchived())
+                .findFirst()
+                .orElseThrow(() -> new InvalidFieldException("buys", "Bitte zuerst ein Depot anlegen."))
+                .getId();
+    }
+
     private static BigDecimal dayPrice(Position position) {
         return position.price() != null ? position.price() : position.averagePrice();
     }

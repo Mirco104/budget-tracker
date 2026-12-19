@@ -52,8 +52,9 @@ public class TradeService {
     }
 
     /**
-     * R57: a buy or sale. The money side is a saved booking (transactionId, R70), a new booking on accountId, or none
-     * ("nicht in der App") without both.
+     * R57: a buy or sale in a depot (decision 127). The money side is a saved booking (transactionId, R70), a new
+     * booking on accountId, or none ("nicht in der App") without both. An edit may also set a holding (OPENING), which
+     * has no money side.
      */
     public record TradeRequest(
             @NotNull(message = "Bitte eine Anlage wählen.")
@@ -73,6 +74,8 @@ public class TradeService {
             @PositiveOrZero(message = "Die Gebühr darf nicht negativ sein.")
             @Digits(integer = 17, fraction = 2, message = "Die Gebühr hat höchstens 2 Nachkommastellen.")
             BigDecimal fee,
+            @NotNull(message = "Bitte ein Depot wählen.")
+            Long depotAccountId,
             Long accountId,
             Long transactionId) {
     }
@@ -92,19 +95,23 @@ public class TradeService {
     public record Preview(BigDecimal cash, Effect effect, BigDecimal saving, List<Match> matches) {
     }
 
-    public record TradeResponse(long id, long assetId, LocalDate date, TradeKind kind, BigDecimal units,
-            BigDecimal price, BigDecimal amount, BigDecimal fee, Long transactionId, Effect effect) {
+    /** amountMismatch: a saved booking taken as the money side differs by more than 1,00 € (decision 127). */
+    public record TradeResponse(long id, long assetId, long depotAccountId, LocalDate date, TradeKind kind,
+            BigDecimal units, BigDecimal price, BigDecimal amount, BigDecimal fee, Long transactionId, Effect effect,
+            boolean amountMismatch) {
     }
 
     @Transactional(readOnly = true)
     public Preview preview(long assetId, TradeKind kind, LocalDate date, BigDecimal units, BigDecimal price,
-            BigDecimal fee, Long accountId) {
-        Asset asset = asset(assetId, false);
+            BigDecimal fee, Long depotAccountId, Long accountId) {
+        asset(assetId, false);
         BankAccount account = accountId == null ? null : account(accountId);
         BigDecimal cash = cash(kind, units, price, fee);
         BigDecimal saving = SavingFlow.tradeSaving(kind == TradeKind.BUY, side(account), cash);
         Set<Long> accounts = new LinkedHashSet<>();
-        accounts.add(asset.getDepot().getId());
+        if (depotAccountId != null) {
+            accounts.add(depot(depotAccountId).getId());
+        }
         if (account != null) {
             accounts.add(account.getId());
         }
@@ -124,48 +131,87 @@ public class TradeService {
         return new Preview(cash, effect(saving), saving, matches);
     }
 
+    /** A buy, a sale or a holding (OPENING, without money) of an existing asset in a depot (decision 127). */
     @Transactional
     public TradeResponse create(TradeRequest request) {
-        if (request.kind() == TradeKind.OPENING) {
-            throw new InvalidFieldException("kind", "Bitte Kauf oder Verkauf wählen.");
-        }
+        return save(null, request);
+    }
+
+    /**
+     * Decision 127: every value of a trade can be changed, also its kind, depot and money side. The old money side is
+     * taken back as on delete, the new one is set as on create; the trade keeps its id.
+     */
+    @Transactional
+    public TradeResponse update(long id, TradeRequest request) {
+        return save(trade(id), request);
+    }
+
+    private TradeResponse save(SecurityTrade existing, TradeRequest request) {
         if (request.date().isAfter(LocalDate.now(clock))) {
             throw new InvalidFieldException("date", "Das Datum darf nicht in der Zukunft liegen.");
         }
         User owner = currentUser.get();
         Asset asset = asset(request.assetId(), true);
-        BigDecimal fee = request.fee() == null ? BigDecimal.ZERO : request.fee().setScale(2, RoundingMode.HALF_UP);
-        if (request.kind() == TradeKind.SELL) {
-            List<Holdings.Trade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
-                    .map(SecurityTrade::toTrade)
-                    .toList();
-            // A sale may not leave a negative holding, neither on its day nor later
-            List<Holdings.Trade> after = new java.util.ArrayList<>(trades);
-            after.add(new Holdings.Trade(request.date(), TradeKind.SELL, request.units(), request.price(), fee));
-            boolean negative = after.stream().map(Holdings.Trade::date).distinct()
-                    .anyMatch(day -> holding(after, day).signum() < 0)
-                    || Holdings.of(trades, request.date()).units().compareTo(request.units()) < 0;
-            if (negative) {
-                throw new InvalidFieldException("units", "So viele Stück sind an dem Tag nicht im Bestand.");
-            }
+        BankAccount depot = depot(request.depotAccountId());
+        boolean opening = request.kind() == TradeKind.OPENING;
+        BigDecimal fee = opening || request.fee() == null ? BigDecimal.ZERO : request.fee().setScale(2, RoundingMode.HALF_UP);
+        Long existingId = existing == null ? null : existing.getId();
+
+        // A trade may not leave a negative holding in its depot, neither on its day nor later
+        List<Holdings.Trade> after = new java.util.ArrayList<>(others(asset, depot, existingId));
+        after.add(new Holdings.Trade(request.date(), request.kind(), request.units(), request.price(), fee));
+        if (negative(after)) {
+            throw new InvalidFieldException("units", "So viele Stück sind an dem Tag nicht im Bestand.");
         }
-        SecurityTrade trade = new SecurityTrade(owner, asset, request.date(), request.kind(), request.units(),
-                request.price(), fee);
+        if (existing != null && (!existing.getAsset().getId().equals(asset.getId())
+                || !existing.getDepot().getId().equals(depot.getId()))
+                && negative(others(existing.getAsset(), existing.getDepot(), existingId))) {
+            throw new ConflictException("Ohne diese Buchung wäre der Bestand später negativ. Lösche erst den Verkauf.");
+        }
+
         BigDecimal cash = cash(request.kind(), request.units(), request.price(), fee);
-        Side side = Side.OUTSIDE;
-        if (request.transactionId() != null) {
-            // R57, R70: a saved booking becomes the money side; it gets asset and units and stays as it is otherwise
-            Transaction booking = transactionRepository.findByIdAndOwner(request.transactionId(), owner)
+        Transaction saved = null;
+        BankAccount account = null;
+        if (!opening && request.transactionId() != null) {
+            // R57, R70: a saved booking becomes the money side; its sign sets buy or sale
+            saved = transactionRepository.findByIdAndOwner(request.transactionId(), owner)
                     .orElseThrow(() -> new InvalidFieldException("transactionId", "Die Buchung existiert nicht."));
-            if (booking.getAsset() != null
-                    || tradeRepository.findLinkedTransactionIds(owner).contains(booking.getId())) {
+            boolean own = existing != null && existing.getTransaction() != null
+                    && existing.getTransaction().getId().equals(saved.getId());
+            if (!own && (saved.getAsset() != null
+                    || tradeRepository.findLinkedTransactionIds(owner).contains(saved.getId()))) {
                 throw new InvalidFieldException("transactionId", "Diese Buchung gehört schon zu einer Anlage.");
             }
-            booking.setAsset(asset, request.units());
-            trade.setTransaction(booking, false);
-            side = side(booking.getAccount());
-        } else if (request.accountId() != null) {
-            BankAccount account = account(request.accountId());
+            if (request.kind() == TradeKind.SELL && saved.getAmount().signum() < 0) {
+                throw new InvalidFieldException("kind",
+                        "Die zugeordnete Buchung ist eine Abbuchung. Für einen Verkauf bitte eine andere Buchung wählen.");
+            }
+            if (request.kind() == TradeKind.BUY && saved.getAmount().signum() > 0) {
+                throw new InvalidFieldException("kind",
+                        "Die zugeordnete Buchung ist eine Gutschrift. Für einen Kauf bitte eine andere Buchung wählen.");
+            }
+        } else if (!opening && request.accountId() != null) {
+            account = account(request.accountId());
+        }
+
+        SecurityTrade trade = existing;
+        if (trade == null) {
+            trade = new SecurityTrade(owner, asset, depot, request.date(), request.kind(), request.units(),
+                    request.price(), fee);
+        } else {
+            detachMoney(trade, saved);
+            trade.setAsset(asset);
+            trade.setDepot(depot);
+            trade.set(request.date(), request.kind(), request.units(), request.price(), fee);
+        }
+        Side side = Side.OUTSIDE;
+        boolean mismatch = false;
+        if (saved != null) {
+            saved.setAsset(asset, request.units());
+            trade.setTransaction(saved, false);
+            side = side(saved.getAccount());
+            mismatch = saved.getAmount().subtract(cash).abs().compareTo(BigDecimal.ONE) > 0;
+        } else if (account != null) {
             side = side(account);
             BigDecimal saving = SavingFlow.tradeSaving(request.kind() == TradeKind.BUY, side, cash);
             // R58: a transfer into or out of the asset; from or to available money it counts as Sparen or Entsparen
@@ -179,32 +225,64 @@ public class TradeService {
             trade.setTransaction(booking, true);
         }
         tradeRepository.save(trade);
-        return response(trade, side);
+        return response(trade, side, mismatch);
     }
 
     /** A trade goes with the booking it created; a saved booking it took stays, without asset (R70). */
     @Transactional
     public void delete(long id) {
-        SecurityTrade trade = tradeRepository.findByIdAndOwner(id, currentUser.get())
-                .orElseThrow(() -> new NotFoundException("Buchung " + id + " wurde nicht gefunden."));
-        Transaction booking = trade.getTransaction();
-        if (trade.getKind() != TradeKind.SELL) {
-            List<Holdings.Trade> rest = tradeRepository.findByAssetOrderByDateAscIdAsc(trade.getAsset()).stream()
-                    .filter(t -> !t.getId().equals(trade.getId()))
-                    .map(SecurityTrade::toTrade)
-                    .toList();
-            if (rest.stream().map(Holdings.Trade::date).distinct().anyMatch(day -> holding(rest, day).signum() < 0)) {
-                throw new ConflictException("Ohne diese Buchung wäre der Bestand später negativ. Lösche erst den Verkauf.");
-            }
+        SecurityTrade trade = trade(id);
+        if (negative(others(trade.getAsset(), trade.getDepot(), trade.getId()))) {
+            throw new ConflictException("Ohne diese Buchung wäre der Bestand später negativ. Lösche erst den Verkauf.");
         }
+        Transaction booking = trade.getTransaction();
+        boolean created = trade.isMoneyCreated();
         tradeRepository.delete(trade);
         if (booking != null) {
-            if (trade.isMoneyCreated()) {
+            if (created) {
                 transactionRepository.delete(booking);
             } else {
                 booking.setAsset(null, null);
             }
         }
+    }
+
+    /**
+     * Takes the money side of a trade back before an edit: a booking it created is deleted, a saved booking loses its
+     * asset unless it stays the money side (keep).
+     */
+    private void detachMoney(SecurityTrade trade, Transaction keep) {
+        Transaction booking = trade.getTransaction();
+        if (booking == null) {
+            return;
+        }
+        boolean created = trade.isMoneyCreated();
+        trade.setTransaction(null, false);
+        tradeRepository.saveAndFlush(trade);
+        if (created) {
+            transactionRepository.delete(booking);
+            transactionRepository.flush();
+        } else if (keep == null || !keep.getId().equals(booking.getId())) {
+            booking.setAsset(null, null);
+        }
+    }
+
+    /** The trades of an asset in a depot without the one with id skip. */
+    private List<Holdings.Trade> others(Asset asset, BankAccount depot, Long skip) {
+        return tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
+                .filter(t -> t.getDepot().getId().equals(depot.getId()))
+                .filter(t -> skip == null || !t.getId().equals(skip))
+                .map(SecurityTrade::toTrade)
+                .toList();
+    }
+
+    private static boolean negative(List<Holdings.Trade> trades) {
+        return trades.stream().map(Holdings.Trade::date).distinct().anyMatch(day -> holding(trades, day).signum() < 0);
+    }
+
+    private SecurityTrade trade(long id) {
+        return tradeRepository.findByIdAndOwner(id, currentUser.get())
+                .orElseThrow(() -> new NotFoundException("Buchung " + id + " wurde nicht gefunden."));
     }
 
     /** R59: an income booking belongs to an asset (or to none with assetId null), for return, tax and Erträge. */
@@ -251,12 +329,14 @@ public class TradeService {
         return saving.signum() > 0 ? Effect.SAVING : saving.signum() < 0 ? Effect.WITHDRAWAL : Effect.NEUTRAL;
     }
 
-    private TradeResponse response(SecurityTrade trade, Side side) {
+    private TradeResponse response(SecurityTrade trade, Side side, boolean mismatch) {
         BigDecimal cash = cash(trade.getKind(), trade.getUnits(), trade.getPrice(), trade.getFee());
-        return new TradeResponse(trade.getId(), trade.getAsset().getId(), trade.getDate(), trade.getKind(),
-                trade.getUnits(), trade.getPrice(), trade.getAmount(), trade.getFee(),
+        return new TradeResponse(trade.getId(), trade.getAsset().getId(), trade.getDepot().getId(), trade.getDate(),
+                trade.getKind(), trade.getUnits(), trade.getPrice(), trade.getAmount(), trade.getFee(),
                 trade.getTransaction() == null ? null : trade.getTransaction().getId(),
-                effect(SavingFlow.tradeSaving(trade.getKind() == TradeKind.BUY, side, cash)));
+                effect(trade.getKind() == TradeKind.OPENING ? BigDecimal.ZERO
+                        : SavingFlow.tradeSaving(trade.getKind() == TradeKind.BUY, side, cash)),
+                mismatch);
     }
 
     /** In the URL an unknown asset is 404; in the body it is 400 on assetId (R15). */
@@ -264,6 +344,16 @@ public class TradeService {
         return assetRepository.findByIdAndOwner(id, currentUser.get()).orElseThrow(() -> body
                 ? new InvalidFieldException("assetId", "Die Anlage existiert nicht.")
                 : new NotFoundException("Anlage " + id + " wurde nicht gefunden."));
+    }
+
+    /** Decision 127: the depot of a trade is an account of the role Depot. */
+    private BankAccount depot(long id) {
+        BankAccount depot = accountRepository.findByIdAndOwner(id, currentUser.get())
+                .orElseThrow(() -> new InvalidFieldException("depotAccountId", "Das Depot existiert nicht."));
+        if (depot.getRole() != io.github.mirco104.budget.bankaccount.AccountRole.DEPOT) {
+            throw new InvalidFieldException("depotAccountId", "Bitte ein Depot wählen.");
+        }
+        return depot;
     }
 
     private BankAccount account(long id) {

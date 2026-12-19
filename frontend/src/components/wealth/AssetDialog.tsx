@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react'
-import { useBankAccounts } from '../../api/bankAccounts'
 import { errorText } from '../../api/client'
 import {
   useAddPrice,
@@ -14,6 +13,7 @@ import {
   type Position,
   type PriceMode,
   type QuoteHit,
+  type TradeLine,
 } from '../../api/wealth'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { formatAmount, formatDate, formatEuro, formatSigned, formatSignedPercent, formatWholeNumber, todayIso } from '../../format'
@@ -64,12 +64,15 @@ function AssetView({
 }: {
   position: Position
   prices: { id: number; date: string; price: number }[]
-  trades: { id: number; date: string; kind: 'OPENING' | 'BUY' | 'SELL'; units: number; price: number; amount: number }[]
+  trades: TradeLine[]
   onEdit: () => void
   onClose: () => void
 }) {
   const deleteTrade = useDeleteTrade()
   const [trade, setTrade] = useState<'BUY' | 'SELL' | null>(null)
+  // Decision 127: a click on a trade edits it
+  const [editTrade, setEditTrade] = useState<TradeLine | null>(null)
+  const held = position.depots.filter((d) => d.units > 0)
   const [pricing, setPricing] = useState(false)
 
   const code = position.isin ?? position.symbol
@@ -77,7 +80,7 @@ function AssetView({
     <div className="booking-form">
       <div className="w-row">
         <span className="hint">
-          {[code, assetClassLabel(position.assetClass), position.depotName].filter(Boolean).join(' · ')}
+          {[code, assetClassLabel(position.assetClass), held.length === 1 ? held[0].depotName : null].filter(Boolean).join(' · ')}
         </span>
         <span>
           <SriBadge sri={position.sri} own={position.sriSource === 'OWN'} />
@@ -101,6 +104,20 @@ function AssetView({
           note={`Rendite ${formatSignedPercent(position.returnRate)}`}
         />
       </div>
+      {held.length > 1 && (
+        <ul className="w-list" aria-label="Depots">
+          {held.map((d) => (
+            <li key={d.depotAccountId}>
+              <div className="w-item">
+                <span className="main">
+                  <span className="t">{d.depotName}</span>
+                </span>
+                <span className="r num">{formatUnits(d.units)} Stück</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       {prices.length > 1 && (
         <div className="chart" role="img" aria-label="Kursverlauf">
           <ResponsiveContainer width="100%" height={150}>
@@ -136,12 +153,19 @@ function AssetView({
           {[...trades].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).map((t) => (
             <li key={t.id}>
               <div className="w-item">
-                <span className="main">
+                <button
+                  type="button"
+                  className="main w-edit"
+                  aria-label={`Buchung vom ${formatDate(t.date)} bearbeiten`}
+                  onClick={() => setEditTrade(t)}
+                >
                   <span className="t">{t.kind === 'OPENING' ? 'Bestand übernommen' : tradeKindLabel(t.kind)}</span>
                   <span className="m">
-                    {formatDate(t.date)} · {formatUnits(t.units)} Stück
+                    {[formatDate(t.date), `${formatUnits(t.units)} Stück`, position.depots.length > 1 ? t.depotName : null]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
-                </span>
+                </button>
                 <span className="r num">{t.kind === 'OPENING' ? `Einstand ${formatEuro(t.amount)}` : formatSigned(t.kind === 'SELL' ? t.amount : -t.amount)}</span>
                 <button
                   type="button"
@@ -175,7 +199,15 @@ function AssetView({
           </button>
         </div>
       </div>
-      {trade && <TradeDialog assetId={position.id} initialKind={trade} onClose={() => setTrade(null)} />}
+      {trade && (
+        <TradeDialog
+          assetId={position.id}
+          depotAccountId={held.length === 1 ? held[0].depotAccountId : undefined}
+          initialKind={trade}
+          onClose={() => setTrade(null)}
+        />
+      )}
+      {editTrade && <TradeDialog assetId={position.id} trade={editTrade} onClose={() => setEditTrade(null)} />}
       {pricing && <PriceDialog position={position} prices={prices} onClose={() => setPricing(false)} />}
     </div>
   )
@@ -269,9 +301,8 @@ function PriceDialog({
   )
 }
 
-/** R56: name, class, SRI with the way back to the key information document, price source; the depot only without holding. */
+/** R56: name, class, SRI with the way back to the key information document, price source (no depot, decision 127). */
 export function AssetEditDialog({ position, onClose, onBack }: { position: Position; onClose: () => void; onBack?: () => void }) {
-  const depots = (useBankAccounts().data ?? []).filter((a) => a.role === 'DEPOT')
   const update = useUpdateAsset()
   const remove = useDeleteAsset()
   const [name, setName] = useState(position.name)
@@ -283,7 +314,6 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const [hit, setHit] = useState<QuoteHit | null>(null)
-  const [depotId, setDepotId] = useState(String(position.depotAccountId))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const held = position.units > 0
@@ -332,7 +362,6 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
           sri,
           sriSource: fromKid ? 'KID' : 'OWN',
           priceMode,
-          depotAccountId: Number(depotId),
         },
       }),
     )
@@ -397,16 +426,6 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
             </div>
           )
         )}
-        <label className="field">
-          {held ? 'Depot · fest, solange Stück im Bestand sind' : 'Depot'}
-          <select value={depotId} disabled={held} onChange={(e) => setDepotId(e.target.value)}>
-            {depots.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
         {error && (
           <p className="error" role="alert">
             {error}

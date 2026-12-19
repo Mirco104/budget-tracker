@@ -255,6 +255,12 @@ public class WealthAnalysisService {
                 case RISK, PLACE -> new Allocation.Item(key, r.name(), "R", "Sachwerte", r.value());
             });
         }
-        return items;
+        // Decision 127: an asset in two depots is one item per group
+        Map<String, Allocation.Item> merged = new java.util.LinkedHashMap<>();
+        for (Allocation.Item item : items) {
+            merged.merge(item.key() + "|" + item.groupKey(), item, (x, y) -> new Allocation.Item(x.key(), x.label(),
+                    x.groupKey(), x.groupLabel(), x.value().add(y.value())));
+        }
+        return new ArrayList<>(merged.values());
     }
 }

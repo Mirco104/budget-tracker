@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.wealth;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -136,12 +137,49 @@ class WealthControllerTest {
     }
 
     @Test
-    void anAssetLivesInADepot() throws Exception {
+    void aHoldingLivesInADepot() throws Exception {
         mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"X\", \"isin\": \"IE00B4L5Y983\", \"assetClass\": \"ETF\", \"sri\": 4, "
-                                + "\"depotAccountId\": %d}".formatted(girokonto)))
+                                + "\"depotAccountId\": %d, \"openingUnits\": 1, \"openingPrice\": 10}".formatted(girokonto)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("depotAccountId"));
+        // Decision 127: without a holding an asset needs no depot
+        createAsset("{\"name\": \"Y\", \"assetClass\": \"FUND\", \"sri\": 4}");
+    }
+
+    @Test
+    void theSameAssetLivesInTwoDepots() throws Exception {
+        long other = createAccount("Depot B", "DEPOT");
+        long id = createAsset(etf(", \"openingUnits\": 10, \"openingPrice\": 100, \"price\": 120"));
+        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"assetId\": %d, \"kind\": \"BUY\", \"date\": \"%s\", \"units\": 2, \"price\": 110, "
+                                + "\"fee\": 0, \"depotAccountId\": %d}").formatted(id, today, other)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/assets"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].units").value(12))
+                .andExpect(jsonPath("$[0].value").value(1440.00))
+                .andExpect(jsonPath("$[0].depots.length()").value(2))
+                .andExpect(jsonPath("$[0].depots[1].depotAccountId").value(other))
+                .andExpect(jsonPath("$[0].depots[1].units").value(2));
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.depotList[?(@.name == 'Depot B')].positions[0].position.units", hasItem(2)))
+                .andExpect(jsonPath("$.depotList[?(@.name == 'Depot B')].value", hasItem(240.00)));
+        // A sale checks the holding of its depot
+        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"assetId\": %d, \"kind\": \"SELL\", \"date\": \"%s\", \"units\": 3, \"price\": 110, "
+                                + "\"fee\": 0, \"depotAccountId\": %d}").formatted(id, today, other)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("units"));
+    }
+
+    @Test
+    void aSecondAssetWithTheSameIsinIsTheExistingOne() throws Exception {
+        long id = createAsset(etf(""));
+        mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(etf("")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.existingId").value(id));
     }
 
     @Test
@@ -164,14 +202,9 @@ class WealthControllerTest {
     }
 
     @Test
-    void theDepotChangesAndTheAssetGoesOnlyWithoutHolding() throws Exception {
-        long other = createAccount("Depot B", "DEPOT");
+    void theAssetGoesOnlyWithoutHolding() throws Exception {
         long id = createAsset(etf(", \"openingUnits\": 1, \"openingPrice\": 10"));
-        String update = ("{\"name\": \"Welt-ETF\", \"assetClass\": \"ETF\", \"sri\": 4, \"sriSource\": \"KID\", "
-                + "\"priceMode\": \"MANUAL\", \"depotAccountId\": %d}").formatted(other);
 
-        mockMvc.perform(put("/api/assets/{id}", id).contentType(MediaType.APPLICATION_JSON).content(update))
-                .andExpect(status().isConflict());
         mockMvc.perform(delete("/api/assets/{id}", id)).andExpect(status().isConflict());
         // The depot holds an asset, so it cannot be deleted
         mockMvc.perform(delete("/api/bank-accounts/{id}", depot)).andExpect(status().isConflict());
@@ -179,9 +212,6 @@ class WealthControllerTest {
         long trade = ((Number) JsonPath.read(mockMvc.perform(get("/api/assets/{id}", id)).andReturn().getResponse()
                 .getContentAsString(), "$.trades[0].id")).longValue();
         mockMvc.perform(delete("/api/assets/{id}/trades/{trade}", id, trade)).andExpect(status().isOk());
-        mockMvc.perform(put("/api/assets/{id}", id).contentType(MediaType.APPLICATION_JSON).content(update))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.position.depotAccountId").value(other));
         mockMvc.perform(delete("/api/assets/{id}", id)).andExpect(status().isNoContent());
     }
 
@@ -240,7 +270,8 @@ class WealthControllerTest {
         MockMvc otherMvc = TestUsers.mockMvcFor(context, other);
 
         otherMvc.perform(get("/api/assets/{id}", id)).andExpect(status().isNotFound());
-        otherMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(etf("")))
+        otherMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
+                        .content(etf(", \"openingUnits\": 1, \"openingPrice\": 10")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("depotAccountId"));
     }

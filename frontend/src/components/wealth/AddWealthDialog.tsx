@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../../api/bankAccounts'
-import { errorText } from '../../api/client'
-import { useCreateAsset, useCreateWealthItem, useQuoteLookup, useQuoteSources, useWealth, type WealthItemClass } from '../../api/wealth'
+import { ApiError, errorText } from '../../api/client'
+import { useCreateAsset, useCreateTrade, useCreateWealthItem, useQuoteLookup, useQuoteSources, useWealth, type WealthItemClass } from '../../api/wealth'
 import { parseAmountInput, todayIso } from '../../format'
 import { AccountDialog } from '../AccountDialog'
 import { Dialog } from '../ui/Dialog'
@@ -67,6 +67,7 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
   const depots = (useBankAccounts().data ?? []).filter((a) => a.role === 'DEPOT' && !a.archived)
   const sources = useQuoteSources().data
   const create = useCreateAsset()
+  const trade = useCreateTrade()
   const [draft, setDraft] = useState<AssetDraft>(() => newDraft(sources))
   const [depotId, setDepotId] = useState('')
   const [units, setUnits] = useState('')
@@ -107,6 +108,23 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
         openingDate: date,
         price: draft.mode === 'MANUAL' ? todayPrice : null,
       })
+      .catch((e: unknown) => {
+        // Decision 127: the asset is already there; the holding goes to it in this depot
+        if (e instanceof ApiError && e.problem.status === 409 && e.problem.existingId != null) {
+          return trade.mutateAsync({
+            assetId: e.problem.existingId,
+            kind: 'OPENING',
+            date,
+            units: openingUnits,
+            price: openingPrice,
+            fee: 0,
+            depotAccountId: Number(depot),
+            accountId: null,
+            transactionId: null,
+          })
+        }
+        throw e
+      })
       .then(onClose)
       .catch((e: unknown) => {
         setError(errorText(e, 'Speichern fehlgeschlagen.'))
@@ -122,7 +140,7 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
     <form className="booking-form" noValidate onSubmit={handleSubmit}>
       <AssetFields draft={draft} onChange={setDraft} />
       <label className="field">
-        In Depot
+        Depot
         <select value={depot} onChange={(e) => setDepotId(e.target.value)}>
           {depots.map((d) => (
             <option key={d.id} value={d.id}>

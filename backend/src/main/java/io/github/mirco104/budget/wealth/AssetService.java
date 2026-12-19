@@ -61,8 +61,9 @@ public class AssetService {
     }
 
     /**
-     * R56, R57: a new asset in a depot; ISIN and symbol are optional (decision 126). With openingUnits the user already
-     * holds it ("Bestand übernehmen"): units and average price on openingDate (today without one). price is the current
+     * R56, R57: a new asset; ISIN and symbol are optional (decision 126), it belongs to no depot (decision 127). With
+     * openingUnits the user already holds it in depotAccountId ("Bestand übernehmen"): units and average price on
+     * openingDate (today without one). price is the current
      * price by hand (R61), optional. sourceKey is the hit the user chose in the search of a quote source.
      */
     public record CreateAssetRequest(
@@ -81,7 +82,6 @@ public class AssetService {
             Integer sri,
             SriSource sriSource,
             PriceMode priceMode,
-            @NotNull(message = "Bitte ein Depot wählen.")
             Long depotAccountId,
             @Positive(message = "Die Stückzahl muss größer als 0 sein.")
             @Digits(integer = 11, fraction = 8, message = "Die Stückzahl hat höchstens 8 Nachkommastellen.")
@@ -99,7 +99,7 @@ public class AssetService {
 
     /**
      * R56: name, ISIN or symbol (decision 126), class, SRI and price mode; sriSource KID takes the SRI back from the
-     * key information document. The depot changes only while the asset has no holding.
+     * key information document.
      */
     public record UpdateAssetRequest(
             @NotBlank(message = "Der Name ist Pflicht.")
@@ -119,8 +119,6 @@ public class AssetService {
             SriSource sriSource,
             @NotNull(message = "Bitte die Kursquelle wählen.")
             PriceMode priceMode,
-            @NotNull(message = "Bitte ein Depot wählen.")
-            Long depotAccountId,
             @Size(max = 40, message = "Der Schlüssel der Kursquelle ist zu lang.")
             String sourceKey) {
     }
@@ -138,8 +136,10 @@ public class AssetService {
     public record PriceLine(long id, LocalDate date, BigDecimal price) {
     }
 
+    /** A trade with its depot and money side: accountId of the booking, moneyCreated when the trade made it (R57). */
     public record TradeLine(long id, LocalDate date, TradeKind kind, BigDecimal units, BigDecimal price,
-            BigDecimal amount, BigDecimal fee, Long transactionId) {
+            BigDecimal amount, BigDecimal fee, Long transactionId, long depotAccountId, String depotName,
+            Long accountId, boolean moneyCreated) {
     }
 
     /** An asset with its position (R60) and, for the asset dialog, its prices and trades. */
@@ -166,7 +166,10 @@ public class AssetService {
                 .toList();
         List<TradeLine> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
                 .map(t -> new TradeLine(t.getId(), t.getDate(), t.getKind(), t.getUnits(), t.getPrice(),
-                        t.getAmount(), t.getFee(), t.getTransaction() == null ? null : t.getTransaction().getId()))
+                        t.getAmount(), t.getFee(), t.getTransaction() == null ? null : t.getTransaction().getId(),
+                        t.getDepot().getId(), t.getDepot().getName(),
+                        t.getTransaction() == null ? null : t.getTransaction().getAccount().getId(),
+                        t.isMoneyCreated()))
                 .toList();
         return new AssetDetail(positions.of(asset, today), prices, trades);
     }
@@ -182,8 +185,10 @@ public class AssetService {
         asset.update(request.name().trim(), request.assetClass(), request.sri(),
                 source == SriSource.KID ? request.sri() : null, source,
                 request.priceMode() == null ? PriceMode.MANUAL : request.priceMode());
-        asset.setDepot(depot(request.depotAccountId(), "depotAccountId"));
         connectSource(asset, request.sourceKey(), true);
+        rejectDuplicate(asset, null);
+        BankAccount openingDepot = request.openingUnits() == null ? null
+                : depot(request.depotAccountId(), "depotAccountId");
         assetRepository.save(asset);
 
         LocalDate today = LocalDate.now(clock);
@@ -200,8 +205,8 @@ public class AssetService {
             if (date.isAfter(today)) {
                 throw new InvalidFieldException("openingDate", "Das Datum darf nicht in der Zukunft liegen.");
             }
-            tradeRepository.save(new SecurityTrade(owner, asset, date, TradeKind.OPENING, request.openingUnits(),
-                    average, BigDecimal.ZERO));
+            tradeRepository.save(new SecurityTrade(owner, asset, openingDepot, date, TradeKind.OPENING,
+                    request.openingUnits(), average, BigDecimal.ZERO));
         }
         return find(asset.getId());
     }
@@ -226,12 +231,7 @@ public class AssetService {
         asset.update(request.name().trim(), request.assetClass(), sri, kidSri, request.sriSource(),
                 request.priceMode());
         connectSource(asset, request.sourceKey(), recheck);
-        if (!request.depotAccountId().equals(asset.getDepot().getId())) {
-            if (hasHolding(asset)) {
-                throw new ConflictException("Das Depot lässt sich nur ändern, solange die Anlage keinen Bestand hat.");
-            }
-            asset.setDepot(depot(request.depotAccountId(), "depotAccountId"));
-        }
+        rejectDuplicate(asset, asset.getId());
         return find(id);
     }
 
@@ -311,6 +311,24 @@ public class AssetService {
         return code == null ? null : code.toUpperCase(Locale.ROOT);
     }
 
+    /**
+     * Decision 127: one asset per security; another asset with the same ISIN, symbol or source key is 409 with its id,
+     * so the client can take it.
+     */
+    private void rejectDuplicate(Asset asset, Long self) {
+        for (Asset other : assetRepository.findByOwnerOrderByNameAsc(currentUser.get())) {
+            if (other.getId().equals(self)) {
+                continue;
+            }
+            boolean same = (asset.getIsin() != null && asset.getIsin().equals(other.getIsin()))
+                    || (asset.getSymbol() != null && asset.getSymbol().equals(other.getSymbol()))
+                    || (asset.getSourceKey() != null && asset.getSourceKey().equals(other.getSourceKey()));
+            if (same) {
+                throw new ConflictException("Diese Anlage gibt es schon: " + other.getName() + ".", other.getId());
+            }
+        }
+    }
+
     private boolean hasHolding(Asset asset) {
         List<Holdings.Trade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
                 .map(SecurityTrade::toTrade)
@@ -324,6 +342,9 @@ public class AssetService {
     }
 
     private BankAccount depot(Long accountId, String field) {
+        if (accountId == null) {
+            throw new InvalidFieldException(field, "Bitte ein Depot wählen.");
+        }
         BankAccount account = accountRepository.findByIdAndOwner(accountId, currentUser.get())
                 .orElseThrow(() -> new InvalidFieldException(field, "Das Depot existiert nicht."));
         if (account.getRole() != AccountRole.DEPOT) {

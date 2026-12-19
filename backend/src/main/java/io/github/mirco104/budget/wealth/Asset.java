@@ -1,6 +1,5 @@
 package io.github.mirco104.budget.wealth;
 
-import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.user.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -14,7 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/** R56: an asset (a security or crypto) in a depot; its holding comes only from its trades. */
+/** R56: an asset (a security or crypto); it belongs to no depot, its positions come from its trades (decision 127). */
 @Entity
 @Table(name = "assets")
 public class Asset {
@@ -57,10 +56,6 @@ public class Asset {
     @Column(name = "source_key", length = 40)
     private String sourceKey;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "depot_account_id", nullable = false)
-    private BankAccount depot;
-
     @Column(nullable = false)
     private boolean archived;
 
@@ -94,9 +89,6 @@ public class Asset {
         this.sourceKey = sourceKey;
     }
 
-    public void setDepot(BankAccount depot) {
-        this.depot = depot;
-    }
 
     public Long getId() {
         return id;
@@ -142,9 +134,6 @@ public class Asset {
         return sourceKey;
     }
 
-    public BankAccount getDepot() {
-        return depot;
-    }
 
     public boolean isArchived() {
         return archived;

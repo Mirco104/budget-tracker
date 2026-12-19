@@ -10,7 +10,7 @@ const etf: Position = {
   id: 7, name: 'Welt-ETF', isin: 'IE00B4L5Y983', symbol: null, assetClass: 'ETF', sri: 4, kidSri: 4,
   sriSource: 'KID', priceMode: 'MANUAL', depotAccountId: 3, depotName: 'Depot A', units: 10, cost: 1000,
   averagePrice: 100, price: 120, priceDate: '2026-12-14', value: 1200, priceMissing: false, performance: 200,
-  returnRate: 20, realized: 0, income: 0,
+  returnRate: 20, realized: 0, income: 0, depots: [{ depotAccountId: 3, depotName: 'Depot A', units: 10 }],
 }
 
 const wealth: Wealth = {
@@ -93,7 +93,8 @@ function renderWith(ui: React.ReactElement) {
         ? accounts
         : url === '/api/assets/7'
           ? { position: etf, prices: [{ id: 1, date: '2026-12-14', price: 120 }],
-              trades: [{ id: 2, date: '2026-01-02', kind: 'OPENING', units: 10, price: 100, amount: 1000, fee: 0, transactionId: null }] }
+              trades: [{ id: 2, date: '2026-01-02', kind: 'OPENING', units: 10, price: 100, amount: 1000, fee: 0, transactionId: null,
+              depotAccountId: 3, depotName: 'Depot A', accountId: null, moneyCreated: false }] }
           : null
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
   })
@@ -185,8 +186,21 @@ describe('DepotsPage', () => {
     expect(await within(dialog).findByText(/Bestand übernommen/)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bearbeiten' }))
     expect(await screen.findByRole('dialog', { name: 'Anlage bearbeiten' })).toBeInTheDocument()
-    // R56: with holding the depot cannot change and the asset cannot go
+    // R56: with holding the asset cannot go; it has no depot (decision 127)
     expect(screen.getByRole('button', { name: 'Anlage entfernen' })).toBeDisabled()
+    expect(screen.queryByLabelText('Depot')).not.toBeInTheDocument()
+  })
+
+  it('opens a booking of an asset to edit it', async () => {
+    renderWith(<DepotsPage />)
+
+    fireEvent.click((await screen.findAllByText('Welt-ETF'))[0].closest('tr') as HTMLElement)
+    const dialog = await screen.findByRole('dialog', { name: 'Welt-ETF' })
+    fireEvent.click(await within(dialog).findByRole('button', { name: /bearbeiten$/ }))
+
+    const edit = await screen.findByRole('dialog', { name: 'Buchung bearbeiten' })
+    expect(within(edit).getByRole('button', { name: 'Bestand' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(edit).getByLabelText('Ø Kaufkurs')).toHaveValue('100')
   })
 
   it('adds a holding with prices by hand and without ISIN question', async () => {

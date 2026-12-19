@@ -94,8 +94,11 @@ public class WealthService {
                 byDepot.put(line.id(), new ArrayList<>());
             }
         }
+        // Decision 127: a position per asset and depot it has trades in
         for (Asset asset : assetRepository.findByOwnerOrderByNameAsc(owner)) {
-            byDepot.computeIfAbsent(asset.getDepot().getId(), id -> new ArrayList<>()).add(positions.of(asset, today));
+            for (long depotId : positions.depotsOf(asset.getId())) {
+                byDepot.computeIfAbsent(depotId, id -> new ArrayList<>()).add(positions.of(asset, depotId, today));
+            }
         }
         List<Depot> depots = new ArrayList<>();
         for (Map.Entry<Long, List<Position>> entry : byDepot.entrySet()) {

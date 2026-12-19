@@ -7283,6 +7283,20 @@ button.w-item:hover {
   font-weight: 600;
 }
 
+/* Decision 127: a trade row opens its edit dialog */
+.w-item .w-edit {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 /* Decision 126: the asset picker of "Kauf oder Verkauf" */
 .w-pick {
   max-height: 260px;

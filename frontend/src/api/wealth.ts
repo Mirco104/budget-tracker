@@ -11,7 +11,17 @@ export type TradeKind = 'OPENING' | 'BUY' | 'SELL'
 export type WealthItemKind = 'REAL' | 'DEBT'
 export type WealthItemClass = 'PROPERTY' | 'VEHICLE' | 'OTHER' | 'LOAN'
 
-/** R60: an asset in its depot today; without a price the cost counts as value (priceMissing). */
+/** Decision 127: the units of an asset in one depot. */
+export interface DepotUnits {
+  depotAccountId: number
+  depotName: string
+  units: number
+}
+
+/**
+ * R60: an asset today, in one depot (on the depot pages) or over all its depots (depotAccountId null, the asset list);
+ * without a price the cost counts as value (priceMissing).
+ */
 export interface Position {
   id: number
   name: string
@@ -22,8 +32,8 @@ export interface Position {
   kidSri: number | null
   sriSource: SriSource
   priceMode: PriceMode
-  depotAccountId: number
-  depotName: string
+  depotAccountId: number | null
+  depotName: string | null
   units: number
   cost: number
   averagePrice: number | null
@@ -36,6 +46,8 @@ export interface Position {
   realized: number
   /** R59: the income bookings that belong to the asset. */
   income: number
+  /** Decision 127: the depots the asset has trades in. */
+  depots: DepotUnits[]
 }
 
 export interface PriceLine {
@@ -53,6 +65,12 @@ export interface TradeLine {
   amount: number
   fee: number
   transactionId: number | null
+  /** Decision 127: the depot of the trade. */
+  depotAccountId: number
+  depotName: string
+  /** The account of the money side and whether the trade created that booking (R57). */
+  accountId: number | null
+  moneyCreated: boolean
 }
 
 export interface AssetDetail {
@@ -69,7 +87,8 @@ export interface CreateAssetInput {
   sri: number
   sriSource: SriSource
   priceMode: PriceMode
-  depotAccountId: number
+  /** Decision 127: only for a holding (openingUnits). */
+  depotAccountId: number | null
   openingUnits: number | null
   openingPrice: number | null
   openingDate: string | null
@@ -86,7 +105,6 @@ export interface UpdateAssetInput {
   sri: number
   sriSource: SriSource
   priceMode: PriceMode
-  depotAccountId: number
   sourceKey: string | null
 }
 
@@ -350,7 +368,10 @@ export interface TradePreview {
 
 export interface TradeInput {
   assetId: number
-  kind: 'BUY' | 'SELL'
+  /** OPENING only when a trade is edited into a holding (decision 127). */
+  kind: TradeKind
+  /** Decision 127: the depot of the trade. */
+  depotAccountId: number
   date: string
   units: number
   price: number
@@ -370,6 +391,7 @@ export function useTradePreview(input: Omit<TradeInput, 'transactionId'> | null)
         units: String(input.units),
         price: String(input.price),
         fee: String(input.fee),
+        depotAccountId: String(input.depotAccountId),
         ...(input.accountId !== null ? { accountId: String(input.accountId) } : {}),
       }).toString()
     : ''
@@ -389,11 +411,27 @@ function invalidateTrades(queryClient: QueryClient) {
   return invalidateWealth(queryClient)
 }
 
+/** amountMismatch: a saved booking taken as the money side differs by more than 1,00 € (decision 127). */
+export interface TradeSaved {
+  id: number
+  amountMismatch: boolean
+}
+
 export function useCreateTrade() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: TradeInput) =>
-      request<unknown>('/security-trades', { method: 'POST', body: JSON.stringify(input) }),
+      request<TradeSaved>('/security-trades', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => invalidateTrades(queryClient),
+  })
+}
+
+/** Decision 127: every value of a trade can be changed; it keeps its id. */
+export function useUpdateTrade() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number; input: TradeInput }) =>
+      request<TradeSaved>(`/security-trades/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
     onSuccess: () => invalidateTrades(queryClient),
   })
 }

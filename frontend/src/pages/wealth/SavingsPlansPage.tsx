@@ -294,7 +294,7 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
             <option value="">+ Anlage hinzufügen</option>
             {free.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} · {a.depotName}
+                {a.name}
               </option>
             ))}
           </select>

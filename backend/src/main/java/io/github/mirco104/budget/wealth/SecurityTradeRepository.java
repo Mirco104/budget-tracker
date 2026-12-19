@@ -21,4 +21,13 @@ public interface SecurityTradeRepository extends JpaRepository<SecurityTrade, Lo
     @Modifying
     @Query("delete from SecurityTrade t where t.owner = :owner")
     void deleteByOwner(User owner);
+
+    /** An account with trades is in use as a depot (decision 127). */
+    boolean existsByDepot(io.github.mirco104.budget.bankaccount.BankAccount depot);
+
+    /** Merging accounts: the trades of the source depot go to the target (decision 127). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("update SecurityTrade t set t.depot = :target where t.depot = :source")
+    void moveDepot(io.github.mirco104.budget.bankaccount.BankAccount source,
+            io.github.mirco104.budget.bankaccount.BankAccount target);
 }
