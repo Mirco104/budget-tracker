@@ -73,9 +73,17 @@ export interface TradeLine {
   moneyCreated: boolean
 }
 
+/** Decision 128: a price of the chart; history names the source of a past price (e.g. Kraken), else null. */
+export interface QuoteLine {
+  date: string
+  price: number
+  history: string | null
+}
+
 export interface AssetDetail {
   position: Position
   prices: PriceLine[]
+  quotes: QuoteLine[]
   trades: TradeLine[]
 }
 
@@ -300,6 +308,8 @@ export interface QuoteSources {
   sources: string[]
   crypto: boolean
   securities: boolean
+  /** Decision 128: sources of past prices, e.g. Kraken. */
+  history: string[]
 }
 
 export function useQuoteSources() {

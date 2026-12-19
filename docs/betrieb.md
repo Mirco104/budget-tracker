@@ -70,6 +70,11 @@ Kurse kommen nur aus **sicher kostenlosen** Quellen (Spezifikation 28.5, F2); je
   - Abfragen: täglich ein Abruf für alle Coins, beim Anlegen die Suche (nach einer Tipp-Pause) und ein Kurs für den gewählten Treffer.
   - Nutzen andere die App, brauchen sie Nutzungsbedingungen und Datenschutz, die CoinGecko als Eigentümer der Daten nennen und seine Haftung ausschließen (Bedingungen 7.1); die Datenschutzseite enthält einen ersten Absatz dazu. Der kostenlose Tarif ist nur für private, nicht gewerbliche Nutzung erlaubt; deshalb ist der Adapter ab Werk aus. Vor einem öffentlichen oder gewerblichen Betrieb bei CoinGecko klären.
   - Endet die Nutzung, verlangt CoinGecko das Löschen der Daten: Schalter aus und `delete from quotes where source_key like 'COINGECKO:%';` (automatische Anlagen danach auf *Von Hand* stellen).
+- **Kraken** (Vergangenheit von Krypto, Entscheidung 128): `QUOTES_KRAKEN_ENABLED=true` in `.env`, ohne Schlüssel; nur zusammen mit CoinGecko sinnvoll, denn Kraken füllt nur die Tage vor dem ersten Kurs von CoinGecko.
+  - Abfragen: einmal je Coin für alle Nutzer, im Hintergrund jede Minute höchstens 5 Coins; je Coin die Liste der Paare (höchstens einmal am Tag), Tages- und Wochenkerzen, mindestens 2 Sekunden zwischen zwei Abfragen. Was geladen ist, steht in `quote_histories` (`LOADED`, `NONE` ohne passendes Paar, `FAILED` wird am nächsten Tag wiederholt).
+  - Quellenangabe: „Kurse bis <Datum>: Kraken“ unter dem Kursverlauf einer Anlage und „Kurse: Kraken“ im Fuß der Seite.
+  - Erlaubnis: Die ältere API-Dokumentation von Kraken verlangt für nicht-persönliche kommerzielle Nutzung der öffentlichen Marktdaten vorher eine Erlaubnis (marketdata@kraken.com). Vor einer öffentlichen oder kommerziellen Nutzung der App klären.
+  - Endet die Nutzung von Kraken: Schalter aus und `delete from quotes where origin = 'KRAKEN'; delete from quote_histories;` (die Kurse von CoinGecko bleiben).
 - Für ETFs und Aktien nach ISIN ist noch keine kostenlose, erlaubte Quelle eingebaut (K6).
 
 ## Version

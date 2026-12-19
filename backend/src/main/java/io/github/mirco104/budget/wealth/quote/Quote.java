@@ -15,6 +15,9 @@ import java.time.LocalDate;
 @IdClass(Quote.Key.class)
 public class Quote {
 
+    /** The longest key the table holds (V43); a longer one is not stored. */
+    public static final int MAX_KEY = 120;
+
     public record Key(String sourceKey, LocalDate date) implements Serializable {
         public Key() {
             this(null, null);
@@ -22,7 +25,7 @@ public class Quote {
     }
 
     @Id
-    @Column(name = "source_key", length = 40)
+    @Column(name = "source_key", length = 120)
     private String sourceKey;
 
     @Id
@@ -32,13 +35,22 @@ public class Quote {
     @Column(nullable = false, precision = 19, scale = 6)
     private BigDecimal price;
 
+    /** Decision 128: null for the source of the key, else the source of the history (e.g. KRAKEN). */
+    @Column(length = 20)
+    private String origin;
+
     protected Quote() {
     }
 
     public Quote(String sourceKey, LocalDate date, BigDecimal price) {
+        this(sourceKey, date, price, null);
+    }
+
+    public Quote(String sourceKey, LocalDate date, BigDecimal price, String origin) {
         this.sourceKey = sourceKey;
         this.date = date;
         this.price = price;
+        this.origin = origin;
     }
 
     public void setPrice(BigDecimal price) {
@@ -55,5 +67,9 @@ public class Quote {
 
     public BigDecimal getPrice() {
         return price;
+    }
+
+    public String getOrigin() {
+        return origin;
     }
 }
