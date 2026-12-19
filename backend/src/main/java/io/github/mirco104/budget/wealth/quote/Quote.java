@@ -32,13 +32,22 @@ public class Quote {
     @Column(nullable = false, precision = 19, scale = 6)
     private BigDecimal price;
 
+    /** Decision 128: null for the source of the key, else the source of the history (e.g. KRAKEN). */
+    @Column(length = 20)
+    private String origin;
+
     protected Quote() {
     }
 
     public Quote(String sourceKey, LocalDate date, BigDecimal price) {
+        this(sourceKey, date, price, null);
+    }
+
+    public Quote(String sourceKey, LocalDate date, BigDecimal price, String origin) {
         this.sourceKey = sourceKey;
         this.date = date;
         this.price = price;
+        this.origin = origin;
     }
 
     public void setPrice(BigDecimal price) {
@@ -55,5 +64,9 @@ public class Quote {
 
     public BigDecimal getPrice() {
         return price;
+    }
+
+    public String getOrigin() {
+        return origin;
     }
 }

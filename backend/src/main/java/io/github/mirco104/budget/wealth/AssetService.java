@@ -41,13 +41,16 @@ public class AssetService {
     private final io.github.mirco104.budget.transaction.TransactionRepository transactionRepository;
     private final io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository;
     private final io.github.mirco104.budget.wealth.quote.QuoteService quoteService;
+    private final io.github.mirco104.budget.wealth.quote.QuoteHistoryService historyService;
 
     public AssetService(AssetRepository assetRepository, AssetPriceRepository priceRepository,
             SecurityTradeRepository tradeRepository, BankAccountRepository accountRepository, CurrentUser currentUser,
             Clock clock, TradeService tradeService,
             io.github.mirco104.budget.transaction.TransactionRepository transactionRepository,
             io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository,
-            io.github.mirco104.budget.wealth.quote.QuoteService quoteService) {
+            io.github.mirco104.budget.wealth.quote.QuoteService quoteService,
+            io.github.mirco104.budget.wealth.quote.QuoteHistoryService historyService) {
+        this.historyService = historyService;
         this.transactionRepository = transactionRepository;
         this.quoteRepository = quoteRepository;
         this.quoteService = quoteService;
@@ -136,6 +139,13 @@ public class AssetService {
     public record PriceLine(long id, LocalDate date, BigDecimal price) {
     }
 
+    /**
+     * Decision 128: a price of the chart, from the quote source or by hand (R61: by hand wins on its day); history
+     * names the source of a past price (e.g. Kraken), else null.
+     */
+    public record QuoteLine(LocalDate date, BigDecimal price, String history) {
+    }
+
     /** A trade with its depot and money side: accountId of the booking, moneyCreated when the trade made it (R57). */
     public record TradeLine(long id, LocalDate date, TradeKind kind, BigDecimal units, BigDecimal price,
             BigDecimal amount, BigDecimal fee, Long transactionId, long depotAccountId, String depotName,
@@ -143,7 +153,7 @@ public class AssetService {
     }
 
     /** An asset with its position (R60) and, for the asset dialog, its prices and trades. */
-    public record AssetDetail(Position position, List<PriceLine> prices, List<TradeLine> trades) {
+    public record AssetDetail(Position position, List<PriceLine> prices, List<QuoteLine> quotes, List<TradeLine> trades) {
     }
 
     @Transactional(readOnly = true)
@@ -171,7 +181,16 @@ public class AssetService {
                         t.getTransaction() == null ? null : t.getTransaction().getAccount().getId(),
                         t.isMoneyCreated()))
                 .toList();
-        return new AssetDetail(positions.of(asset, today), prices, trades);
+        java.util.TreeMap<LocalDate, QuoteLine> chart = new java.util.TreeMap<>();
+        if (asset.getPriceMode() == PriceMode.AUTO && asset.getSourceKey() != null) {
+            quoteRepository.findByKeys(List.of(asset.getSourceKey())).stream()
+                    .filter(q -> !q.getDate().isAfter(today))
+                    .forEach(q -> chart.put(q.getDate(), new QuoteLine(q.getDate(), q.getPrice(),
+                            q.getOrigin() == null ? null : historyService.nameOf(q.getOrigin()))));
+        }
+        prices.forEach(p -> chart.put(p.date(), new QuoteLine(p.date(), p.price(), null)));
+        List<QuoteLine> quotes = List.copyOf(chart.values());
+        return new AssetDetail(positions.of(asset, today), prices, quotes, trades);
     }
 
     @Transactional
