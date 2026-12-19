@@ -41,7 +41,7 @@ export function DepotsPage() {
             + Depot anlegen
           </button>
           <button type="button" onClick={() => setAdding(true)}>
-            + Vermögenswert
+            + Bestehende Vermögenswerte
           </button>
           <button type="button" className="primary" onClick={() => setTrading(true)}>
             + Kauf oder Verkauf

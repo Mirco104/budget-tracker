@@ -1,9 +1,10 @@
+import { useState } from 'react'
 import { useQuoteLookup, useQuoteSearch, useQuoteSources, type AssetClass, type PriceMode, type QuoteHit } from '../../api/wealth'
 import { formatDate, todayIso } from '../../format'
 import { useDebounced } from '../../useDebounced'
 import { Segmented } from '../ui/Segmented'
 import { canFetch, type AssetDraft } from './assetDraft'
-import { ASSET_CLASSES, formatPrice } from './labels'
+import { ASSET_CLASSES, assetClassLabel, formatPrice } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
 import { SriPicker } from './SriPicker'
 
@@ -47,19 +48,12 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
           ))}
         </select>
       </label>
-      <div className="field">
-        <span>Kurse</span>
-        <Segmented<PriceMode>
-          label="Kurse"
-          options={[
-            { value: 'MANUAL', label: 'Von Hand' },
-            { value: 'AUTO', label: 'Automatisch', disabled: !automaticPossible },
-          ]}
-          value={automatic ? 'AUTO' : 'MANUAL'}
-          onChange={(mode) => set({ mode, hit: null })}
-        />
-        {!automaticPossible && <span className="hint">Keine Kursquelle</span>}
-      </div>
+      <PriceModeField
+        assetClass={draft.assetClass}
+        possible={automaticPossible}
+        value={automatic ? 'AUTO' : 'MANUAL'}
+        onChange={(mode) => set({ mode, hit: null })}
+      />
       {!automatic ? (
         <label className="field">
           ISIN oder Symbol (optional)
@@ -89,6 +83,50 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
         <SriPicker value={draft.sri} onChange={(sri) => set({ sri })} />
       </div>
     </>
+  )
+}
+
+/**
+ * Decision 126: "Kurse: Von Hand | Automatisch". Without a source for the class "Automatisch" looks unavailable; a
+ * click on it keeps "Von Hand" and says why in an orange box.
+ */
+export function PriceModeField({
+  assetClass,
+  possible,
+  value,
+  onChange,
+}: {
+  assetClass: AssetClass
+  possible: boolean
+  value: PriceMode
+  onChange: (mode: PriceMode) => void
+}) {
+  const [warnedFor, setWarnedFor] = useState<AssetClass | null>(null)
+  return (
+    <div className="field">
+      <span>Kurse</span>
+      <Segmented<PriceMode>
+        label="Kurse"
+        options={[
+          { value: 'MANUAL', label: 'Von Hand' },
+          { value: 'AUTO', label: 'Automatisch', muted: !possible && value !== 'AUTO' },
+        ]}
+        value={value}
+        onChange={(mode) => {
+          if (mode === 'AUTO' && !possible) {
+            setWarnedFor(assetClass)
+            return
+          }
+          setWarnedFor(null)
+          onChange(mode)
+        }}
+      />
+      {warnedFor === assetClass && !possible && (
+        <div className="w-effect out" role="alert">
+          Aktuell ist für {assetClassLabel(assetClass)} kein Abruf von Kursen möglich.
+        </div>
+      )}
+    </div>
   )
 }
 

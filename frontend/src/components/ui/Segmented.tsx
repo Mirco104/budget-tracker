@@ -3,6 +3,8 @@ interface Option<T extends string> {
   label: string
   /** A disabled option cannot be chosen, e.g. % without a base (US2). */
   disabled?: boolean
+  /** A muted option can be clicked but looks unavailable, e.g. to explain why it cannot be chosen (decision 126). */
+  muted?: boolean
 }
 
 interface Props<T extends string> {
@@ -24,6 +26,8 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
           type="button"
           aria-pressed={option.value === value}
           disabled={option.disabled}
+          className={option.muted ? 'muted' : undefined}
+          aria-disabled={option.muted || undefined}
           onClick={() => {
             if (option.value !== value) {
               onChange(option.value)

@@ -115,8 +115,8 @@ function postedAsset(fetchMock: ReturnType<typeof renderWith>) {
 }
 
 async function openHolding() {
-  fireEvent.click(await screen.findByRole('button', { name: '+ Vermögenswert' }))
-  return screen.findByRole('dialog', { name: 'Vermögenswert hinzufügen' })
+  fireEvent.click(await screen.findByRole('button', { name: '+ Bestehende Vermögenswerte' }))
+  return screen.findByRole('dialog', { name: 'Bestehende Vermögenswerte' })
 }
 
 describe('WealthOverviewPage', () => {
@@ -194,8 +194,10 @@ describe('DepotsPage', () => {
 
     const dialog = await openHolding()
     // Decision 126: no source for ETFs, so prices by hand only
-    expect(await within(dialog).findByRole('button', { name: 'Automatisch' })).toBeDisabled()
-    expect(within(dialog).getByText('Keine Kursquelle')).toBeInTheDocument()
+    // Decision 126: without a source a click on "Automatisch" says why and keeps "Von Hand"
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Automatisch' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Aktuell ist für ETF kein Abruf von Kursen möglich.')
+    expect(within(dialog).getByRole('button', { name: 'Von Hand' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(dialog).queryByText(/Hast du davon schon Anteile/)).not.toBeInTheDocument()
     fireEvent.change(within(dialog).getByLabelText('ISIN oder Symbol (optional)'), { target: { value: 'IE00B4L5Y983' } })
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Welt-ETF' } })

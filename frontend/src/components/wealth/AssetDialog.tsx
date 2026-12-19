@@ -20,12 +20,11 @@ import { formatAmount, formatDate, formatEuro, formatSigned, formatSignedPercent
 import { TOOLTIP } from '../../pages/evaluation/chart'
 import { Dialog } from '../ui/Dialog'
 import { Loading } from '../ui/Loading'
-import { Segmented } from '../ui/Segmented'
-import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, parseDecimal, PRICE_MODES, tradeKindLabel } from './labels'
+import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, parseDecimal, tradeKindLabel } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
 import { SriBadge } from './SriBadge'
 import { splitCode } from './assetDraft'
-import { QuoteSearch } from './AssetFields'
+import { PriceModeField, QuoteSearch } from './AssetFields'
 import { SriPicker } from './SriPicker'
 import { TradeDialog } from './TradeDialog'
 import { Tile } from './WealthUi'
@@ -218,7 +217,10 @@ function PriceDialog({
         <div className="field-row">
           <label className="field">
             Kurs
-            <input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
+            <span className="unit-input">
+              <input inputMode="decimal" aria-label="Kurs" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
+              <span className="unit">€</span>
+            </span>
           </label>
           <label className="field">
             Datum
@@ -374,19 +376,15 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
             </button>
           )}
         </div>
-        <div className="field">
-          <span>Kurse</span>
-          <Segmented
-            label="Kurse"
-            options={PRICE_MODES.map((m) => ({ ...m, disabled: m.value === 'AUTO' && !automatic && priceMode !== 'AUTO' }))}
-            value={priceMode}
-            onChange={(mode) => {
-              setPriceMode(mode)
-              setHit(null)
-            }}
-          />
-          {!automatic && <span className="hint">Keine Kursquelle</span>}
-        </div>
+        <PriceModeField
+          assetClass={assetClass}
+          possible={automatic || priceMode === 'AUTO'}
+          value={priceMode}
+          onChange={(mode) => {
+            setPriceMode(mode)
+            setHit(null)
+          }}
+        />
         {needsHit ? (
           <QuoteSearch assetClass={assetClass} query={query} hit={hit} onQuery={setQuery} onHit={setHit} />
         ) : (

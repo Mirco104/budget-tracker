@@ -19,13 +19,13 @@ const TABS: { value: Tab; label: string }[] = [
 ]
 
 /**
- * Decision 126: "Vermögenswert hinzufügen": units already in a depot (Bestand, R57), a real asset or a debt (R68). A new
+ * Decision 126: "Bestehende Vermögenswerte": units already in a depot (Bestand, R57), a real asset or a debt (R68). A new
  * asset for a purchase comes from "Kauf oder Verkauf".
  */
 export function AddWealthDialog({ onClose, initial = 'holding' }: { onClose: () => void; initial?: Tab }) {
   const [tab, setTab] = useState<Tab>(initial)
   return (
-    <Dialog title="Vermögenswert hinzufügen" onClose={onClose}>
+    <Dialog title="Bestehende Vermögenswerte" onClose={onClose}>
       <Segmented label="Art" className="wealth-add-tabs" options={TABS} value={tab} onChange={setTab} />
       {tab === 'holding' ? <HoldingForm onClose={onClose} /> : <ItemForm key={tab} kind={tab} onClose={onClose} />}
     </Dialog>
@@ -138,7 +138,10 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
         </label>
         <label className="field">
           Ø Kaufkurs
-          <input inputMode="decimal" placeholder="z. B. 81,71" value={average} onChange={(e) => setAverage(e.target.value)} />
+          <span className="unit-input">
+            <input inputMode="decimal" aria-label="Ø Kaufkurs" placeholder="z. B. 81,71" value={average} onChange={(e) => setAverage(e.target.value)} />
+            <span className="unit">€</span>
+          </span>
         </label>
         <label className="field">
           Stand vom
@@ -148,7 +151,10 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
       {draft.mode === 'MANUAL' && (
         <label className="field">
           Kurs heute (optional)
-          <input inputMode="decimal" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
+          <span className="unit-input">
+            <input inputMode="decimal" aria-label="Kurs heute (optional)" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
+            <span className="unit">€</span>
+          </span>
         </label>
       )}
       {error && (

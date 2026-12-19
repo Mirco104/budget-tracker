@@ -13,7 +13,7 @@ const etf: Position = {
 }
 
 function renderDialog(withAsset = true) {
-  const assets: Position[] = [etf]
+  const assets: Position[] = [etf, { ...etf, id: 9, name: 'Fonds B', units: 0 }]
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/security-trades' && init?.method === 'POST') {
       return Promise.resolve(new Response('{}', { status: 201 }))
@@ -76,25 +76,40 @@ describe('TradeDialog', () => {
     })
   })
 
-  it('creates a new asset from the selection and buys it', async () => {
+  it('picks from a list and sells only assets with units', async () => {
+    renderDialog(false)
+    const dialog = await screen.findByRole('dialog', { name: 'Kauf oder Verkauf' })
+
+    const list = await within(dialog).findByRole('list', { name: 'Anlage' })
+    expect(await within(list).findByRole('button', { name: /Welt-ETF/ })).toHaveTextContent('Depot A · 10 Stück')
+    expect(within(list).getByRole('button', { name: /Fonds B/ })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: '+ Neue Anlage' })).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Verkauf' }))
+    expect(within(list).queryByRole('button', { name: /Fonds B/ })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: '+ Neue Anlage' })).not.toBeInTheDocument()
+    fireEvent.click(within(list).getByRole('button', { name: /Welt-ETF/ }))
+    expect(within(dialog).getByRole('button', { name: 'ändern' })).toBeInTheDocument()
+  })
+
+  it('saves a new asset with "Kauf eintragen" and buys it', async () => {
     const fetchMock = renderDialog(false)
     const dialog = await screen.findByRole('dialog', { name: 'Kauf oder Verkauf' })
 
-    const select = await within(dialog).findByLabelText('Anlage')
-    await within(dialog).findByRole('option', { name: /Welt-ETF/ })
-    fireEvent.change(select, { target: { value: 'new' } })
+    fireEvent.click(await within(dialog).findByRole('button', { name: '+ Neue Anlage' }))
     const card = within(dialog).getByRole('group', { name: 'Neue Anlage' })
     fireEvent.change(within(card).getByLabelText('Klasse'), { target: { value: 'FUND' } })
     fireEvent.change(within(card).getByLabelText('Name'), { target: { value: 'Fonds A' } })
-    fireEvent.click(within(card).getByRole('button', { name: 'Anlage anlegen' }))
+    fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '2' } })
+    fireEvent.change(within(dialog).getByLabelText('Kurs'), { target: { value: '50' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kauf eintragen' }))
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/assets', expect.objectContaining({ method: 'POST' })))
-    const created = fetchMock.mock.calls.find(([url, init]) => url === '/api/assets' && init?.method === 'POST')
-    expect(JSON.parse(String(created?.[1]?.body))).toMatchObject({
-      name: 'Fonds A', isin: null, symbol: null, assetClass: 'FUND', priceMode: 'MANUAL', depotAccountId: 3, openingUnits: null,
-    })
-    // The new asset is the chosen one and the purchase goes on
-    expect(await within(dialog).findByText('Fonds A')).toBeInTheDocument()
-    expect(within(dialog).queryByRole('group', { name: 'Neue Anlage' })).not.toBeInTheDocument()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/security-trades', expect.objectContaining({ method: 'POST' })))
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => url)
+    expect(posts).toEqual(['/api/assets', '/api/security-trades'])
+    const asset = fetchMock.mock.calls.find(([url, init]) => url === '/api/assets' && init?.method === 'POST')
+    expect(JSON.parse(String(asset?.[1]?.body))).toMatchObject({ name: 'Fonds A', assetClass: 'FUND', priceMode: 'MANUAL', depotAccountId: 3 })
+    const trade = fetchMock.mock.calls.find(([url, init]) => url === '/api/security-trades' && init?.method === 'POST')
+    expect(JSON.parse(String(trade?.[1]?.body))).toMatchObject({ assetId: 8, kind: 'BUY', units: 2, price: 50, accountId: 3 })
   })
 })

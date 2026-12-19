@@ -7276,6 +7276,29 @@ button.w-item:hover {
   color: var(--warn);
 }
 
+/* Decision 126: the unit after an amount, e.g. € at Kurs and Gebühr */
+.unit-input .unit {
+  padding: 0 12px 0 6px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Decision 126: the asset picker of "Kauf oder Verkauf" */
+.w-pick {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.w-pick .w-item {
+  width: 100%;
+  text-align: left;
+}
+
+/* Decision 126: an option that can be clicked but is not available (e.g. "Automatisch" without a source) */
+.segmented button.muted {
+  opacity: 0.45;
+}
+
 /* Section 28.5: attribution of a quote source, legible (CoinGecko: at least 10 pt) */
 .quote-attribution {
   display: inline-flex;
