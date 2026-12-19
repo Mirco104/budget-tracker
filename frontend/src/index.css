@@ -7276,6 +7276,13 @@ button.w-item:hover {
   color: var(--warn);
 }
 
+/* Section 28.5: attribution of a quote source, legible (CoinGecko: at least 10 pt) */
+.quote-attribution {
+  display: inline-flex;
+  gap: var(--space-2);
+  font-size: 0.85rem;
+}
+
 /* Decision 126: "+ Neue Anlage" inside "Kauf oder Verkauf" */
 .w-new-asset {
   display: grid;

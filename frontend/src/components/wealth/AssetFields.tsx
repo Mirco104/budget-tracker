@@ -4,6 +4,7 @@ import { useDebounced } from '../../useDebounced'
 import { Segmented } from '../ui/Segmented'
 import { canFetch, type AssetDraft } from './assetDraft'
 import { ASSET_CLASSES, formatPrice } from './labels'
+import { QuoteAttribution } from './QuoteAttribution'
 import { SriPicker } from './SriPicker'
 
 /**
@@ -127,6 +128,7 @@ export function QuoteSearch({
         </p>
       )}
       {search.isSuccess && hits.length === 0 && <span className="hint">Kein Treffer.</span>}
+      <QuoteAttribution className="quote-attribution hint" />
       {hits.length > 0 && (
         <ul className="w-hits" aria-label="Treffer">
           {hits.map((h) => (
@@ -171,6 +173,7 @@ export function QuoteStatus({ hit, onChange }: { hit: QuoteHit; onChange: () => 
         </div>
       )}
       <div className="w-row">
+        <QuoteAttribution className="quote-attribution hint" />
         <button type="button" className="mini" onClick={onChange}>
           Andere Anlage
         </button>

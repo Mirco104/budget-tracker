@@ -22,6 +22,7 @@ import { Dialog } from '../ui/Dialog'
 import { Loading } from '../ui/Loading'
 import { Segmented } from '../ui/Segmented'
 import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, parseDecimal, PRICE_MODES, tradeKindLabel } from './labels'
+import { QuoteAttribution } from './QuoteAttribution'
 import { SriBadge } from './SriBadge'
 import { splitCode } from './assetDraft'
 import { QuoteSearch } from './AssetFields'
@@ -126,6 +127,7 @@ function AssetView({
           Kurs eintragen
         </button>
       </div>
+      {position.priceMode === 'AUTO' && <QuoteAttribution className="quote-attribution hint" />}
 
       <h3 style={{ margin: '4px 0 0' }}>Buchungen</h3>
       {trades.length === 0 ? (
