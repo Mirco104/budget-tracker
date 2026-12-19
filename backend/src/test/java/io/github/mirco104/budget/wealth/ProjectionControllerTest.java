@@ -31,6 +31,9 @@ class ProjectionControllerTest {
     private MockMvc mockMvc;
     private long etf;
 
+    @Autowired
+    private java.time.Clock clock;
+
     @BeforeEach
     void setUp() throws Exception {
         User user = TestUsers.create(userService, "person-t@example.test");
@@ -73,5 +76,25 @@ class ProjectionControllerTest {
         mockMvc.perform(post("/api/projection").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"startWithWealth\": false, \"years\": 60}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anAssetShowsWhatTheSavingsPlansPutIntoItPerMonth() throws Exception {
+        // R66 (mockup): a quarterly rate of 300 with 150 into the ETF is 50 a month in the column "Sparplan im Monat"
+        java.time.YearMonth month = java.time.YearMonth.now(clock);
+        String item = mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"name\": \"Sparplan Welt\", \"amount\": 300, \"saving\": true, \"rhythmUnit\": \"MONTH\", \"rhythmCount\": 3, \"anchorDate\": \"%s\", \"validFrom\": \"%s\"}"
+                                .formatted(month.atDay(1), month)))
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/savings-plans/{key}/split", (String) JsonPath.read(item, "$.itemKey"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"validFrom\": \"%s\", \"shares\": [{\"assetId\": %d, \"amount\": 150}]}".formatted(month, etf)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/projection").contentType(MediaType.APPLICATION_JSON).content("{\"years\": 1}"))
+                .andExpect(jsonPath("$.items[0].planMonthly").value(50.00))
+                .andExpect(jsonPath("$.items[1].planMonthly").doesNotExist())
+                .andExpect(jsonPath("$.monthlySuggestion").value(100.00));
     }
 }

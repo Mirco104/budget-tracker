@@ -59,6 +59,17 @@ public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> 
             io.github.mirco104.budget.bankaccount.BankAccount source,
             io.github.mirco104.budget.bankaccount.BankAccount target);
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update PlannedItem i set i.depotAccount = :target where i.depotAccount = :source")
+    void moveDepotAccount(
+            io.github.mirco104.budget.bankaccount.BankAccount source,
+            io.github.mirco104.budget.bankaccount.BankAccount target);
+
+    /** R69: deleting a depot leaves the saving items that went to it without depot. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update PlannedItem i set i.depotAccount = null where i.depotAccount = :account")
+    void clearDepotAccount(io.github.mirco104.budget.bankaccount.BankAccount account);
+
     /** Deleting an account leaves the reserves linked to it without account (P8). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update PlannedItem i set i.reserveAccount = null where i.reserveAccount = :account")

@@ -22,7 +22,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
-/** AP 39f: a savings plan with its split, confirmed and skipped runs (R65, F5) and the one-time investment. */
+/**
+ * AP 39f: a savings plan with its split, confirmed and skipped runs (R65, F5) and the one-time investment; the depot of
+ * a saving item (R69) and the flow of the Sparrate.
+ */
 @SpringBootTest
 @Transactional
 class SavingsPlanControllerTest {
@@ -41,6 +44,7 @@ class SavingsPlanControllerTest {
     private long etf;
     private long bond;
     private String itemKey;
+    private long depot;
 
     private long id(String json, String path) {
         return ((Number) JsonPath.read(json, path)).longValue();
@@ -55,7 +59,7 @@ class SavingsPlanControllerTest {
         User user = TestUsers.create(userService, "person-u@example.test");
         mockMvc = TestUsers.mockMvcFor(context, user);
         month = YearMonth.from(LocalDate.now(clock));
-        long depot = id(body(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+        depot = id(body(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Depot A\", \"role\": \"DEPOT\"}")), "$.id");
         etf = id(body(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"name\": \"Welt-ETF\", \"isin\": \"IE00B4L5Y983\", \"assetClass\": \"ETF\", \"sri\": 4, \"depotAccountId\": %d, \"openingUnits\": 1, \"openingPrice\": 100}"
@@ -128,5 +132,76 @@ class SavingsPlanControllerTest {
                 .andExpect(jsonPath("$.amounts[1].amount").value(300.00))
                 .andExpect(jsonPath("$.amounts[1].aboutUnits").value(6.0))
                 .andExpect(jsonPath("$.open").value(300.00));
+    }
+
+    private String savingItem(String name, int amount, String extra) throws Exception {
+        return body(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"name\": \"%s\", \"amount\": %d, \"saving\": true, \"rhythmUnit\": \"MONTH\", \"rhythmCount\": 1, \"anchorDate\": \"%s\", \"validFrom\": \"%s\"%s}"
+                        .formatted(name, amount, month.minusMonths(1).atDay(1), month.minusMonths(1), extra)));
+    }
+
+    @Test
+    void aSavingItemInADepotIsASavingsPlanAndItsRunsBuyThere() throws Exception {
+        long depotB = id(body(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Depot B\", \"role\": \"DEPOT\"}")), "$.id");
+        String created = savingItem("Sparplan B", 100, ", \"depotAccountId\": " + depotB);
+        org.assertj.core.api.Assertions.assertThat((String) JsonPath.read(created, "$.depotAccountName")).isEqualTo("Depot B");
+        String keyB = JsonPath.read(created, "$.itemKey");
+
+        // R69: only a saving item with a depot or a split is a savings plan; the item of setUp has neither yet
+        mockMvc.perform(get("/api/savings-plans"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("Sparplan B"))
+                .andExpect(jsonPath("$[0].depotName").value("Depot B"))
+                .andExpect(jsonPath("$[0].open").value(100.00));
+
+        mockMvc.perform(put("/api/savings-plans/{key}/split", keyB).contentType(MediaType.APPLICATION_JSON)
+                        .content(split(month.minusMonths(1), "[{\"assetId\": %d, \"amount\": 100}]".formatted(etf))))
+                .andExpect(status().isOk());
+        // The asset was bought into Depot A before; the run of a saving item in Depot B buys into Depot B
+        mockMvc.perform(post("/api/savings-plans/{key}/runs", keyB).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"month\": \"%s\", \"state\": \"DONE\", \"buys\": [{\"assetId\": %d, \"units\": 1}]}"
+                                .formatted(month.minusMonths(1), etf)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.depotList[?(@.name == 'Depot B')].cost").value(org.hamcrest.Matchers.contains(100.0)))
+                .andExpect(jsonPath("$.depotList[?(@.name == 'Depot A')].cost").value(org.hamcrest.Matchers.contains(150.0)));
+    }
+
+    @Test
+    void onlyASavingItemGoesToADepotAndOnlyToADepot() throws Exception {
+        long giro = id(body(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Konto B\", \"role\": \"EVERYDAY\"}")), "$.id");
+        mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"name\": \"Sparen B\", \"amount\": 50, \"saving\": true, \"validFrom\": \"%s\", \"depotAccountId\": %d}"
+                                .formatted(month, giro)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("depotAccountId"));
+    }
+
+    @Test
+    void theSparrateFlowsIntoSavingsPlansSpartoepfeAndWhatIsFree() throws Exception {
+        long goal = id(body(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Notgroschen\", \"targetAmount\": 3000}")), "$.id");
+        savingItem("Notgroschen monatlich", 60, ", \"savingGoalId\": " + goal);
+        savingItem("Sparen frei", 80, "");
+        mockMvc.perform(put("/api/savings-plans/{key}/split", itemKey).contentType(MediaType.APPLICATION_JSON)
+                        .content(split(month.minusMonths(2),
+                                "[{\"assetId\": %d, \"amount\": 150}, {\"assetId\": %d, \"amount\": 50}]".formatted(etf, bond))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/savings-plans/flow"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rate").value(390.00))
+                .andExpect(jsonPath("$.plans").value(250.00))
+                .andExpect(jsonPath("$.pots").value(60.00))
+                .andExpect(jsonPath("$.free").value(80.00))
+                .andExpect(jsonPath("$.planList[0].name").value("Sparplan Welt"))
+                .andExpect(jsonPath("$.planList[0].parts[0].monthly").value(150.00))
+                .andExpect(jsonPath("$.planList[0].open").value(50.00))
+                .andExpect(jsonPath("$.potList[0].name").value("Notgroschen"))
+                .andExpect(jsonPath("$.potList[0].kind").value("GOAL"))
+                .andExpect(jsonPath("$.potList[0].monthly").value(60.00))
+                .andExpect(jsonPath("$.potList[0].goal").value(3000.00));
     }
 }

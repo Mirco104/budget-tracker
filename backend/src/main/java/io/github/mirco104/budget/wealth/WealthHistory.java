@@ -13,7 +13,8 @@ import java.util.Map;
  * R63: the history of the selection, counted back from trades, prices and dated values (no snapshots). An asset is
  * worth units × price (its cost without a price) and paid in the money of its trades (buys + fees − proceeds of
  * sales); a real asset steps with its values and its first value in the period counts as paid in; accounts are cash
- * (value = paid in). With subtractDebts the remaining debt is taken off value and paid in.
+ * (value = paid in). With subtractDebts the remaining debt is taken off value and paid in. otherFlows gives what
+ * accounts, real assets and debts paid in between the points, for the return over the selection (R62).
  */
 public final class WealthHistory {
 
@@ -80,6 +81,27 @@ public final class WealthHistory {
             points.add(new Point(day, value.setScale(2, RoundingMode.HALF_UP), paidIn.setScale(2, RoundingMode.HALF_UP)));
         }
         return points;
+    }
+
+    /**
+     * R62 over the whole selection: the flows beside the trades of the assets, as the step of what accounts, real
+     * assets and (taken off) debts paid in from one point to the next, dated at the later point. Zero steps are left out.
+     */
+    public static List<PeriodReturn.Flow> otherFlows(List<Point> points, List<AssetSeries> assets) {
+        List<PeriodReturn.Flow> flows = new ArrayList<>();
+        BigDecimal before = null;
+        for (Point point : points) {
+            BigDecimal assetsPaid = BigDecimal.ZERO;
+            for (AssetSeries series : assets) {
+                assetsPaid = assetsPaid.add(paidIn(series.trades(), point.date()));
+            }
+            BigDecimal other = point.paidIn().subtract(assetsPaid);
+            if (before != null && other.compareTo(before) != 0) {
+                flows.add(new PeriodReturn.Flow(point.date(), other.subtract(before).setScale(2, RoundingMode.HALF_UP)));
+            }
+            before = other;
+        }
+        return flows;
     }
 
     private static BigDecimal paidIn(List<Holdings.Trade> trades, LocalDate day) {

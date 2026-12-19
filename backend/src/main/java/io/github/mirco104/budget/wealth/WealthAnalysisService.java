@@ -149,20 +149,22 @@ public class WealthAnalysisService {
                 .toList();
         List<WealthHistory.Point> points = WealthHistory.points(days, series, realAssets, debts, cash, subtractDebts);
 
-        PeriodReturn returns = assetReturn(owner, assets, series, from, today);
+        PeriodReturn returns = selectionReturn(owner, assets, series, points, from, today);
         return new HistoryResponse(period, subtractDebts, points, returns.performance(), returns.returnRate(),
                 returns.perYear());
     }
 
-    /** R62: the return of the selected assets: buys are paid in, sales and paid income taken out. */
-    private PeriodReturn assetReturn(User owner, List<Asset> assets, List<WealthHistory.AssetSeries> series,
-            LocalDate from, LocalDate to) {
-        BigDecimal start = BigDecimal.ZERO;
-        BigDecimal end = BigDecimal.ZERO;
-        List<PeriodReturn.Flow> flows = new ArrayList<>();
+    /**
+     * R62 (decision 129): the return of the whole selection, like the line: value at the start and the end of the
+     * history; buys of the selected assets are paid in and sales and paid income taken out at their day; what accounts,
+     * real assets and debts paid in counts at the month end (WealthHistory.otherFlows).
+     */
+    private PeriodReturn selectionReturn(User owner, List<Asset> assets, List<WealthHistory.AssetSeries> series,
+            List<WealthHistory.Point> points, LocalDate from, LocalDate to) {
+        BigDecimal start = points.isEmpty() ? BigDecimal.ZERO : points.get(0).value();
+        BigDecimal end = points.isEmpty() ? BigDecimal.ZERO : points.get(points.size() - 1).value();
+        List<PeriodReturn.Flow> flows = new ArrayList<>(WealthHistory.otherFlows(points, series));
         for (WealthHistory.AssetSeries s : series) {
-            start = start.add(worth(s, from));
-            end = end.add(worth(s, to));
             for (Holdings.Trade t : s.trades()) {
                 if (t.date().isAfter(from) && !t.date().isAfter(to)) {
                     BigDecimal amount = t.units().multiply(t.price());
@@ -179,12 +181,6 @@ public class WealthAnalysisService {
             }
         }
         return PeriodReturn.of(start, end, flows, from, to);
-    }
-
-    private static BigDecimal worth(WealthHistory.AssetSeries s, LocalDate day) {
-        Holdings h = Holdings.of(s.trades(), day);
-        BigDecimal value = Valuation.value(h.units(), s.prices(), day);
-        return value == null ? h.cost() : value;
     }
 
     private static AccountBalance.Statement lastStatement(List<AccountBalance.Statement> statements, LocalDate day) {
