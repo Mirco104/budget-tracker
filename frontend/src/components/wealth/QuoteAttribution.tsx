@@ -7,7 +7,10 @@ const LINKS: Record<string, string> = {
 
 /** Section 28.5: the attribution of every quote source that is on; nothing without one. */
 export function QuoteAttribution({ className = 'quote-attribution' }: { className?: string }) {
-  const sources = useQuoteSources().data?.sources ?? []
+  const data = useQuoteSources().data
+  const sources = data?.sources ?? []
+  // Decision 128: a source of past prices is named too (no link asked for)
+  const history = (data?.history ?? []).filter((name) => !sources.includes(name))
   if (sources.length === 0) {
     return null
   }
@@ -22,6 +25,9 @@ export function QuoteAttribution({ className = 'quote-attribution' }: { classNam
           <span key={name}>Kurse: {name}</span>
         ),
       )}
+      {history.map((name) => (
+        <span key={name}>Kurse: {name}</span>
+      ))}
     </span>
   )
 }
