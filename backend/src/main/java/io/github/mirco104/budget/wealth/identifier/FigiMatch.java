@@ -1,7 +1,6 @@
 package io.github.mirco104.budget.wealth.identifier;
 
 import io.github.mirco104.budget.wealth.AssetClass;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -9,27 +8,24 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Decision 129 (section 28.5): which kind of code the user entered and which hit of OpenFIGI with which class the
- * app proposes. Plain class without Spring.
+ * Decision 129 (section 28.5): which kind of code the user entered and which name and class the app proposes from
+ * the hits of OpenFIGI. Plain class without Spring. No ticker: it is not unique (one per exchange), ISIN and WKN are.
  */
 public final class FigiMatch {
 
     public enum Kind { ISIN, WKN }
 
     /** One hit of the OpenFIGI mapping, only the fields the app reads. */
-    public record Hit(String name, String ticker, String exchCode, String securityType, String securityType2,
-            String marketSector) {
+    public record Hit(String name, String securityType, String securityType2, String marketSector) {
     }
 
-    /** What the app fills in: the name as delivered, the class (null when unknown) and the ticker (null for bonds). */
-    public record Proposal(String name, AssetClass assetClass, String ticker) {
+    /** What the app fills in: the name as delivered and the class (null when unknown). */
+    public record Proposal(String name, AssetClass assetClass) {
     }
 
     private static final Pattern ISIN = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
     /** Six letters or digits with at least one digit; six letters alone are a symbol. */
     private static final Pattern WKN = Pattern.compile("(?=.*[0-9])[A-Z0-9]{6}");
-    /** Xetra first, then the German composite, then the order of OpenFIGI. */
-    private static final List<String> EXCHANGES = List.of("GY", "GR");
     private static final Set<String> STOCKS = Set.of("Common Stock", "Preferred Stock", "Depositary Receipt");
     private static final Set<String> BOND_SECTORS = Set.of("Govt", "Corp", "Muni");
 
@@ -48,19 +44,10 @@ public final class FigiMatch {
         return WKN.matcher(c).matches() ? Kind.WKN : null;
     }
 
+    /** All listings of one code share name and kind; the first hit with a name counts. */
     public static Optional<Proposal> choose(List<Hit> hits) {
-        Optional<Hit> best = hits.stream().min(Comparator.comparingInt(FigiMatch::rank));
-        return best.filter(h -> h.name() != null && !h.name().isBlank()).map(h -> {
-            AssetClass assetClass = classOf(h);
-            String ticker = assetClass == AssetClass.BOND || h.ticker() == null || h.ticker().isBlank()
-                    ? null : h.ticker();
-            return new Proposal(h.name().trim(), assetClass, ticker);
-        });
-    }
-
-    private static int rank(Hit hit) {
-        int index = EXCHANGES.indexOf(hit.exchCode());
-        return index < 0 ? EXCHANGES.size() : index;
+        return hits.stream().filter(h -> h.name() != null && !h.name().isBlank()).findFirst()
+                .map(h -> new Proposal(h.name().trim(), classOf(h)));
     }
 
     private static AssetClass classOf(Hit hit) {

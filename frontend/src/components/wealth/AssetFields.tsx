@@ -27,13 +27,13 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
   const lookupCode = !automatic && !crypto ? identifierCode(typed) : null
   const proposal = useIdentifierLookup(lookupCode)
   useEffect(() => {
-    if (lookupCode === null || !proposal.isSuccess || draft.proposal?.code === lookupCode) {
+    if (lookupCode === null || !proposal.isSuccess || draft.proposedFor === lookupCode) {
       return
     }
     const found = proposal.data
     onChange({
       ...draft,
-      proposal: { code: lookupCode, ticker: found?.ticker ?? null },
+      proposedFor: lookupCode,
       // never overwrites what the user entered; the price mode stays "Von Hand"
       name: draft.name.trim() === '' && found ? found.name : draft.name,
       assetClass: !draft.classChosen && found?.assetClass ? found.assetClass : draft.assetClass,

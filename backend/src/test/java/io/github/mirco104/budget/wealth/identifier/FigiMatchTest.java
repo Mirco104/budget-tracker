@@ -9,11 +9,11 @@ import io.github.mirco104.budget.wealth.identifier.FigiMatch.Proposal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Decision 129: which hit of OpenFIGI and which class the app proposes for an ISIN or WKN. */
+/** Decision 129: which name and class the app proposes for an ISIN or WKN from the hits of OpenFIGI. */
 class FigiMatchTest {
 
-    private static Hit hit(String exch, String ticker, String type, String type2, String sector) {
-        return new Hit("ANLAGE A", ticker, exch, type, type2, sector);
+    private static Hit hit(String type, String type2, String sector) {
+        return new Hit("ANLAGE A", type, type2, sector);
     }
 
     @Test
@@ -30,43 +30,28 @@ class FigiMatchTest {
     }
 
     @Test
-    void prefersXetraThenGermanyThenTheFirst() {
-        List<Hit> withXetra = List.of(hit("SW", "SAPX", "Common Stock", "Common Stock", "Equity"),
-                hit("GR", "SAPG", "Common Stock", "Common Stock", "Equity"),
-                hit("GY", "SAP", "Common Stock", "Common Stock", "Equity"));
-        assertThat(FigiMatch.choose(withXetra)).contains(new Proposal("ANLAGE A", AssetClass.STOCK, "SAP"));
-
-        List<Hit> germany = List.of(hit("NA", "IWDA", "ETP", "Mutual Fund", "Equity"),
-                hit("GR", "EUNL", "ETP", "Mutual Fund", "Equity"));
-        assertThat(FigiMatch.choose(germany)).contains(new Proposal("ANLAGE A", AssetClass.ETF, "EUNL"));
-
-        List<Hit> elsewhere = List.of(hit("US", "ABC", "Common Stock", "Common Stock", "Equity"),
-                hit("LN", "ABD", "Common Stock", "Common Stock", "Equity"));
-        assertThat(FigiMatch.choose(elsewhere)).contains(new Proposal("ANLAGE A", AssetClass.STOCK, "ABC"));
+    void mapsTheKindToAClass() {
+        assertThat(FigiMatch.choose(List.of(hit("ETP", "Mutual Fund", "Equity"))))
+                .contains(new Proposal("ANLAGE A", AssetClass.ETF));
+        assertThat(FigiMatch.choose(List.of(hit("Open-End Fund", "Mutual Fund", "Equity"))))
+                .contains(new Proposal("ANLAGE A", AssetClass.FUND));
+        assertThat(FigiMatch.choose(List.of(hit("Common Stock", "Common Stock", "Equity"))))
+                .contains(new Proposal("ANLAGE A", AssetClass.STOCK));
+        assertThat(FigiMatch.choose(List.of(hit("Preference", "Preferred Stock", "Equity"))))
+                .contains(new Proposal("ANLAGE A", AssetClass.STOCK));
+        assertThat(FigiMatch.choose(List.of(hit("EURO-ZONE", "Govt", "Govt"))))
+                .contains(new Proposal("ANLAGE A", AssetClass.BOND));
+        assertThat(FigiMatch.choose(List.of(hit("EURO MTN", "Note", "Corp"))))
+                .contains(new Proposal("ANLAGE A", AssetClass.BOND));
+        assertThat(FigiMatch.choose(List.of(hit("Warrant", "Warrant", "Equity"))))
+                .contains(new Proposal("ANLAGE A", null));
     }
 
     @Test
-    void mapsTheTypeToAClass() {
-        assertThat(FigiMatch.choose(List.of(hit("GR", "OG7T", "Open-End Fund", "Mutual Fund", "Equity"))))
-                .contains(new Proposal("ANLAGE A", AssetClass.FUND, "OG7T"));
-        assertThat(FigiMatch.choose(List.of(hit("GR", "VOW3", "Preference", "Preferred Stock", "Equity"))))
-                .contains(new Proposal("ANLAGE A", AssetClass.STOCK, "VOW3"));
-        assertThat(FigiMatch.choose(List.of(hit("GR", "XYZ", "Warrant", "Warrant", "Equity"))))
-                .contains(new Proposal("ANLAGE A", null, "XYZ"));
-    }
-
-    @Test
-    void aBondGetsNoTickerAsSymbol() {
-        List<Hit> bond = List.of(hit("ALL GERMAN SE", "DBR 0 02/15/32", "EURO-ZONE", "Govt", "Govt"));
-        assertThat(FigiMatch.choose(bond)).contains(new Proposal("ANLAGE A", AssetClass.BOND, null));
-        List<Hit> corp = List.of(hit("GR", "XYZ 1 01/01/30", "EURO MTN", "Note", "Corp"));
-        assertThat(FigiMatch.choose(corp)).contains(new Proposal("ANLAGE A", AssetClass.BOND, null));
-    }
-
-    @Test
-    void withoutHitsOrNameNoProposal() {
+    void takesTheFirstHitWithAName() {
+        List<Hit> hits = List.of(new Hit(" ", "ETP", "Mutual Fund", "Equity"),
+                new Hit("ANLAGE B ", "Common Stock", "Common Stock", "Equity"));
+        assertThat(FigiMatch.choose(hits)).contains(new Proposal("ANLAGE B", AssetClass.STOCK));
         assertThat(FigiMatch.choose(List.of())).isEmpty();
-        assertThat(FigiMatch.choose(List.of(new Hit(" ", "ABC", "GY", "Common Stock", "Common Stock", "Equity"))))
-                .isEmpty();
     }
 }

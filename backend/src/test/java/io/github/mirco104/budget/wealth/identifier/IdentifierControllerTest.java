@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.context.WebApplicationContext;
 
-/** Decision 129: GET /api/identifiers/lookup proposes name, class and ticker; nothing leaves the test. */
+/** Decision 129: GET /api/identifiers/lookup proposes name and class; nothing leaves the test. */
 @SpringBootTest
 @Transactional
 @Import(IdentifierControllerTest.FakeFigiConfig.class)
@@ -39,8 +39,7 @@ class IdentifierControllerTest {
         public List<Hit> map(Kind kind, String code) {
             asked.add(kind + ":" + code);
             return switch (code) {
-                case "IE00B4L5Y983", "A0RPWH" -> List.of(new Hit("ANLAGE A", "AAA", "NA", "ETP", "Mutual Fund", "Equity"),
-                        new Hit("ANLAGE A", "EUNL", "GR", "ETP", "Mutual Fund", "Equity"));
+                case "IE00B4L5Y983", "A0RPWH" -> List.of(new Hit("ANLAGE A", "ETP", "Mutual Fund", "Equity"));
                 case "716460" -> throw new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS);
                 default -> List.of();
             };
@@ -74,14 +73,14 @@ class IdentifierControllerTest {
     }
 
     @Test
-    void proposesNameClassAndTickerForAnIsinOrWkn() throws Exception {
+    void proposesNameAndClassForAnIsinOrWkn() throws Exception {
         mockMvc.perform(get("/api/identifiers/lookup").param("code", " ie00b4l5y983 "))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("ANLAGE A"))
                 .andExpect(jsonPath("$.assetClass").value("ETF"))
-                .andExpect(jsonPath("$.ticker").value("EUNL"));
+                .andExpect(jsonPath("$.ticker").doesNotExist());
         mockMvc.perform(get("/api/identifiers/lookup").param("code", "A0RPWH"))
-                .andExpect(jsonPath("$.ticker").value("EUNL"));
+                .andExpect(jsonPath("$.name").value("ANLAGE A"));
         assertThat(figi.asked).containsExactly("ISIN:IE00B4L5Y983", "WKN:A0RPWH");
     }
 

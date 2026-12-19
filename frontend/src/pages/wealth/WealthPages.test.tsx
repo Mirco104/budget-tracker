@@ -83,7 +83,7 @@ function renderWith(ui: React.ReactElement) {
     const body = url === '/api/quote-sources'
       ? quoteSources
       : url.startsWith('/api/identifiers/lookup')
-        ? { name: 'ANLAGE A', assetClass: 'STOCK', ticker: 'AAA' }
+        ? { name: 'ANLAGE A', assetClass: 'STOCK' }
       : url.startsWith('/api/quotes/search')
         ? [{ key: 'FAKE:coin-a', name: 'Coin A', symbol: 'COINA', price: 50 }]
         : url.startsWith('/api/quotes/lookup')
@@ -231,11 +231,11 @@ describe('DepotsPage', () => {
     })
   })
 
-  it('proposes name and class for a WKN and saves the ticker instead of it', async () => {
+  it('proposes name and class for a WKN and keeps the WKN', async () => {
     const fetchMock = renderWith(<DepotsPage />)
 
     const dialog = await openHolding()
-    fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'a0rpwh' } })
+    fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
     // Decision 129: OpenFIGI proposes the name and the class; the price mode stays by hand
     await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
     expect(within(dialog).getByLabelText('Klasse')).toHaveValue('STOCK')
@@ -245,7 +245,7 @@ describe('DepotsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bestand eintragen' }))
 
     await waitFor(() => expect(postedAsset(fetchMock)).not.toBeNull())
-    expect(postedAsset(fetchMock)).toMatchObject({ name: 'ANLAGE A', isin: null, symbol: 'AAA', assetClass: 'STOCK' })
+    expect(postedAsset(fetchMock)).toMatchObject({ name: 'ANLAGE A', isin: null, symbol: 'A0RPWH', assetClass: 'STOCK' })
   })
 
   it('keeps what the user entered when a proposal comes', async () => {

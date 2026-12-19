@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Decision 129: name, kind and ticker of an ISIN or WKN from OpenFIGI (Bloomberg). No prices, no key, identifiers
+ * Decision 129: name and kind of an ISIN or WKN from OpenFIGI (Bloomberg). No prices, no key, identifiers
  * free for any use; only the code leaves the app. On unless IDENTIFIERS_OPENFIGI_ENABLED=false.
  */
 @Component
@@ -45,8 +45,8 @@ public class OpenFigiClient {
             return hits;
         }
         for (JsonNode h : data) {
-            hits.add(new Hit(text(h, "name"), text(h, "ticker"), text(h, "exchCode"), text(h, "securityType"),
-                    text(h, "securityType2"), text(h, "marketSector")));
+            hits.add(new Hit(text(h, "name"), text(h, "securityType"), text(h, "securityType2"),
+                    text(h, "marketSector")));
         }
         return hits;
     }

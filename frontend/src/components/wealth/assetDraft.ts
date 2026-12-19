@@ -9,8 +9,8 @@ export interface AssetDraft {
   code: string
   /** Decision 129: whether the user chose the class; a proposal from OpenFIGI changes it only when not. */
   classChosen: boolean
-  /** Decision 129: the code the proposal from OpenFIGI was applied for, with its ticker. */
-  proposal: { code: string; ticker: string | null } | null
+  /** Decision 129: the code the proposal from OpenFIGI was applied for. */
+  proposedFor: string | null
   sri: number
   /** The search words for automatic prices and the hit chosen from the list. */
   query: string
@@ -39,7 +39,7 @@ export function newDraft(sources: QuoteSources | undefined): AssetDraft {
     name: '',
     code: '',
     classChosen: false,
-    proposal: null,
+    proposedFor: null,
     sri: 4,
     query: '',
     hit: null,
@@ -65,13 +65,10 @@ export function draftFields(draft: AssetDraft): {
 } {
   const automatic = draft.mode === 'AUTO'
   const code = splitCode(draft.code)
-  // Decision 129: a WKN is not stored; with a proposal its ticker is the symbol
-  const wkn = identifierCode(draft.code)
-  const ticker = wkn !== null && code.isin === null && draft.proposal?.code === wkn ? draft.proposal.ticker : null
   return {
     name: draft.name.trim(),
     isin: automatic ? null : code.isin,
-    symbol: automatic ? (draft.hit?.symbol ?? null) : (ticker ?? code.symbol),
+    symbol: automatic ? (draft.hit?.symbol ?? null) : code.symbol,
     assetClass: draft.assetClass,
     sri: draft.sri,
     // F3: without a key information document (e.g. crypto) the user chose the SRI

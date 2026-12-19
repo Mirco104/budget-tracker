@@ -321,11 +321,10 @@ export interface QuoteFound {
   date: string
 }
 
-/** Decision 129: what OpenFIGI knows for an ISIN or WKN; class and ticker can be missing. */
+/** Decision 129: what OpenFIGI knows for an ISIN or WKN; the class can be missing. */
 export interface IdentifierProposal {
   name: string
   assetClass: AssetClass | null
-  ticker: string | null
 }
 
 /** Decision 129: null when there is no proposal (204); asked once per code, a failure is no proposal. */

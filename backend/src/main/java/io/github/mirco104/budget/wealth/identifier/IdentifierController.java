@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Decision 129: name, class and ticker for an ISIN or WKN; 204 without a proposal. */
+/** Decision 129: name and class for an ISIN or WKN; 204 without a proposal. */
 @RestController
 public class IdentifierController {
 

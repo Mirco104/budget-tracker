@@ -16,7 +16,7 @@ class OpenFigiClientTest {
                 "securityDescription":"EUNL"}]}]
                 """;
         assertThat(OpenFigiClient.parse(body)).containsExactly(
-                new Hit("ANLAGE A", "EUNL", "GR", "ETP", "Mutual Fund", "Equity"));
+                new Hit("ANLAGE A", "ETP", "Mutual Fund", "Equity"));
     }
 
     @Test
