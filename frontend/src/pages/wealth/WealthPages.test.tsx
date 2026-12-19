@@ -233,7 +233,10 @@ describe('DepotsPage', () => {
     fireEvent.change(await within(dialog).findByLabelText('Klasse'), { target: { value: 'CRYPTO' } })
     expect(within(dialog).getByRole('button', { name: 'Automatisch' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.change(within(dialog).getByLabelText('Anlage suchen'), { target: { value: 'coin' } })
-    fireEvent.click(await within(dialog).findByRole('button', { name: /Coin A/ }, { timeout: 2000 }))
+    const hit = await within(dialog).findByRole('button', { name: /Coin A/ }, { timeout: 2000 })
+    expect(hit).toHaveTextContent('Coin ACOINA')
+    expect(hit).not.toHaveTextContent('Rang')
+    fireEvent.click(hit)
 
     expect(await within(dialog).findByText('Kurs gefunden: Coin A (COINA)')).toBeInTheDocument()
     expect(within(dialog).getByRole('status')).toHaveTextContent('50,00 € · Testquelle, heute')

@@ -173,7 +173,7 @@ export function QuoteSearch({
             <li key={h.key}>
               <button type="button" className="w-hit" onClick={() => onHit(h)}>
                 <span className="t">{h.name ?? h.symbol}</span>
-                <span className="m">{[h.symbol, h.rank !== null ? `Rang ${h.rank}` : null].filter(Boolean).join(' · ')}</span>
+                {h.name && h.symbol && <span className="m">{h.symbol}</span>}
               </button>
             </li>
           ))}
