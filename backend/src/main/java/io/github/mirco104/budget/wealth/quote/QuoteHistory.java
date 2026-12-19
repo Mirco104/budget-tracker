@@ -17,7 +17,7 @@ public class QuoteHistory {
     public enum Status { LOADED, NONE, FAILED }
 
     @Id
-    @Column(name = "source_key", length = 40)
+    @Column(name = "source_key", length = 120)
     private String sourceKey;
 
     @Enumerated(EnumType.STRING)

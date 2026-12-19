@@ -96,7 +96,7 @@ public class AssetService {
             @Positive(message = "Der Kurs muss größer als 0 sein.")
             @Digits(integer = 13, fraction = 6, message = "Der Kurs hat höchstens 6 Nachkommastellen.")
             BigDecimal price,
-            @Size(max = 40, message = "Der Schlüssel der Kursquelle ist zu lang.")
+            @Size(max = 120, message = "Der Schlüssel der Kursquelle ist zu lang.")
             String sourceKey) {
     }
 
@@ -122,7 +122,7 @@ public class AssetService {
             SriSource sriSource,
             @NotNull(message = "Bitte die Kursquelle wählen.")
             PriceMode priceMode,
-            @Size(max = 40, message = "Der Schlüssel der Kursquelle ist zu lang.")
+            @Size(max = 120, message = "Der Schlüssel der Kursquelle ist zu lang.")
             String sourceKey) {
     }
 

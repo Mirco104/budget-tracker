@@ -95,6 +95,9 @@ public class QuoteService {
 
     private void store(Map<String, BigDecimal> prices, LocalDate day) {
         for (Map.Entry<String, BigDecimal> entry : prices.entrySet()) {
+            if (entry.getKey().length() > Quote.MAX_KEY) {
+                continue; // a key too long for the table only shows its price, it is not stored
+            }
             quoteRepository.findById(new Quote.Key(entry.getKey(), day)).ifPresentOrElse(
                     q -> q.setPrice(entry.getValue()),
                     () -> quoteRepository.save(new Quote(entry.getKey(), day, entry.getValue())));

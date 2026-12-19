@@ -15,6 +15,9 @@ import java.time.LocalDate;
 @IdClass(Quote.Key.class)
 public class Quote {
 
+    /** The longest key the table holds (V43); a longer one is not stored. */
+    public static final int MAX_KEY = 120;
+
     public record Key(String sourceKey, LocalDate date) implements Serializable {
         public Key() {
             this(null, null);
@@ -22,7 +25,7 @@ public class Quote {
     }
 
     @Id
-    @Column(name = "source_key", length = 40)
+    @Column(name = "source_key", length = 120)
     private String sourceKey;
 
     @Id
