@@ -269,12 +269,19 @@ describe('DepotsPage', () => {
   })
 
   it('creates a depot in place with the Kontoart Depot', async () => {
-    renderWith(<DepotsPage />)
+    const fetchMock = renderWith(<DepotsPage />)
 
     fireEvent.click(await screen.findByRole('button', { name: '+ Depot anlegen' }))
 
     const dialog = await screen.findByRole('dialog', { name: 'Neues Konto' })
     expect(within(dialog).getByLabelText('Kontoart')).toHaveValue('DEPOT')
     expect(within(dialog).getByLabelText('Bank (optional)')).toBeInTheDocument()
+
+    // The depot page shows the new depot right away
+    const wealthCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/wealth').length
+    const before = wealthCalls()
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Depot B' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(wealthCalls()).toBeGreaterThan(before))
   })
 })
