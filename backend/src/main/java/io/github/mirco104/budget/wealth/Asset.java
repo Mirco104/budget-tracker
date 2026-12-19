@@ -73,7 +73,13 @@ public class Asset {
         this.symbol = symbol;
     }
 
-    /** R56: name, class, SRI and price mode can change; the ISIN never. */
+    /** Decision 126: ISIN and symbol are optional and can be corrected. */
+    public void setCode(String isin, String symbol) {
+        this.isin = isin;
+        this.symbol = symbol;
+    }
+
+    /** R56: name, class, SRI and price mode can change. */
     public void update(String name, AssetClass assetClass, int sri, Integer kidSri, SriSource sriSource,
             PriceMode priceMode) {
         this.name = name;

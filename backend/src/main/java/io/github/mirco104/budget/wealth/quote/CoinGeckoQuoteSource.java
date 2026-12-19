@@ -2,7 +2,9 @@ package io.github.mirco104.budget.wealth.quote;
 
 import io.github.mirco104.budget.wealth.AssetClass;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -61,6 +63,18 @@ public class CoinGeckoQuoteSource implements QuoteSource {
     }
 
     @Override
+    public boolean owns(String key) {
+        return key.startsWith(PREFIX);
+    }
+
+    @Override
+    public List<QuoteHit> search(String query) {
+        String body = client.get().uri(b -> b.path("/search").queryParam("query", query).build())
+                .retrieve().body(String.class);
+        return body == null ? List.of() : parseHits(body);
+    }
+
+    @Override
     public Map<String, BigDecimal> latest(Set<String> keys) {
         String ids = keys.stream().filter(k -> k.startsWith(PREFIX)).map(k -> k.substring(PREFIX.length()))
                 .collect(Collectors.joining(","));
@@ -100,5 +114,29 @@ public class CoinGeckoQuoteSource implements QuoteSource {
             }
         }
         return null;
+    }
+
+    /** The coins of a search in CoinGecko's order (best first), at most ten. */
+    static List<QuoteHit> parseHits(String body) {
+        JsonNode coins = JSON.readTree(body).get("coins");
+        List<QuoteHit> hits = new ArrayList<>();
+        if (coins == null) {
+            return hits;
+        }
+        for (JsonNode coin : coins) {
+            JsonNode id = coin.get("id");
+            if (id == null || hits.size() == 10) {
+                continue;
+            }
+            JsonNode rank = coin.get("market_cap_rank");
+            hits.add(new QuoteHit(PREFIX + id.asString(), text(coin, "name"), text(coin, "symbol"),
+                    rank != null && rank.isNumber() ? rank.intValue() : null));
+        }
+        return hits;
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null || value.isNull() ? null : value.asString();
     }
 }

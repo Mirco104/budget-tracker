@@ -13,5 +13,9 @@ public record CreateBankAccountRequest(
         String iban,
 
         // 27f3: optional, Alltag without it
-        AccountRole role) {
+        AccountRole role,
+
+        // Decision 126: optional, e.g. for a new depot from the wealth part
+        @Size(max = 50, message = "Die Bank darf höchstens 50 Zeichen haben.")
+        String bank) {
 }

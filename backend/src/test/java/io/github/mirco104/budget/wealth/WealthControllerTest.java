@@ -104,10 +104,35 @@ class WealthControllerTest {
     }
 
     @Test
-    void anOpeningHoldingNeedsAnAveragePriceOrTodaysPrice() throws Exception {
-        mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(etf(", \"openingUnits\": 2")))
+    void anOpeningHoldingNeedsAnAveragePrice() throws Exception {
+        // Decision 126: today's price is no stand-in for the average price any more
+        mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
+                        .content(etf(", \"openingUnits\": 2, \"price\": 50")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("openingPrice"));
+    }
+
+    @Test
+    void anAssetWithPricesByHandNeedsNoIsinOrSymbol() throws Exception {
+        long id = createAsset(("{\"name\": \"Fonds A\", \"assetClass\": \"FUND\", \"sri\": 3, "
+                + "\"depotAccountId\": %d, \"openingUnits\": 4, \"openingPrice\": 25}").formatted(depot));
+
+        mockMvc.perform(get("/api/assets/{id}", id))
+                .andExpect(jsonPath("$.position.isin").doesNotExist())
+                .andExpect(jsonPath("$.position.symbol").doesNotExist())
+                .andExpect(jsonPath("$.position.value").value(100.00));
+    }
+
+    @Test
+    void theIsinOrSymbolCanBeCorrected() throws Exception {
+        long id = createAsset(etf(""));
+        mockMvc.perform(put("/api/assets/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"name\": \"Welt-ETF\", \"isin\": \"ie00bk5bqt80\", \"symbol\": \"vwce\", "
+                                + "\"assetClass\": \"ETF\", \"sri\": 4, \"sriSource\": \"KID\", \"priceMode\": \"MANUAL\", "
+                                + "\"depotAccountId\": %d}").formatted(depot)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.position.isin").value("IE00BK5BQT80"))
+                .andExpect(jsonPath("$.position.symbol").value("VWCE"));
     }
 
     @Test

@@ -72,6 +72,9 @@ public class BankAccountService {
                 account.setLowerLimit(LowerLimitMode.OFF, null);
             }
         }
+        if (request.bank() != null && !request.bank().isBlank()) {
+            account.setBank(request.bank().trim());
+        }
         return BankAccountResponse.from(account, false);
     }
 
