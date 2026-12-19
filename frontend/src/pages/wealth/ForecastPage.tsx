@@ -37,28 +37,58 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           }}
         />
         <span className="cell-note">{suffix}</span>
+        {/* Decision 126: next to the field, not below it; no way back to a monthly amount of 0 € */}
+        {own && suggestion != null && !(suffix === '€' && suggestion === 0) && (
+          <button
+            type="button"
+            className="link-button"
+            title="Zurück zum Vorschlag"
+            onClick={() => {
+              setText('')
+              onChange(null)
+            }}
+          >
+            ↺ {suffix === '%' ? formatPercent(suggestion) : formatEuro(suggestion)}
+          </button>
+        )}
       </span>
-      {own && suggestion != null && (
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            setText('')
-            onChange(null)
-          }}
-        >
-          ↺ {suffix === '%' ? formatPercent(suggestion) : formatEuro(suggestion)}
-        </button>
-      )}
     </label>
   )
 }
 
 const NOW = new Date().getFullYear()
+const STORE = 'budget.forecast'
+const DEFAULT_INPUT: ProjectionInput = { years: 30, todaysMoney: true }
+
+/** Decision 126: the forecast keeps its input in this browser, like the tiles of the overview. */
+function loadInput(): ProjectionInput {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as ProjectionInput | null
+    return saved && typeof saved === 'object' ? { ...DEFAULT_INPUT, ...saved } : DEFAULT_INPUT
+  } catch {
+    return DEFAULT_INPUT
+  }
+}
+
+function inYears(years: number): string {
+  return years === 1 ? '1 Jahr' : `${years} Jahren`
+}
+
+function reached(year: number | null, span: number): string {
+  if (year === null) {
+    return `nicht erreicht in ${inYears(span)}`
+  }
+  return year === 0 ? 'schon heute erreicht' : `erreicht ${NOW + year} (in ${inYears(year)})`
+}
 
 /** Section 28, R66: the forecast as an example before tax with its assumptions and goals. */
 export function ForecastPage() {
-  const [input, setInput] = useState<ProjectionInput>({ years: 30, todaysMoney: true })
+  const [input, setStoredInput] = useState<ProjectionInput>(loadInput)
+
+  function setInput(next: ProjectionInput) {
+    setStoredInput(next)
+    localStorage.setItem(STORE, JSON.stringify(next))
+  }
   const [search, setSearch] = useState('')
   const projection = useProjection(input)
   const data = projection.data
@@ -92,7 +122,7 @@ export function ForecastPage() {
           <div className="w-tiles net1">
             <Tile
               big
-              label={`In ${span} Jahren (${NOW + span}) · ${data.todaysMoney ? 'in heutiger Kaufkraft' : 'ohne Inflation'}`}
+              label={`In ${inYears(span)} (${NOW + span}) · ${data.todaysMoney ? 'in heutiger Kaufkraft' : 'ohne Inflation'}`}
               value={formatEuroWhole(last.total)}
               note={`aus ${formatEuroWhole(data.startWithWealth ? data.start : 0)} heute und ${formatEuroWhole(data.monthly)} im Monat`}
             />
@@ -121,7 +151,7 @@ export function ForecastPage() {
               {data.wish !== null && (
                 <p className={data.wishYear !== null ? 'pos' : 'neg'}>
                   <strong>
-                    {data.wishYear !== null ? `erreicht ${NOW + data.wishYear} (in ${data.wishYear} Jahren)` : `nicht erreicht in ${span} Jahren`}
+                    {reached(data.wishYear, span)}
                   </strong>
                 </p>
               )}
@@ -139,9 +169,7 @@ export function ForecastPage() {
                   <strong>
                     {data.needed === null
                       ? 'Ohne Rendite nicht erreichbar'
-                      : data.neededYear !== null
-                        ? `erreicht ${NOW + data.neededYear} (in ${data.neededYear} Jahren)`
-                        : `nicht erreicht in ${span} Jahren`}
+                      : reached(data.neededYear, span)}
                   </strong>
                   {data.needed !== null && (
                     <>
@@ -203,56 +231,59 @@ export function ForecastPage() {
                 {data.items.length > 8 && (
                   <input aria-label="Vermögen suchen" placeholder="Suchen" value={search} onChange={(e) => setSearch(e.target.value)} />
                 )}
-                <div className="w-scroll">
-                  <table className="w-table">
-                    <thead>
-                      <tr>
-                        <th />
-                        <th>Anlage</th>
-                        <th className="r w-hide-phone">Wert heute</th>
-                        <th className="r">Rendite im Jahr</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((item) => (
-                        <tr key={item.key}>
-                          <td>
-                            <input
-                              type="checkbox"
-                              aria-label={item.name}
-                              checked={item.selected}
-                              onChange={(e) => itemChange(item.key, { selected: e.target.checked })}
-                            />
-                          </td>
-                          <td>
-                            {item.name}
-                            <span className="w-phone-only hint">
-                              <br />
-                              {formatEuro(item.value)}
-                            </span>
-                            {item.capped && item.history !== null && (
-                              <>
-                                <br />
-                                <span className="hint">bisher Ø {formatPercent(item.history)}, gekappt</span>
-                              </>
-                            )}
-                          </td>
-                          <td className="r num w-hide-phone">{formatEuro(item.value)}</td>
-                          <td className="r">
-                            <NumberField
-                              label={`Rendite ${item.name}`}
-                              value={input.items?.find((i) => i.key === item.key)?.rate}
-                              suggestion={item.suggestion}
-                              suffix="%"
-                              compact
-                              onChange={(rate) => itemChange(item.key, { rate })}
-                            />
-                          </td>
+                {data.items.length === 0 && <p className="hint">Noch kein Vermögen.</p>}
+                {data.items.length > 0 && (
+                  <div className="w-scroll">
+                    <table className="w-table">
+                      <thead>
+                        <tr>
+                          <th />
+                          <th>Anlage</th>
+                          <th className="r w-hide-phone">Wert heute</th>
+                          <th className="r">Rendite im Jahr</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {items.map((item) => (
+                          <tr key={item.key}>
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={item.name}
+                                checked={item.selected}
+                                onChange={(e) => itemChange(item.key, { selected: e.target.checked })}
+                              />
+                            </td>
+                            <td>
+                              {item.name}
+                              <span className="w-phone-only hint">
+                                <br />
+                                {formatEuro(item.value)}
+                              </span>
+                              {item.capped && item.history !== null && (
+                                <>
+                                  <br />
+                                  <span className="hint">bisher Ø {formatPercent(item.history)}, gekappt</span>
+                                </>
+                              )}
+                            </td>
+                            <td className="r num w-hide-phone">{formatEuro(item.value)}</td>
+                            <td className="r">
+                              <NumberField
+                                label={`Rendite ${item.name}`}
+                                value={input.items?.find((i) => i.key === item.key)?.rate}
+                                suggestion={item.suggestion}
+                                suffix="%"
+                                compact
+                                onChange={(rate) => itemChange(item.key, { rate })}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </>
             )}
           </section>

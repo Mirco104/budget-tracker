@@ -64,13 +64,26 @@ const history = {
   perYear: 20,
 }
 
+// Decision 126: a fictional quote source for the automatic prices; off unless a test turns it on
+let quoteSources: unknown = null
+let lookupFound = true
+
 function renderWith(ui: React.ReactElement) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
+    if (url.startsWith('/api/quotes/lookup') && !lookupFound) {
+      return Promise.resolve(new Response(JSON.stringify({ status: 404, detail: 'Kein Kurs gefunden.' }), { status: 404 }))
+    }
     if (url === '/api/assets' && method === 'POST') {
       return Promise.resolve(new Response(JSON.stringify({ position: etf, prices: [], trades: [] }), { status: 201 }))
     }
-    const body = url === '/api/wealth'
+    const body = url === '/api/quote-sources'
+      ? quoteSources
+      : url.startsWith('/api/quotes/search')
+        ? [{ key: 'FAKE:coin-a', name: 'Coin A', symbol: 'COINA', rank: 1 }]
+        : url.startsWith('/api/quotes/lookup')
+          ? { source: 'Testquelle', price: 50, date: new Date().toISOString().slice(0, 10) }
+          : url === '/api/wealth'
       ? wealth
       : url.startsWith('/api/wealth/allocation') || url === '/api/settings/allocation'
         ? allocation
@@ -92,7 +105,19 @@ function renderWith(ui: React.ReactElement) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  quoteSources = null
+  lookupFound = true
 })
+
+function postedAsset(fetchMock: ReturnType<typeof renderWith>) {
+  const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/assets' && init?.method === 'POST')
+  return call ? (JSON.parse(String(call[1]?.body)) as Record<string, unknown>) : null
+}
+
+async function openHolding() {
+  fireEvent.click(await screen.findByRole('button', { name: '+ Vermögenswert' }))
+  return screen.findByRole('dialog', { name: 'Vermögenswert hinzufügen' })
+}
 
 describe('WealthOverviewPage', () => {
   it('shows the net worth and its parts', async () => {
@@ -164,22 +189,90 @@ describe('DepotsPage', () => {
     expect(screen.getByRole('button', { name: 'Anlage entfernen' })).toBeDisabled()
   })
 
-  it('adds an asset with its holding', async () => {
+  it('adds a holding with prices by hand and without ISIN question', async () => {
     const fetchMock = renderWith(<DepotsPage />)
 
-    fireEvent.click(await screen.findByRole('button', { name: '+ Hinzufügen' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Was möchtest du hinzufügen?' })
-    fireEvent.change(await within(dialog).findByLabelText('ISIN'), { target: { value: 'IE00B4L5Y983' } })
+    const dialog = await openHolding()
+    // Decision 126: no source for ETFs, so prices by hand only
+    expect(await within(dialog).findByRole('button', { name: 'Automatisch' })).toBeDisabled()
+    expect(within(dialog).getByText('Keine Kursquelle')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Hast du davon schon Anteile/)).not.toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('ISIN oder Symbol (optional)'), { target: { value: 'IE00B4L5Y983' } })
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Welt-ETF' } })
-    fireEvent.change(within(dialog).getByLabelText('Stück heute'), { target: { value: '12,5' } })
+    fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '12,5' } })
     fireEvent.change(within(dialog).getByLabelText('Ø Kaufkurs'), { target: { value: '81,71' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Anlage anlegen' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bestand eintragen' }))
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/assets', expect.objectContaining({ method: 'POST' })))
-    const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/assets' && init?.method === 'POST')
-    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
-      isin: 'IE00B4L5Y983', assetClass: 'ETF', sri: 4, sriSource: 'KID', depotAccountId: 3, openingUnits: 12.5,
-      openingPrice: 81.71,
+    await waitFor(() => expect(postedAsset(fetchMock)).not.toBeNull())
+    expect(postedAsset(fetchMock)).toMatchObject({
+      isin: 'IE00B4L5Y983', symbol: null, assetClass: 'ETF', sri: 4, sriSource: 'KID', priceMode: 'MANUAL',
+      sourceKey: null, depotAccountId: 3, openingUnits: 12.5, openingPrice: 81.71,
     })
+  })
+
+  it('needs the average price of a holding', async () => {
+    const fetchMock = renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('Name'), { target: { value: 'Fonds A' } })
+    fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '3' } })
+    expect(within(dialog).getByLabelText('Ø Kaufkurs')).toHaveAttribute('placeholder', 'z. B. 81,71')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bestand eintragen' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Bitte den Ø Kaufkurs eintragen')
+    expect(postedAsset(fetchMock)).toBeNull()
+  })
+
+  it('confirms the price of a hit before an automatic asset is saved', async () => {
+    quoteSources = { sources: ['Testquelle'], crypto: true, securities: false }
+    const fetchMock = renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('Klasse'), { target: { value: 'CRYPTO' } })
+    expect(within(dialog).getByRole('button', { name: 'Automatisch' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(within(dialog).getByLabelText('Anlage suchen'), { target: { value: 'coin' } })
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Coin A/ }, { timeout: 2000 }))
+
+    expect(await within(dialog).findByText('Kurs gefunden: Coin A (COINA)')).toBeInTheDocument()
+    expect(within(dialog).getByRole('status')).toHaveTextContent('50,00 € · Testquelle, heute')
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Coin A')
+    fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '2' } })
+    fireEvent.change(within(dialog).getByLabelText('Ø Kaufkurs'), { target: { value: '40' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bestand eintragen' }))
+
+    await waitFor(() => expect(postedAsset(fetchMock)).not.toBeNull())
+    expect(postedAsset(fetchMock)).toMatchObject({
+      assetClass: 'CRYPTO', priceMode: 'AUTO', sourceKey: 'FAKE:coin-a', symbol: 'COINA', isin: null, sriSource: 'OWN',
+    })
+  })
+
+  it('saves no automatic asset without a price', async () => {
+    quoteSources = { sources: ['Testquelle'], crypto: true, securities: false }
+    lookupFound = false
+    const fetchMock = renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('Klasse'), { target: { value: 'CRYPTO' } })
+    fireEvent.change(within(dialog).getByLabelText('Anlage suchen'), { target: { value: 'coin' } })
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Coin A/ }, { timeout: 2000 }))
+
+    expect(await within(dialog).findByText('Kein Kurs gefunden.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Erneut prüfen' })).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '2' } })
+    fireEvent.change(within(dialog).getByLabelText('Ø Kaufkurs'), { target: { value: '40' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bestand eintragen' }))
+
+    expect(await within(dialog).findByText(/für die ein Kurs gefunden wurde/)).toBeInTheDocument()
+    expect(postedAsset(fetchMock)).toBeNull()
+  })
+
+  it('creates a depot in place with the Kontoart Depot', async () => {
+    renderWith(<DepotsPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Depot anlegen' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Neues Konto' })
+    expect(within(dialog).getByLabelText('Kontoart')).toHaveValue('DEPOT')
+    expect(within(dialog).getByLabelText('Bank (optional)')).toBeInTheDocument()
   })
 })

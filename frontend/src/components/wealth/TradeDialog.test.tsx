@@ -12,13 +12,19 @@ const etf: Position = {
   returnRate: 20, realized: 0, income: 0,
 }
 
-function renderDialog() {
+function renderDialog(withAsset = true) {
+  const assets: Position[] = [etf]
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (url === '/api/security-trades' && init?.method === 'POST') {
       return Promise.resolve(new Response('{}', { status: 201 }))
     }
+    if (url === '/api/assets' && init?.method === 'POST') {
+      const created: Position = { ...etf, id: 8, name: 'Fonds A', isin: null, units: 0 }
+      assets.push(created)
+      return Promise.resolve(new Response(JSON.stringify({ position: created, prices: [], trades: [] }), { status: 201 }))
+    }
     const body = url === '/api/assets'
-      ? [etf]
+      ? assets
       : url === '/api/bank-accounts'
         ? [
             { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true, role: 'EVERYDAY' },
@@ -36,7 +42,7 @@ function renderDialog() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <TradeDialog assetId={7} onClose={() => {}} />
+      <TradeDialog assetId={withAsset ? 7 : undefined} onClose={() => {}} />
     </QueryClientProvider>,
   )
   return fetchMock
@@ -68,5 +74,27 @@ describe('TradeDialog', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
       assetId: 7, kind: 'BUY', units: 4, price: 100, fee: 0, accountId: null, transactionId: 55,
     })
+  })
+
+  it('creates a new asset from the selection and buys it', async () => {
+    const fetchMock = renderDialog(false)
+    const dialog = await screen.findByRole('dialog', { name: 'Kauf oder Verkauf' })
+
+    const select = await within(dialog).findByLabelText('Anlage')
+    await within(dialog).findByRole('option', { name: /Welt-ETF/ })
+    fireEvent.change(select, { target: { value: 'new' } })
+    const card = within(dialog).getByRole('group', { name: 'Neue Anlage' })
+    fireEvent.change(within(card).getByLabelText('Klasse'), { target: { value: 'FUND' } })
+    fireEvent.change(within(card).getByLabelText('Name'), { target: { value: 'Fonds A' } })
+    fireEvent.click(within(card).getByRole('button', { name: 'Anlage anlegen' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/assets', expect.objectContaining({ method: 'POST' })))
+    const created = fetchMock.mock.calls.find(([url, init]) => url === '/api/assets' && init?.method === 'POST')
+    expect(JSON.parse(String(created?.[1]?.body))).toMatchObject({
+      name: 'Fonds A', isin: null, symbol: null, assetClass: 'FUND', priceMode: 'MANUAL', depotAccountId: 3, openingUnits: null,
+    })
+    // The new asset is the chosen one and the purchase goes on
+    expect(await within(dialog).findByText('Fonds A')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('group', { name: 'Neue Anlage' })).not.toBeInTheDocument()
   })
 })

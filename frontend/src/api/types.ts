@@ -455,6 +455,8 @@ export interface BankAccountInput {
   iban?: string | null
   /** 27f3: Alltag without it */
   role?: AccountRole
+  /** Decision 126: optional, e.g. for a new depot */
+  bank?: string | null
 }
 
 /** defaultAccount true makes this the default account; the previous one becomes a normal account. */

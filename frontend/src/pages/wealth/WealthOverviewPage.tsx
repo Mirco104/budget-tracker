@@ -95,7 +95,7 @@ export function WealthOverviewPage() {
             Kacheln anpassen
           </button>
           <button type="button" onClick={() => setAdding(true)}>
-            + Hinzufügen
+            + Vermögenswert
           </button>
           <button type="button" className="primary" onClick={() => setTrading(true)}>
             + Kauf oder Verkauf

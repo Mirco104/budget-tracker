@@ -7,11 +7,13 @@ import {
   useDeleteAsset,
   useDeletePrice,
   useDeleteTrade,
+  useQuoteLookup,
   useQuoteSources,
   useUpdateAsset,
   type AssetClass,
   type Position,
   type PriceMode,
+  type QuoteHit,
 } from '../../api/wealth'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { formatAmount, formatDate, formatEuro, formatSigned, formatSignedPercent, formatWholeNumber, todayIso } from '../../format'
@@ -21,6 +23,8 @@ import { Loading } from '../ui/Loading'
 import { Segmented } from '../ui/Segmented'
 import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, parseDecimal, PRICE_MODES, tradeKindLabel } from './labels'
 import { SriBadge } from './SriBadge'
+import { splitCode } from './assetDraft'
+import { QuoteSearch } from './AssetFields'
 import { SriPicker } from './SriPicker'
 import { TradeDialog } from './TradeDialog'
 import { Tile } from './WealthUi'
@@ -270,6 +274,11 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
   const [assetClass, setAssetClass] = useState<AssetClass>(position.assetClass)
   const [sri, setSri] = useState(position.sri)
   const [priceMode, setPriceMode] = useState<PriceMode>(position.priceMode)
+  // Decision 126: ISIN or symbol can be corrected; automatic prices need a hit with a price after a change
+  const [code, setCode] = useState(position.isin ?? position.symbol ?? '')
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const [hit, setHit] = useState<QuoteHit | null>(null)
   const [depotId, setDepotId] = useState(String(position.depotAccountId))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -277,6 +286,8 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
   const sources = useQuoteSources().data
   const automatic = sources ? (assetClass === 'CRYPTO' ? sources.crypto : sources.securities) : false
   const fromKid = position.kidSri !== null && sri === position.kidSri
+  const needsHit = priceMode === 'AUTO' && (position.priceMode !== 'AUTO' || assetClass !== position.assetClass || searching)
+  const found = useQuoteLookup(needsHit ? (hit?.key ?? null) : null).isSuccess
 
   function run(action: () => Promise<unknown>) {
     setError(null)
@@ -295,11 +306,24 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
       setError('Der Name ist Pflicht.')
       return
     }
+    if (needsHit && (hit === null || !found)) {
+      setError('Bitte eine Anlage aus der Suche wählen, für die ein Kurs gefunden wurde.')
+      return
+    }
+    const manualCode = splitCode(code)
+    const codes =
+      priceMode === 'MANUAL'
+        ? manualCode
+        : hit !== null
+          ? { isin: null, symbol: hit.symbol }
+          : { isin: position.isin, symbol: position.symbol }
     run(() =>
       update.mutateAsync({
         id: position.id,
         input: {
           name: name.trim(),
+          ...codes,
+          sourceKey: needsHit ? (hit?.key ?? null) : null,
           assetClass,
           sri,
           sriSource: fromKid ? 'KID' : 'OWN',
@@ -319,8 +343,14 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
         </label>
         <div className="field-row">
           <label className="field">
-            {position.isin ? 'ISIN' : 'Symbol'}
-            <input value={position.isin ?? position.symbol ?? ''} readOnly disabled />
+            ISIN oder Symbol (optional)
+            <input
+              value={priceMode === 'AUTO' ? (hit?.symbol ?? position.symbol ?? position.isin ?? '') : code}
+              maxLength={20}
+              autoComplete="off"
+              disabled={priceMode === 'AUTO'}
+              onChange={(e) => setCode(e.target.value)}
+            />
           </label>
           <label className="field">
             Klasse
@@ -348,10 +378,25 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
             label="Kurse"
             options={PRICE_MODES.map((m) => ({ ...m, disabled: m.value === 'AUTO' && !automatic && priceMode !== 'AUTO' }))}
             value={priceMode}
-            onChange={setPriceMode}
+            onChange={(mode) => {
+              setPriceMode(mode)
+              setHit(null)
+            }}
           />
-          {!automatic && <span className="hint">Keine kostenlose Kursquelle</span>}
+          {!automatic && <span className="hint">Keine Kursquelle</span>}
         </div>
+        {needsHit ? (
+          <QuoteSearch assetClass={assetClass} query={query} hit={hit} onQuery={setQuery} onHit={setHit} />
+        ) : (
+          priceMode === 'AUTO' && (
+            <div className="w-row">
+              <span className="hint">{position.price !== null ? `Kurs ${formatPrice(position.price)} automatisch` : 'Noch kein Kurs'}</span>
+              <button type="button" className="mini" onClick={() => setSearching(true)}>
+                Andere Anlage
+              </button>
+            </div>
+          )
+        )}
         <label className="field">
           {held ? 'Depot · fest, solange Stück im Bestand sind' : 'Depot'}
           <select value={depotId} disabled={held} onChange={(e) => setDepotId(e.target.value)}>

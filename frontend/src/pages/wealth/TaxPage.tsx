@@ -91,7 +91,7 @@ function Orders({ data, onBank }: { data: TaxData; onBank: (bank: TaxBank) => vo
         </div>
         {data.banks.length === 0 ? (
           <p className="hint">
-            Noch keine Bank an einem Konto. <a href={ROUTES.accounts}>Konten →</a>
+            Kein Spar- oder Depotkonto gehört zu einer Bank. <a href={ROUTES.accounts}>Konten →</a>
           </p>
         ) : (
           <ul className="w-list" style={{ marginTop: 12 }}>
@@ -142,7 +142,7 @@ function Orders({ data, onBank }: { data: TaxData; onBank: (bank: TaxBank) => vo
           <strong>Bank fehlt?</strong>
           <br />
           <span className="hint">
-            {data.accountsWithoutBank ? 'Ein Spar- oder Depotkonto hat noch keine Bank.' : 'Die Bank steht am Konto.'}
+            Ein Spar- oder Depotkonto muss zu einer Bank gehören, damit es angezeigt wird.
           </span>
         </span>
         <a className="w-btn" href={ROUTES.accounts}>

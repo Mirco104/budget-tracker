@@ -74,15 +74,20 @@ export interface CreateAssetInput {
   openingPrice: number | null
   openingDate: string | null
   price: number | null
+  /** Decision 126: the hit chosen in the search of a quote source, for automatic prices. */
+  sourceKey: string | null
 }
 
 export interface UpdateAssetInput {
   name: string
+  isin: string | null
+  symbol: string | null
   assetClass: AssetClass
   sri: number
   sriSource: SriSource
   priceMode: PriceMode
   depotAccountId: number
+  sourceKey: string | null
 }
 
 export interface WealthValueLine {
@@ -281,6 +286,43 @@ export interface QuoteSources {
 
 export function useQuoteSources() {
   return useQuery({ queryKey: ['quote-sources'], queryFn: () => request<QuoteSources>('/quote-sources'), staleTime: Infinity })
+}
+
+/** Decision 126: one hit of the search in a quote source. */
+export interface QuoteHit {
+  key: string
+  name: string | null
+  symbol: string | null
+  rank: number | null
+}
+
+/** Decision 126: today's price of a hit, the confirmation before an automatic asset is saved. */
+export interface QuoteFound {
+  source: string
+  price: number
+  date: string
+}
+
+/** Searches only from two characters; the caller waits for a pause in typing. */
+export function useQuoteSearch(assetClass: AssetClass, query: string, enabled: boolean) {
+  const q = query.trim()
+  return useQuery({
+    queryKey: ['quote-search', assetClass, q],
+    queryFn: () => request<QuoteHit[]>(`/quotes/search?assetClass=${assetClass}&q=${encodeURIComponent(q)}`),
+    enabled: enabled && q.length >= 2,
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
+}
+
+export function useQuoteLookup(key: string | null) {
+  return useQuery({
+    queryKey: ['quote-lookup', key],
+    queryFn: () => request<QuoteFound>(`/quotes/lookup?key=${encodeURIComponent(key ?? '')}`),
+    enabled: key !== null,
+    staleTime: 5 * 60_000,
+    retry: false,
+  })
 }
 
 export function useAssets() {

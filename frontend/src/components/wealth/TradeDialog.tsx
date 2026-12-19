@@ -2,10 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../../api/bankAccounts'
 import { errorText } from '../../api/client'
 import type { Transaction } from '../../api/types'
-import { useAssets, useCreateTrade, useTradePreview, type TradeEffect } from '../../api/wealth'
+import { useAssets, useCreateAsset, useCreateTrade, useQuoteLookup, useQuoteSources, useTradePreview, type TradeEffect } from '../../api/wealth'
 import { formatDate, formatEuro, todayIso } from '../../format'
 import { Dialog } from '../ui/Dialog'
 import { Segmented } from '../ui/Segmented'
+import { NoDepot } from './AddWealthDialog'
+import { draftError, draftFields, newDraft, type AssetDraft } from './assetDraft'
+import { AssetFields } from './AssetFields'
 import { formatUnits, parseDecimal } from './labels'
 
 type Kind = 'BUY' | 'SELL'
@@ -18,6 +21,7 @@ const KINDS: { value: Kind; label: string }[] = [
 /** The money side: the depot cash, another own account or "nicht in der App" (R57). */
 const DEPOT = 'depot'
 const OUTSIDE = 'outside'
+const NEW = 'new'
 
 const EFFECTS: Record<TradeEffect, { label: string; className: string }> = {
   SAVING: { label: 'Zählt als Sparen', className: 'w-effect save' },
@@ -40,13 +44,16 @@ export function TradeDialog({
   booking?: Transaction | null
   onClose: () => void
 }) {
-  const assets = useAssets().data ?? []
+  const assetQuery = useAssets()
+  const assets = assetQuery.data ?? []
   const accounts = (useBankAccounts().data ?? []).filter((a) => !a.archived)
   const create = useCreateTrade()
   const [kind, setKind] = useState<Kind>(booking ? (booking.amount > 0 ? 'SELL' : 'BUY') : initialKind)
   const [asset, setAsset] = useState(assetId != null ? String(assetId) : '')
   const [search, setSearch] = useState('')
   const [picking, setPicking] = useState(assetId == null)
+  // Decision 126: "+ Neue Anlage" in the selection; without any asset the dialog starts with it
+  const [creating, setCreating] = useState<boolean | null>(null)
   const [units, setUnits] = useState('')
   const [price, setPrice] = useState('')
   const [fee, setFee] = useState('')
@@ -73,6 +80,7 @@ export function TradeDialog({
     ? assets
     : assets.filter((a) => `${a.name} ${a.isin ?? ''} ${a.symbol ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()))
   const sentence = kind === 'BUY' ? 'Geld kommt von' : 'Geld geht auf'
+  const newAsset = kind === 'BUY' && !booking && assetId == null && (creating ?? (assetQuery.isSuccess && assets.length === 0))
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -80,7 +88,7 @@ export function TradeDialog({
     event.stopPropagation()
     setError(null)
     if (!selected) {
-      setError('Bitte eine Anlage wählen.')
+      setError(newAsset ? 'Bitte zuerst die Anlage anlegen.' : 'Bitte eine Anlage wählen.')
       return
     }
     if (unitsValue === null || unitsValue <= 0 || priceValue === null || priceValue <= 0 || feeValue === null) {
@@ -142,7 +150,16 @@ export function TradeDialog({
             </div>
           </div>
         )}
-        {selected && !picking ? (
+        {newAsset ? (
+          <NewAsset
+            onCreated={(id) => {
+              setAsset(String(id))
+              setPicking(false)
+              setCreating(false)
+            }}
+            onCancel={assets.length > 0 ? () => setCreating(false) : undefined}
+          />
+        ) : selected && !picking ? (
           <div className="field">
             <span>Anlage</span>
             <div className="w-item" style={{ minHeight: 48 }}>
@@ -169,6 +186,10 @@ export function TradeDialog({
               aria-labelledby="trade-asset-label"
               value={asset}
               onChange={(e) => {
+                if (e.target.value === NEW) {
+                  setCreating(true)
+                  return
+                }
                 setAsset(e.target.value)
                 if (e.target.value !== '') setPicking(false)
               }}
@@ -179,6 +200,7 @@ export function TradeDialog({
                   {a.name} · {a.depotName}
                 </option>
               ))}
+              {kind === 'BUY' && !booking && <option value={NEW}>+ Neue Anlage</option>}
             </select>
           </div>
         )}
@@ -274,5 +296,71 @@ export function TradeDialog({
         </div>
       </form>
     </Dialog>
+  )
+}
+
+/** Decision 126: a new asset right in "Kauf oder Verkauf"; once saved it is the chosen asset of the purchase. */
+function NewAsset({ onCreated, onCancel }: { onCreated: (id: number) => void; onCancel?: () => void }) {
+  const depots = (useBankAccounts().data ?? []).filter((a) => a.role === 'DEPOT' && !a.archived)
+  const sources = useQuoteSources().data
+  const create = useCreateAsset()
+  const [draft, setDraft] = useState<AssetDraft>(() => newDraft(sources))
+  const [depotId, setDepotId] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const found = useQuoteLookup(draft.mode === 'AUTO' ? (draft.hit?.key ?? null) : null).isSuccess
+  const depot = depotId !== '' ? depotId : depots.length > 0 ? String(depots[0].id) : ''
+
+  if (depots.length === 0) {
+    return <NoDepot />
+  }
+
+  function save() {
+    setError(null)
+    const missing = draftError(draft, found)
+    if (missing) {
+      setError(missing)
+      return
+    }
+    setBusy(true)
+    create
+      .mutateAsync({ ...draftFields(draft), depotAccountId: Number(depot), openingUnits: null, openingPrice: null, openingDate: null, price: null })
+      .then((created) => onCreated(created.position.id))
+      .catch((e: unknown) => {
+        setError(errorText(e, 'Speichern fehlgeschlagen.'))
+        setBusy(false)
+      })
+  }
+
+  return (
+    <div className="card w-new-asset" role="group" aria-label="Neue Anlage">
+      <strong>Neue Anlage</strong>
+      <AssetFields draft={draft} onChange={setDraft} />
+      <label className="field">
+        In Depot
+        <select value={depot} onChange={(e) => setDepotId(e.target.value)}>
+          {depots.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="dialog-buttons">
+        {onCancel && (
+          <button type="button" onClick={onCancel}>
+            Abbrechen
+          </button>
+        )}
+        <button type="button" className="primary" disabled={busy} onClick={save}>
+          Anlage anlegen
+        </button>
+      </div>
+    </div>
   )
 }

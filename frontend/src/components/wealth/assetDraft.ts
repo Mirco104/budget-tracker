@@ -1,0 +1,76 @@
+import type { AssetClass, PriceMode, QuoteHit, QuoteSources, SriSource } from '../../api/wealth'
+
+/** Decision 126: what the user has entered for a new asset, in "Bestand" and "+ Neue Anlage". */
+export interface AssetDraft {
+  assetClass: AssetClass
+  mode: PriceMode
+  name: string
+  /** ISIN or symbol by hand, optional. */
+  code: string
+  sri: number
+  /** The search words for automatic prices and the hit chosen from the list. */
+  query: string
+  hit: QuoteHit | null
+}
+
+const ISIN = /^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/
+
+/** Whether a quote source that is on knows the class (section 28.5). */
+export function canFetch(sources: QuoteSources | undefined, assetClass: AssetClass): boolean {
+  return sources ? (assetClass === 'CRYPTO' ? sources.crypto : sources.securities) : false
+}
+
+export function newDraft(sources: QuoteSources | undefined): AssetDraft {
+  return {
+    assetClass: 'ETF',
+    mode: canFetch(sources, 'ETF') ? 'AUTO' : 'MANUAL',
+    name: '',
+    code: '',
+    sri: 4,
+    query: '',
+    hit: null,
+  }
+}
+
+/** A code by hand is an ISIN when it looks like one, else a symbol; empty is neither. */
+export function splitCode(value: string): { isin: string | null; symbol: string | null } {
+  const code = value.trim()
+  return { isin: ISIN.test(code) ? code : null, symbol: code !== '' && !ISIN.test(code) ? code : null }
+}
+
+/** The asset fields of the request; a code by hand is an ISIN when it looks like one, else a symbol. */
+export function draftFields(draft: AssetDraft): {
+  name: string
+  isin: string | null
+  symbol: string | null
+  assetClass: AssetClass
+  sri: number
+  sriSource: SriSource
+  priceMode: PriceMode
+  sourceKey: string | null
+} {
+  const automatic = draft.mode === 'AUTO'
+  const code = splitCode(draft.code)
+  return {
+    name: draft.name.trim(),
+    isin: automatic ? null : code.isin,
+    symbol: automatic ? (draft.hit?.symbol ?? null) : code.symbol,
+    assetClass: draft.assetClass,
+    sri: draft.sri,
+    // F3: without a key information document (e.g. crypto) the user chose the SRI
+    sriSource: draft.assetClass === 'CRYPTO' ? 'OWN' : 'KID',
+    priceMode: draft.mode,
+    sourceKey: automatic ? (draft.hit?.key ?? null) : null,
+  }
+}
+
+/** The first missing entry, null when the draft can be saved; automatic prices need a confirmed price. */
+export function draftError(draft: AssetDraft, priceFound: boolean): string | null {
+  if (draft.mode === 'AUTO' && (draft.hit === null || !priceFound)) {
+    return 'Bitte eine Anlage aus der Suche wählen, für die ein Kurs gefunden wurde.'
+  }
+  if (draft.name.trim() === '') {
+    return 'Der Name ist Pflicht.'
+  }
+  return null
+}

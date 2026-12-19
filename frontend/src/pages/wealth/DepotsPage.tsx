@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuoteSources, useWealth, type Depot } from '../../api/wealth'
-import { AddWealthDialog } from '../../components/wealth/AddWealthDialog'
+import { AccountDialog } from '../../components/AccountDialog'
+import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { AssetDialog } from '../../components/wealth/AssetDialog'
 import { formatPrice, formatUnits } from '../../components/wealth/labels'
 import { assetClassLabel } from '../../components/wealth/labels'
@@ -21,6 +22,7 @@ const YEAR = new Date().getFullYear()
 export function DepotsPage() {
   const wealth = useWealth()
   const [adding, setAdding] = useState(false)
+  const [creatingDepot, setCreatingDepot] = useState(false)
   const [trading, setTrading] = useState(false)
   const [once, setOnce] = useState(false)
   const [openAsset, setOpenAsset] = useState<number | null>(null)
@@ -35,8 +37,11 @@ export function DepotsPage() {
           <button type="button" onClick={() => setOnce(true)}>
             Einmalanlage planen
           </button>
+          <button type="button" onClick={() => setCreatingDepot(true)}>
+            + Depot anlegen
+          </button>
           <button type="button" onClick={() => setAdding(true)}>
-            + Hinzufügen
+            + Vermögenswert
           </button>
           <button type="button" className="primary" onClick={() => setTrading(true)}>
             + Kauf oder Verkauf
@@ -44,12 +49,7 @@ export function DepotsPage() {
         </div>
       </PageHeader>
       {wealth.isPending && <Loading text="Lade Depots …" />}
-      {data && depots.length === 0 && (
-        <div className="card empty">
-          <p>Noch kein Depot.</p>
-          <a href={ROUTES.accounts}>+ Depot anlegen →</a>
-        </div>
-      )}
+      {data && depots.length === 0 && <NoDepot />}
       {data && depots.length > 0 && (
         <>
           <div className="w-tiles">
@@ -69,6 +69,7 @@ export function DepotsPage() {
         </>
       )}
       {adding && <AddWealthDialog onClose={() => setAdding(false)} />}
+      {creatingDepot && <AccountDialog account={null} initialRole="DEPOT" onClose={() => setCreatingDepot(false)} />}
       {trading && <TradeDialog onClose={() => setTrading(false)} />}
       {once && <OnceDialog onClose={() => setOnce(false)} />}
       {openAsset !== null && <AssetDialog id={openAsset} onClose={() => setOpenAsset(null)} />}

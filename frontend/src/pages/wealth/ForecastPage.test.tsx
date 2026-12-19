@@ -29,7 +29,20 @@ const data = {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
+
+function renderPage() {
+  const fetchMock = vi.fn(() =>
+    Promise.resolve(new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ForecastPage />
+    </QueryClientProvider>,
+  )
+}
 
 describe('ForecastPage', () => {
   it('shows the result, the capped suggestion and sends own assumptions', async () => {
@@ -52,5 +65,17 @@ describe('ForecastPage', () => {
     await waitFor(() =>
       expect(fetchMock.mock.calls.some((call) => String((call as unknown as [string, RequestInit])[1]?.body).includes('"monthly":300'))).toBe(true),
     )
+  })
+
+  it('keeps its input in the browser and puts the way back next to the field', async () => {
+    const first = renderPage()
+    expect(await screen.findByText(/In 1 Jahr \(/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Sparrate im Monat'), { target: { value: '300' } })
+    const back = screen.getByRole('button', { name: /↺ 200,00/ })
+    expect(back.parentElement).toHaveClass('forecast-input')
+    first.unmount()
+
+    renderPage()
+    expect(await screen.findByLabelText('Sparrate im Monat')).toHaveValue('300')
   })
 })
