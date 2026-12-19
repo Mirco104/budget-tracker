@@ -1648,6 +1648,7 @@ Geld ist `numeric(19,2)`, Stück `numeric(19,8)`, Kurse `numeric(19,6)`; im Code
 | `Distribution` | Einmalanlage planen | 1.000 auf 3 × 33,33 % → 333,33/333,33/333,34; € und % gemischt; zu viel → Fehler |
 | `TradeMatcher` | R70 | Betrag ±1 €, Datum ±5 Tage, schon zugeordnet ausgeschlossen, Reihenfolge |
 | `AllowanceEstimate` | R67 | Erträge 120 + Verkaufsgewinn 80 → 200; Broker-Wert ersetzt; über Auftrag → Hinweis |
+| `FigiMatch` (*Vorschlag, 39i*) | 28.5 | ISIN mit Treffern an Xetra und anderswo → Xetra; nur andere Börsen → erster; „Common Stock“ → Aktie, ETF → ETF, offener Fonds → Fonds, Anleihe → Anleihe, unbekannte Art → keine Klasse; kein Treffer (`warning` oder `error`) → leer |
 | `SavingFlow` (erweitert) | R58, R59 | Kauf vom Girokonto 400 → +400; vom Depot-Guthaben → 0; Verkauf aufs Girokonto → −; Ertrag auf Depotkonto → weder Einnahme noch Sparen |
 
 ### 28.5 Kursquelle
@@ -1657,6 +1658,7 @@ Geld ist `numeric(19,2)`, Stück `numeric(19,8)`, Kurse `numeric(19,6)`; im Code
 - `QuoteJob` täglich und beim Anlegen einer Anlage; abgefragt wird die Menge der `source_key` aller Nutzer, ohne Stück und ohne Nutzer. Ergebnisse in `quotes`.
 - Vergangenheit: Schnittstelle `HistorySource` mit Adapter für Kraken (`QUOTES_KRAKEN_ENABLED`), `QuoteHistoryJob` jede Minute für Coins ohne Eintrag in `quote_histories`; Kurse mit `origin = KRAKEN` in `quotes` (Entscheidung 128).
 - Welche freien Quellen erlaubt und brauchbar sind (Nutzungsbedingungen, Xetra-Abdeckung, Verlauf), klärt AP 39d; das Ergebnis steht als Entscheidung in 28.8.
+- **Stammdaten aus ISIN oder WKN** (*Vorschlag vom 19.12.2026, Bestätigung des Nutzers offen, AP 39i*): OpenFIGI (Bloomberg) übersetzt eine Kennung in Name, Wertpapierart, Börse und Kürzel; **Kurse liefert es nicht**. Kostenlos, ohne Schlüssel 25 Abfragen pro Minute mit bis zu 10 Kennungen je Abfrage (mit kostenlosem Schlüssel 250 und 100). Die Kennungen stehen laut Bedingungen (Public Domain Dedication, Stand 27.11.2018) jedem für jeden Zweck frei, auch kommerziell und zur Anzeige an andere; eine Quellenangabe ist nicht verlangt, nur keine Andeutung, Bloomberg empfehle die App. Ablauf: `POST https://api.openfigi.com/v3/mapping` mit `idType` `ID_ISIN` oder `ID_WERTPAPIER` (WKN), nur aus dem Backend (`GET /api/identifiers/lookup?code=`), der Browser fragt nie selbst. Die Wahl des Treffers und der Klasse liegt in der Rechenklasse `FigiMatch` (ohne Spring, Tests zuerst): bevorzugt der Treffer an Xetra (Börsencode prüfen, vermutlich `GY`), sonst der erste; die Klasse aus `securityType`/`securityType2`/`marketSector` (Aktie, ETF, Fonds, Anleihe; die genauen Werte aus `/v3/mapping/values/securityType2` prüfen), sonst kein Vorschlag. OpenFIGI liefert keine ISIN zurück; zu einer WKN schlägt die App darum nur Name, Klasse und Kürzel vor. Kein Treffer, Fehler oder 429: kein Vorschlag, der Dialog bleibt wie bisher. Schalter `IDENTIFIERS_OPENFIGI_ENABLED`, Vorschlag: ab Werk an (kein Schlüssel, freie Bedingungen, es geht nur die Kennung hinaus, kein Nutzer und kein Bestand); die Datenschutzseite nennt OpenFIGI.
 
 ### 28.6 REST (Skizze)
 
@@ -1668,6 +1670,7 @@ Geld ist `numeric(19,2)`, Stück `numeric(19,8)`, Kurse `numeric(19,6)`; im Code
 | GET | `/api/wealth/allocation?by=CLASS\|ASSET\|RISK\|PLACE` | Aufteilung (R64) |
 | PUT | `/api/settings/allocation` | abgewählte Anlagen und Gruppen |
 | CRUD | `/api/assets` | Anlagen (R56); GET `/api/assets/{id}` mit den Kursen der Quelle (`quotes`, Herkunft je Kurs, Entscheidung 128) |
+| GET | `/api/identifiers/lookup?code=` | *Vorschlag, AP 39i:* Name, Klasse und Kürzel zu einer ISIN oder WKN aus OpenFIGI (28.5), 204 ohne Treffer |
 | GET | `/api/quote-sources` | eingeschaltete Kursquellen und Quellen der Vergangenheit (`history`) |
 | POST | `/api/assets/{id}/prices` | Kurs von Hand (R61) |
 | GET | `/api/quotes/search?assetClass=&q=`, `/api/quotes/lookup?key=` | Suche in der Kursquelle mit dem Kurs von heute je Treffer, Kurs von heute zu einem Treffer (R61) |
@@ -1694,6 +1697,7 @@ Wie überall: Antworten als Records, Fehler als `ProblemDetail`, fremde Ressourc
 | 39f | Sparpläne mit Aufteilung, Ausführung bestätigen, Einmalanlage planen (R65) | Tests grün |
 | 39g | Prognose und Ziele (R66) | Tests grün |
 | 39h | Freistellungsauftrag (R67) | Tests grün |
+| 39i | *Vorschlag:* Stammdaten aus ISIN oder WKN über OpenFIGI (28.5, Frage 39i in 28.8) | Tests grün, Werte von `securityType2` und Börsencode geprüft |
 | später | Broker-Import, Tilgung als Vermögensaufbau, Fremdwährung, gemeinsames Depot | eigene Runde |
 
 ### 28.8 Entschiedene Fragen (16.12.2026)
@@ -1710,3 +1714,4 @@ Wie überall: Antworten als Records, Fehler als `ProblemDetail`, fremde Ressourc
 | F8 | Kappung 15 % für den Vorschlag? | Ja, sichtbar an der Anlage. |
 | F9 | Woran erkennt die App die passende Buchung zu einem Kauf? | Depotkonto, Betrag ±1 €, Datum ±5 Tage; nur Vorschlag (R70). |
 | 39d | Welche freie Kursquelle? | *Vorschlag vom 16.12.2026, Bestätigung des Nutzers offen:* CoinGecko für Krypto (kostenloser Demo-Tarif oder ohne Schlüssel, Quellenangabe Pflicht), ab Werk aus, Schalter in `.env`. Für ETFs und Aktien nach ISIN keine Quelle (K6), nur Kurse von Hand. |
+| 39i | Stammdaten aus ISIN oder WKN? | *Vorschlag vom 19.12.2026, Bestätigung des Nutzers offen:* OpenFIGI (28.5). Im Dialog „Neue Anlage“ heißt das Feld „ISIN, WKN oder Symbol (optional)“. Sobald dort eine gültige ISIN (12 Zeichen mit Prüfziffer) oder WKN (6 Zeichen) steht, fragt die App OpenFIGI und füllt leere Felder vor: Name (wie geliefert, meist in Großbuchstaben) und Klasse; Ausgefülltes überschreibt sie nie, alles bleibt änderbar. Eine WKN wird nicht gespeichert; bei einem Treffer wird statt ihrer das Kürzel als Symbol gespeichert. Kein Hinweistext, kein Fehler ohne Treffer. Löst nicht die Kursquelle für ETFs (K6); eine spätere Quelle, die Kürzel statt ISIN erwartet, kann das Kürzel von hier nutzen, und ihre Suche spart Abfragen. |
