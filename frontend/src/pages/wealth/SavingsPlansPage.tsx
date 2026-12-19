@@ -96,6 +96,12 @@ export function SavingsPlansPage() {
             <span className="hint">
               {formatEuro(run.shares.reduce((sum, s) => sum + s.amount, 0))} in {run.shares.map((s) => s.assetName).join(', ')}
             </span>
+            {run.shortfall !== null && (
+              <>
+                <br />
+                <span className="warning">Im Depot fehlen {formatEuro(run.shortfall)}</span>
+              </>
+            )}
           </span>
           <span className="dialog-buttons">
             <button type="button" className="primary" onClick={() => setRunning({ plan, run })}>
@@ -357,6 +363,9 @@ function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; on
     <Dialog title={`${plan.name} am ${formatDate(run.date)}`} onClose={onClose}>
       <form onSubmit={submit} className="booking-form" noValidate>
         <span className="hint">Bezahlt aus dem Guthaben im Depot</span>
+        {run.shortfall !== null && (
+          <p className="warning">Im Depot fehlen {formatEuro(run.shortfall)}. Fehlt die Umbuchung ins Depot?</p>
+        )}
         <table className="w-table">
           <thead>
             <tr>

@@ -83,13 +83,17 @@ class SavingsPlanControllerTest {
                 .andExpect(jsonPath("$[0].open").value(50.00))
                 .andExpect(jsonPath("$[0].split[0].aboutUnits").value(1.5))
                 .andExpect(jsonPath("$[0].runs.length()").value(3))
-                .andExpect(jsonPath("$[0].runs[2].state").value("OPEN"));
+                .andExpect(jsonPath("$[0].runs[2].state").value("OPEN"))
+                // R69: the depot has no cash yet, so each open run lacks its 200 €
+                .andExpect(jsonPath("$[0].runs[2].shortfall").value(200.00));
 
         // Confirm the oldest month with the units of the statement, skip the next
         mockMvc.perform(post("/api/savings-plans/{key}/runs", itemKey).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"month\": \"%s\", \"state\": \"DONE\", \"buys\": [{\"assetId\": %d, \"units\": 1.5}, {\"assetId\": %d, \"units\": 1}]}"
                                 .formatted(month.minusMonths(2), etf, bond)))
-                .andExpect(jsonPath("$[0].runs[2].state").value("DONE"));
+                .andExpect(jsonPath("$[0].runs[2].state").value("DONE"))
+                .andExpect(jsonPath("$[0].runs[2].shortfall").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$[0].runs[0].shortfall").value(400.00));
         // R69: the buys pay from the depot cash; the money came there by the transfer of the budget
         mockMvc.perform(get("/api/wealth"))
                 .andExpect(jsonPath("$.depotList[0].cash").value(-200.0))

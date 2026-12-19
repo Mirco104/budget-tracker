@@ -529,6 +529,8 @@ export interface PlanRun {
   date: string
   state: RunState
   shares: PlanShare[]
+  /** What the depot cash lacks for an open run (R69); null when it is enough. */
+  shortfall: number | null
 }
 
 export interface SavingsPlan {
