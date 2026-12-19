@@ -80,7 +80,7 @@ function renderWith(ui: React.ReactElement) {
     const body = url === '/api/quote-sources'
       ? quoteSources
       : url.startsWith('/api/quotes/search')
-        ? [{ key: 'FAKE:coin-a', name: 'Coin A', symbol: 'COINA', rank: 1 }]
+        ? [{ key: 'FAKE:coin-a', name: 'Coin A', symbol: 'COINA', price: 50 }]
         : url.startsWith('/api/quotes/lookup')
           ? { source: 'Testquelle', price: 50, date: new Date().toISOString().slice(0, 10) }
           : url === '/api/wealth'
@@ -234,8 +234,7 @@ describe('DepotsPage', () => {
     expect(within(dialog).getByRole('button', { name: 'Automatisch' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.change(within(dialog).getByLabelText('Anlage suchen'), { target: { value: 'coin' } })
     const hit = await within(dialog).findByRole('button', { name: /Coin A/ }, { timeout: 2000 })
-    expect(hit).toHaveTextContent('Coin ACOINA')
-    expect(hit).not.toHaveTextContent('Rang')
+    expect(hit).toHaveTextContent('Coin ACOINA · 50,00 €')
     fireEvent.click(hit)
 
     expect(await within(dialog).findByText('Kurs gefunden: Coin A (COINA)')).toBeInTheDocument()

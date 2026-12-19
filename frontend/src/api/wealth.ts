@@ -288,12 +288,12 @@ export function useQuoteSources() {
   return useQuery({ queryKey: ['quote-sources'], queryFn: () => request<QuoteSources>('/quote-sources'), staleTime: Infinity })
 }
 
-/** Decision 126: one hit of the search in a quote source. */
+/** Decision 126: one hit of the search in a quote source, with today's price (null without one). */
 export interface QuoteHit {
   key: string
   name: string | null
   symbol: string | null
-  rank: number | null
+  price: number | null
 }
 
 /** Decision 126: today's price of a hit, the confirmation before an automatic asset is saved. */

@@ -31,7 +31,7 @@ class CoinGeckoQuoteSourceTest {
                 + "{\"id\": \"bitcoin-cash\", \"name\": \"Bitcoin Cash\", \"symbol\": \"BCH\", \"market_cap_rank\": null}]}";
 
         assertThat(CoinGeckoQuoteSource.parseHits(search)).containsExactly(
-                new QuoteHit("COINGECKO:bitcoin", "Bitcoin", "BTC", 1),
+                new QuoteHit("COINGECKO:bitcoin", "Bitcoin", "BTC", null),
                 new QuoteHit("COINGECKO:bitcoin-cash", "Bitcoin Cash", "BCH", null));
     }
 }

@@ -128,9 +128,7 @@ public class CoinGeckoQuoteSource implements QuoteSource {
             if (id == null || hits.size() == 10) {
                 continue;
             }
-            JsonNode rank = coin.get("market_cap_rank");
-            hits.add(new QuoteHit(PREFIX + id.asString(), text(coin, "name"), text(coin, "symbol"),
-                    rank != null && rank.isNumber() ? rank.intValue() : null));
+            hits.add(new QuoteHit(PREFIX + id.asString(), text(coin, "name"), text(coin, "symbol"), null));
         }
         return hits;
     }

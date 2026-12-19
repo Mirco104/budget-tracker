@@ -38,6 +38,7 @@ class QuoteSourceTest {
     /** A fictional free source for crypto; nothing leaves the test. */
     static class FakeSource implements QuoteSource {
         final Map<String, BigDecimal> prices = new HashMap<>(Map.of("FAKE:coin-a", new BigDecimal("50")));
+        int calls;
 
         @Override
         public String name() {
@@ -64,14 +65,15 @@ class QuoteSourceTest {
 
         @Override
         public List<QuoteHit> search(String query) {
-            return Stream.of(new QuoteHit("FAKE:coin-a", "Coin A", "COINA", 1),
-                            new QuoteHit("FAKE:coin-b", "Coin B", "COINB", 2))
+            return Stream.of(new QuoteHit("FAKE:coin-a", "Coin A", "COINA", null),
+                            new QuoteHit("FAKE:coin-b", "Coin B", "COINB", null))
                     .filter(h -> h.name().toLowerCase().contains(query.toLowerCase()))
                     .toList();
         }
 
         @Override
         public Map<String, BigDecimal> latest(Set<String> keys) {
+            calls++;
             Map<String, BigDecimal> found = new HashMap<>(prices);
             found.keySet().retainAll(keys);
             return found;
@@ -142,13 +144,18 @@ class QuoteSourceTest {
     }
 
     @Test
-    void theSearchListsHitsAndTheLookupConfirmsAPrice() throws Exception {
+    void theSearchListsHitsWithTodaysPriceAndTheLookupConfirmsAPrice() throws Exception {
+        source.calls = 0;
         mockMvc.perform(get("/api/quotes/search").param("assetClass", "CRYPTO").param("q", "coin"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].key").value("FAKE:coin-a"))
                 .andExpect(jsonPath("$[0].name").value("Coin A"))
-                .andExpect(jsonPath("$[0].symbol").value("COINA"));
+                .andExpect(jsonPath("$[0].symbol").value("COINA"))
+                .andExpect(jsonPath("$[0].price").value(50))
+                .andExpect(jsonPath("$[1].price").doesNotExist());
+        // the prices of all hits come from one request to the source
+        org.assertj.core.api.Assertions.assertThat(source.calls).isEqualTo(1);
         mockMvc.perform(get("/api/quotes/search").param("assetClass", "CRYPTO").param("q", "c"))
                 .andExpect(jsonPath("$.length()").value(0));
         mockMvc.perform(get("/api/quotes/search").param("assetClass", "ETF").param("q", "coin"))
@@ -159,6 +166,8 @@ class QuoteSourceTest {
                 .andExpect(jsonPath("$.source").value("Testquelle"))
                 .andExpect(jsonPath("$.price").value(50))
                 .andExpect(jsonPath("$.date").value(java.time.LocalDate.now().toString()));
+        // the price of the search is used again
+        org.assertj.core.api.Assertions.assertThat(source.calls).isEqualTo(1);
         mockMvc.perform(get("/api/quotes/lookup").param("key", "FAKE:coin-b"))
                 .andExpect(status().isNotFound());
     }
