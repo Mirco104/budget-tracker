@@ -265,9 +265,19 @@ public class PlannedItem {
         return depotAccount;
     }
 
-    /** R69: where the transfer of a term arrives: the depot of a saving item, null without one or on its own account. */
+    /**
+     * R69: where the transfer of a term arrives: the depot of a saving item, null without one or on its own account. An
+     * archived depot takes no bookings any more.
+     */
     public BankAccount transferTarget() {
-        return !isSaving() || depotAccount == null || depotAccount.getId().equals(account.getId()) ? null : depotAccount;
+        return !isSaving() || depotAccount == null || depotAccount.isArchived()
+                || depotAccount.getId().equals(account.getId()) ? null : depotAccount;
+    }
+
+    /** R69: whether the money of a term is in a depot of the app once it is booked. */
+    public boolean endsInDepot() {
+        return transferTarget() != null
+                || (isSaving() && account.getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT);
     }
 
     public void setDepotAccount(BankAccount depotAccount) {

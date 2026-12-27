@@ -670,6 +670,20 @@ export function useSaveRun() {
   })
 }
 
+/** F5: opens a skipped run again, by the date of its term; it does not matter where it was skipped. */
+export function useUndoSkip() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { itemKey: string; date: string }) =>
+      request<SavingsPlan[]>(`/savings-plans/${input.itemKey}/runs/${input.date}`, { method: 'DELETE' }),
+    onSuccess: (plans) => {
+      queryClient.setQueryData(['savings-plans'], plans)
+      void queryClient.invalidateQueries({ queryKey: ['terms'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
+}
+
 export function useDistribution() {
   return useMutation({
     mutationFn: (input: { amount: number; parts: DistributionPart[] }) =>

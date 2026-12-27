@@ -22,7 +22,9 @@ function term(overrides: Partial<Term>): Term {
     transactionId: null,
     linked: false,
     open: (overrides.status ?? 'EXPECTED') === 'EXPECTED' || overrides.status === 'MISSED',
+    bookedAmount: null,
     depotAccountId: null,
+    inDepot: false,
     run: null,
     ...overrides,
   }
@@ -86,8 +88,10 @@ describe('ExpectedSection', () => {
     const plan = (overrides: Partial<Term>) => term({ entryMode: 'TICK', group: 'SAVING', amount: -250, run: 'OPEN', ...overrides })
     const booked = { linked: true, transactionId: 9 }
     renderSection([
-      plan({ itemKey: 'a', name: 'Plan A', status: 'IN_DEPOT', ...booked }),
-      plan({ itemKey: 'b', name: 'Plan B', status: 'IN_DEPOT', entryMode: 'AUTO', ...booked }),
+      plan({ itemKey: 'a', name: 'Plan A', status: 'TRANSFERRED', inDepot: true, ...booked }),
+      plan({ itemKey: 'b', name: 'Plan B', status: 'TRANSFERRED', inDepot: true, entryMode: 'AUTO', ...booked }),
+      plan({ itemKey: 'f', name: 'Plan F', status: 'TRANSFERRED', bookedAmount: -200, ...booked }),
+      plan({ itemKey: 'g', name: 'Plan G', status: 'TRANSFERRED', run: 'SKIPPED', inDepot: true, ...booked }),
       plan({ itemKey: 'c', name: 'Plan C', status: 'FULFILLED', run: 'DONE', open: true }),
       plan({ itemKey: 'd', name: 'Plan D', status: 'FULFILLED', run: 'DONE', ...booked }),
       plan({ itemKey: 'e', name: 'Plan E', status: 'SKIPPED', run: 'SKIPPED' }),
@@ -95,15 +99,21 @@ describe('ExpectedSection', () => {
     const section = await screen.findByRole('region', { name: 'Erwartet' })
 
     expect(within(section).getAllByText('im Depot')).toHaveLength(2)
+    // Without a depot in the app the text does not claim one; the booked amount shows
+    expect(within(section).getByText('umgebucht, noch nicht gekauft')).toBeInTheDocument()
+    expect(within(section).getByText('−200,00 €')).toBeInTheDocument()
+    // The money moved, so the skipped month does not strike the term through
+    expect(within(section).getByText('umgebucht, Kauf ausgesetzt')).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Abhaken von Plan A rückgängig machen' })).not.toHaveClass('done')
     expect(within(section).getByText('ausgeführt, Umbuchung fehlt noch')).toBeInTheDocument()
     expect(within(section).getByText('ausgeführt')).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Abhaken von Plan A rückgängig machen' })).toBeInTheDocument()
     // Bought before the transfer: the transfer can still be ticked off
     expect(within(section).getByRole('button', { name: 'Plan C abhaken' })).toBeInTheDocument()
 
-    // A month skipped on Sparpläne is not taken back here
+    // A month skipped on Sparpläne can be taken back here as well
     fireEvent.click(within(section).getByText('Plan E'))
-    expect(screen.queryByRole('button', { name: 'Rückgängig: wieder erwarten' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rückgängig: wieder erwarten' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Zu den Sparplänen' })).toHaveAttribute('href', '#/vermoegen/sparplaene')
   })
 

@@ -227,13 +227,13 @@ export interface PlannedItemInput {
   depotAccountId?: number | null
 }
 
-/** Status of a term (P5); IN_DEPOT: transferred for a savings plan, but not bought with yet (decision 132). */
-export type TermStatus = 'EXPECTED' | 'FULFILLED' | 'MISSED' | 'SKIPPED' | 'IN_DEPOT'
+/** Status of a term (P5); TRANSFERRED: transferred for a savings plan, but not bought with yet (decision 132). */
+export type TermStatus = 'EXPECTED' | 'FULFILLED' | 'MISSED' | 'SKIPPED' | 'TRANSFERRED'
 
 /**
  * A term of a planned item: date is the planned date (with itemId the key for tick-off and skip), dueDate the date
  * after the working-day shift. transactionId is the booking that fulfils it; linked when ticked off or entered.
- * open: its money is not booked yet; depotAccountId: where the transfer arrives (R69), else null; run: the run of a savings plan with a split, else null (decision 132).
+ * open: its money is not booked yet; bookedAmount: the amount of its booking; depotAccountId: where the transfer arrives (R69), else null; inDepot: the booked money is in a depot of the app; run: the run of a savings plan with a split, else null (decision 132).
  */
 export interface Term {
   itemId: number
@@ -251,7 +251,9 @@ export interface Term {
   transactionId: number | null
   linked: boolean
   open: boolean
+  bookedAmount: number | null
   depotAccountId: number | null
+  inDepot: boolean
   run: 'OPEN' | 'DONE' | 'SKIPPED' | null
 }
 

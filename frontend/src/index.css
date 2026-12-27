@@ -4027,6 +4027,13 @@ button.tick.done {
   border-color: var(--saving);
   background: var(--saving);
 }
+/* Transferred for a savings plan, not bought with yet: not done */
+button.tick.transferred {
+  display: inline-grid;
+  place-items: center;
+  border-color: var(--primary);
+  color: var(--primary);
+}
 .term-choices {
   display: grid;
   gap: 8px;
@@ -6706,6 +6713,8 @@ button.stepper-label:hover {
   width: 7rem;
 }
 .tax-table .warning,
+span.warning,
+strong.warning,
 p.warning {
   color: var(--warn);
 }
@@ -6861,6 +6870,12 @@ p.warning {
   font-size: 0.8rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.w-badge .link-button {
+  min-height: 0;
+  padding: 0 0 0 4px;
+  font-size: inherit;
 }
 
 .w-badge.blue {

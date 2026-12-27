@@ -52,6 +52,12 @@ public final class SavingsPlan {
 
     /** The runs of the terms that have a split, newest first. */
     public static List<Run> runs(List<LocalDate> terms, List<Version> versions, Map<YearMonth, RunState> recorded) {
+        return runs(terms, versions, recorded, java.util.Set.of());
+    }
+
+    /** The same with the terms skipped under "Erwartet" (P7): without an answer for the month their run is skipped. */
+    public static List<Run> runs(List<LocalDate> terms, List<Version> versions, Map<YearMonth, RunState> recorded,
+            java.util.Set<LocalDate> skipped) {
         List<Run> runs = new ArrayList<>();
         for (LocalDate term : terms) {
             YearMonth month = YearMonth.from(term);
@@ -59,7 +65,7 @@ public final class SavingsPlan {
             if (shares.isEmpty()) {
                 continue;
             }
-            runs.add(new Run(month, term, recorded.getOrDefault(month, RunState.OPEN), shares));
+            runs.add(new Run(month, term, recorded.getOrDefault(month, skipped.contains(term) ? RunState.SKIPPED : RunState.OPEN), shares));
         }
         runs.sort(Comparator.comparing(Run::month).reversed());
         return runs;

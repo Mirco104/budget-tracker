@@ -20,16 +20,16 @@ class SavingsPlanTermTest {
     @CsvSource({
             "EXPECTED,  OPEN,    EXPECTED,  true",
             "MISSED,    OPEN,    MISSED,    true",
-            "FULFILLED, OPEN,    IN_DEPOT,  false",
+            "FULFILLED, OPEN,    TRANSFERRED,  false",
             "SKIPPED,   OPEN,    SKIPPED,   false",
             "EXPECTED,  DONE,    FULFILLED, true",
             "MISSED,    DONE,    FULFILLED, true",
             "FULFILLED, DONE,    FULFILLED, false",
-            // The user said the transfer falls away, but bought: done, and no money leaves any more
-            "SKIPPED,   DONE,    FULFILLED, false",
+            // Bought, but the booking of the transfer was deleted: its money still has to leave the account
+            "SKIPPED,   DONE,    FULFILLED, true",
             "EXPECTED,  SKIPPED, SKIPPED,   false",
             "MISSED,    SKIPPED, SKIPPED,   false",
-            "FULFILLED, SKIPPED, SKIPPED,   false",
+            "FULFILLED, SKIPPED, TRANSFERRED, false",
             "SKIPPED,   SKIPPED, SKIPPED,   false"})
     void withASplitTheRunDecidesTheStatusAndTheTransferTheMoney(
             Status byTransfer, RunState run, Status status, boolean open) {
@@ -38,6 +38,12 @@ class SavingsPlanTermTest {
         assertThat(term.status()).isEqualTo(status);
         assertThat(term.open()).isEqualTo(open);
         assertThat(term.run()).isEqualTo(run);
+    }
+
+    @Test
+    void aSkippedTermSkipsItsRun() {
+        assertThat(SavingsPlanTerm.of(Status.SKIPPED, LocalDate.parse("2026-12-01"), SPLIT, null))
+                .isEqualTo(new SavingsPlanTerm(Status.SKIPPED, false, RunState.SKIPPED));
     }
 
     @ParameterizedTest
@@ -53,8 +59,8 @@ class SavingsPlanTermTest {
         assertThat(SavingsPlanTerm.of(Status.FULFILLED, LocalDate.parse("2026-10-31"), SPLIT, RunState.SKIPPED))
                 .isEqualTo(new SavingsPlanTerm(Status.FULFILLED, false, null));
         assertThat(SavingsPlanTerm.of(Status.FULFILLED, LocalDate.parse("2026-11-01"), SPLIT, null))
-                .isEqualTo(new SavingsPlanTerm(Status.IN_DEPOT, false, RunState.OPEN));
+                .isEqualTo(new SavingsPlanTerm(Status.TRANSFERRED, false, RunState.OPEN));
         assertThat(SavingsPlanTerm.of(Status.FULFILLED, LocalDate.parse("2026-11-30"), SPLIT, null).status())
-                .isEqualTo(Status.IN_DEPOT);
+                .isEqualTo(Status.TRANSFERRED);
     }
 }

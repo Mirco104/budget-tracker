@@ -8,6 +8,7 @@ import {
   useSaveSplit,
   useSavingsFlow,
   useSavingsPlans,
+  useUndoSkip,
   type DistributionPart,
   type PlanRun,
   type Pot,
@@ -74,7 +75,7 @@ export function SavingsPlansPage() {
         </section>
       )}
       {due.map(({ plan, run }) => (
-        <section className="card w-row" key={`${plan.itemKey}-${run.month}`}>
+        <section className="card w-row" key={`${plan.itemKey}-${run.date}`}>
           <span>
             <strong>
               {plan.name} am {formatDate(run.date)} ausgeführt?
@@ -198,6 +199,7 @@ function PotsCard({ pots, total }: { pots: Pot[]; total: number }) {
 
 function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (assetId: number) => string; onSplit: () => void }) {
   const runs = [...plan.runs].reverse().slice(0, 6)
+  const undo = useUndoSkip()
   return (
     <section className="card">
       <div className="w-row">
@@ -269,8 +271,19 @@ function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (ass
         {runs.length > 0 && (
           <span className="w-chips" aria-label="Ausführungen">
             {runs.map((run) => (
-              <span key={run.month} className={`w-badge${run.state === 'DONE' ? ' green' : run.state === 'OPEN' ? ' blue' : ''}`}>
+              <span key={run.date} className={`w-badge${run.state === 'DONE' ? ' green' : run.state === 'OPEN' ? ' blue' : ''}`}>
                 {formatMonth(run.month)}: {STATE_LABELS[run.state]}
+                {run.state === 'SKIPPED' && (
+                  <button
+                    type="button"
+                    className="link-button"
+                    aria-label={`Ausgesetzt im ${formatMonth(run.month)} rückgängig machen`}
+                    disabled={undo.isPending}
+                    onClick={() => undo.mutate({ itemKey: plan.itemKey, date: run.date })}
+                  >
+                    Rückgängig
+                  </button>
+                )}
               </span>
             ))}
           </span>

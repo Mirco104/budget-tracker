@@ -17,6 +17,7 @@ const plan = {
   runs: [
     { month: '2026-12', date: '2026-12-01', state: 'OPEN', shares: [{ assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }], shortfall: 120 },
     { month: '2026-11', date: '2026-11-02', state: 'DONE', shares: [], shortfall: null },
+    { month: '2026-10', date: '2026-10-01', state: 'SKIPPED', shares: [], shortfall: null },
   ],
 }
 
@@ -91,6 +92,19 @@ describe('SavingsPlansPage', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/savings-plans/k-1/runs')).toBe(true))
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/savings-plans/k-1/runs') as unknown as [string, RequestInit]
     expect(JSON.parse(String(call[1].body))).toEqual({ month: '2026-12', state: 'DONE', buys: [{ assetId: 7, units: 2.051 }] })
+  })
+
+  it('opens a skipped month again', async () => {
+    const fetchMock = renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ausgesetzt im Oktober 2026 rückgängig machen' }))
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/savings-plans/k-1/runs/2026-10-01',
+        expect.objectContaining({ method: 'DELETE' }),
+      ),
+    )
   })
 
   it('shows the Sparrate of the plan and the Spartöpfe with their goal', async () => {

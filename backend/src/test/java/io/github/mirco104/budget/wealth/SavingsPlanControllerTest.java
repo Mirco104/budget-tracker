@@ -270,11 +270,11 @@ class SavingsPlanControllerTest {
     void transferredMoneyIsInTheDepotUntilTheRunIsAnswered() throws Exception {
         splitFrom(month, itemKey);
         pay(month);
-        assertThat(term(month)).isEqualTo("IN_DEPOT false OPEN");
+        assertThat(term(month)).isEqualTo("TRANSFERRED false OPEN");
         expectSums(0, 0.00, 250.00, -250.00);
 
         run(month, itemKey, "SKIPPED");
-        assertThat(term(month)).isEqualTo("SKIPPED false SKIPPED");
+        assertThat(term(month)).isEqualTo("TRANSFERRED false SKIPPED");
         expectSums(0, 0.00, 250.00, -250.00);
     }
 
