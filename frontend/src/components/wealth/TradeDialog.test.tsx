@@ -139,7 +139,7 @@ describe('TradeDialog', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/security-trades/21', expect.objectContaining({ method: 'PUT' })))
     const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/security-trades/21' && init?.method === 'PUT')
-    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ kind: 'OPENING', fee: 0, accountId: null, transactionId: null })
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ kind: 'HOLDING', fee: 0, accountId: null, transactionId: null })
   })
 
   it('picks from a list and sells only assets with units', async () => {

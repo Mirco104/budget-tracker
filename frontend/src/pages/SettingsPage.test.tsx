@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../api/types'
 import { SettingsPage } from './SettingsPage'
 
-const user: Me = { id: 2, email: 'person-b@example.test', displayName: 'Person B', role: 'USER', istStage: 4, setupDone: true }
-const admin: Me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'ADMIN', istStage: 4, setupDone: true }
+const user: Me = { id: 2, email: 'person-b@example.test', displayName: 'Person B', role: 'USER', istStage: 4, setupDone: true, wealthLevel: 'HOLDINGS', wealthSetupDone: true }
+const admin: Me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'ADMIN', istStage: 4, setupDone: true, wealthLevel: 'HOLDINGS', wealthSetupDone: true }
 
 function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }))

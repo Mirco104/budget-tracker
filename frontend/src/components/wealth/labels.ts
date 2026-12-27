@@ -36,7 +36,7 @@ export const PRICE_MODES: { value: PriceMode; label: string }[] = [
 ]
 
 export function tradeKindLabel(kind: TradeKind): string {
-  return kind === 'OPENING' ? 'Bestand übernommen' : kind === 'BUY' ? 'Kauf' : 'Verkauf'
+  return kind === 'HOLDING' ? 'Bestand übernommen' : kind === 'BUY' ? 'Kauf' : 'Verkauf'
 }
 
 const units = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 8 })
