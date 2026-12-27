@@ -13,6 +13,7 @@ import io.github.mirco104.budget.user.UserService;
 import io.github.mirco104.budget.wealth.Valuation.Price;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -54,7 +55,7 @@ class QuoteHistoryTest {
             if (!"COINA".equalsIgnoreCase(symbol)) {
                 return Optional.empty();
             }
-            LocalDate today = LocalDate.now();
+            LocalDate today = LocalDate.now(ZoneId.of("Europe/Berlin"));
             List<Price> daily = new ArrayList<>();
             for (int i = 10; i >= 0; i--) {
                 daily.add(new Price(today.minusDays(i), new BigDecimal("48")));
@@ -118,7 +119,7 @@ class QuoteHistoryTest {
     @Test
     void theHistoryIsLoadedOnceBeforeTheFirstPriceOfTheSource() throws Exception {
         long id = coin("Coin A", "COINA", "FAKE:coin-a");
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(ZoneId.of("Europe/Berlin"));
 
         historyService.loadPending();
 

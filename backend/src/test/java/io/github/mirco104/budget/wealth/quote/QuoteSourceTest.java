@@ -146,7 +146,7 @@ class QuoteSourceTest {
 
         // R61: a price by hand on the same day wins
         mockMvc.perform(post("/api/assets/{id}/prices", id).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"date\": \"%s\", \"price\": 55}".formatted(java.time.LocalDate.now())))
+                        .content("{\"date\": \"%s\", \"price\": 55}".formatted(java.time.LocalDate.now(java.time.ZoneId.of("Europe/Berlin")))))
                 .andExpect(jsonPath("$.position.value").value(110.00));
     }
 
@@ -172,7 +172,7 @@ class QuoteSourceTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("Testquelle"))
                 .andExpect(jsonPath("$.price").value(50))
-                .andExpect(jsonPath("$.date").value(java.time.LocalDate.now().toString()));
+                .andExpect(jsonPath("$.date").value(java.time.LocalDate.now(java.time.ZoneId.of("Europe/Berlin")).toString()));
         // the price of the search is used again
         org.assertj.core.api.Assertions.assertThat(source.calls).isEqualTo(1);
         mockMvc.perform(get("/api/quotes/lookup").param("key", "FAKE:coin-b"))
