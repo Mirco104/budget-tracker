@@ -168,21 +168,59 @@ public final class ImportMatcher {
 
     /** R30: per row index the id of a booking by hand with the same amount, at most 2 days away; each one once. */
     public static Map<Integer, Long> possibleDuplicates(List<Row> rows, List<Existing> existing) {
-        return possibleDuplicates(rows, existing, List.of());
+        return possibleDuplicates(rows, existing, List.of(), List.of(), Set.of(), Set.of());
+    }
+
+    /** One side of a stored transfer booked with both accounts (27f3); fulfils when it fulfils a term (P5). */
+    public record Side(Existing booking, long peerAccountId, boolean fulfils) {
     }
 
     /**
-     * R30 with the sides of the stored transfers booked with both accounts (27f3): a row on the account of a side with
-     * its amount is a possible duplicate up to 3 days away, as far as the two sides of a transfer may lie apart (R27).
+     * R30 with the sides of the stored transfers booked with both accounts: a row on the account of a side with its
+     * amount is a possible duplicate up to 3 days away, as far as the two sides of a transfer may lie apart (R27). A row
+     * with the IBAN of the other side goes first, then one recognized as a transfer, then the closest. A row with the
+     * IBAN of somebody else, or that fulfils another term than the transfer, is something else.
      */
-    public static Map<Integer, Long> possibleDuplicates(List<Row> rows, List<Existing> existing, List<Existing> pairs) {
-        Map<Integer, Long> result = nearest(rows, existing, false, DUPLICATE_DAYS);
-        List<Row> rest = rows.stream().filter(row -> !result.containsKey(row.index())).toList();
-        result.putAll(nearest(rest, pairs, true, TRANSFER_DAYS));
+    public static Map<Integer, Long> possibleDuplicates(List<Row> rows, List<Existing> existing, List<Side> sides,
+            List<OwnAccount> accounts, Set<Integer> transferRows, Set<Integer> fulfillingRows) {
+        Map<Integer, Long> result = nearest(rows, existing);
+        Map<Long, String> ibans = new HashMap<>();
+        accounts.forEach(account -> ibans.put(account.id(), account.iban()));
+        record Pair(int index, long id, int rank, long days) {
+        }
+        List<Pair> pairs = new java.util.ArrayList<>();
+        for (Row row : byDate(rows)) {
+            if (result.containsKey(row.index())) {
+                continue;
+            }
+            String iban = Iban.normalize(row.counterpartyIban());
+            for (Side side : sides) {
+                Existing booking = side.booking();
+                long days = days(row.date(), booking.date());
+                if (booking.imported() || !Objects.equals(booking.accountId(), row.accountId())
+                        || booking.amount().compareTo(row.amount()) != 0 || days > TRANSFER_DAYS
+                        || (side.fulfils() && fulfillingRows.contains(row.index()))) {
+                    continue;
+                }
+                String peerIban = ibans.get(side.peerAccountId());
+                boolean peer = iban != null && iban.equals(peerIban);
+                // Without the IBAN of the other side only the IBAN of a third own account says for sure it is another
+                if (iban != null && !peer && (peerIban != null || ibans.containsValue(iban))) {
+                    continue;
+                }
+                pairs.add(new Pair(row.index(), booking.id(), peer ? 0 : transferRows.contains(row.index()) ? 1 : 2, days));
+            }
+        }
+        Set<Long> used = new HashSet<>();
+        pairs.stream().sorted(Comparator.comparingInt(Pair::rank).thenComparingLong(Pair::days)).forEach(pair -> {
+            if (!result.containsKey(pair.index()) && used.add(pair.id())) {
+                result.put(pair.index(), pair.id());
+            }
+        });
         return result;
     }
 
-    private static Map<Integer, Long> nearest(List<Row> rows, List<Existing> existing, boolean sameAccount, int maxDays) {
+    private static Map<Integer, Long> nearest(List<Row> rows, List<Existing> existing) {
         Map<Integer, Long> result = new LinkedHashMap<>();
         Set<Long> used = new HashSet<>();
         Map<BigDecimal, List<Existing>> byHand = byAmount(existing.stream()
@@ -194,8 +232,7 @@ public final class ImportMatcher {
             long bestDays = Long.MAX_VALUE;
             for (Existing stored : byHand.getOrDefault(key(row.amount()), List.of())) {
                 long days = days(row.date(), stored.date());
-                if (!used.contains(stored.id()) && days <= maxDays && days < bestDays
-                        && (!sameAccount || Objects.equals(stored.accountId(), row.accountId()))) {
+                if (!used.contains(stored.id()) && days <= DUPLICATE_DAYS && days < bestDays) {
                     best = stored;
                     bestDays = days;
                 }

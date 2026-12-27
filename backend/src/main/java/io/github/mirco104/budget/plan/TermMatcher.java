@@ -28,13 +28,14 @@ public final class TermMatcher {
 
     /**
      * A new booking: index in the caller's list, the text of R29 and its suggested category (null without one); saving
-     * when it is suggested as the kind Sparen (decision 67).
+     * when it is suggested as the kind Sparen (decision 67), transfer when it moves money between own accounts (R27) and
+     * so fulfils only a saving item (decision E43).
      */
     public record Booking(int index, LocalDate date, BigDecimal amount, String text, Long suggestedCategoryId,
-            boolean saving) {
+            boolean saving, boolean transfer) {
 
         public Booking(int index, LocalDate date, BigDecimal amount, String text, Long suggestedCategoryId) {
-            this(index, date, amount, text, suggestedCategoryId, false);
+            this(index, date, amount, text, suggestedCategoryId, false, false);
         }
     }
 
@@ -91,7 +92,8 @@ public final class TermMatcher {
     }
 
     private static boolean matches(Booking booking, Set<String> words, Planned occurrence, boolean amountAlone) {
-        if (booking.amount().signum() != occurrence.amount().signum() || !inDays(booking, occurrence)) {
+        if (booking.amount().signum() != occurrence.amount().signum() || !inDays(booking, occurrence)
+                || (booking.transfer() && occurrence.categoryId() != null)) {
             return false;
         }
         BigDecimal difference = booking.amount().subtract(occurrence.amount()).abs();

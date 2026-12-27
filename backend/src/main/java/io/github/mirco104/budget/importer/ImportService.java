@@ -107,9 +107,13 @@ public class ImportService {
 
     // --- preview ---
 
-    /** Reads the file and shows what an import would do; stores nothing (decision 44). */
+    /**
+     * Reads the file and shows what an import would do; stores nothing (decision 44). chosen are the accounts the user
+     * gave the sources in the step Konto (null for a new account), because transfers, duplicates and terms depend on
+     * them; a source that is missing there goes to its account as far as the app knows it.
+     */
     @Transactional(readOnly = true)
-    public ImportPreviewResponse preview(byte[] bytes) {
+    public ImportPreviewResponse preview(byte[] bytes, Map<String, Long> chosen) {
         if (bytes.length > MAX_BYTES) {
             throw new InvalidFieldException("file", "Die Datei darf höchstens 2 MB groß sein.");
         }
@@ -130,6 +134,11 @@ public class ImportService {
         Map<String, Long> remembered = sourceRepository.findByOwner(owner).stream()
                 .collect(Collectors.toMap(BankAccountSource::getSourceKey, s -> s.getAccount().getId()));
         // R30: rows the rules leave out (pending, another currency) count as skipped
+        for (Long id : chosen.values()) {
+            if (id != null && accounts.stream().noneMatch(a -> a.getId().equals(id) && !a.isArchived())) {
+                throw new InvalidFieldException("accounts", "Dieses Konto gibt es nicht.");
+            }
+        }
         Map<Integer, String> ruleSkips = new HashMap<>();
         for (Line line : file.lines()) {
             if (line.row() != null && ImportRules.skipReason(line.row()) != null) {
@@ -140,7 +149,10 @@ public class ImportService {
         for (Line line : file.lines()) {
             if (line.row() != null && !ruleSkips.containsKey(line.number())) {
                 String key = ImportRules.sourceKey(profile, line.row().accountName());
-                sources.computeIfAbsent(key, k -> source(profile, line.row().accountName(), k, remembered, accounts));
+                sources.computeIfAbsent(key, k -> {
+                    Source known = source(profile, line.row().accountName(), k, remembered, accounts);
+                    return chosen.containsKey(k) ? known.withAccount(chosen.get(k)) : known;
+                });
             }
         }
         // Decision 92: the balance the file delivers for a source
@@ -201,10 +213,6 @@ public class ImportService {
                 .toList();
         Map<Integer, ImportMatcher.Transfer> transfers = ImportMatcher.transfers(matcherRows, transferPeers,
                 storedTransfers.stream().map(t -> existing(t, payPalAccounts)).toList(), ownAccounts);
-        // R30, R69: both sides of a stored pair are known, so a row for one of them may be its duplicate
-        Map<Integer, Long> duplicates = ImportMatcher.possibleDuplicates(matcherRows, existing, storedTransfers.stream()
-                .filter(t -> t.getTransferPeer() != null && !t.getAccount().getId().equals(t.getTransferPeer().getAccount().getId()))
-                .map(t -> existing(t, payPalAccounts)).toList());
         BookingSuggestionService.Suggester suggester = suggestionService.suggester();
 
         Map<Integer, Suggestion> suggestions = new HashMap<>();
@@ -219,6 +227,20 @@ public class ImportService {
         accounts.forEach(account -> accountsById.put(account.getId(), account));
         Map<Long, Long> autoEntries = new HashMap<>();
         Map<Integer, Planned> matches = occurrenceMatches(fresh, transfers, savingRows, suggestions, autoEntries);
+        // P6: a row that takes the place of an automatic entry is no duplicate, and the entry no booking to compare with
+        Map<Integer, Long> replacedEntries = new HashMap<>();
+        matches.forEach((index, match) -> {
+            Long entry = autoEntries.get(autoKey(match));
+            if (entry != null) {
+                replacedEntries.put(index, entry);
+            }
+        });
+        Map<Integer, Long> duplicates = ImportMatcher.possibleDuplicates(
+                matcherRows.stream().filter(row -> !replacedEntries.containsKey(row.index())).toList(),
+                existing.stream().filter(e -> !replacedEntries.containsValue(e.id())).toList(),
+                bookedSides(storedTransfers, payPalAccounts).stream()
+                        .filter(side -> !replacedEntries.containsValue(side.booking().id())).toList(),
+                ownAccounts, transfers.keySet(), matches.keySet());
 
         Map<Integer, Entry> entries = new HashMap<>();
         for (Candidate c : candidates) {
@@ -229,12 +251,8 @@ public class ImportService {
             }
             ImportMatcher.Transfer transfer = transfers.get(c.index());
             Planned match = matches.get(c.index());
-            Long autoEntry = match == null ? null : autoEntries.get(autoKey(match));
+            Long autoEntry = replacedEntries.get(c.index());
             Long duplicateId = duplicates.get(c.index());
-            // P6: the automatic entry the row replaces is no duplicate
-            if (duplicateId != null && duplicateId.equals(autoEntry)) {
-                duplicateId = null;
-            }
             Status status = duplicateId != null ? Status.POSSIBLE_DUPLICATE : Status.NEW;
             // P5: a matching term goes before the suggestion, with the category of its item; a saving item has none
             Suggestion suggestion = match == null ? suggestions.get(c.index())
@@ -358,6 +376,20 @@ public class ImportService {
                 to.plusDays(2L * ImportMatcher.MAX_TRANSFER_DAYS));
     }
 
+    // R30, R69: the sides of the stored transfers booked with two accounts, each with whether the transfer fulfils a term
+    private List<ImportMatcher.Side> bookedSides(List<Transaction> storedTransfers, Set<Long> payPalAccounts) {
+        List<Transaction> pairs = storedTransfers.stream()
+                .filter(t -> t.getTransferPeer() != null
+                        && !t.getAccount().getId().equals(t.getTransferPeer().getAccount().getId()))
+                .toList();
+        Set<Long> linked = termService.linkedIds(pairs.stream()
+                .flatMap(t -> java.util.stream.Stream.of(t.getId(), t.getTransferPeer().getId())).toList());
+        return pairs.stream()
+                .map(t -> new ImportMatcher.Side(existing(t, payPalAccounts), t.getTransferPeer().getAccount().getId(),
+                        linked.contains(t.getId()) || linked.contains(t.getTransferPeer().getId())))
+                .toList();
+    }
+
     // Decision 95: a booking on a PayPal account is that side of a PayPal pair, one that names PayPal the other
     private static ImportMatcher.Existing existing(Transaction t, Set<Long> payPalAccounts) {
         ImportMatcher.PayPal payPal = payPalAccounts.contains(t.getAccount().getId()) ? ImportMatcher.PayPal.ACCOUNT
@@ -409,18 +441,17 @@ public class ImportService {
         }).toList();
     }
 
-    // P5: open terms around the dates of the file that the rows (no transfers, except saving) fulfil; since decision 67
-    // also the terms of saving items, which have no category
+    // P5: open terms around the dates of the file that the rows fulfil; since decision 67 also the terms of saving items,
+    // which have no category. A transfer fulfils only those
     private Map<Integer, Planned> occurrenceMatches(
             List<Candidate> fresh, Map<Integer, ImportMatcher.Transfer> transfers, Set<Integer> savingRows,
             Map<Integer, Suggestion> suggestions, Map<Long, Long> autoEntries) {
         List<TermMatcher.Booking> bookings = fresh.stream()
-                .filter(c -> !transfers.containsKey(c.index()) || savingRows.contains(c.index()))
                 // Ticket #142: the counterparty and the description, like the bookings on the planning page
                 .map(c -> new TermMatcher.Booking(c.index(), c.line().row().bookingDate(), c.line().row().amount(),
                         c.counterparty() != null ? c.counterparty() + " " + c.description() : c.description(),
                         suggestions.containsKey(c.index()) ? suggestions.get(c.index()).categoryId() : null,
-                        savingRows.contains(c.index())))
+                        savingRows.contains(c.index()), transfers.containsKey(c.index())))
                 .toList();
         if (bookings.isEmpty()) {
             return Map.of();

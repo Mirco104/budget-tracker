@@ -79,6 +79,7 @@ export function ImportPage() {
   const categories = useCategories(currentMonth())
   const imports = useImports()
   const upload = usePreviewImport()
+  const [chosenFile, setChosenFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ message: string; batch: ImportBatch | null } | null>(null)
@@ -101,6 +102,16 @@ export function ImportPage() {
   }, [preview])
   useEffect(() => () => setImportOpen(false), [])
 
+  async function read(file: File, chosen?: Record<string, number | null>) {
+    const result = await upload.mutateAsync({ file, accounts: chosen })
+    // Decision 91: during the setup the file's suggestions are kept for the later steps
+    if ((me.data && !me.data.setupDone) || isSetupOpen()) {
+      addSetupImport(result)
+    }
+    setPreview(result)
+    return result
+  }
+
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -111,14 +122,10 @@ export function ImportPage() {
     setDone(null)
     setPreview(null)
     try {
-      const read = await upload.mutateAsync(file)
-      // Decision 91: during the setup the file's suggestions are kept for the later steps
-      if ((me.data && !me.data.setupDone) || isSetupOpen()) {
-        addSetupImport(read)
-      }
+      await read(file)
+      setChosenFile(file)
       setStartStage(me.data?.istStage)
       setRestarted(false)
-      setPreview(read)
     } catch (e) {
       setError(errorText(e, 'Die Datei konnte nicht gelesen werden.'))
     }
@@ -226,6 +233,7 @@ export function ImportPage() {
           accounts={accounts.data}
           categories={activeCategories}
           inSetup={inSetup}
+          onAccounts={(chosen) => read(chosenFile as File, chosen)}
           onDone={(message, batch, missingAuto) => {
             setPreview(null)
             // US40: in stage 1 the setup goes on with the suggestions of the file

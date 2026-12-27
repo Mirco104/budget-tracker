@@ -180,9 +180,13 @@ export interface ImportResult {
 }
 
 /** Reads the file in the backend; nothing is stored (decision 44). */
-export function previewImport(file: File): Promise<ImportPreview> {
+/** accounts: the account chosen per source, null for a new one; without it the accounts the app knows. */
+export function previewImport({ file, accounts }: { file: File; accounts?: Record<string, number | null> }): Promise<ImportPreview> {
   const body = new FormData()
   body.append('file', file)
+  if (accounts) {
+    body.append('accounts', new Blob([JSON.stringify(accounts)], { type: 'application/json' }))
+  }
   return request<ImportPreview>('/imports/preview', { method: 'POST', body })
 }
 
@@ -213,7 +217,7 @@ function useInvalidateAfterImport() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['imports', 'transactions', 'dashboard', 'reserves', 'history', 'evaluation', 'categories', 'bank-accounts', 'booking-suggestion'].map(
+      ['imports', 'transactions', 'dashboard', 'reserves', 'history', 'evaluation', 'categories', 'bank-accounts', 'booking-suggestion', 'terms', 'savings-plans', 'wealth'].map(
         (key) => queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     )

@@ -5,7 +5,7 @@ import { CategoryIcon } from '../../components/ui/CategoryIcon'
 import { CategoryPicker } from '../../components/CategoryPicker'
 import { useShowsCategories } from '../../useShowsCategories'
 import { formatDate, formatEuro, formatIban, formatSigned } from '../../format'
-import { peerText, SAVING, TRANSFER, type Choice, type RowSuggestion } from './importRows'
+import { countsTwice, peerText, SAVING, TRANSFER, type Choice, type RowSuggestion } from './importRows'
 
 /**
  * One row of the step Buchungen prüfen: date, description, amount, category, the switch Importieren and the hints of
@@ -112,6 +112,12 @@ export function ImportRow({
             <span className="badge">Gegenbuchung wird ebenfalls zur Umbuchung</span>
           )}
           {/* Decision 105: whether the row ticks its term off is chosen per item in the step before */}
+          {countsTwice(entry, choice) && entry.replaces && (
+            <span className="warning">
+              Zählt doppelt: Der automatische Eintrag „{entry.replaces.description}“ vom {formatDate(entry.replaces.date)}{' '}
+              bleibt.
+            </span>
+          )}
           {entry.replaces && choice.replace !== false && choice.category !== TRANSFER && (
             <span className="hint import-ticks">
               {entry.replaces.autoEntryId

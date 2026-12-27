@@ -174,13 +174,13 @@ class TermMatcherTest {
         // Decision 67: a saving item has no category, so the same amount counts for a row suggested as saving
         Planned saving = new Planned(50, new UUID(0, 50), LocalDate.parse("2026-11-03"), LocalDate.parse("2026-11-03"),
                 new BigDecimal("-200"), "Notgroschen", null, 5);
-        Booking savingRow = new Booking(0, LocalDate.parse("2026-11-04"), new BigDecimal("-200"), "Person A", null, true);
+        Booking savingRow = new Booking(0, LocalDate.parse("2026-11-04"), new BigDecimal("-200"), "Person A", null, true, false);
         assertThat(TermMatcher.match(List.of(savingRow), List.of(saving))).containsExactly(Map.entry(0, saving));
 
         // Not for a row that is no saving, and not for another amount without a shared word
         assertThat(TermMatcher.match(List.of(booking(0, "2026-11-04", "-200", "Person A", null)), List.of(saving)))
                 .isEmpty();
-        Booking other = new Booking(0, LocalDate.parse("2026-11-04"), new BigDecimal("-210"), "Person A", null, true);
+        Booking other = new Booking(0, LocalDate.parse("2026-11-04"), new BigDecimal("-210"), "Person A", null, true, false);
         assertThat(TermMatcher.match(List.of(other), List.of(saving))).isEmpty();
         // The shared word still matches
         assertThat(TermMatcher.match(List.of(booking(0, "2026-11-04", "-210", "NOTGROSCHEN", null)), List.of(saving)))

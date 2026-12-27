@@ -39,6 +39,9 @@ class DepotTransferTest {
     private static final String HEADER = "\"Booking Date\",\"Value Date\",\"Partner Name\",\"Partner Iban\",Type,"
             + "\"Payment Reference\",\"Account Name\",\"Amount (EUR)\"\n";
 
+    private static final String DEPOT_IBAN = "DE89370400440532013000";
+    private static final String OTHER_IBAN = "DE02120300000000202051";
+
     @Autowired
     private WebApplicationContext context;
 
@@ -62,7 +65,7 @@ class DepotTransferTest {
         mockMvc = TestUsers.mockMvcFor(context, user);
         today = LocalDate.now(clock);
         giro = id(json(post("/api/bank-accounts"), "{\"name\": \"N26 Hauptkonto\"}"));
-        depot = id(json(post("/api/bank-accounts"), "{\"name\": \"N26 Depot\", \"role\": \"DEPOT\"}"));
+        depot = id(json(post("/api/bank-accounts"), "{\"name\": \"N26 Depot\", \"role\": \"DEPOT\", \"iban\": \"%s\"}".formatted(DEPOT_IBAN)));
     }
 
     // --- helpers ---
@@ -127,6 +130,63 @@ class DepotTransferTest {
 
     private static String row(LocalDate date, String account, String amount) {
         return "%s,%s,\"Broker\",,\"Transfer\",\"Sparplan Welt\",%s,%s\n".formatted(date, date, account, amount);
+    }
+
+    private static String row(LocalDate date, String account, String amount, String iban, String text) {
+        return "%s,%s,\"Broker\",%s,\"Transfer\",\"%s\",%s,%s\n".formatted(date, date, iban, text, account, amount);
+    }
+
+    private long item(String name, String mode, Long depotAccount, String amount) throws Exception {
+        return id(json(post("/api/planned-items"), """
+                {"name": "%s", "amount": %s, "saving": true, "accountId": %d, "depotAccountId": %s,
+                 "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "%s"}"""
+                .formatted(name, amount, giro, depotAccount, today, today.toString().substring(0, 7), mode)));
+    }
+
+    /** The preview calculated for the chosen accounts, as after the step Konto. */
+    private org.springframework.test.web.servlet.ResultActions previewFor(String rows, String accounts) throws Exception {
+        return mockMvc.perform(multipart("/api/imports/preview")
+                .file(new MockMultipartFile("file", "export.csv", "text/csv", (HEADER + rows).getBytes(StandardCharsets.UTF_8)))
+                .file(new MockMultipartFile("accounts", "", "application/json", accounts.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    /** A savings plan with a split of 100 today; returns id and item key. */
+    private String[] plan(String mode, Long depotAccount) throws Exception {
+        String created = item(mode, giro, depotAccount);
+        String key = JsonPath.read(created, "$.itemKey");
+        asset = ((Number) JsonPath.read(json(post("/api/assets"), """
+                {"name": "Welt-ETF", "assetClass": "ETF", "sri": 4, "depotAccountId": %d, "openingUnits": 1,
+                 "openingPrice": 100}""".formatted(depot)), "$.position.id")).longValue();
+        json(put("/api/savings-plans/{key}/split", key), "{\"validFrom\": \"%s\", \"shares\": [{\"assetId\": %d, \"amount\": 100}]}"
+                .formatted(today.toString().substring(0, 7), asset));
+        return new String[] {String.valueOf(id(created)), key};
+    }
+
+    private long asset;
+
+    private MockHttpServletRequestBuilder run(String key, String state) {
+        return post("/api/savings-plans/{key}/runs", key).contentType(MediaType.APPLICATION_JSON).content("""
+                {"month": "%s", "state": "%s", "buys": [{"assetId": %d, "units": 1}]}"""
+                .formatted(today.toString().substring(0, 7), state, asset));
+    }
+
+    private String runState() throws Exception {
+        return JsonPath.read(read(get("/api/savings-plans")), "$[0].runs[0].state");
+    }
+
+    /** status, open and run of the term of today. */
+    private String term() throws Exception {
+        Map<String, Object> t = JsonPath.read(read(get("/api/terms").param("from", today.toString()).param("to", today.toString())), "$[0]");
+        return t.get("status") + " " + t.get("open") + " " + t.get("run");
+    }
+
+    private Object termField(String field) throws Exception {
+        return JsonPath.read(read(get("/api/terms").param("from", today.toString()).param("to", today.toString())), "$[0]." + field);
+    }
+
+    private MockHttpServletRequestBuilder skip(String item) {
+        return post("/api/terms/skip").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"itemId\": %s, \"date\": \"%s\"}".formatted(item, today));
     }
 
     private String preview(String rows) throws Exception {
@@ -363,5 +423,156 @@ class DepotTransferTest {
         commit(preview(row(today, "Hauptkonto", "-250.00")), "NEW");
         assertThat(bookings()).hasSize(1);
         assertThat(on(giro)).containsEntry("saving", true);
+    }
+
+    // --- review of 27.12.2026: rows of saving terms ---
+
+    @Test
+    void aTransferToTheIbanOfTheDepotReplacesTheAutomaticEntry() throws Exception {
+        item("AUTO", giro, depot);
+        bookings();
+
+        Map<String, Object> entry = JsonPath.read(
+                preview(row(today.plusDays(1), "Hauptkonto", "-250.00", DEPOT_IBAN, "Rate")), "$.entries[0]");
+
+        assertThat(entry).containsEntry("status", "NEW").containsEntry("transfer", true).containsEntry("saving", true);
+        assertThat(entry.get("replaces")).isNotNull();
+    }
+
+    @Test
+    void aTransferToAnEverydayAccountFulfilsASavingItemWithoutDepotByName() throws Exception {
+        json(post("/api/bank-accounts"), "{\"name\": \"Urlaub\", \"iban\": \"%s\"}".formatted(OTHER_IBAN));
+        item("Urlaub", "AUTO", null, "250");
+        bookings();
+
+        Map<String, Object> entry = JsonPath.read(
+                preview(row(today, "Hauptkonto", "-250.00", OTHER_IBAN, "Urlaub")), "$.entries[0]");
+
+        assertThat(entry).containsEntry("transfer", true).containsEntry("saving", true).containsEntry("status", "NEW");
+        assertThat(entry.get("replaces")).isNotNull();
+    }
+
+    @Test
+    void thePreviewForTheChosenAccountsKnowsBothSides() throws Exception {
+        pay(id(item("TICK", giro, depot)), "");
+        String rows = row(today, "Neukonto", "-250.00", DEPOT_IBAN, "Rate") + row(today, "Neudepot", "250.00", "", "Rate");
+        assertThat(statuses(preview(rows))).contains("NEW");
+
+        String chosen = previewFor(rows, "{\"N26:Neukonto\": %d, \"N26:Neudepot\": %d}".formatted(giro, depot))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(statuses(chosen)).containsExactly("POSSIBLE_DUPLICATE", "POSSIBLE_DUPLICATE");
+        assertThat(JsonPath.<Integer>read(chosen, "$.sources[0].accountId")).isEqualTo((int) giro);
+        // A new account for a source that is known otherwise
+        String fresh = previewFor(row(today, "Hauptkonto", "-250.00"), "{\"N26:Hauptkonto\": null}")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertThat(JsonPath.<Object>read(fresh, "$.sources[0].accountId")).isNull();
+        // An account that is not the user's own
+        previewFor(rows, "{\"N26:Neukonto\": 999999}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theRowWithTheIbanOfTheOtherSideIsTheDuplicateNotAnUnrelatedOne() throws Exception {
+        pay(id(item("TICK", giro, depot)), "");
+
+        assertThat(statuses(preview(row(today, "Hauptkonto", "-250.00", "", "Rechnung 77")
+                + row(today.plusDays(1), "Hauptkonto", "-250.00", DEPOT_IBAN, "Rate"))))
+                .containsExactly("NEW", "POSSIBLE_DUPLICATE");
+        // Another counterparty is clearly something else
+        assertThat(statuses(preview(row(today, "Hauptkonto", "-250.00", OTHER_IBAN, "Rechnung 77"))))
+                .containsExactly("NEW");
+    }
+
+    @Test
+    void eachRowIsPairedWithTheAutomaticEntryItReplaces() throws Exception {
+        item("Welt", "AUTO", depot, "50");
+        item("Anleihen", "AUTO", depot, "50");
+        bookings();
+        String first = row(today, "Hauptkonto", "-50.00", DEPOT_IBAN, "Welt Rate");
+        String second = row(today, "Hauptkonto", "-50.00", DEPOT_IBAN, "Anleihen Rate");
+
+        for (String rows : List.of(first + second, second + first)) {
+            String preview = preview(rows);
+            assertThat(statuses(preview)).containsExactly("NEW", "NEW");
+            assertThat(JsonPath.<List<Object>>read(preview, "$.entries[*].replaces.autoEntryId")).doesNotContainNull().hasSize(2);
+        }
+    }
+
+    // --- review of 27.12.2026: skipping (P7, F5) ---
+
+    @Test
+    void aSkippedTermIsNotAskedForAndEitherPlaceUndoesIt() throws Exception {
+        String[] plan = plan("TICK", depot);
+        read(skip(plan[0]));
+        assertThat(term()).isEqualTo("SKIPPED false SKIPPED");
+        assertThat(runState()).isEqualTo("SKIPPED");
+        mockMvc.perform(run(plan[1], "DONE")).andExpect(status().isConflict());
+
+        read(delete("/api/savings-plans/{key}/runs/{date}", plan[1], today));
+        assertThat(term()).isIn("EXPECTED true OPEN", "MISSED true OPEN");
+        assertThat(runState()).isEqualTo("OPEN");
+
+        read(run(plan[1], "SKIPPED"));
+        assertThat(term()).isEqualTo("SKIPPED false SKIPPED");
+        read(delete("/api/terms/skip").param("itemId", plan[0]).param("date", today.toString()));
+        assertThat(term()).isIn("EXPECTED true OPEN", "MISSED true OPEN");
+        assertThat(runState()).isEqualTo("OPEN");
+    }
+
+    @Test
+    void aTransferDeletedAfterThePurchaseIsMissingAndCanBeBookedAgain() throws Exception {
+        String[] plan = plan("AUTO", depot);
+        bookings();
+        read(run(plan[1], "DONE"));
+        assertThat(term()).isEqualTo("FULFILLED false DONE");
+        read(delete("/api/transactions/{id}",
+                bookings().stream().filter(b -> b.get("amount").equals(-250.0)).findFirst().orElseThrow().get("id")));
+
+        assertThat(term()).isEqualTo("FULFILLED true DONE");
+        assertThat(cash()).isEqualTo(-100);
+        // Not possible any more: the purchase is there
+        mockMvc.perform(skip(plan[0])).andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/api/savings-plans/{key}/runs/{date}", plan[1], today)).andExpect(status().isConflict());
+
+        pay(Long.parseLong(plan[0]), "");
+        assertThat(term()).isEqualTo("FULFILLED false DONE");
+        assertThat(cash()).isEqualTo(150);
+    }
+
+    @Test
+    void aMonthSkippedAfterTheTransferIsTransferredNotGone() throws Exception {
+        String[] plan = plan("TICK", depot);
+        pay(Long.parseLong(plan[0]), ", \"amount\": 200");
+        assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
+        assertThat(termField("inDepot")).isEqualTo(true);
+        assertThat(termField("bookedAmount")).isEqualTo(-200.0);
+
+        read(run(plan[1], "SKIPPED"));
+
+        assertThat(term()).isEqualTo("TRANSFERRED false SKIPPED");
+    }
+
+    @Test
+    void withoutADepotTheMoneyIsNotSaidToBeThere() throws Exception {
+        pay(Long.parseLong(plan("TICK", null)[0]), "");
+        assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
+        assertThat(termField("inDepot")).isEqualTo(false);
+    }
+
+    @Test
+    void anArchivedDepotIsNotBookedInto() throws Exception {
+        long other = id(json(post("/api/bank-accounts"), "{\"name\": \"Depot B\", \"role\": \"DEPOT\"}"));
+        String[] plan = plan("TICK", other);
+        json(put("/api/bank-accounts/{id}", other), "{\"name\": \"Depot B\", \"role\": \"DEPOT\", \"defaultAccount\": false, \"archived\": true}");
+
+        pay(Long.parseLong(plan[0]), "");
+        assertThat(on(giro)).containsEntry("transferPeerId", null);
+        assertThat(termField("depotAccountId")).isNull();
+        assertThat(termField("inDepot")).isEqualTo(false);
+
+        // The purchase goes to the depot of the last trade instead
+        read(run(plan[1], "DONE"));
+        assertThat(bookings()).noneMatch(b -> ((Number) b.get("accountId")).longValue() == other);
+        assertThat(cash()).isEqualTo(-100);
     }
 }
