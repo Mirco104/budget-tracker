@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { errorText } from '../../api/client'
 import {
   useAddWealthValue,
@@ -32,6 +32,7 @@ export function WealthItemDialog({ item, onClose }: { item: WealthItem; onClose:
   const [amount, setAmount] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const formId = useId()
 
   function run(action: () => Promise<unknown>, close: boolean) {
     setError(null)
@@ -113,7 +114,7 @@ export function WealthItemDialog({ item, onClose }: { item: WealthItem; onClose:
           </li>
         ))}
       </ul>
-      <form className="booking-form" noValidate onSubmit={handleSubmit}>
+      <form id={formId} className="booking-form" noValidate onSubmit={handleSubmit}>
         <div className="field-row">
           <label className="field">
             Name
@@ -143,23 +144,24 @@ export function WealthItemDialog({ item, onClose }: { item: WealthItem; onClose:
             </select>
           </label>
         )}
-        <div className="dialog-actions">
-          <ErrorMessage>{error}</ErrorMessage>
-          <div>
-            <button type="button" className="danger" disabled={busy} onClick={() => run(() => remove.mutateAsync(item.id), true)}>
-              Löschen
-            </button>
-          </div>
-          <div className="dialog-buttons">
-            <button type="button" onClick={onClose}>
-              Abbrechen
-            </button>
-            <button type="submit" disabled={busy}>
-              Speichern
-            </button>
-          </div>
-        </div>
       </form>
+      {/* Outside the form, so its error stays in sight for the values above too */}
+      <div className="dialog-actions">
+        <ErrorMessage>{error}</ErrorMessage>
+        <div>
+          <button type="button" className="danger" disabled={busy} onClick={() => run(() => remove.mutateAsync(item.id), true)}>
+            Löschen
+          </button>
+        </div>
+        <div className="dialog-buttons">
+          <button type="button" onClick={onClose}>
+            Abbrechen
+          </button>
+          <button type="submit" form={formId} disabled={busy}>
+            Speichern
+          </button>
+        </div>
+      </div>
     </Dialog>
   )
 }

@@ -296,6 +296,11 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
   async function submit(event: FormEvent) {
     event.preventDefault()
     event.stopPropagation()
+    // An unreadable amount must not take the asset out of the plan
+    if (rows.some((r) => r.amount.trim() !== '' && parseDecimal(r.amount) === null)) {
+      setError('Bitte Beträge wie 1.234,56 eingeben.')
+      return
+    }
     const shares = rows.map((r) => ({ assetId: r.assetId, amount: parseDecimal(r.amount) ?? 0 })).filter((s) => s.amount > 0)
     try {
       await save.mutateAsync({ itemKey: plan.itemKey, validFrom: from, shares })
