@@ -218,6 +218,9 @@ public class TermService {
             if (e.open() && item.getEntryMode() == EntryMode.AUTO && !e.term().dueDate().isAfter(today)) {
                 Transaction booking = book(item, item.getAmount(), e.term().dueDate());
                 booking.markAuto();
+                if (booking.getTransferPeer() != null) {
+                    booking.getTransferPeer().markAuto();
+                }
                 link(item.getItemKey(), e.term().date(), booking);
                 entered++;
             }
@@ -261,7 +264,7 @@ public class TermService {
         return io.github.mirco104.budget.transaction.TransactionResponse.from(booking, booking.getAmount().signum() < 0);
     }
 
-    /** P7 "Rückgängig": deletes the booking of a paid term and the link; the term is expected again. */
+    /** P7 "Rückgängig": deletes the booking of a paid term (both sides of a transfer) and the link; the term is expected again. */
     @Transactional
     public void unpay(long itemId, LocalDate date) {
         PlannedItem item = termItem(itemId, date, "date");
@@ -270,7 +273,7 @@ public class TermService {
         Transaction booking = row.getTransaction();
         termRepository.delete(row);
         if (booking != null) {
-            transactionRepository.delete(booking);
+            transactionRepository.deleteWithPeer(booking);
         }
     }
 
@@ -384,8 +387,26 @@ public class TermService {
         }
         row.link(transaction);
         termRepository.flush();
-        transactionRepository.delete(previous);
+        keepDepotSide(previous, transaction);
+        transactionRepository.deleteWithPeer(previous);
         return true;
+    }
+
+    // R69: the bank file brings only its own side, so an imported outflow takes over the depot side of the automatic
+    // entry with its amount and date; unless the depot side came with the same file
+    private static void keepDepotSide(Transaction previous, Transaction imported) {
+        Transaction depotSide = previous.getTransferPeer();
+        if (depotSide == null || imported.getImportBatch() == null || !imported.isTransfer()
+                || imported.getAmount().signum() > 0 || imported.getAccount().getId().equals(depotSide.getAccount().getId())
+                || (imported.getTransferCounterpart() != null
+                        && imported.getTransferCounterpart().getAccount().getId().equals(depotSide.getAccount().getId()))) {
+            return;
+        }
+        previous.setTransferPeer(null);
+        depotSide.update(imported.getAmount().negate(), depotSide.getDescription(), imported.getDate(), null,
+                depotSide.getAccount(), true);
+        depotSide.setTransferPeer(imported);
+        imported.setTransferPeer(depotSide);
     }
 
     /** Links without checks, for terms just calculated by the caller. */
@@ -412,7 +433,13 @@ public class TermService {
                 currentUser.get(), amount, item.getName(), date, item.getCategory(), item.getAccount(), item.isSaving());
         // P1: a saving item is booked as the kind Sparen
         booking.markSaving(item.isSaving());
-        return transactionRepository.save(booking);
+        Transaction saved = transactionRepository.save(booking);
+        // R69: a saving item "in Depot" is a transfer with both sides, like one of the booking dialog
+        if (item.transferTarget() != null) {
+            saved.setSavingWithdrawal(false);
+            transactionRepository.saveInflow(saved, item.transferTarget());
+        }
+        return saved;
     }
 
     static Fulfillment.Term term(PlannedItem item, LocalDate date, Long linked, boolean skipped) {

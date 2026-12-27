@@ -168,6 +168,21 @@ public final class ImportMatcher {
 
     /** R30: per row index the id of a booking by hand with the same amount, at most 2 days away; each one once. */
     public static Map<Integer, Long> possibleDuplicates(List<Row> rows, List<Existing> existing) {
+        return possibleDuplicates(rows, existing, List.of());
+    }
+
+    /**
+     * R30 with the sides of the stored transfers booked with both accounts (27f3): a row on the account of a side with
+     * its amount is a possible duplicate up to 3 days away, as far as the two sides of a transfer may lie apart (R27).
+     */
+    public static Map<Integer, Long> possibleDuplicates(List<Row> rows, List<Existing> existing, List<Existing> pairs) {
+        Map<Integer, Long> result = nearest(rows, existing, false, DUPLICATE_DAYS);
+        List<Row> rest = rows.stream().filter(row -> !result.containsKey(row.index())).toList();
+        result.putAll(nearest(rest, pairs, true, TRANSFER_DAYS));
+        return result;
+    }
+
+    private static Map<Integer, Long> nearest(List<Row> rows, List<Existing> existing, boolean sameAccount, int maxDays) {
         Map<Integer, Long> result = new LinkedHashMap<>();
         Set<Long> used = new HashSet<>();
         Map<BigDecimal, List<Existing>> byHand = byAmount(existing.stream()
@@ -179,7 +194,8 @@ public final class ImportMatcher {
             long bestDays = Long.MAX_VALUE;
             for (Existing stored : byHand.getOrDefault(key(row.amount()), List.of())) {
                 long days = days(row.date(), stored.date());
-                if (!used.contains(stored.id()) && days <= DUPLICATE_DAYS && days < bestDays) {
+                if (!used.contains(stored.id()) && days <= maxDays && days < bestDays
+                        && (!sameAccount || Objects.equals(stored.accountId(), row.accountId()))) {
                     best = stored;
                     bestDays = days;
                 }

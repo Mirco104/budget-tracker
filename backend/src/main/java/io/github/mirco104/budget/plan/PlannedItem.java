@@ -265,6 +265,11 @@ public class PlannedItem {
         return depotAccount;
     }
 
+    /** R69: where the transfer of a term arrives: the depot of a saving item, null without one or on its own account. */
+    public BankAccount transferTarget() {
+        return !isSaving() || depotAccount == null || depotAccount.getId().equals(account.getId()) ? null : depotAccount;
+    }
+
     public void setDepotAccount(BankAccount depotAccount) {
         this.depotAccount = depotAccount;
     }

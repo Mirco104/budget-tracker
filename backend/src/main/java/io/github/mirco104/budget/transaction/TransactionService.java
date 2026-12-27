@@ -277,14 +277,7 @@ public class TransactionService {
         }
         unlinkCounterpart(transaction);
         // 27f3: both sides of a transfer pair go together
-        Transaction peer = transaction.getTransferPeer();
-        if (peer != null) {
-            transaction.setTransferPeer(null);
-            peer.setTransferPeer(null);
-            transactionRepository.flush();
-            transactionRepository.delete(peer);
-        }
-        transactionRepository.delete(transaction);
+        transactionRepository.deleteWithPeer(transaction);
     }
 
     // Ticket #238: the pointers between a booking and the counterpart of an import go on both sides
@@ -338,10 +331,7 @@ public class TransactionService {
         }
         BigDecimal outflow = saved.getAmount().abs().negate();
         saved.update(outflow, saved.getDescription(), saved.getDate(), saved.getCategory(), saved.getAccount(), true);
-        Transaction inflow = transactionRepository.save(new Transaction(
-                currentUser.get(), outflow.negate(), saved.getDescription(), saved.getDate(), null, target, true));
-        saved.setTransferPeer(inflow);
-        inflow.setTransferPeer(saved);
+        transactionRepository.saveInflow(saved, target);
     }
 
     // R27, P1: a transfer and Sparen are transfers (Sparen with its own mark)

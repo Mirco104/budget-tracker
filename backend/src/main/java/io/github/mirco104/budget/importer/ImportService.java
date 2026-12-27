@@ -201,7 +201,10 @@ public class ImportService {
                 .toList();
         Map<Integer, ImportMatcher.Transfer> transfers = ImportMatcher.transfers(matcherRows, transferPeers,
                 storedTransfers.stream().map(t -> existing(t, payPalAccounts)).toList(), ownAccounts);
-        Map<Integer, Long> duplicates = ImportMatcher.possibleDuplicates(matcherRows, existing);
+        // R30, R69: both sides of a stored pair are known, so a row for one of them may be its duplicate
+        Map<Integer, Long> duplicates = ImportMatcher.possibleDuplicates(matcherRows, existing, storedTransfers.stream()
+                .filter(t -> t.getTransferPeer() != null && !t.getAccount().getId().equals(t.getTransferPeer().getAccount().getId()))
+                .map(t -> existing(t, payPalAccounts)).toList());
         BookingSuggestionService.Suggester suggester = suggestionService.suggester();
 
         Map<Integer, Suggestion> suggestions = new HashMap<>();
@@ -742,6 +745,9 @@ public class ImportService {
         List<ImportResultResponse.MissingAuto> missing = transactionRepository
                 .findByOwnerAndDateBetweenOrderByDateDescIdDesc(owner, first, last).stream()
                 .filter(t -> t.isAuto() && accountIds.contains(t.getAccount().getId()))
+                // R69: the depot side of a transfer belongs to the entry on the other account
+                .filter(t -> t.getAmount().signum() < 0 || t.getTransferPeer() == null
+                        || t.getAccount().getId().equals(t.getTransferPeer().getAccount().getId()))
                 .map(t -> new ImportResultResponse.MissingAuto(t.getId(), t.getDate(), t.getDescription(),
                         t.getAmount(), t.getAccount().getName()))
                 .toList();
@@ -853,6 +859,15 @@ public class ImportService {
                 .orElseThrow(() -> new NotFoundException("Import " + id + " wurde nicht gefunden."));
         // R27: stored counterparts the import made transfers get their category back
         transactionRepository.findByTransferBatch(batch).forEach(Transaction::undoTransfer);
+        // R69: a depot side that an imported row took over from an automatic entry goes with the row
+        List<Transaction> depotSides = transactionRepository.findOwnPeersOf(batch);
+        if (!depotSides.isEmpty()) {
+            List<Long> ids = depotSides.stream().map(Transaction::getId).toList();
+            List<Long> pairs = depotSides.stream()
+                    .flatMap(side -> java.util.stream.Stream.of(side.getId(), side.getTransferPeer().getId())).toList();
+            transactionRepository.unpair(pairs);
+            transactionRepository.deleteByIds(ids);
+        }
         // P5: terms the import fulfilled are open again
         termRepository.deleteLinkedToBatch(batch);
         // R31: the planned items the import created go

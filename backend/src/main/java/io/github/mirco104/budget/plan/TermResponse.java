@@ -8,7 +8,7 @@ import java.util.UUID;
 /**
  * A term of a planned item (P5): date is the planned date (with itemId the key for tick-off and skip), dueDate the
  * date after the working-day shift. transactionId is the booking that fulfils it, linked or matched. open: the money is
- * not booked yet; run: the run of a savings plan with a split, else null (decision 132).
+ * not booked yet; depotAccountId: where the transfer arrives (R69), else null; run: the run of a savings plan with a split, else null (decision 132).
  */
 public record TermResponse(
         long itemId,
@@ -26,6 +26,7 @@ public record TermResponse(
         Long transactionId,
         boolean linked,
         boolean open,
+        Long depotAccountId,
         SavingsPlan.RunState run) {
 
     static TermResponse from(TermService.Evaluated e) {
@@ -46,6 +47,7 @@ public record TermResponse(
                 e.transactionId(),
                 e.term().linkedTransactionId() != null,
                 e.open(),
+                item.transferTarget() == null ? null : item.transferTarget().getId(),
                 e.run());
     }
 }
