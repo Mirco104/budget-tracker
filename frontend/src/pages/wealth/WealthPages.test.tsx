@@ -391,6 +391,20 @@ describe('DepotsPage', () => {
     })
   })
 
+  it('replaces a proposed name with the name of the chosen coin', async () => {
+    quoteSources = { sources: ['Testquelle'], crypto: true, securities: false, history: [] }
+    renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
+    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
+    fireEvent.change(within(dialog).getByLabelText('Klasse'), { target: { value: 'CRYPTO' } })
+    fireEvent.change(within(dialog).getByLabelText('Anlage suchen'), { target: { value: 'coin' } })
+    fireEvent.click(await within(dialog).findByRole('button', { name: /Coin A/ }, { timeout: 2000 }))
+
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Coin A')
+  })
+
   it('saves no automatic asset without a price', async () => {
     quoteSources = { sources: ['Testquelle'], crypto: true, securities: false, history: [] }
     lookupFound = false

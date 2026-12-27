@@ -58,7 +58,9 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
   }
 
   function choose(hit: QuoteHit) {
-    set({ hit, name: draft.name.trim() === '' ? (hit.name ?? '') : draft.name })
+    // a name proposed for a code typed before is not the user's
+    const open = draft.name.trim() === '' || draft.name === draft.proposedName
+    set({ hit, name: open ? (hit.name ?? '') : draft.name })
   }
 
   return (
