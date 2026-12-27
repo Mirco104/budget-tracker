@@ -641,6 +641,9 @@ export function useSaveSplit() {
     onSuccess: (plans) => {
       queryClient.setQueryData(['savings-plans'], plans)
       void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
+      // Decision 132: the split and the run decide the status of the terms
+      void queryClient.invalidateQueries({ queryKey: ['terms'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -656,6 +659,9 @@ export function useSaveRun() {
     onSuccess: (plans) => {
       queryClient.setQueryData(['savings-plans'], plans)
       void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
+      // Decision 132: the split and the run decide the status of the terms
+      void queryClient.invalidateQueries({ queryKey: ['terms'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       void queryClient.invalidateQueries({ queryKey: ['wealth'] })
       void queryClient.invalidateQueries({ queryKey: ['assets'] })
     },

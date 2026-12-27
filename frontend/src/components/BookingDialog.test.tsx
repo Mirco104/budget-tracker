@@ -485,7 +485,7 @@ describe('BookingDialog', () => {
   it('links a saving transfer to the chosen saving rate', async () => {
     terms = [{
       itemId: 5, itemKey: 'depot-key', name: 'Depot', date: '2026-10-08', dueDate: '2026-10-08', amount: -60,
-      categoryId: null, categoryName: null, accountId: 1, entryMode: 'MANUAL', group: 'SAVING', status: 'MISSED',
+      categoryId: null, categoryName: null, accountId: 1, entryMode: 'MANUAL', group: 'SAVING', status: 'MISSED', open: true, run: null,
       transactionId: null, linked: false,
     } as Term]
     try {
@@ -611,7 +611,7 @@ describe('BookingDialog', () => {
   // R53: "Geplante Ausgabe" lists the open terms of expense items; an entry shows the term it fulfils
   const kfzTerm: Term = {
     itemId: 9, itemKey: 'kfz-key', name: 'Kfz-Versicherung', date: '2026-10-01', dueDate: '2026-10-01', amount: -1200,
-    categoryId: 1, categoryName: 'Wohnen', accountId: 1, entryMode: 'MANUAL', group: 'FIXED', status: 'EXPECTED',
+    categoryId: 1, categoryName: 'Wohnen', accountId: 1, entryMode: 'MANUAL', group: 'FIXED', status: 'EXPECTED', open: true, run: null,
     transactionId: null, linked: false,
   }
 
@@ -688,7 +688,7 @@ describe('BookingDialog', () => {
   })
 
   it('shows the term an entry fulfils and takes it out of the reserve with keine', async () => {
-    terms = [{ ...kfzTerm, status: 'FULFILLED', transactionId: 12, linked: true }]
+    terms = [{ ...kfzTerm, status: 'FULFILLED', open: false, transactionId: 12, linked: true }]
     const payment: Transaction = {
       id: 12, amount: -1200, description: 'Kfz-Versicherung', date: '2026-10-01', categoryId: 1, categoryName: 'Wohnen',
       accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: true, reserveItemKey: 'kfz-key',

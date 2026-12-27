@@ -296,14 +296,14 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const savingTerms = allTerms.filter(
     (t) =>
       t.group === 'SAVING' &&
-      (t.status === 'EXPECTED' || t.status === 'MISSED' || (t.transactionId != null && ownIds.includes(t.transactionId))),
+      (t.open || (t.transactionId != null && ownIds.includes(t.transactionId))),
   )
   const linkedSaving = savingTerms.find((t) => t.transactionId != null && ownIds.includes(t.transactionId))
   const plannedTerms = allTerms.filter(
     (t) =>
       t.amount < 0 &&
       t.group !== 'SAVING' &&
-      ((t.status === 'EXPECTED' || t.status === 'MISSED') || (entry != null && t.transactionId === entry.id)),
+      (t.open || (entry != null && t.transactionId === entry.id)),
   )
   const fulfilled = entry ? plannedTerms.find((t) => t.transactionId === entry.id) : undefined
   // R53 (E37): a new expense preselects the term the backend finds for its values (P5); debounced as text, so an object

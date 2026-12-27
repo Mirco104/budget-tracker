@@ -21,11 +21,13 @@ function term(overrides: Partial<Term>): Term {
     status: 'EXPECTED',
     transactionId: null,
     linked: false,
+    open: (overrides.status ?? 'EXPECTED') === 'EXPECTED' || overrides.status === 'MISSED',
+    run: null,
     ...overrides,
   }
 }
 
-const terms: Term[] = [
+const allTerms: Term[] = [
   term({ itemId: 1, name: 'Miete', dueDate: '2026-11-30', date: '2026-11-30' }),
   term({ itemId: 2, itemKey: 'k2', name: 'Notgroschen', entryMode: 'TICK', group: 'SAVING', amount: -150, date: '2026-11-28', dueDate: '2026-11-28' }),
   term({ itemId: 3, itemKey: 'k3', name: 'Verein', entryMode: 'TICK', status: 'FULFILLED', linked: true, transactionId: 9 }),
@@ -34,7 +36,7 @@ const terms: Term[] = [
   term({ itemId: 6, itemKey: 'k6', name: 'Abo', entryMode: 'MANUAL', status: 'MISSED', dueDate: '2026-11-03' }),
 ]
 
-function renderSection() {
+function renderSection(terms: Term[] = allTerms) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     void init
     if (url.startsWith('/api/terms?')) {
@@ -69,6 +71,31 @@ describe('ExpectedSection', () => {
     expect(within(section).queryByText('Strom')).not.toBeInTheDocument()
     // An automatic item has no circle
     expect(within(section).queryByRole('button', { name: 'Miete abhaken' })).not.toBeInTheDocument()
+  })
+
+  it('says of a savings plan whether the money is transferred and bought with', async () => {
+    const plan = (overrides: Partial<Term>) => term({ entryMode: 'TICK', group: 'SAVING', amount: -250, run: 'OPEN', ...overrides })
+    const booked = { linked: true, transactionId: 9 }
+    renderSection([
+      plan({ itemKey: 'a', name: 'Plan A', status: 'IN_DEPOT', ...booked }),
+      plan({ itemKey: 'b', name: 'Plan B', status: 'IN_DEPOT', entryMode: 'AUTO', ...booked }),
+      plan({ itemKey: 'c', name: 'Plan C', status: 'FULFILLED', run: 'DONE', open: true }),
+      plan({ itemKey: 'd', name: 'Plan D', status: 'FULFILLED', run: 'DONE', ...booked }),
+      plan({ itemKey: 'e', name: 'Plan E', status: 'SKIPPED', run: 'SKIPPED' }),
+    ])
+    const section = await screen.findByRole('region', { name: 'Erwartet' })
+
+    expect(within(section).getAllByText('im Depot')).toHaveLength(2)
+    expect(within(section).getByText('ausgeführt, Umbuchung fehlt noch')).toBeInTheDocument()
+    expect(within(section).getByText('ausgeführt')).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Abhaken von Plan A rückgängig machen' })).toBeInTheDocument()
+    // Bought before the transfer: the transfer can still be ticked off
+    expect(within(section).getByRole('button', { name: 'Plan C abhaken' })).toBeInTheDocument()
+
+    // A month skipped on Sparpläne is not taken back here
+    fireEvent.click(within(section).getByText('Plan E'))
+    expect(screen.queryByRole('button', { name: 'Rückgängig: wieder erwarten' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Zu den Sparplänen' })).toHaveAttribute('href', '#/vermoegen/sparplaene')
   })
 
   it('ticks off a term and offers to undo it', async () => {
