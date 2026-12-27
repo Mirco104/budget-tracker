@@ -42,6 +42,9 @@ services:
       # Section 28.5: free quote sources, off unless set in .env
       QUOTES_COINGECKO_ENABLED: ${QUOTES_COINGECKO_ENABLED:-false}
       QUOTES_COINGECKO_KEY: ${QUOTES_COINGECKO_KEY:-}
+      QUOTES_KRAKEN_ENABLED: ${QUOTES_KRAKEN_ENABLED:-false}
+      # Decision 131: name and class for an ISIN or WKN, on unless set to false in .env
+      IDENTIFIERS_OPENFIGI_ENABLED: ${IDENTIFIERS_OPENFIGI_ENABLED:-true}
     # Only reachable from this machine (and Caddy) unless APP_BIND=0.0.0.0, e.g. to test in the home network;
     # the test environment uses APP_PORT=8081
     ports:

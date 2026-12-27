@@ -393,7 +393,7 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
         </label>
         <div className="field-row">
           <label className="field">
-            ISIN oder Symbol (optional)
+            ISIN, WKN oder Symbol (optional)
             <input
               value={priceMode === 'AUTO' ? (hit?.symbol ?? position.symbol ?? position.isin ?? '') : code}
               maxLength={20}

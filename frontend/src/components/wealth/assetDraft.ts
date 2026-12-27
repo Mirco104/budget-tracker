@@ -5,15 +5,46 @@ export interface AssetDraft {
   assetClass: AssetClass
   mode: PriceMode
   name: string
-  /** ISIN or symbol by hand, optional. */
+  /** ISIN, WKN or symbol by hand, optional. */
   code: string
+  /** Decision 131: whether the user chose the class; a proposal from OpenFIGI changes it only when not. */
+  classChosen: boolean
+  /** Decision 131: the code the proposal from OpenFIGI was applied for. */
+  proposedFor: string | null
+  /** Decision 131: the name the app filled in; while it is unchanged, a new code takes it back. */
+  proposedName: string | null
   sri: number
   /** The search words for automatic prices and the hit chosen from the list. */
   query: string
   hit: QuoteHit | null
 }
 
+const DEFAULT_CLASS: AssetClass = 'ETF'
+
 const ISIN = /^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/
+/** Six letters or digits with at least one digit; six letters alone are a symbol. */
+const WKN = /^(?=.*[0-9])[A-Za-z0-9]{6}$/
+
+/** Decision 131: the code in capitals when it looks like an ISIN or WKN (the backend checks the ISIN), else null. */
+export function identifierCode(value: string): string | null {
+  const code = value.trim()
+  return ISIN.test(code) || WKN.test(code) ? code.toUpperCase() : null
+}
+
+/** Decision 131: a new code; what the app proposed for the old one goes, what the user entered stays. */
+export function withCode(draft: AssetDraft, code: string): AssetDraft {
+  if (draft.proposedFor === null || identifierCode(code) === draft.proposedFor) {
+    return { ...draft, code }
+  }
+  return {
+    ...draft,
+    code,
+    name: draft.name === draft.proposedName ? '' : draft.name,
+    assetClass: draft.classChosen ? draft.assetClass : DEFAULT_CLASS,
+    proposedFor: null,
+    proposedName: null,
+  }
+}
 
 /** Whether a quote source that is on knows the class (section 28.5). */
 export function canFetch(sources: QuoteSources | undefined, assetClass: AssetClass): boolean {
@@ -22,10 +53,13 @@ export function canFetch(sources: QuoteSources | undefined, assetClass: AssetCla
 
 export function newDraft(sources: QuoteSources | undefined): AssetDraft {
   return {
-    assetClass: 'ETF',
-    mode: canFetch(sources, 'ETF') ? 'AUTO' : 'MANUAL',
+    assetClass: DEFAULT_CLASS,
+    mode: canFetch(sources, DEFAULT_CLASS) ? 'AUTO' : 'MANUAL',
     name: '',
     code: '',
+    classChosen: false,
+    proposedFor: null,
+    proposedName: null,
     sri: 4,
     query: '',
     hit: null,
