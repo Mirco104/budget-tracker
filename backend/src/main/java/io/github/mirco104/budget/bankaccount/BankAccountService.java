@@ -29,14 +29,16 @@ public class BankAccountService {
     private final ItemTermRepository termRepository;
     private final SavingGoalRepository goalRepository;
     private final io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository;
+    private final BankService bankService;
 
     public BankAccountService(
             BankAccountRepository bankAccountRepository, TransactionRepository transactionRepository,
             PlannedItemRepository itemRepository, BankStatementRepository statementRepository, BankAccountSourceRepository sourceRepository,
             CurrentUser currentUser, DismissedNotificationRepository dismissedRepository,
             ItemTermRepository termRepository, SavingGoalRepository goalRepository,
-            io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository) {
+            io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository, BankService bankService) {
         this.tradeRepository = tradeRepository;
+        this.bankService = bankService;
         this.goalRepository = goalRepository;
         this.termRepository = termRepository;
         this.dismissedRepository = dismissedRepository;
@@ -72,9 +74,7 @@ public class BankAccountService {
                 account.setLowerLimit(LowerLimitMode.OFF, null);
             }
         }
-        if (request.bank() != null && !request.bank().isBlank()) {
-            account.setBank(request.bank().trim());
-        }
+        account.setBank(bankService.reference(request.bankId(), "bankId"));
         return BankAccountResponse.from(account, false);
     }
 
@@ -113,9 +113,7 @@ public class BankAccountService {
         if (request.role() != null) {
             account.setRole(request.role());
         }
-        if (request.bank() != null) {
-            account.setBank(request.bank().isBlank() ? null : request.bank().trim());
-        }
+        account.setBank(bankService.reference(request.bankId(), "bankId"));
         return BankAccountResponse.from(account, isUsed(account));
     }
 

@@ -1,7 +1,9 @@
 package io.github.mirco104.budget.wealth;
 
+import io.github.mirco104.budget.bankaccount.Bank;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.bankaccount.BankAccountRepository;
+import io.github.mirco104.budget.bankaccount.BankService;
 import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
@@ -9,7 +11,6 @@ import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.user.User;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.math.BigDecimal;
@@ -19,7 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeSet;
+import java.util.Comparator;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,11 +38,14 @@ public class TaxService {
     private final TransactionRepository transactionRepository;
     private final AssetRepository assetRepository;
     private final SecurityTradeRepository tradeRepository;
+    private final BankService bankService;
     private final CurrentUser currentUser;
 
     public TaxService(TaxAllowanceRepository allowanceRepository, ExemptionOrderRepository orderRepository,
             BankAccountRepository accountRepository, TransactionRepository transactionRepository,
-            AssetRepository assetRepository, SecurityTradeRepository tradeRepository, CurrentUser currentUser) {
+            AssetRepository assetRepository, SecurityTradeRepository tradeRepository, BankService bankService,
+            CurrentUser currentUser) {
+        this.bankService = bankService;
         this.allowanceRepository = allowanceRepository;
         this.orderRepository = orderRepository;
         this.accountRepository = accountRepository;
@@ -55,7 +59,8 @@ public class TaxService {
             boolean aboveAllowance, boolean accountsWithoutBank) {
     }
 
-    public record OrderRequest(@NotBlank(message = "Bitte die Bank angeben.") String bank,
+    /** Decision 129: bankId is one of the user's banks. */
+    public record OrderRequest(@NotNull(message = "Bitte die Bank angeben.") Long bankId,
             @PositiveOrZero(message = "Der Auftrag darf nicht negativ sein.")
             @Digits(integer = 17, fraction = 2, message = "Höchstens 2 Nachkommastellen.") BigDecimal amount,
             @PositiveOrZero(message = "Der Wert darf nicht negativ sein.")
@@ -75,22 +80,23 @@ public class TaxService {
         User owner = currentUser.get();
         BigDecimal allowance = allowanceRepository.find(owner, year).map(TaxAllowance::getAmount).orElse(DEFAULT_ALLOWANCE);
         List<BankAccount> accounts = accountRepository.findAllOrdered(owner).stream().filter(a -> !a.isArchived()).toList();
-        Map<String, ExemptionOrder> orders = orderRepository.findOfYear(owner, year).stream()
-                .collect(Collectors.toMap(ExemptionOrder::getBank, o -> o));
-        TreeSet<String> names = accounts.stream().map(BankAccount::getBank).filter(b -> b != null)
-                .collect(Collectors.toCollection(TreeSet::new));
-        names.addAll(orders.keySet());
+        Map<Long, ExemptionOrder> orders = orderRepository.findOfYear(owner, year).stream()
+                .collect(Collectors.toMap(o -> o.getBank().getId(), o -> o));
+        // Decision 129: a row per bank of an account or of an order of the year, by name
+        Map<Long, Bank> rows = new HashMap<>();
+        accounts.stream().map(BankAccount::getBank).filter(b -> b != null).forEach(b -> rows.put(b.getId(), b));
+        orders.values().forEach(o -> rows.put(o.getBank().getId(), o.getBank()));
 
         LocalDate from = LocalDate.of(year, 1, 1);
         LocalDate to = LocalDate.of(year, 12, 31);
-        Map<String, BigDecimal> income = new HashMap<>();
+        Map<Long, BigDecimal> income = new HashMap<>();
         for (Transaction t : transactionRepository.findWealthIncomeBetween(owner, from, to)) {
-            String bank = t.getAccount().getBank();
+            Bank bank = t.getAccount().getBank();
             if (bank != null) {
-                income.merge(bank, t.getAmount(), BigDecimal::add);
+                income.merge(bank.getId(), t.getAmount(), BigDecimal::add);
             }
         }
-        Map<String, BigDecimal> gains = new HashMap<>();
+        Map<Long, BigDecimal> gains = new HashMap<>();
         for (Asset asset : assetRepository.findByOwnerOrderByNameAsc(owner)) {
             // Decision 127: a position per depot; its bank is the bank of the depot
             Map<io.github.mirco104.budget.bankaccount.BankAccount, List<Holdings.Trade>> byDepot = new java.util.LinkedHashMap<>();
@@ -98,22 +104,26 @@ public class TaxService {
                 byDepot.computeIfAbsent(trade.getDepot(), d -> new ArrayList<>()).add(trade.toTrade());
             }
             for (Map.Entry<io.github.mirco104.budget.bankaccount.BankAccount, List<Holdings.Trade>> entry : byDepot.entrySet()) {
-                String bank = entry.getKey().getBank();
+                Bank bank = entry.getKey().getBank();
                 if (bank == null) {
                     continue;
                 }
                 List<Holdings.Trade> trades = entry.getValue();
                 // K3: the gain of the sales of the year at average cost
                 BigDecimal gain = Holdings.of(trades, to).realized().subtract(Holdings.of(trades, from.minusDays(1)).realized());
-                gains.merge(bank, gain, BigDecimal::add);
+                gains.merge(bank.getId(), gain, BigDecimal::add);
             }
         }
 
         List<AllowanceEstimate.Bank> banks = new ArrayList<>();
-        for (String name : names) {
-            ExemptionOrder order = orders.get(name);
-            banks.add(AllowanceEstimate.bank(name, order == null ? null : order.getAmount(),
-                    income.getOrDefault(name, BigDecimal.ZERO), gains.getOrDefault(name, BigDecimal.ZERO),
+        List<Bank> sorted = rows.values().stream()
+                .sorted(Comparator.comparing((Bank b) -> b.getName().toLowerCase(java.util.Locale.ROOT)).thenComparing(Bank::getId))
+                .toList();
+        for (Bank bank : sorted) {
+            long id = bank.getId();
+            ExemptionOrder order = orders.get(id);
+            banks.add(AllowanceEstimate.bank(id, bank.getName(), order == null ? null : order.getAmount(),
+                    income.getOrDefault(id, BigDecimal.ZERO), gains.getOrDefault(id, BigDecimal.ZERO),
                     order == null ? null : order.getBrokerUsed(), order == null ? null : order.getBrokerDate()));
         }
         boolean withoutBank = accounts.stream().anyMatch(a -> a.getBank() == null
@@ -128,17 +138,15 @@ public class TaxService {
         User owner = currentUser.get();
         allowanceRepository.find(owner, year).ifPresentOrElse(a -> a.setAmount(request.allowance()),
                 () -> allowanceRepository.save(new TaxAllowance(owner, year, request.allowance())));
-        Map<String, ExemptionOrder> orders = orderRepository.findOfYear(owner, year).stream()
-                .collect(Collectors.toMap(ExemptionOrder::getBank, o -> o));
+        Map<Long, ExemptionOrder> orders = orderRepository.findOfYear(owner, year).stream()
+                .collect(Collectors.toMap(o -> o.getBank().getId(), o -> o));
         for (OrderRequest o : request.orders()) {
-            String bank = o.bank().trim();
-            if (bank.length() > 50) {
-                throw new InvalidFieldException("orders", "Die Bank darf höchstens 50 Zeichen haben.");
-            }
+            Bank bank = bankService.reference(o.bankId(), "orders");
             if (o.brokerUsed() != null && o.brokerDate() == null) {
                 throw new InvalidFieldException("orders", "Bitte das Datum des Werts aus dem Broker angeben.");
             }
-            ExemptionOrder order = orders.computeIfAbsent(bank, b -> orderRepository.save(new ExemptionOrder(owner, year, b)));
+            ExemptionOrder order = orders.computeIfAbsent(bank.getId(),
+                    b -> orderRepository.save(new ExemptionOrder(owner, year, bank)));
             order.update(o.amount(), o.brokerUsed(), o.brokerDate());
         }
         orderRepository.flush();

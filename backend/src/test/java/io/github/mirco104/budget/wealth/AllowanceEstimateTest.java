@@ -17,7 +17,7 @@ class AllowanceEstimateTest {
 
     @Test
     void incomePlusGainsOfTheYear() {
-        Bank bank = AllowanceEstimate.bank("Bank A", b("500"), b("120"), b("80"), null, null);
+        Bank bank = AllowanceEstimate.bank(null, "Bank A", b("500"), b("120"), b("80"), null, null);
 
         assertThat(bank.estimate()).isEqualByComparingTo("200.00");
         assertThat(bank.used()).isEqualByComparingTo("200.00");
@@ -27,7 +27,7 @@ class AllowanceEstimateTest {
 
     @Test
     void theValueFromTheBrokerReplacesTheEstimate() {
-        Bank bank = AllowanceEstimate.bank("Bank A", b("500"), b("120"), b("80"), b("530"), LocalDate.parse("2026-11-30"));
+        Bank bank = AllowanceEstimate.bank(null, "Bank A", b("500"), b("120"), b("80"), b("530"), LocalDate.parse("2026-11-30"));
 
         assertThat(bank.used()).isEqualByComparingTo("530.00");
         assertThat(bank.fromBroker()).isTrue();
@@ -36,14 +36,14 @@ class AllowanceEstimateTest {
 
     @Test
     void aLossLowersTheEstimateButNotBelowZero() {
-        assertThat(AllowanceEstimate.bank("Bank A", null, b("20"), b("-100"), null, null).estimate())
+        assertThat(AllowanceEstimate.bank(null, "Bank A", null, b("20"), b("-100"), null, null).estimate())
                 .isEqualByComparingTo("0.00");
     }
 
     @Test
     void ordersAboveTheAllowance() {
-        List<Bank> banks = List.of(AllowanceEstimate.bank("Bank A", b("600"), b("0"), b("0"), null, null),
-                AllowanceEstimate.bank("Bank B", b("500"), b("0"), b("0"), null, null));
+        List<Bank> banks = List.of(AllowanceEstimate.bank(null, "Bank A", b("600"), b("0"), b("0"), null, null),
+                AllowanceEstimate.bank(null, "Bank B", b("500"), b("0"), b("0"), null, null));
 
         assertThat(AllowanceEstimate.orders(banks)).isEqualByComparingTo("1100.00");
         assertThat(AllowanceEstimate.aboveAllowance(banks, b("1000"))).isTrue();
