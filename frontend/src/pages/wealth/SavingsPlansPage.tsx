@@ -126,7 +126,7 @@ function NewPlanDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-const STATE_LABELS = { OPEN: 'offen', DONE: 'ausgeführt', SKIPPED: 'ausgesetzt' } as const
+const STATE_LABELS = { OPEN: 'zu bestätigen', DONE: 'ausgeführt', SKIPPED: 'ausgesetzt' } as const
 
 const POT_KINDS = { RESERVE: 'Rücklage', GOAL: 'Sparziel' } as const
 
@@ -552,7 +552,7 @@ export function OnceDialog({ onClose }: { onClose: () => void }) {
         })}
         {result && (
           <div className={result.open > 0 ? 'w-effect neutral' : 'w-effect save'} role="status">
-            <b>{result.open > 0 ? `Noch zu verteilen: ${formatEuro(result.open)}` : 'Ganz verteilt'}</b>
+            <b>{result.open > 0 ? `Offen: ${formatEuro(result.open)}` : 'Ganz verteilt'}</b>
           </div>
         )}
         {error && <p className="error">{errorText(error, 'Die Einmalanlage konnte nicht geplant werden.')}</p>}
