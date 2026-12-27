@@ -41,7 +41,7 @@ export function SavingsPlansPage() {
   const due = list.flatMap((plan) => plan.runs.filter((r) => r.state === 'OPEN').map((run) => ({ plan, run })))
 
   return (
-    <section>
+    <section className="w-cards">
       <PageHeader title="Sparpläne">
         <div className="w-head-actions">
           <button type="button" onClick={() => setOnce(true)}>
@@ -143,12 +143,12 @@ function PotsCard({ pots, total }: { pots: Pot[]; total: number }) {
         <a href={ROUTES.planning}>im Plan ändern</a>
       </div>
       {shown.length > 0 && (
-        <div className="w-stackbar" role="img" aria-label="Aufteilung der Spartöpfe">
-          {shown.map((p, i) => (
+        <div className="w-stackbar pots" role="img" aria-label="Aufteilung der Spartöpfe">
+          {shown.map((p) => (
             <span
               key={p.key}
               title={`${p.name} · ${formatEuro(p.monthly)}`}
-              style={{ flex: p.monthly, background: 'var(--save)', opacity: Math.max(0.4, 1 - i * 0.2), color: '#fff' }}
+              style={{ flex: p.monthly }}
             >
               {p.name}
             </span>
@@ -219,12 +219,12 @@ function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (ass
         <>
           <div className="w-stackbar" role="img" aria-label={`Aufteilung ${plan.name}`}>
             {plan.split.map((s) => (
-              <span key={s.assetId} style={{ flex: s.amount, background: colorOf(s.assetId), color: '#fff' }} title={s.assetName}>
+              <span key={s.assetId} style={{ flex: s.amount, background: colorOf(s.assetId), color: 'var(--on-primary)' }} title={s.assetName}>
                 {s.assetName}
               </span>
             ))}
             {plan.open > 0 && (
-              <span style={{ flex: plan.open, background: 'var(--surface-3)', color: 'var(--muted)' }}>noch frei</span>
+              <span style={{ flex: plan.open, background: 'var(--surface-3)', color: 'var(--muted)' }}>offen</span>
             )}
           </div>
           <div className="w-scroll">
@@ -253,7 +253,7 @@ function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (ass
                 ))}
                 {plan.open > 0 && (
                   <tr>
-                    <td className="hint">noch frei</td>
+                    <td className="hint">offen</td>
                     <td className="w-hide-phone" />
                     <td className="r num neg">{formatEuro(plan.open)}</td>
                     <td className="r num">{formatPercent(plan.rate > 0 ? (plan.open / plan.rate) * 100 : 0)}</td>
@@ -369,7 +369,7 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
               ? `${formatEuro(-rest)} zu viel verteilt`
               : rest === 0
                 ? 'Ganz verteilt'
-                : `Noch zu verteilen: ${formatEuro(rest)}`}
+                : `Offen: ${formatEuro(rest)}`}
           </b>
         </div>
         {error && <p className="error">{error}</p>}
@@ -391,9 +391,8 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
 
 function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; onClose: () => void }) {
   const save = useSaveRun()
-  const [units, setUnits] = useState<Record<number, string>>(() =>
-    Object.fromEntries(run.shares.map((s) => [s.assetId, s.aboutUnits !== null ? formatUnits(s.aboutUnits) : ''])),
-  )
+  // R65: the units come from the statement; the estimate is only the hint next to the field
+  const [units, setUnits] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   async function send(state: 'DONE' | 'SKIPPED') {

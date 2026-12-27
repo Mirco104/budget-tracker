@@ -1622,11 +1622,17 @@ a.brand {
 }
 /* The labels of the flow of the Sparrate (Sankey), drawn by the app itself */
 .w-flow-label {
-  fill: var(--ink);
+  display: grid;
+  align-content: center;
+  height: 100%;
+  color: var(--ink);
   font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
 }
-.w-flow-value {
-  fill: var(--muted);
+.w-flow-label strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* A mouse click focuses a chart for keyboard use; the outline stays only for keyboard focus */
 .recharts-wrapper:focus:not(:focus-visible),
@@ -2126,7 +2132,7 @@ button.budget-toggle {
   background: var(--warn);
 }
 .progress.save .progress-fill {
-  background: var(--save);
+  background: var(--saving);
 }
 
 .bookings {
@@ -6846,6 +6852,13 @@ p.warning {
   align-items: start;
 }
 
+/* Sparpläne, Prognose and Steuern: the same distance between the cards as in .w-stack */
+.w-cards > .card + .card,
+.w-cards > .card + .w-grid2,
+.w-cards > .w-grid2 + .card {
+  margin-top: 16px;
+}
+
 .w-stack {
   display: grid;
   gap: 16px;
@@ -7248,6 +7261,16 @@ button.w-item:hover {
   background: var(--surface-3);
   font-size: 0.82rem;
   font-weight: 600;
+}
+
+/* Pots share one color, a gap parts them; the text is dark on the light green of the dark mode */
+.w-stackbar.pots {
+  gap: 2px;
+}
+
+.w-stackbar.pots span {
+  background: var(--saving);
+  color: var(--on-primary);
 }
 
 .w-stackbar span {

@@ -65,6 +65,9 @@ describe('SavingsPlansPage', () => {
     expect(await screen.findByText('Sparplan Welt')).toBeInTheDocument()
     expect(screen.getAllByText('Welt-ETF').length).toBeGreaterThan(0)
     expect(screen.getByText('50,00 €')).toBeInTheDocument()
+    // Decision 134: one word for the rest of a savings plan
+    expect(screen.getAllByText('offen').length).toBeGreaterThan(0)
+    expect(screen.queryByText('noch frei')).not.toBeInTheDocument()
     expect(screen.getByText(/: ausgeführt$/)).toBeInTheDocument()
     expect(screen.getByText('Sparplan Welt am 01.12.2026 ausgeführt?')).toBeInTheDocument()
     // R69: the depot cash is not enough for the open run
@@ -75,7 +78,12 @@ describe('SavingsPlansPage', () => {
     const fetchMock = renderPage()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bestätigen' }))
-    expect(screen.getByLabelText('Stück Welt-ETF')).toHaveValue('2,04')
+    // R65: the estimate is a hint, never a value
+    expect(screen.getByLabelText('Stück Welt-ETF')).toHaveValue('')
+    expect(screen.getByText('ca. 2,04 im Tagesschnitt')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Käufe anlegen' }))
+    expect(screen.getByText('Bitte für jede Anlage die Stück eintragen.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/savings-plans/k-1/runs')).toBe(false)
     expect(screen.getByText('Im Depot fehlen 120,00 €. Fehlt die Umbuchung ins Depot?')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Stück Welt-ETF'), { target: { value: '2,051' } })
     fireEvent.click(screen.getByRole('button', { name: 'Käufe anlegen' }))
