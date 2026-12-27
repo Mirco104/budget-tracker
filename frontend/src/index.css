@@ -1620,6 +1620,14 @@ a.brand {
 .recharts-cartesian-axis-tick-line {
   stroke: var(--line-strong);
 }
+/* The labels of the flow of the Sparrate (Sankey), drawn by the app itself */
+.w-flow-label {
+  fill: var(--ink);
+  font-size: 12px;
+}
+.w-flow-value {
+  fill: var(--muted);
+}
 /* A mouse click focuses a chart for keyboard use; the outline stays only for keyboard focus */
 .recharts-wrapper:focus:not(:focus-visible),
 .recharts-wrapper :focus:not(:focus-visible) {
@@ -2116,6 +2124,9 @@ button.budget-toggle {
 
 .progress.over .progress-fill {
   background: var(--warn);
+}
+.progress.save .progress-fill {
+  background: var(--save);
 }
 
 .bookings {

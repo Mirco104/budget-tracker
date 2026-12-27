@@ -6,7 +6,7 @@ import { ForecastPage } from './ForecastPage'
 const data = {
   startWithWealth: true,
   items: [
-    { key: 'A:7', name: 'Welt-ETF', real: false, value: 10000, suggestion: 15, history: 60.96, capped: true, fallback: false, rate: 15, selected: true },
+    { key: 'A:7', name: 'Welt-ETF', real: false, value: 10000, suggestion: 15, history: 60.96, capped: true, fallback: false, rate: 15, selected: true, planMonthly: 150 },
   ],
   start: 10000,
   wealthRateSuggestion: 15,
@@ -58,6 +58,9 @@ describe('ForecastPage', () => {
 
     expect(await screen.findByText('13.955 €')).toBeInTheDocument()
     expect(screen.getByText('12.400 €')).toBeInTheDocument()
+    // R66 (mockup): what the savings plans put into the asset per month
+    expect(screen.getByRole('columnheader', { name: 'Sparplan im Monat' })).toBeInTheDocument()
+    expect(screen.getByText('+150,00 €')).toBeInTheDocument()
     expect(screen.getByText('+1.555 €')).toBeInTheDocument()
     expect(screen.getByText(/gekappt/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Sparrate im Monat'), { target: { value: '300' } })

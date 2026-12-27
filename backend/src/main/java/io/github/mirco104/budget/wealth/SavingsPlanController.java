@@ -30,6 +30,12 @@ public class SavingsPlanController {
         return service.list();
     }
 
+    /** R65, R69: where the Sparrate of the month flows, with the Spartöpfe (R51). */
+    @GetMapping("/api/savings-plans/flow")
+    public SavingsPlanService.FlowResponse flow() {
+        return service.flow();
+    }
+
     @PutMapping("/api/savings-plans/{itemKey}/split")
     public List<PlanResponse> split(@PathVariable UUID itemKey, @Valid @RequestBody SplitRequest request) {
         return service.split(itemKey, request);

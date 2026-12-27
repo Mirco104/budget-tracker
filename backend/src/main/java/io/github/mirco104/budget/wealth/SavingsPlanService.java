@@ -53,6 +53,8 @@ public class SavingsPlanService {
     private final TradeService tradeService;
     private final io.github.mirco104.budget.bankaccount.BankAccountRepository accountRepository;
     private final io.github.mirco104.budget.bankaccount.AccountOverviewService accountOverviewService;
+    private final io.github.mirco104.budget.reserve.ReserveAccountService reserveAccountService;
+    private final io.github.mirco104.budget.goal.SavingGoalService goalService;
     private final CurrentUser currentUser;
     private final Clock clock;
 
@@ -61,8 +63,11 @@ public class SavingsPlanService {
             AssetPriceRepository priceRepository, SecurityTradeRepository tradeRepository,
             TransactionRepository transactionRepository, QuoteRepository quoteRepository, TradeService tradeService,
             io.github.mirco104.budget.bankaccount.BankAccountRepository accountRepository,
-            io.github.mirco104.budget.bankaccount.AccountOverviewService accountOverviewService, CurrentUser currentUser,
-            Clock clock) {
+            io.github.mirco104.budget.bankaccount.AccountOverviewService accountOverviewService,
+            io.github.mirco104.budget.reserve.ReserveAccountService reserveAccountService,
+            io.github.mirco104.budget.goal.SavingGoalService goalService, CurrentUser currentUser, Clock clock) {
+        this.reserveAccountService = reserveAccountService;
+        this.goalService = goalService;
         this.accountRepository = accountRepository;
         this.accountOverviewService = accountOverviewService;
         this.itemRepository = itemRepository;
@@ -86,9 +91,35 @@ public class SavingsPlanService {
             BigDecimal shortfall) {
     }
 
-    /** monthly is the monthly share of the rate (P2), for the forecast (R66). */
+    /**
+     * monthly is the monthly share of the rate (P2), for the forecast (R66); depotAccountId and depotName the depot of
+     * the saving item ("in Depot", R69), null without one.
+     */
     public record PlanResponse(UUID itemKey, String name, String accountName, BigDecimal rate, BigDecimal monthly,
-            YearMonth splitFrom, List<ShareResponse> split, BigDecimal open, List<RunResponse> runs) {
+            YearMonth splitFrom, List<ShareResponse> split, BigDecimal open, List<RunResponse> runs,
+            Long depotAccountId, String depotName) {
+    }
+
+    /** A part of the split of a savings plan per month (flow). */
+    public record FlowPart(long assetId, String name, BigDecimal monthly) {
+    }
+
+    /** A savings plan in the flow: its monthly share, the parts per asset and what is open. */
+    public record FlowPlan(UUID itemKey, String name, BigDecimal monthly, List<FlowPart> parts, BigDecimal open) {
+    }
+
+    public enum PotKind {
+        RESERVE, GOAL
+    }
+
+    /** A Spartopf (R51): monthly rate, balance today, goal amount of a saving goal (null for a reserve or none). */
+    public record PotResponse(String key, String name, PotKind kind, BigDecimal monthly, BigDecimal balance,
+            BigDecimal goal) {
+    }
+
+    /** R65, R69: where the Sparrate of the month flows (SavingRateFlow), with the savings plans and the Spartöpfe. */
+    public record FlowResponse(BigDecimal rate, BigDecimal plans, BigDecimal pots, BigDecimal free,
+            List<FlowPlan> planList, List<PotResponse> potList) {
     }
 
     public record ShareRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
@@ -155,6 +186,10 @@ public class SavingsPlanService {
             if (current.getValidTo() != null && current.getValidTo().isBefore(YearMonth.from(today))) {
                 continue;
             }
+            // R69: a saving item is a savings plan when it goes to a depot or has a split
+            if (current.getDepotAccount() == null && !splits.containsKey(entry.getKey())) {
+                continue;
+            }
             List<Version> versions = versions(splits.getOrDefault(entry.getKey(), List.of()));
             List<Share> split = SavingsPlan.splitAt(versions, YearMonth.from(today));
             YearMonth splitFrom = versions.stream().map(Version::validFrom).filter(m -> !m.isAfter(YearMonth.from(today)))
@@ -166,16 +201,77 @@ public class SavingsPlanService {
                             .map(r -> new RunResponse(r.month(), r.date(), r.state(), shares(r.shares(), assets, prices),
                                     r.state() == RunState.OPEN ? shortfall(r.shares(), entry.getValue(), cash) : null))
                             .toList();
-            BigDecimal monthly = current.getRhythmUnit() == null ? current.getAmount().abs()
-                    : io.github.mirco104.budget.plan.PlanCalculator.monthlyShare(current.getAmount().abs(),
-                            current.getRhythmUnit(), current.getRhythmCount());
+            BigDecimal monthly = monthly(current);
             plans.add(new PlanResponse(entry.getKey(), current.getName(), current.getAccount().getName(),
                     current.getAmount().abs(), monthly, splitFrom, shares(split, assets, prices),
                     // A rate lowered below the split later leaves nothing open
                     current.getAmount().abs().subtract(sum(split)).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP),
-                    runList));
+                    runList,
+                    current.getDepotAccount() == null ? null : current.getDepotAccount().getId(),
+                    current.getDepotAccount() == null ? null : current.getDepotAccount().getName()));
         }
         return plans;
+    }
+
+    /** R65, R69: the flow of the Sparrate of the month into savings plans, Spartöpfe (R51) and what is free. */
+    @Transactional(readOnly = true)
+    public FlowResponse flow() {
+        User owner = currentUser.get();
+        LocalDate today = LocalDate.now(clock);
+        YearMonth month = YearMonth.from(today);
+        List<PlanResponse> plans = list();
+        java.util.Set<UUID> planKeys = plans.stream().map(PlanResponse::itemKey).collect(Collectors.toSet());
+        Map<UUID, List<PlannedItem>> items = itemRepository.findAllOf(owner).stream()
+                .filter(PlannedItem::isSaving)
+                .collect(Collectors.groupingBy(PlannedItem::getItemKey, LinkedHashMap::new, Collectors.toList()));
+        List<SavingRateFlow.Item> flowItems = new ArrayList<>();
+        for (Map.Entry<UUID, List<PlannedItem>> entry : items.entrySet()) {
+            // Only the version valid in the month counts (P2)
+            entry.getValue().stream()
+                    .filter(v -> !v.getValidFrom().isAfter(month) && (v.getValidTo() == null || !v.getValidTo().isBefore(month)))
+                    .findFirst()
+                    .ifPresent(v -> flowItems.add(new SavingRateFlow.Item(entry.getKey(), monthly(v),
+                            planKeys.contains(entry.getKey()), v.getSavingGoal() == null ? null : v.getSavingGoal().getId())));
+        }
+        List<io.github.mirco104.budget.reserve.ReserveCalculator.Pot> reserves = reserveAccountService.groups().stream()
+                .flatMap(g -> g.pots().stream()).toList();
+        SavingRateFlow.Flow flow = SavingRateFlow.of(flowItems,
+                reserves.stream().map(io.github.mirco104.budget.reserve.ReserveCalculator.Pot::monthly).toList());
+
+        List<FlowPlan> planList = new ArrayList<>();
+        for (PlanResponse plan : plans) {
+            // Only plans that count in the month (P2): their monthly share as in the flow
+            BigDecimal monthly = flowItems.stream().filter(i -> i.itemKey().equals(plan.itemKey()))
+                    .map(SavingRateFlow.Item::monthly).findFirst().orElse(null);
+            if (monthly == null) {
+                continue;
+            }
+            List<BigDecimal> parts = SavingRateFlow.monthlyParts(plan.rate(), monthly,
+                    plan.split().stream().map(ShareResponse::amount).toList());
+            List<FlowPart> flowParts = new ArrayList<>();
+            for (int i = 0; i < parts.size(); i++) {
+                ShareResponse share = plan.split().get(i);
+                flowParts.add(new FlowPart(share.assetId(), share.assetName(), parts.get(i)));
+            }
+            planList.add(new FlowPlan(plan.itemKey(), plan.name(), monthly.setScale(2, RoundingMode.HALF_UP), flowParts,
+                    SavingRateFlow.open(monthly, parts)));
+        }
+
+        List<PotResponse> potList = new ArrayList<>();
+        reserves.forEach(pot -> potList.add(new PotResponse("R:" + pot.itemId(), pot.name(), PotKind.RESERVE,
+                pot.monthly().setScale(2, RoundingMode.HALF_UP), pot.balance().setScale(2, RoundingMode.HALF_UP), null)));
+        Map<Long, BigDecimal> goalMonthly = SavingRateFlow.goalMonthly(flowItems);
+        goalService.findAll().forEach(goal -> potList.add(new PotResponse("G:" + goal.id(), goal.name(), PotKind.GOAL,
+                goalMonthly.getOrDefault(goal.id(), BigDecimal.ZERO.setScale(2)),
+                goal.saved().setScale(2, RoundingMode.HALF_UP),
+                goal.targetAmount() == null || goal.targetAmount().signum() == 0 ? null : goal.targetAmount())));
+        return new FlowResponse(flow.rate(), flow.plans(), flow.pots(), flow.free(), planList, potList);
+    }
+
+    private static BigDecimal monthly(PlannedItem item) {
+        return item.getRhythmUnit() == null ? item.getAmount().abs()
+                : io.github.mirco104.budget.plan.PlanCalculator.monthlyShare(item.getAmount().abs(),
+                        item.getRhythmUnit(), item.getRhythmCount());
     }
 
     /** R65: the split from a month; an empty list ends the split from then on. */
@@ -336,11 +432,14 @@ public class SavingsPlanService {
 
     /** The last price; without one the average price of the holding (a hint only). */
     /**
-     * Decision 127: the depot a run buys into. The plan item's own account when it is a depot, else the depot of the
-     * last trade of the asset, else the first depot of the user.
+     * Decision 127, R69: the depot a run buys into. The depot of the saving item ("in Depot"), else the plan item's own
+     * account when it is a depot, else the depot of the last trade of the asset, else the first depot of the user.
      */
     private long depotOf(Asset asset, List<PlannedItem> items) {
-        PlannedItem item = items.get(items.size() - 1);
+        PlannedItem item = current(items, LocalDate.now(clock));
+        if (item.getDepotAccount() != null) {
+            return item.getDepotAccount().getId();
+        }
         if (item.getAccount() != null && item.getAccount().getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT) {
             return item.getAccount().getId();
         }

@@ -99,6 +99,11 @@ public class PlannedItem {
     @JoinColumn(name = "saving_goal_id")
     private io.github.mirco104.budget.goal.SavingGoal savingGoal;
 
+    // R69: the depot a saving item goes to ("in Depot"), null without one
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "depot_account_id")
+    private BankAccount depotAccount;
+
     // R31: the import that created the item, null for one created by hand
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "import_batch_id")
@@ -254,6 +259,14 @@ public class PlannedItem {
 
     public void setReserveMode(ReserveMode reserveMode) {
         this.reserveMode = reserveMode;
+    }
+
+    public BankAccount getDepotAccount() {
+        return depotAccount;
+    }
+
+    public void setDepotAccount(BankAccount depotAccount) {
+        this.depotAccount = depotAccount;
     }
 
     /** R52: the reserve account and mode of the version before. */

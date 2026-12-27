@@ -554,6 +554,44 @@ export interface SavingsPlan {
   split: PlanShare[]
   open: number
   runs: PlanRun[]
+  /** R69: the depot of the saving item ("in Depot"); null without one. */
+  depotAccountId: number | null
+  depotName: string | null
+}
+
+// R65, R69: where the Sparrate of the month flows; the backend splits it (SavingRateFlow)
+
+export interface FlowPart {
+  assetId: number
+  name: string
+  monthly: number
+}
+
+export interface FlowPlan {
+  itemKey: string
+  name: string
+  monthly: number
+  parts: FlowPart[]
+  open: number
+}
+
+/** A Spartopf (R51): a reserve or a saving goal with its monthly rate, balance today and goal amount. */
+export interface Pot {
+  key: string
+  name: string
+  kind: 'RESERVE' | 'GOAL'
+  monthly: number
+  balance: number
+  goal: number | null
+}
+
+export interface SavingsFlow {
+  rate: number
+  plans: number
+  pots: number
+  free: number
+  planList: FlowPlan[]
+  potList: Pot[]
 }
 
 export interface DistributionPart {
@@ -571,6 +609,10 @@ export function useSavingsPlans() {
   return useQuery({ queryKey: ['savings-plans'], queryFn: () => request<SavingsPlan[]>('/savings-plans') })
 }
 
+export function useSavingsFlow() {
+  return useQuery({ queryKey: ['savings-plans', 'flow'], queryFn: () => request<SavingsFlow>('/savings-plans/flow') })
+}
+
 export function useSaveSplit() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -579,7 +621,10 @@ export function useSaveSplit() {
         method: 'PUT',
         body: JSON.stringify({ validFrom: input.validFrom, shares: input.shares }),
       }),
-    onSuccess: (plans) => queryClient.setQueryData(['savings-plans'], plans),
+    onSuccess: (plans) => {
+      queryClient.setQueryData(['savings-plans'], plans)
+      void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
+    },
   })
 }
 
@@ -593,6 +638,7 @@ export function useSaveRun() {
       }),
     onSuccess: (plans) => {
       queryClient.setQueryData(['savings-plans'], plans)
+      void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
       void queryClient.invalidateQueries({ queryKey: ['wealth'] })
       void queryClient.invalidateQueries({ queryKey: ['assets'] })
     },
@@ -619,6 +665,8 @@ export interface ProjectionItem {
   fallback: boolean
   rate: number
   selected: boolean
+  /** What the savings plans put into the asset per month (only to show, R66); null for none. */
+  planMonthly: number | null
 }
 
 export interface ProjectionYear {
