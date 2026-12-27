@@ -21,9 +21,9 @@ public final class Fulfillment {
     /** Days after the due date until a term counts as missed (P5). */
     static final int MISSED_AFTER_DAYS = 5;
 
-    /** Status of a term (P5). */
+    /** Status of a term (P5). IN_DEPOT is only for a savings plan with a split (SavingsPlanTerm). */
     public enum Status {
-        EXPECTED, FULFILLED, MISSED, SKIPPED
+        EXPECTED, FULFILLED, MISSED, SKIPPED, IN_DEPOT
     }
 
     /**

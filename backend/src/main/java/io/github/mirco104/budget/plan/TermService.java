@@ -5,10 +5,14 @@ import io.github.mirco104.budget.common.NotFoundException;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.wealth.SavingsPlan;
+import io.github.mirco104.budget.wealth.SavingsPlanRunRepository;
+import io.github.mirco104.budget.wealth.SavingsPlanSplitRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -37,12 +41,17 @@ public class TermService {
     private final PlannedItemRepository itemRepository;
     private final ItemTermRepository termRepository;
     private final TransactionRepository transactionRepository;
+    private final SavingsPlanSplitRepository splitRepository;
+    private final SavingsPlanRunRepository runRepository;
     private final CurrentUser currentUser;
     private final Clock clock;
 
     public TermService(
             PlannedItemRepository itemRepository, ItemTermRepository termRepository,
-            TransactionRepository transactionRepository, CurrentUser currentUser, Clock clock) {
+            TransactionRepository transactionRepository, SavingsPlanSplitRepository splitRepository,
+            SavingsPlanRunRepository runRepository, CurrentUser currentUser, Clock clock) {
+        this.splitRepository = splitRepository;
+        this.runRepository = runRepository;
         this.itemRepository = itemRepository;
         this.termRepository = termRepository;
         this.transactionRepository = transactionRepository;
@@ -50,8 +59,12 @@ public class TermService {
         this.clock = clock;
     }
 
-    /** A term with its item version and its status (P5). */
-    public record Evaluated(PlannedItem item, Fulfillment.Term term, Fulfillment.Status status, Long transactionId) {
+    /**
+     * A term with its item version and its status (P5). open: its money still has to leave or reach the account; every
+     * sum over open terms uses it, not the status (decision 132). run: the run of a savings plan with a split, else null.
+     */
+    public record Evaluated(PlannedItem item, Fulfillment.Term term, Fulfillment.Status status, Long transactionId,
+            boolean open, SavingsPlan.RunState run) {
     }
 
     private record Evaluation(List<Evaluated> terms, Set<Long> fixIds) {
@@ -143,11 +156,34 @@ public class TermService {
             bookings.add(probe);
         }
         Fulfillment.Result result = Fulfillment.of(terms, bookings, LocalDate.now(clock));
+        SavingsPlans plans = savingsPlans(itemOf.values());
         List<Evaluated> evaluated = terms.stream()
-                .map(term -> new Evaluated(itemOf.get(term.key()), term, result.status(term), result.fulfilledBy(term)))
+                .map(term -> {
+                    PlannedItem item = itemOf.get(term.key());
+                    SavingsPlanTerm plan = SavingsPlanTerm.of(result.status(term), term.date(),
+                            item.isSaving() ? plans.firstSplit().get(term.itemKey()) : null,
+                            plans.runs().get(key(term.itemKey(), term.date().withDayOfMonth(1))));
+                    return new Evaluated(item, term, plan.status(), result.fulfilledBy(term), plan.open(), plan.run());
+                })
                 .sorted(Comparator.comparing((Evaluated e) -> e.term().dueDate()).thenComparing(e -> e.item().getName()))
                 .toList();
         return new Evaluation(evaluated, result.fixIds());
+    }
+
+    /** Month of the first split per item, and the recorded runs per item and first day of the month (R65). */
+    private record SavingsPlans(Map<UUID, YearMonth> firstSplit, Map<String, SavingsPlan.RunState> runs) {
+    }
+
+    private SavingsPlans savingsPlans(Collection<PlannedItem> items) {
+        Map<UUID, YearMonth> firstSplit = new HashMap<>();
+        Map<String, SavingsPlan.RunState> runs = new HashMap<>();
+        if (items.stream().anyMatch(PlannedItem::isSaving)) {
+            splitRepository.findAllOf(currentUser.get()).forEach(split ->
+                    firstSplit.merge(split.getItemKey(), YearMonth.from(split.getValidFrom()), (a, b) -> a.isBefore(b) ? a : b));
+            runRepository.findAllOf(currentUser.get())
+                    .forEach(run -> runs.put(key(run.getItemKey(), run.getMonth()), run.getState()));
+        }
+        return new SavingsPlans(firstSplit, runs);
     }
 
     /**
@@ -179,8 +215,7 @@ public class TermService {
         int entered = 0;
         for (Evaluated e : evaluate(first, today).terms()) {
             PlannedItem item = e.item();
-            boolean open = e.status() == Fulfillment.Status.EXPECTED || e.status() == Fulfillment.Status.MISSED;
-            if (open && item.getEntryMode() == EntryMode.AUTO && !e.term().dueDate().isAfter(today)) {
+            if (e.open() && item.getEntryMode() == EntryMode.AUTO && !e.term().dueDate().isAfter(today)) {
                 Transaction booking = book(item, item.getAmount(), e.term().dueDate());
                 booking.markAuto();
                 link(item.getItemKey(), e.term().date(), booking);
@@ -194,7 +229,7 @@ public class TermService {
      * 27f2: how many terms of an item with these values the app would enter right away: terms from validFrom up to
      * today (before fulfilment by existing bookings), for the hint in the item dialog.
      */
-    public static int pastTerms(RhythmUnit unit, Integer count, LocalDate anchor, java.time.YearMonth validFrom,
+    public static int pastTerms(RhythmUnit unit, Integer count, LocalDate anchor, YearMonth validFrom,
             boolean workdaysOnly, LocalDate today, LocalDate since) {
         if (unit == null || count == null || anchor == null) {
             return 0;

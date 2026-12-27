@@ -1,12 +1,14 @@
 package io.github.mirco104.budget.plan;
 
+import io.github.mirco104.budget.wealth.SavingsPlan;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 
 /**
  * A term of a planned item (P5): date is the planned date (with itemId the key for tick-off and skip), dueDate the
- * date after the working-day shift. transactionId is the booking that fulfils it, linked or matched.
+ * date after the working-day shift. transactionId is the booking that fulfils it, linked or matched. open: the money is
+ * not booked yet; run: the run of a savings plan with a split, else null (decision 132).
  */
 public record TermResponse(
         long itemId,
@@ -22,7 +24,9 @@ public record TermResponse(
         PlanCalculator.Group group,
         Fulfillment.Status status,
         Long transactionId,
-        boolean linked) {
+        boolean linked,
+        boolean open,
+        SavingsPlan.RunState run) {
 
     static TermResponse from(TermService.Evaluated e) {
         PlannedItem item = e.item();
@@ -40,6 +44,8 @@ public record TermResponse(
                 PlanCalculator.groupOf(item.data()),
                 e.status(),
                 e.transactionId(),
-                e.term().linkedTransactionId() != null);
+                e.term().linkedTransactionId() != null,
+                e.open(),
+                e.run());
     }
 }

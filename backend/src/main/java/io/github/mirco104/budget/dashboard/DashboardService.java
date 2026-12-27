@@ -5,7 +5,6 @@ import io.github.mirco104.budget.dashboard.DashboardCalculator.CategoryData;
 import io.github.mirco104.budget.plan.TermService;
 import io.github.mirco104.budget.reserve.ReserveCalculator;
 import java.util.ArrayList;
-import io.github.mirco104.budget.plan.Fulfillment;
 import io.github.mirco104.budget.plan.PlanCalculator;
 import io.github.mirco104.budget.plan.PlanService;
 import io.github.mirco104.budget.dashboard.DashboardCalculator.TransactionData;
@@ -238,10 +237,10 @@ public class DashboardService {
                 actual.subtract(pots), pots);
     }
 
-    // P5: the terms of the month that are still expected or missed
+    // P5: the terms of the month whose money is not booked yet (decision 132: also a savings plan bought before its transfer)
     private DashboardResponse.ExpectedCard expectedCard(YearMonth month) {
         List<TermService.Evaluated> open = termService.terms(month.atDay(1), month.atEndOfMonth()).stream()
-                .filter(e -> e.status() == Fulfillment.Status.EXPECTED || e.status() == Fulfillment.Status.MISSED)
+                .filter(TermService.Evaluated::open)
                 .toList();
         BigDecimal total = open.stream().map(e -> e.item().getAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new DashboardResponse.ExpectedCard(open.size(), total.setScale(2, java.math.RoundingMode.HALF_UP));
