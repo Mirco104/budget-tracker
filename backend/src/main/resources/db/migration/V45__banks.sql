@@ -1,4 +1,4 @@
--- Decision 129 (R67): a bank is an entry of its own per user; accounts and exemption orders refer to it instead of a
+-- Decision 130 (R67): a bank is an entry of its own per user; accounts and exemption orders refer to it instead of a
 -- free text. Existing texts become one bank per owner and trimmed name, case ignored. Never change this file once merged.
 
 create table banks (

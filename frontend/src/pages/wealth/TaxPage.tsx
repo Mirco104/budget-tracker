@@ -217,7 +217,7 @@ function BankDialog({ year, data, bank, onClose }: { year: number; data: TaxData
       setError('Der Name ist Pflicht.')
       return
     }
-    // Decision 129: renaming the bank renames it on every account
+    // Decision 130: renaming the bank renames it on every account
     const renamed = name.trim() === bank.bank ? Promise.resolve() : rename.mutateAsync({ id: bank.bankId, name: name.trim() })
     renamed
       .then(() =>

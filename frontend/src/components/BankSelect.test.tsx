@@ -44,7 +44,7 @@ afterEach(() => {
 })
 
 describe('BankSelect in the account dialog', () => {
-  // Decision 129: the bank is chosen from the user's banks, also when creating
+  // Decision 130: the bank is chosen from the user's banks, also when creating
   it('chooses an existing bank for a new account', async () => {
     const fetchMock = renderDialog(null, { status: 201, body: {} })
     const dialog = screen.getByRole('dialog', { name: 'Neues Konto' })

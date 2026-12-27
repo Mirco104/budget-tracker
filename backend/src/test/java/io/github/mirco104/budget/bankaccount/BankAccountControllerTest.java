@@ -78,7 +78,7 @@ class BankAccountControllerTest {
     @Test
     void aNewDepotCanChooseItsBank() throws Exception {
         // Decision 126: "Depot anlegen" sets the bank right away, so the depot shows on the tax page
-        // Decision 129: the bank is one of the user's banks, chosen by id
+        // Decision 130: the bank is one of the user's banks, chosen by id
         Number bank = com.jayway.jsonpath.JsonPath.read(mockMvc.perform(post("/api/banks")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Bank A\"}"))
                 .andReturn().getResponse().getContentAsString(), "$.id");

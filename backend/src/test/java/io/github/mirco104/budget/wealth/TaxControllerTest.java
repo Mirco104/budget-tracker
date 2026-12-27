@@ -100,7 +100,7 @@ class TaxControllerTest {
                 .andExpect(jsonPath("$.banks[0].aboveOrder").value(true))
                 .andExpect(jsonPath("$.orders").value(1100.00))
                 .andExpect(jsonPath("$.aboveAllowance").value(true))
-                // Decision 129: a bank with an order has a row without an account
+                // Decision 130: a bank with an order has a row without an account
                 .andExpect(jsonPath("$.banks[1].bank").value("Bank B"));
         // Renaming the bank renames its row; a bank in use cannot be deleted
         mockMvc.perform(put("/api/banks/{id}", bankB).contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Bank C\"}"))

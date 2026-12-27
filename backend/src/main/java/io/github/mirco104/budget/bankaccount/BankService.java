@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Decision 129 (R67): the banks of the signed-in user. A name is unique per user, case ignored; a second one with the
+ * Decision 130 (R67): the banks of the signed-in user. A name is unique per user, case ignored; a second one with the
  * same name is 409 with the existing bank. A bank an account or exemption order refers to cannot be deleted (409).
  */
 @Service

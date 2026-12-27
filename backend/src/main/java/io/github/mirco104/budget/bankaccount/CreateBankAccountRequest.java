@@ -15,6 +15,6 @@ public record CreateBankAccountRequest(
         // 27f3: optional, Alltag without it
         AccountRole role,
 
-        // Decision 129: optional, one of the user's banks
+        // Decision 130: optional, one of the user's banks
         Long bankId) {
 }

@@ -371,7 +371,7 @@ export interface BankAccount {
   used: boolean
   /** Concept 3.4: only Alltag counts in income and expenses (P1). */
   role?: AccountRole
-  /** R67, decision 129: the bank of the account, for the exemption order; bank is its name. */
+  /** R67, decision 130: the bank of the account, for the exemption order; bank is its name. */
   bankId?: number | null
   bank?: string | null
 }
@@ -396,7 +396,7 @@ export interface AccountLine {
   lowerLimitMode: LowerLimitMode
   lowerLimit: number | null
   belowLimit: boolean
-  /** R67, decision 129: the bank of the account, for the exemption order; bank is its name. */
+  /** R67, decision 130: the bank of the account, for the exemption order; bank is its name. */
   bankId?: number | null
   bank?: string | null
 }
@@ -457,7 +457,7 @@ export interface BankAccountInput {
   iban?: string | null
   /** 27f3: Alltag without it */
   role?: AccountRole
-  /** Decision 129: optional, one of the user's banks */
+  /** Decision 130: optional, one of the user's banks */
   bankId?: number | null
 }
 
@@ -468,7 +468,7 @@ export interface BankAccountUpdate {
   archived: boolean
   defaultAccount: boolean
   role?: AccountRole
-  /** Decision 129: one of the user's banks; null or missing means none. */
+  /** Decision 130: one of the user's banks; null or missing means none. */
   bankId?: number | null
 }
 

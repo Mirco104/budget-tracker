@@ -20,6 +20,6 @@ public record UpdateBankAccountRequest(
         Boolean defaultAccount,
         // Concept 3.4: optional, unchanged without it
         AccountRole role,
-        // Decision 129: one of the user's banks; null means the account has none
+        // Decision 130: one of the user's banks; null means the account has none
         Long bankId) {
 }

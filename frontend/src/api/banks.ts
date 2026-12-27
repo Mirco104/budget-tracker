@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
 
-/** Decision 129 (R67): a bank of the user; used when an account or an exemption order belongs to it. */
+/** Decision 130 (R67): a bank of the user; used when an account or an exemption order belongs to it. */
 export interface Bank {
   id: number
   name: string

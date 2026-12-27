@@ -29,7 +29,7 @@ public class ExemptionOrder {
     @Column(name = "tax_year", nullable = false)
     private int year;
 
-    // Decision 129: the bank of the order
+    // Decision 130: the bank of the order
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "bank_id", nullable = false)
     private io.github.mirco104.budget.bankaccount.Bank bank;

@@ -46,7 +46,7 @@ public class BankAccount {
     @Column(nullable = false)
     private boolean archived;
 
-    // R67, decision 129: the bank of the account, for the exemption order; null until the user chooses one
+    // R67, decision 130: the bank of the account, for the exemption order; null until the user chooses one
     @jakarta.persistence.ManyToOne(fetch = jakarta.persistence.FetchType.LAZY)
     @jakarta.persistence.JoinColumn(name = "bank_id")
     private Bank bank;

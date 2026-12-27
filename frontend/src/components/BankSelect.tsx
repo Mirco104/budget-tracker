@@ -11,7 +11,7 @@ interface Props {
 }
 
 /**
- * Decision 129 (R67): the bank of an account, chosen from the user's banks. "+ Neue Bank …" adds one in place; a name
+ * Decision 130 (R67): the bank of an account, chosen from the user's banks. "+ Neue Bank …" adds one in place; a name
  * that exists already in another spelling chooses the existing bank.
  */
 export function BankSelect({ value, onChange }: Props) {

@@ -59,7 +59,7 @@ public class TaxService {
             boolean aboveAllowance, boolean accountsWithoutBank) {
     }
 
-    /** Decision 129: bankId is one of the user's banks. */
+    /** Decision 130: bankId is one of the user's banks. */
     public record OrderRequest(@NotNull(message = "Bitte die Bank angeben.") Long bankId,
             @PositiveOrZero(message = "Der Auftrag darf nicht negativ sein.")
             @Digits(integer = 17, fraction = 2, message = "Höchstens 2 Nachkommastellen.") BigDecimal amount,
@@ -82,7 +82,7 @@ public class TaxService {
         List<BankAccount> accounts = accountRepository.findAllOrdered(owner).stream().filter(a -> !a.isArchived()).toList();
         Map<Long, ExemptionOrder> orders = orderRepository.findOfYear(owner, year).stream()
                 .collect(Collectors.toMap(o -> o.getBank().getId(), o -> o));
-        // Decision 129: a row per bank of an account or of an order of the year, by name
+        // Decision 130: a row per bank of an account or of an order of the year, by name
         Map<Long, Bank> rows = new HashMap<>();
         accounts.stream().map(BankAccount::getBank).filter(b -> b != null).forEach(b -> rows.put(b.getId(), b));
         orders.values().forEach(o -> rows.put(o.getBank().getId(), o.getBank()));

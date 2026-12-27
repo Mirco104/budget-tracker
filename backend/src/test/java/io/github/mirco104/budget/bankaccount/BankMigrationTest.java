@@ -10,7 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
- * Decision 129: version 45 turns the free text bank of accounts and exemption orders into one bank per owner and
+ * Decision 130: version 45 turns the free text bank of accounts and exemption orders into one bank per owner and
  * trimmed name, case ignored. Runs the migrations on its own in-memory database.
  */
 class BankMigrationTest {

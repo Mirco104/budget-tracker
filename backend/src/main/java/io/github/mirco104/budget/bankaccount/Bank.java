@@ -11,7 +11,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/** Decision 129 (R67): a bank of a user; accounts and exemption orders refer to it. The name is unique per user. */
+/** Decision 130 (R67): a bank of a user; accounts and exemption orders refer to it. The name is unique per user. */
 @Entity
 @Table(name = "banks")
 public class Bank {

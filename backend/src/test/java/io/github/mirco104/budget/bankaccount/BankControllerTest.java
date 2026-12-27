@@ -21,7 +21,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
-/** Decision 129 (R67): a bank is an entry of its own per user, chosen on the account. */
+/** Decision 130 (R67): a bank is an entry of its own per user, chosen on the account. */
 @SpringBootTest
 @Transactional
 class BankControllerTest {

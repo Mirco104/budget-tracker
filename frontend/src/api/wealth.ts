@@ -672,7 +672,7 @@ export function useProjection(input: ProjectionInput) {
 // R67: allowance and exemption orders per year
 
 export interface TaxBank {
-  /** Decision 129: the bank entry; bank is its name. */
+  /** Decision 130: the bank entry; bank is its name. */
   bankId: number
   bank: string
   order: number | null
