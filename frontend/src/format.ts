@@ -5,8 +5,13 @@ const EMPTY = '–'
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' })
 
 
+/** Intl writes a negative number with a hyphen; the app uses the minus sign everywhere, like formatSigned. */
+function withMinus(text: string): string {
+  return text.replace('-', '−')
+}
+
 export function formatEuro(value: number | null): string {
-  return value === null ? EMPTY : euro.format(value)
+  return value === null ? EMPTY : withMinus(euro.format(value))
 }
 
 
@@ -29,7 +34,7 @@ const wholeNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 })
 
 /** For chart axes: whole numbers without unit ("1.914"). */
 export function formatWholeNumber(value: number): string {
-  return wholeNumber.format(value)
+  return withMinus(wholeNumber.format(value))
 }
 
 
@@ -128,7 +133,7 @@ const euroWhole = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 
 
 /** Section 28, as in the mockup: tiles and charts of the wealth part show whole euros ("12.345 €"). */
 export function formatEuroWhole(value: number | null): string {
-  return value === null ? EMPTY : euroWhole.format(value)
+  return value === null ? EMPTY : withMinus(euroWhole.format(value))
 }
 
 /** "+1.234 €" or "−1.234 €" in whole euros, "0 €" without a sign. */
