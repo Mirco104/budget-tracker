@@ -111,7 +111,7 @@ export function ForecastPage() {
   const items = (data?.items ?? []).filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()))
 
   return (
-    <section>
+    <section className="w-cards">
       <PageHeader title="Prognose">
         <span className="hint">Rechenbeispiel vor Steuern, keine Empfehlung</span>
       </PageHeader>

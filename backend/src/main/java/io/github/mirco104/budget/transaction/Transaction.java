@@ -366,6 +366,11 @@ public class Transaction {
         this.potSource = potSource;
     }
 
+    /** 27f3: the other side of this outflow on the target account, not saved yet. */
+    Transaction inflowOn(BankAccount target) {
+        return new Transaction(owner, amount.negate(), description, date, null, target, true);
+    }
+
     /** 27f3: the other side of a transfer pair, null for a single booking. */
     public Transaction getTransferPeer() {
         return transferPeer;

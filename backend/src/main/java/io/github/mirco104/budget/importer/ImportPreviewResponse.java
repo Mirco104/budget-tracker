@@ -33,6 +33,10 @@ public record ImportPreviewResponse(
         Source withBalance(LocalDate date, BigDecimal amount) {
             return new Source(key, name, accountId, suggestedName, date, amount);
         }
+
+        Source withAccount(Long account) {
+            return new Source(key, name, account, suggestedName, balanceDate, balanceAmount);
+        }
     }
 
     /**

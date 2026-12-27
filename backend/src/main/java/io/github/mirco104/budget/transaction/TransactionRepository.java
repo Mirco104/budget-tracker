@@ -100,6 +100,33 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             """)
     List<Transaction> findTransfersBetween(User owner, LocalDate from, LocalDate to);
 
+    /**
+     * 27f3: the other side of a saved transfer: the amount of the outflow arrives on the target account. The one way to
+     * create a pair, for the booking dialog and for the terms of a saving item "in Depot" (R69).
+     */
+    default Transaction saveInflow(Transaction outflow, io.github.mirco104.budget.bankaccount.BankAccount target) {
+        Transaction inflow = save(outflow.inflowOn(target));
+        outflow.setTransferPeer(inflow);
+        inflow.setTransferPeer(outflow);
+        return inflow;
+    }
+
+    /** 27f3: deletes a booking, and with it the other side of its pair (foreign key: unlinked first). */
+    default void deleteWithPeer(Transaction transaction) {
+        Transaction peer = transaction.getTransferPeer();
+        if (peer != null) {
+            transaction.setTransferPeer(null);
+            peer.setTransferPeer(null);
+            flush();
+            delete(peer);
+        }
+        delete(transaction);
+    }
+
+    /** US34: the other sides the app booked for rows of the import (R69); they go with it. */
+    @Query("select t.transferPeer from Transaction t where t.importBatch = :batch and t.transferPeer.importBatch is null")
+    List<Transaction> findOwnPeersOf(io.github.mirco104.budget.importer.ImportBatch batch);
+
     /** R29: every transaction of the user with a category, for the category suggestion. */
     @EntityGraph(attributePaths = "category")
     List<Transaction> findByOwnerAndTransferFalse(User owner);

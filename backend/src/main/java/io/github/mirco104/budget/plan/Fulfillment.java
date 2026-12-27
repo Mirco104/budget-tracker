@@ -21,9 +21,9 @@ public final class Fulfillment {
     /** Days after the due date until a term counts as missed (P5). */
     static final int MISSED_AFTER_DAYS = 5;
 
-    /** Status of a term (P5). */
+    /** Status of a term (P5). TRANSFERRED is only for a savings plan with a split: the money moved, nothing is bought (SavingsPlanTerm). */
     public enum Status {
-        EXPECTED, FULFILLED, MISSED, SKIPPED
+        EXPECTED, FULFILLED, MISSED, SKIPPED, TRANSFERRED
     }
 
     /**
@@ -82,7 +82,7 @@ public final class Fulfillment {
                 statuses.put(term.key(), Status.SKIPPED);
             } else {
                 open.add(new TermMatcher.Planned(term.itemId(), term.itemKey(), term.date(), term.dueDate(),
-                        term.amount(), term.name(), term.categoryId(), term.toleranceDays(), term.earlyDays()));
+                        term.amount(), term.name(), term.categoryId(), term.toleranceDays(), term.earlyDays(), null));
                 openByKey.put(term.key(), term);
             }
         }

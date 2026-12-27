@@ -52,7 +52,7 @@ function useRefresh() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['terms', 'transactions', 'dashboard', 'reserves'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      ['terms', 'transactions', 'dashboard', 'reserves', 'savings-plans'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
     )
 }
 

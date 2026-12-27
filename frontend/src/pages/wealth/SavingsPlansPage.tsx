@@ -8,6 +8,7 @@ import {
   useSaveSplit,
   useSavingsFlow,
   useSavingsPlans,
+  useUndoSkip,
   type DistributionPart,
   type PlanRun,
   type Pot,
@@ -42,7 +43,7 @@ export function SavingsPlansPage() {
   const due = list.flatMap((plan) => plan.runs.filter((r) => r.state === 'OPEN').map((run) => ({ plan, run })))
 
   return (
-    <section>
+    <section className="w-cards">
       <PageHeader title="Sparpläne">
         <div className="w-head-actions">
           <button type="button" onClick={() => setOnce(true)}>
@@ -75,7 +76,7 @@ export function SavingsPlansPage() {
         </section>
       )}
       {due.map(({ plan, run }) => (
-        <section className="card w-row" key={`${plan.itemKey}-${run.month}`}>
+        <section className="card w-row" key={`${plan.itemKey}-${run.date}`}>
           <span>
             <strong>
               {plan.name} am {formatDate(run.date)} ausgeführt?
@@ -127,7 +128,7 @@ function NewPlanDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
-const STATE_LABELS = { OPEN: 'offen', DONE: 'ausgeführt', SKIPPED: 'ausgesetzt' } as const
+const STATE_LABELS = { OPEN: 'zu bestätigen', DONE: 'ausgeführt', SKIPPED: 'ausgesetzt' } as const
 
 const POT_KINDS = { RESERVE: 'Rücklage', GOAL: 'Sparziel' } as const
 
@@ -144,12 +145,12 @@ function PotsCard({ pots, total }: { pots: Pot[]; total: number }) {
         <a href={ROUTES.planning}>im Plan ändern</a>
       </div>
       {shown.length > 0 && (
-        <div className="w-stackbar" role="img" aria-label="Aufteilung der Spartöpfe">
-          {shown.map((p, i) => (
+        <div className="w-stackbar pots" role="img" aria-label="Aufteilung der Spartöpfe">
+          {shown.map((p) => (
             <span
               key={p.key}
               title={`${p.name} · ${formatEuro(p.monthly)}`}
-              style={{ flex: p.monthly, background: 'var(--save)', opacity: Math.max(0.4, 1 - i * 0.2), color: '#fff' }}
+              style={{ flex: p.monthly }}
             >
               {p.name}
             </span>
@@ -199,6 +200,7 @@ function PotsCard({ pots, total }: { pots: Pot[]; total: number }) {
 
 function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (assetId: number) => string; onSplit: () => void }) {
   const runs = [...plan.runs].reverse().slice(0, 6)
+  const undo = useUndoSkip()
   return (
     <section className="card">
       <div className="w-row">
@@ -220,12 +222,12 @@ function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (ass
         <>
           <div className="w-stackbar" role="img" aria-label={`Aufteilung ${plan.name}`}>
             {plan.split.map((s) => (
-              <span key={s.assetId} style={{ flex: s.amount, background: colorOf(s.assetId), color: '#fff' }} title={s.assetName}>
+              <span key={s.assetId} style={{ flex: s.amount, background: colorOf(s.assetId), color: 'var(--on-primary)' }} title={s.assetName}>
                 {s.assetName}
               </span>
             ))}
             {plan.open > 0 && (
-              <span style={{ flex: plan.open, background: 'var(--surface-3)', color: 'var(--muted)' }}>noch frei</span>
+              <span style={{ flex: plan.open, background: 'var(--surface-3)', color: 'var(--muted)' }}>offen</span>
             )}
           </div>
           <div className="w-scroll">
@@ -254,7 +256,7 @@ function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (ass
                 ))}
                 {plan.open > 0 && (
                   <tr>
-                    <td className="hint">noch frei</td>
+                    <td className="hint">offen</td>
                     <td className="w-hide-phone" />
                     <td className="r num neg">{formatEuro(plan.open)}</td>
                     <td className="r num">{formatPercent(plan.rate > 0 ? (plan.open / plan.rate) * 100 : 0)}</td>
@@ -270,13 +272,25 @@ function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (ass
         {runs.length > 0 && (
           <span className="w-chips" aria-label="Ausführungen">
             {runs.map((run) => (
-              <span key={run.month} className={`w-badge${run.state === 'DONE' ? ' green' : run.state === 'OPEN' ? ' blue' : ''}`}>
+              <span key={run.date} className={`w-badge${run.state === 'DONE' ? ' green' : run.state === 'OPEN' ? ' blue' : ''}`}>
                 {formatMonth(run.month)}: {STATE_LABELS[run.state]}
+                {run.state === 'SKIPPED' && (
+                  <button
+                    type="button"
+                    className="link-button"
+                    aria-label={`Ausgesetzt im ${formatMonth(run.month)} rückgängig machen`}
+                    disabled={undo.isPending}
+                    onClick={() => undo.mutate({ itemKey: plan.itemKey, date: run.date })}
+                  >
+                    Rückgängig
+                  </button>
+                )}
               </span>
             ))}
           </span>
         )}
       </div>
+      <ErrorMessage>{undo.isError && errorText(undo.error, 'Das hat nicht geklappt.')}</ErrorMessage>
     </section>
   )
 }
@@ -375,7 +389,7 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
               ? `${formatEuro(-rest)} zu viel verteilt`
               : rest === 0
                 ? 'Ganz verteilt'
-                : `Noch zu verteilen: ${formatEuro(rest)}`}
+                : `Offen: ${formatEuro(rest)}`}
           </b>
         </div>
         <div className="dialog-actions">
@@ -397,9 +411,8 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
 
 function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; onClose: () => void }) {
   const save = useSaveRun()
-  const [units, setUnits] = useState<Record<number, string>>(() =>
-    Object.fromEntries(run.shares.map((s) => [s.assetId, s.aboutUnits !== null ? formatUnits(s.aboutUnits) : ''])),
-  )
+  // R65: the units come from the statement; the estimate is only the hint next to the field
+  const [units, setUnits] = useState<Record<number, string>>({})
   const [error, setError] = useState<string | null>(null)
 
   async function send(state: 'DONE' | 'SKIPPED') {
@@ -559,7 +572,7 @@ export function OnceDialog({ onClose }: { onClose: () => void }) {
         })}
         {result && (
           <div className={result.open > 0 ? 'w-effect neutral' : 'w-effect save'} role="status">
-            <b>{result.open > 0 ? `Noch zu verteilen: ${formatEuro(result.open)}` : 'Ganz verteilt'}</b>
+            <b>{result.open > 0 ? `Offen: ${formatEuro(result.open)}` : 'Ganz verteilt'}</b>
           </div>
         )}
         <div className="dialog-actions">

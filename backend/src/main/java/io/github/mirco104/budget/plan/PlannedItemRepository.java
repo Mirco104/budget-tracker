@@ -10,9 +10,9 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> {
 
-    // Fetches category and account, the plan and the term list need their names
+    // Fetches category, account and depot, the plan and the term list need them after the session is closed
     @Query("""
-            select i from PlannedItem i left join fetch i.category join fetch i.account
+            select i from PlannedItem i left join fetch i.category join fetch i.account left join fetch i.depotAccount
             where i.owner = :owner order by i.name, i.validFrom
             """)
     List<PlannedItem> findAllOf(User owner);

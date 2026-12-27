@@ -55,6 +55,7 @@ public class SavingsPlanService {
     private final io.github.mirco104.budget.bankaccount.AccountOverviewService accountOverviewService;
     private final io.github.mirco104.budget.reserve.ReserveAccountService reserveAccountService;
     private final io.github.mirco104.budget.goal.SavingGoalService goalService;
+    private final io.github.mirco104.budget.plan.TermService termService;
     private final CurrentUser currentUser;
     private final Clock clock;
 
@@ -65,7 +66,9 @@ public class SavingsPlanService {
             io.github.mirco104.budget.bankaccount.BankAccountRepository accountRepository,
             io.github.mirco104.budget.bankaccount.AccountOverviewService accountOverviewService,
             io.github.mirco104.budget.reserve.ReserveAccountService reserveAccountService,
-            io.github.mirco104.budget.goal.SavingGoalService goalService, CurrentUser currentUser, Clock clock) {
+            io.github.mirco104.budget.goal.SavingGoalService goalService,
+            io.github.mirco104.budget.plan.TermService termService, CurrentUser currentUser, Clock clock) {
+        this.termService = termService;
         this.reserveAccountService = reserveAccountService;
         this.goalService = goalService;
         this.accountRepository = accountRepository;
@@ -196,7 +199,8 @@ public class SavingsPlanService {
                     .max(Comparator.naturalOrder()).orElse(null);
             List<RunResponse> runList = versions.isEmpty() ? List.of()
                     : SavingsPlan.runs(terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions,
-                                    runs.getOrDefault(entry.getKey(), Map.of())).stream()
+                                    runs.getOrDefault(entry.getKey(), Map.of()),
+                                    termService.skippedDates(entry.getKey())).stream()
                             .limit(RUNS_SHOWN)
                             .map(r -> new RunResponse(r.month(), r.date(), r.state(), shares(r.shares(), assets, prices),
                                     r.state() == RunState.OPEN ? shortfall(r.shares(), entry.getValue(), cash) : null))
@@ -320,14 +324,19 @@ public class SavingsPlanService {
         List<Version> versions = versions(splitRepository.findAllOf(owner).stream()
                 .filter(s -> s.getItemKey().equals(itemKey)).toList());
         SavingsPlan.Run run = versions.isEmpty() ? null
-                : SavingsPlan.runs(terms(items, versions.get(0).validFrom().atDay(1), today), versions, Map.of()).stream()
+                : SavingsPlan.runs(terms(items, versions.get(0).validFrom().atDay(1), today), versions, Map.of(),
+                                termService.skippedDates(itemKey)).stream()
                         .filter(r -> r.month().equals(request.month()))
-                        .findFirst().orElse(null);
+                        // Provisional (decision 132): one run for the month, so a skipped term does not end the others
+                        .min(Comparator.comparing(r -> r.state() == RunState.SKIPPED)).orElse(null);
         if (run == null) {
             throw new InvalidFieldException("month", "In diesem Monat ist keine Ausführung fällig.");
         }
         if (runRepository.find(owner, itemKey, request.month().atDay(1)).isPresent()) {
             throw new ConflictException("Dieser Monat ist schon erledigt.");
+        }
+        if (run.state() == RunState.SKIPPED) {
+            throw new ConflictException("Dieser Monat ist ausgesetzt.");
         }
         if (request.state() == RunState.DONE) {
             Map<Long, BigDecimal> units = new HashMap<>();
@@ -348,6 +357,20 @@ public class SavingsPlanService {
             throw new InvalidFieldException("state", "Bitte ausgeführt oder ausgesetzt wählen.");
         }
         runRepository.save(new SavingsPlanRun(owner, itemKey, request.month().atDay(1), request.state()));
+        return list();
+    }
+
+    /** F5: opens a skipped run again, whether it was skipped here or its term under "Erwartet" (P7). */
+    @Transactional
+    public List<PlanResponse> undoSkip(UUID itemKey, LocalDate date) {
+        PlannedItem item = items(itemKey).stream()
+                .filter(v -> v.schedule() != null && v.schedule().isTerm(date)).findFirst()
+                .orElseThrow(() -> new NotFoundException("An diesem Tag ist keine Ausführung."));
+        if (runRepository.find(currentUser.get(), itemKey, date.withDayOfMonth(1))
+                .filter(run -> run.getState() == RunState.DONE).isPresent()) {
+            throw new ConflictException("Die Käufe sind schon eingetragen.");
+        }
+        termService.unskip(item.getId(), date);
         return list();
     }
 
@@ -430,20 +453,21 @@ public class SavingsPlanService {
                 .toList();
     }
 
-    /** The last price; without one the average price of the holding (a hint only). */
     /**
      * Decision 127, R69: the depot a run buys into. The depot of the saving item ("in Depot"), else the plan item's own
-     * account when it is a depot, else the depot of the last trade of the asset, else the first depot of the user.
+     * account when it is a depot, else the depot of the last trade of the asset, else the first depot of the user; an archived
+     * depot is left out.
      */
     private long depotOf(Asset asset, List<PlannedItem> items) {
         PlannedItem item = current(items, LocalDate.now(clock));
-        if (item.getDepotAccount() != null) {
+        if (item.getDepotAccount() != null && !item.getDepotAccount().isArchived()) {
             return item.getDepotAccount().getId();
         }
-        if (item.getAccount() != null && item.getAccount().getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT) {
+        if (item.getAccount() != null && !item.getAccount().isArchived() && item.getAccount().getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT) {
             return item.getAccount().getId();
         }
-        List<SecurityTrade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset);
+        List<SecurityTrade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
+                .filter(trade -> !trade.getDepot().isArchived()).toList();
         if (!trades.isEmpty()) {
             return trades.get(trades.size() - 1).getDepot().getId();
         }

@@ -37,9 +37,9 @@ interface Props {
   onDone: (message: string) => void
   /**
    * P7: a new booking that fulfils this term ("Anderer Betrag oder anderes Datum"), prefilled with its values; the
-   * booking is linked to the term when it is saved.
+   * booking is linked to the term when it is saved. With a depot (R69) it is the transfer there that counts as Sparen.
    */
-  term?: (TermRef & { name: string; amount: number; categoryId: number | null; accountId: number }) | null
+  term?: (TermRef & { name: string; amount: number; categoryId: number | null; accountId: number; depotAccountId?: number | null }) | null
   /** Ticket #238: opens another booking in this dialog, e.g. the counterpart of a transfer. */
   onOpen?: (id: number) => void
 }
@@ -127,8 +127,9 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
 
   // The amount is entered positive; the switch sets the sign (R11).
   const initialAmount = entry?.amount ?? term?.amount
+  const termDepot = !entry && term?.depotAccountId != null ? String(term.depotAccountId) : ''
   const [kind, setKind] = useState<Kind>(
-    entry?.transfer ? 'transfer' : initialAmount !== undefined && initialAmount > 0 ? 'income' : 'expense',
+    entry?.transfer || termDepot !== '' ? 'transfer' : initialAmount !== undefined && initialAmount > 0 ? 'income' : 'expense',
   )
   const [amount, setAmount] = useState(initialAmount !== undefined ? toAmountText(initialAmount) : '')
   const [description, setDescription] = useState(entry?.description ?? term?.name ?? '')
@@ -139,11 +140,15 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   // R48: the pots of a transfer ('' none); R49: the tick, null until the user sets it (then the accounts decide)
   const [potFrom, setPotFrom] = useState(entry?.potFrom ?? '')
   // Decision E43: "Geplante Sparrate", "<item id>|<term date>" or NONE_TERM; null until the user chooses
-  const [chosenSavingTerm, setSavingTerm] = useState<string | null>(null)
+  const [chosenSavingTerm, setSavingTerm] = useState<string | null>(
+    term && termDepot !== '' ? `${term.itemId}|${term.date}` : null,
+  )
   // Decision E42: an expense paid from a saving goal; the goal pays silently what it has
   const [goalId, setGoalId] = useState(entry?.savingGoalId != null ? String(entry.savingGoalId) : '')
   const [potTo, setPotTo] = useState(entry?.potTo ?? '')
-  const [chosenSaving, setSaving] = useState<boolean | null>(entry?.transfer ? entry.savingAmount != null : null)
+  const [chosenSaving, setSaving] = useState<boolean | null>(
+    entry?.transfer ? entry.savingAmount != null : termDepot !== '' ? true : null,
+  )
   // E31: Sparen or Entsparen, null until the user chooses (then the accounts decide)
   const [chosenWithdrawal, setWithdrawal] = useState<boolean | null>(
     entry?.savingAmount != null ? entry.savingAmount < 0 : null,
@@ -156,7 +161,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   // dialog, the term the entry fulfils, else the app recognises it on saving, P5)
   const [chosenPlanned, setPlanned] = useState<string | null>(term && !entry ? `${term.itemId}|${term.date}` : null)
   // 27f3: the target account of a new transfer; '' = not in the app (only one booking)
-  const [targetAccountId, setTargetAccountId] = useState('')
+  const [targetAccountId, setTargetAccountId] = useState(termDepot)
   const [errors, setErrors] = useState<Errors>({})
   const form = useErrorInView(errors)
   const [generalError, setGeneralError] = useState<string | null>(null)
@@ -300,14 +305,14 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const savingTerms = allTerms.filter(
     (t) =>
       t.group === 'SAVING' &&
-      (t.status === 'EXPECTED' || t.status === 'MISSED' || (t.transactionId != null && ownIds.includes(t.transactionId))),
+      (t.open || (t.transactionId != null && ownIds.includes(t.transactionId))),
   )
   const linkedSaving = savingTerms.find((t) => t.transactionId != null && ownIds.includes(t.transactionId))
   const plannedTerms = allTerms.filter(
     (t) =>
       t.amount < 0 &&
       t.group !== 'SAVING' &&
-      ((t.status === 'EXPECTED' || t.status === 'MISSED') || (entry != null && t.transactionId === entry.id)),
+      (t.open || (entry != null && t.transactionId === entry.id)),
   )
   const fulfilled = entry ? plannedTerms.find((t) => t.transactionId === entry.id) : undefined
   // R53 (E37): a new expense preselects the term the backend finds for its values (P5); debounced as text, so an object
@@ -449,14 +454,16 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   return (
     <Dialog title={title} onClose={onClose}>
       <form ref={form} className="booking-form" noValidate onSubmit={handleSubmit}>
-        {/* R47: three kinds in every stage; a booking for a term is never a transfer */}
-        <Segmented
-          label="Art"
-          options={term ? KINDS.filter((k) => k.value !== 'transfer') : KINDS}
-          value={kind}
-          onChange={chooseKind}
-          className="booking-kind"
-        />
+        {/* R47: three kinds in every stage; a booking for a term is never a transfer, except into the depot of its item */}
+        {termDepot === '' && (
+          <Segmented
+            label="Art"
+            options={term ? KINDS.filter((k) => k.value !== 'transfer') : KINDS}
+            value={kind}
+            onChange={chooseKind}
+            className="booking-kind"
+          />
+        )}
 
         <div className={errors.amount ? 'amount-field invalid' : 'amount-field'}>
           <span className={shownKind === 'income' ? 'amount-sign positive' : 'amount-sign'} aria-hidden="true">

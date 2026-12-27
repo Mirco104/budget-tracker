@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.wealth;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -203,5 +204,118 @@ class SavingsPlanControllerTest {
                 .andExpect(jsonPath("$.potList[0].kind").value("GOAL"))
                 .andExpect(jsonPath("$.potList[0].monthly").value(60.00))
                 .andExpect(jsonPath("$.potList[0].goal").value(3000.00));
+    }
+
+    private void splitFrom(YearMonth from, String key) throws Exception {
+        mockMvc.perform(put("/api/savings-plans/{key}/split", key).contentType(MediaType.APPLICATION_JSON)
+                        .content(split(from, "[{\"assetId\": %d, \"amount\": 200}]".formatted(etf))))
+                .andExpect(status().isOk());
+    }
+
+    private void run(YearMonth of, String key, String state) throws Exception {
+        mockMvc.perform(post("/api/savings-plans/{key}/runs", key).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"month\": \"%s\", \"state\": \"%s\", \"buys\": [{\"assetId\": %d, \"units\": 2}]}"
+                                .formatted(of, state, etf)))
+                .andExpect(status().isOk());
+    }
+
+    private String terms(YearMonth of) throws Exception {
+        return body(get("/api/terms").param("from", of.atDay(1).toString()).param("to", of.atEndOfMonth().toString()));
+    }
+
+    private String term(YearMonth of) throws Exception {
+        String json = terms(of);
+        return JsonPath.read(json, "$[0].status") + " " + JsonPath.read(json, "$[0].open") + " " + JsonPath.read(json, "$[0].run");
+    }
+
+    private void pay(YearMonth of) throws Exception {
+        long item = id(terms(of), "$[0].itemId");
+        mockMvc.perform(post("/api/terms/paid").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"itemId\": %d, \"date\": \"%s\"}".formatted(item, of.atDay(1))))
+                .andExpect(status().isCreated());
+    }
+
+    /** The open terms on the start page, what was saved, and the expected balance of the Girokonto (P12). */
+    private void expectSums(int count, double open, double saved, double expectedBalance) throws Exception {
+        mockMvc.perform(get("/api/dashboard").param("month", month.toString()))
+                .andExpect(jsonPath("$.expected.count").value(count))
+                .andExpect(jsonPath("$.expected.total").value(open))
+                .andExpect(jsonPath("$.saving.actual").value(saved));
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(jsonPath("$[?(@.kind == 'LOWER_LIMIT')].expected").value(expectedBalance));
+    }
+
+    @Test
+    void aTermIsDoneByThePurchaseAndItsMoneyCountsOnce() throws Exception {
+        splitFrom(month, itemKey);
+        // Before the first split the transfer fulfils the term as before
+        pay(month.minusMonths(1));
+        assertThat(term(month.minusMonths(1))).isEqualTo("FULFILLED false null");
+
+        // 250 € left in the month before, 250 € still to leave
+        assertThat(term(month)).endsWith(" true OPEN");
+        expectSums(1, -250.00, 0.00, -500.00);
+
+        // Bought from the depot cash before the transfer is booked: done, the 250 € still leave the account
+        run(month, itemKey, "DONE");
+        assertThat(term(month)).isEqualTo("FULFILLED true DONE");
+        expectSums(1, -250.00, 0.00, -500.00);
+
+        pay(month);
+        assertThat(term(month)).isEqualTo("FULFILLED false DONE");
+        expectSums(0, 0.00, 250.00, -500.00);
+    }
+
+    @Test
+    void transferredMoneyIsInTheDepotUntilTheRunIsAnswered() throws Exception {
+        splitFrom(month, itemKey);
+        pay(month);
+        assertThat(term(month)).isEqualTo("TRANSFERRED false OPEN");
+        expectSums(0, 0.00, 250.00, -250.00);
+
+        run(month, itemKey, "SKIPPED");
+        assertThat(term(month)).isEqualTo("TRANSFERRED false SKIPPED");
+        expectSums(0, 0.00, 250.00, -250.00);
+    }
+
+    @Test
+    void aSkippedRunDropsTheTermFromTheOpenSums() throws Exception {
+        splitFrom(month, itemKey);
+        run(month, itemKey, "SKIPPED");
+
+        assertThat(term(month)).isEqualTo("SKIPPED false SKIPPED");
+        mockMvc.perform(get("/api/dashboard").param("month", month.toString()))
+                .andExpect(jsonPath("$.expected.count").value(0));
+        mockMvc.perform(get("/api/notifications")).andExpect(jsonPath("$[?(@.kind == 'LOWER_LIMIT')]").isEmpty());
+    }
+
+    @Test
+    void anAutomaticTransferIsEnteredAfterThePurchaseButNotForASkippedRun() throws Exception {
+        YearMonth last = month.minusMonths(1);
+        String key = JsonPath.read(savingItem("Sparplan Auto", 200, ", \"entryMode\": \"AUTO\""), "$.itemKey");
+        splitFrom(last, key);
+        run(last, key, "DONE");
+        run(month, key, "SKIPPED");
+
+        assertThat(JsonPath.<java.util.List<Object>>read(terms(last), "$[?(@.name == 'Sparplan Auto')].transactionId"))
+                .doesNotContainNull().hasSize(1);
+        assertThat(JsonPath.<java.util.List<Object>>read(terms(month), "$[?(@.name == 'Sparplan Auto')].transactionId"))
+                .containsOnlyNulls().hasSize(1);
+    }
+
+    /** Runs are kept per month: one answer counts for every term of a weekly item in it, the money per term. */
+    @Test
+    void severalTermsOfAMonthShareItsRun() throws Exception {
+        YearMonth last = month.minusMonths(1);
+        String key = JsonPath.read(body(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"name\": \"Sparplan Woche\", \"amount\": 200, \"saving\": true, \"rhythmUnit\": \"WEEK\", \"rhythmCount\": 1, \"anchorDate\": \"%s\", \"validFrom\": \"%s\"}"
+                        .formatted(last.atDay(1), last))), "$.itemKey");
+        splitFrom(last, key);
+        run(last, key, "DONE");
+
+        String json = terms(last);
+        assertThat(JsonPath.<java.util.List<String>>read(json, "$[?(@.name == 'Sparplan Woche')].status"))
+                .hasSizeGreaterThanOrEqualTo(4).containsOnly("FULFILLED");
+        assertThat(JsonPath.<java.util.List<Boolean>>read(json, "$[?(@.name == 'Sparplan Woche')].open")).containsOnly(true);
     }
 }

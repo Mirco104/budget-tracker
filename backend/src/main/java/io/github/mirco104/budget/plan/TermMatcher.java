@@ -28,28 +28,29 @@ public final class TermMatcher {
 
     /**
      * A new booking: index in the caller's list, the text of R29 and its suggested category (null without one); saving
-     * when it is suggested as the kind Sparen (decision 67).
+     * when it is suggested as the kind Sparen (decision 67), transfer when it moves money between own accounts (R27) and
+     * so fulfils only a saving item (decision E43); peerAccountId: the own account on its other side, null when unknown.
      */
     public record Booking(int index, LocalDate date, BigDecimal amount, String text, Long suggestedCategoryId,
-            boolean saving) {
+            boolean saving, boolean transfer, Long peerAccountId) {
 
         public Booking(int index, LocalDate date, BigDecimal amount, String text, Long suggestedCategoryId) {
-            this(index, date, amount, text, suggestedCategoryId, false);
+            this(index, date, amount, text, suggestedCategoryId, false, false, null);
         }
     }
 
     /**
      * An open term with the values of its item version: date is the planned date (the key of the term), dueDate the
      * date after the working-day shift, toleranceDays from {@link TermSchedule#toleranceDays}, earlyDays (how far
-     * before the due date) from {@link TermSchedule#earlyDays}.
+     * before the due date) from {@link TermSchedule#earlyDays}, targetAccountId the depot its transfer goes to (R69).
      */
     public record Planned(
             long itemId, UUID itemKey, LocalDate date, LocalDate dueDate, BigDecimal amount, String description,
-            Long categoryId, int toleranceDays, int earlyDays) {
+            Long categoryId, int toleranceDays, int earlyDays, Long targetAccountId) {
 
         public Planned(long itemId, UUID itemKey, LocalDate date, LocalDate dueDate, BigDecimal amount,
                 String description, Long categoryId, int toleranceDays) {
-            this(itemId, itemKey, date, dueDate, amount, description, categoryId, toleranceDays, toleranceDays);
+            this(itemId, itemKey, date, dueDate, amount, description, categoryId, toleranceDays, toleranceDays, null);
         }
     }
 
@@ -91,7 +92,13 @@ public final class TermMatcher {
     }
 
     private static boolean matches(Booking booking, Set<String> words, Planned occurrence, boolean amountAlone) {
-        if (booking.amount().signum() != occurrence.amount().signum() || !inDays(booking, occurrence)) {
+        if (booking.amount().signum() != occurrence.amount().signum() || !inDays(booking, occurrence)
+                || (booking.transfer() && occurrence.categoryId() != null)) {
+            return false;
+        }
+        // R69: a transfer to another own account is not the one into the depot of the item
+        if (booking.peerAccountId() != null && occurrence.targetAccountId() != null
+                && !booking.peerAccountId().equals(occurrence.targetAccountId())) {
             return false;
         }
         BigDecimal difference = booking.amount().subtract(occurrence.amount()).abs();

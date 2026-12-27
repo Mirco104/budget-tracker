@@ -11,11 +11,15 @@ import {
   type MissingAuto,
 } from '../../api/imports'
 import type { BankAccount, Category } from '../../api/types'
+import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Stepper } from '../../components/ui/Stepper'
 import { formatDate, formatEuro, parseAmountInput } from '../../format'
 import { AccountStep } from './AccountStep'
 import {
+  accountIds,
   bookings,
+  carriedChoices,
+  countsTwice,
   importable,
   initialAccounts,
   initialBalances,
@@ -47,6 +51,7 @@ export function ImportWizard({
   accounts,
   categories,
   inSetup,
+  onAccounts,
   onDone,
   onCancel,
 }: {
@@ -55,6 +60,8 @@ export function ImportWizard({
   categories: Category[]
   /** US40: during the setup stage 1 leaves out the series cards and leads back to the setup (decision 106). */
   inSetup: boolean
+  /** Calculates the preview again for the chosen accounts; transfers, duplicates and terms depend on them. */
+  onAccounts: (accounts: Record<string, number | null>) => Promise<ImportPreview>
   onDone: (message: string, batch: ImportBatch | null, missing: MissingAuto[]) => void
   onCancel: () => void
 }) {
@@ -74,6 +81,13 @@ export function ImportWizard({
   // Decision 110: in stage 2 the rows show only on request
   const [showRows, setShowRows] = useState(false)
   const [sourceAccounts, setSourceAccounts] = useState(() => initialAccounts(preview, activeAccounts))
+  // The accounts the shown preview was calculated for
+  const [calculated, setCalculated] = useState(() =>
+    Object.fromEntries(preview.sources.map((source) => [source.key, source.accountId])),
+  )
+  const [calculating, setCalculating] = useState(false)
+  // Named as recognized only the account the app knew itself, not one chosen before the preview was calculated again
+  const [recognized] = useState(calculated)
   // R31: the series the user saves by their lines, with their category or SAVING; and the ones he declined
   const [plannedSeries, setPlannedSeries] = useState<Record<string, string>>({})
   const [declinedSeries, setDeclinedSeries] = useState<string[]>([])
@@ -140,7 +154,7 @@ export function ImportWizard({
           const choice = updated[fingerprint]
           const value = replacesValue(entry)
           const known = value === SAVING || categories.some((c) => String(c.id) === value)
-          const own = known && (withCategories || value === SAVING) && !entry.transfer ? value : ''
+          const own = known && (value === SAVING || (withCategories && !entry.transfer)) ? value : ''
           // Decision 110: in stage 2 only regular rows are taken over, so the tick also switches the row
           const selected = stage === 2 && entry.status === 'NEW' ? { selected: ticked } : {}
           updated[fingerprint] = ticked
@@ -275,6 +289,7 @@ export function ImportWizard({
   }
 
   const taken = rest === 'finished' ? finished : selected
+  const doubled = taken.filter((entry) => countsTwice(entry, choiceOf(entry)))
   const balanceSources = preview.sources.flatMap((source) => {
     const balance = balanceOf(source)
     return balance ? [{ key: source.key, ...balance }] : []
@@ -326,8 +341,34 @@ export function ImportWizard({
     window.scrollTo?.({ top: 0 })
   }
 
+  // The accounts are chosen: a preview calculated for others is calculated again first
+  async function leaveAccounts() {
+    const chosen = accountIds(sourceAccounts)
+    if (Object.entries(chosen).some(([key, id]) => calculated[key] !== id)) {
+      setError(null)
+      setCalculating(true)
+      try {
+        const next = await onAccounts(chosen)
+        setChoices((current) =>
+          carriedChoices(initialChoices(preview, stage, categories), current, initialChoices(next, stage, categories)),
+        )
+        setCalculated(chosen)
+      } catch (e) {
+        setError(errorText(e, 'Die Datei konnte nicht gelesen werden.'))
+        return
+      } finally {
+        setCalculating(false)
+      }
+    }
+    go(steps[index + 1].value)
+  }
+
   // Decision 111: Weiter from Regelmäßige Buchungen only once every new series is decided; else mark the open ones
   function goOn() {
+    if (step === 'account') {
+      void leaveAccounts()
+      return
+    }
     if (step === 'recurring' && undecided > 0) {
       setMarkOpen(true)
       window.setTimeout(() => document.querySelector('.import-series.needs')?.scrollIntoView?.({ block: 'center' }), 0)
@@ -349,6 +390,7 @@ export function ImportWizard({
           preview={preview}
           accounts={activeAccounts}
           stage={stage}
+          recognized={recognized}
           sourceAccounts={sourceAccounts}
           onSourceAccount={(key, value) => setSourceAccounts((current) => ({ ...current, [key]: value }))}
           balances={balances}
@@ -501,6 +543,14 @@ export function ImportWizard({
                 </span>
               </li>
             )}
+            {doubled.length > 0 && (
+              <li>
+                <strong className="warning">
+                  {doubled.length === 1 ? '1 Buchung zählt' : `${doubled.length} Buchungen zählen`} doppelt
+                </strong>
+                <span className="hint">Der automatische Eintrag bleibt.</span>
+              </li>
+            )}
             {savedSeries.length > 0 && (
               <li>
                 <strong>
@@ -563,13 +613,8 @@ export function ImportWizard({
         </section>
       )}
 
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-
       <div className="import-footer">
+        <ErrorMessage>{error}</ErrorMessage>
         <span
           className={
             (step === 'recurring' && undecided > 0) || (step === 'account' && invalidBalance)
@@ -602,7 +647,7 @@ export function ImportWizard({
               {commitLabel}
             </button>
           ) : (
-            <button type="button" className="primary" disabled={step === 'account' && invalidBalance} onClick={goOn}>
+            <button type="button" className="primary" disabled={(step === 'account' && invalidBalance) || calculating} onClick={goOn}>
               {steps[index + 1].value === 'summary' ? 'Weiter zur Zusammenfassung' : 'Weiter'}
             </button>
           )}

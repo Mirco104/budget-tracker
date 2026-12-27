@@ -186,6 +186,23 @@ class ImportMatcherTest {
         assertThat(duplicates).containsExactlyEntriesOf(Map.of(0, 20L));
     }
 
+    @Test
+    void withoutTheIbanOfTheOtherSideARecognizedTransferGoesFirst() {
+        List<Row> rows = List.of(
+                new Row(0, "A", GIRO, date(4), "-250", null),
+                new Row(1, "A", GIRO, date(5), "-250", "DE02120300000000202051"));
+        List<ImportMatcher.Side> sides = List.of(
+                new ImportMatcher.Side(new Existing(20, GIRO, date(4), "-250", false), 99, false));
+
+        // The IBAN of the other account is not stored, so an unknown one may be it; the transfer beats the closer row
+        assertThat(ImportMatcher.possibleDuplicates(rows, List.of(), sides, List.of(), java.util.Set.of(1), java.util.Set.of()))
+                .containsExactlyEntriesOf(Map.of(1, 20L));
+        // The IBAN of a third own account is no transfer to that side
+        assertThat(ImportMatcher.possibleDuplicates(rows.subList(1, 2), List.of(), sides,
+                List.of(new ImportMatcher.OwnAccount(5, "DE02120300000000202051")), java.util.Set.of(1), java.util.Set.of()))
+                .isEmpty();
+    }
+
     private static LocalDate date(int day) {
         return LocalDate.of(2026, 11, day);
     }

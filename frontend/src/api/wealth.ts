@@ -643,6 +643,9 @@ export function useSaveSplit() {
     onSuccess: (plans) => {
       queryClient.setQueryData(['savings-plans'], plans)
       void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
+      // Decision 132: the split and the run decide the status of the terms
+      void queryClient.invalidateQueries({ queryKey: ['terms'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }
@@ -658,8 +661,25 @@ export function useSaveRun() {
     onSuccess: (plans) => {
       queryClient.setQueryData(['savings-plans'], plans)
       void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
+      // Decision 132: the split and the run decide the status of the terms
+      void queryClient.invalidateQueries({ queryKey: ['terms'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       void queryClient.invalidateQueries({ queryKey: ['wealth'] })
       void queryClient.invalidateQueries({ queryKey: ['assets'] })
+    },
+  })
+}
+
+/** F5: opens a skipped run again, by the date of its term; it does not matter where it was skipped. */
+export function useUndoSkip() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { itemKey: string; date: string }) =>
+      request<SavingsPlan[]>(`/savings-plans/${input.itemKey}/runs/${input.date}`, { method: 'DELETE' }),
+    onSuccess: (plans) => {
+      queryClient.setQueryData(['savings-plans'], plans)
+      void queryClient.invalidateQueries({ queryKey: ['terms'] })
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     },
   })
 }

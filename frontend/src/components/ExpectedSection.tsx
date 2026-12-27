@@ -3,8 +3,11 @@ import { errorText } from '../api/client'
 import { usePayTerm, useSkipTerm, useTerms, useUnpayTerm, useUnskipTerm } from '../api/terms'
 import type { Category, Term } from '../api/types'
 import { formatDate, formatEuro, formatSigned } from '../format'
+import { ROUTES } from '../router'
 import { BookingDialog } from './BookingDialog'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
+import { Icon } from './ui/Icon'
 import { Toast } from './ui/Toast'
 
 /** "03.11." */
@@ -21,10 +24,20 @@ interface Props {
   focus?: boolean
 }
 
+/** Decision 132: transferred for a savings plan, but not bought; in the depot only if the app knows one. */
+function transferredText(term: Term): string {
+  return term.run === 'SKIPPED'
+    ? 'umgebucht, Kauf ausgesetzt'
+    : term.inDepot
+      ? 'im Depot'
+      : 'umgebucht, noch nicht gekauft'
+}
+
 /**
  * Concept 4.2: what is still expected this month. Shown are terms that have no booking yet, ticked-off ones and
  * skipped ones; terms that a booking already fulfils are in the list above. An automatic item says when it is
- * entered (P6); the others have a circle to tick off (P7), a tick to undo, and a tap opens the choices.
+ * entered (P6); the others have a circle to tick off (P7), a tick to undo, and a tap opens the choices. The green
+ * tick is done; money that is transferred for a savings plan but not bought with yet has its own sign (decision 132).
  */
 export function ExpectedSection({ from, to, categories, focus = false }: Props) {
   const terms = useTerms(from, to)
@@ -49,8 +62,8 @@ export function ExpectedSection({ from, to, categories, focus = false }: Props) 
   }
   const shown = terms.data.filter(
     (term) =>
-      term.status === 'EXPECTED' ||
-      term.status === 'MISSED' ||
+      term.open ||
+      term.status === 'TRANSFERRED' ||
       term.status === 'SKIPPED' ||
       (term.status === 'FULFILLED' && term.linked && term.entryMode !== 'AUTO'),
   )
@@ -83,79 +96,99 @@ export function ExpectedSection({ from, to, categories, focus = false }: Props) 
       {shown.length === 0 && <p className="hint">Nichts mehr offen in diesem Monat.</p>}
       <ul className="expected-list">
         {shown.map((term) => {
-          const paid = term.status === 'FULFILLED'
+          const paid = !term.open
           const auto = term.entryMode === 'AUTO'
           return (
             <li key={`${term.itemKey}-${term.date}`} className={`expected-row ${term.status.toLowerCase()}`}>
-              {!auto && term.status !== 'SKIPPED' && (
+              {!auto && term.status !== 'SKIPPED' && (term.open || term.linked) && (
                 <button
                   type="button"
-                  className={paid ? 'tick done' : 'tick'}
+                  className={term.status === 'TRANSFERRED' ? 'tick transferred' : paid ? 'tick done' : 'tick'}
                   aria-label={paid ? `Abhaken von ${term.name} rückgängig machen` : `${term.name} abhaken`}
                   aria-pressed={paid}
                   onClick={() => void (paid ? unpayTerm(term) : payTerm(term))}
                 >
-                  {paid ? '✓' : ''}
+                  {term.status === 'TRANSFERRED' ? <Icon name="transfer" size={14} /> : paid ? '✓' : ''}
                 </button>
               )}
-              <button type="button" className="expected-main" onClick={() => setChosen(term)}>
+              <button type="button" className="expected-main" onClick={() => {
+                  setError(null)
+                  setChosen(term)
+                }}>
                 <span className="tx-description">{term.name}</span>
                 <span className="tx-meta">
                   {term.status === 'SKIPPED'
                     ? 'fällt diesen Monat weg'
-                    : paid
-                      ? 'bezahlt'
-                      : auto
-                        ? `wird am ${formatDate(term.dueDate)} eingetragen`
-                        : term.status === 'MISSED'
-                          ? `Überfällig seit ${formatDayMonth(term.dueDate)}`
-                          : `fällig am ${formatDate(term.dueDate)}`}
+                    : term.status === 'TRANSFERRED'
+                      ? transferredText(term)
+                      : term.status === 'FULFILLED'
+                        ? term.open
+                          ? 'ausgeführt, Umbuchung fehlt noch'
+                          : term.run === 'DONE'
+                            ? 'ausgeführt'
+                            : 'bezahlt'
+                        : auto
+                          ? `wird am ${formatDate(term.dueDate)} eingetragen`
+                          : term.status === 'MISSED'
+                            ? `Überfällig seit ${formatDayMonth(term.dueDate)}`
+                            : `fällig am ${formatDate(term.dueDate)}`}
                 </span>
               </button>
-              <span className={term.amount > 0 ? 'tx-amount positive' : 'tx-amount'}>{formatSigned(term.amount)}</span>
+              <span className={term.amount > 0 ? 'tx-amount positive' : 'tx-amount'}>
+                {formatSigned(term.bookedAmount ?? term.amount)}
+              </span>
             </li>
           )
         })}
       </ul>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      {!chosen && <ErrorMessage>{error}</ErrorMessage>}
 
       {chosen && (
         <Dialog title={chosen.name} onClose={() => setChosen(null)}>
           <p className="hint">
-            {formatEuro(Math.abs(chosen.amount))} · fällig am {formatDate(chosen.dueDate)}
+            {formatEuro(Math.abs(chosen.bookedAmount ?? chosen.amount))} · fällig am {formatDate(chosen.dueDate)}
           </p>
+          <ErrorMessage>{error}</ErrorMessage>
           <div className="term-choices">
-            {chosen.status === 'FULFILLED' ? (
-              <button type="button" onClick={() => void unpayTerm(chosen)}>
-                Rückgängig: nicht bezahlt
-              </button>
+            {chosen.linked ? (
+              chosen.entryMode !== 'AUTO' && (
+                <button type="button" onClick={() => void unpayTerm(chosen)}>
+                  Rückgängig: nicht bezahlt
+                </button>
+              )
             ) : chosen.status === 'SKIPPED' ? (
               <button type="button" onClick={() => void act(() => unskip.mutateAsync(ref_(chosen)), 'Wieder erwartet.')}>
                 Rückgängig: wieder erwarten
               </button>
             ) : (
-              <>
-                <button type="button" onClick={() => void payTerm(chosen)}>
-                  Ist bezahlt: als Buchung eintragen
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    setOther(chosen)
-                    setChosen(null)
-                  }}
-                >
-                  Anderer Betrag oder anderes Datum
-                </button>
-                <button type="button" className="secondary" onClick={() => void skipTerm(chosen)}>
-                  Diesen Monat fällt es weg
-                </button>
-              </>
+              chosen.open && (
+                <>
+                  <button type="button" onClick={() => void payTerm(chosen)}>
+                    Ist bezahlt: als Buchung eintragen
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setOther(chosen)
+                      setChosen(null)
+                    }}
+                  >
+                    Anderer Betrag oder anderes Datum
+                  </button>
+                  {/* After the purchase the transfer is only missing, it cannot fall away */}
+                  {chosen.run !== 'DONE' && (
+                    <button type="button" className="secondary" onClick={() => void skipTerm(chosen)}>
+                      Diesen Monat fällt es weg
+                    </button>
+                  )}
+                </>
+              )
+            )}
+            {chosen.run !== null && (
+              <a className="w-btn" style={{ justifyContent: 'center', textAlign: 'center' }} href={ROUTES.savingsPlans}>
+                Zu den Sparplänen
+              </a>
             )}
           </div>
         </Dialog>
@@ -172,6 +205,7 @@ export function ExpectedSection({ from, to, categories, focus = false }: Props) 
             amount: other.amount,
             categoryId: other.categoryId,
             accountId: other.accountId,
+            depotAccountId: other.depotAccountId,
           }}
           onClose={() => setOther(null)}
           onDone={(text) => {

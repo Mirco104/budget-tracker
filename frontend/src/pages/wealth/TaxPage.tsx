@@ -35,7 +35,7 @@ export function TaxPage() {
   const data = tax.data
 
   return (
-    <section>
+    <section className="w-cards">
       <PageHeader title={`Steuern ${year}`}>
         <div className="w-head-actions">
           {data && (

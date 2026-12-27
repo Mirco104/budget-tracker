@@ -8,7 +8,6 @@ import io.github.mirco104.budget.closing.MonthClosing;
 import io.github.mirco104.budget.closing.MonthClosingService;
 import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.dashboard.DashboardService;
-import io.github.mirco104.budget.plan.Fulfillment;
 import io.github.mirco104.budget.plan.PlanCalculator;
 import io.github.mirco104.budget.plan.PlanService;
 import io.github.mirco104.budget.plan.PlanSuggestionService;
@@ -192,13 +191,13 @@ public class NotificationService {
                 month.toString(), leftover, null, null, null, null, null, null, null, null, null), month.toString()));
     }
 
-    // P12: the balance today plus the terms of the month on the account that are still expected or missed; after
-    // "Erledigt" it comes back in the next month
+    // P12: the balance today plus the terms of the month on the account whose money is not booked yet (decision 132);
+    // after "Erledigt" it comes back in the next month
     private List<Entry> lowerLimits(YearMonth current) {
         LocalDate today = LocalDate.now(clock);
         Map<Long, List<BigDecimal>> open = new HashMap<>();
         termService.terms(current.atDay(1), current.atEndOfMonth()).stream()
-                .filter(e -> e.status() == Fulfillment.Status.EXPECTED || e.status() == Fulfillment.Status.MISSED)
+                .filter(TermService.Evaluated::open)
                 .forEach(e -> open.computeIfAbsent(e.item().getAccount().getId(), id -> new ArrayList<>())
                         .add(e.item().getAmount()));
         List<Entry> result = new ArrayList<>();
@@ -218,7 +217,7 @@ public class NotificationService {
         return result;
     }
 
-    // P13: the last two fulfilled terms of an item valid now have the same amount, other than the item's
+    // P13: the last two booked terms of an item valid now have the same amount, other than the item's
     private List<Entry> priceChanges(YearMonth current) {
         List<PlannedItem> valid = planService.findAll().stream()
                 .filter(item -> item.getRhythmUnit() != null && PlanCalculator.validIn(item.data(), current))
@@ -228,7 +227,7 @@ public class NotificationService {
         }
         Map<UUID, List<Long>> fulfilledBy = new LinkedHashMap<>();
         termService.terms(current.minusMonths(PRICE_MONTHS).atDay(1), LocalDate.now(clock)).stream()
-                .filter(e -> e.status() == Fulfillment.Status.FULFILLED && e.transactionId() != null)
+                .filter(e -> e.transactionId() != null)
                 .forEach(e -> fulfilledBy.computeIfAbsent(e.item().getItemKey(), key -> new ArrayList<>())
                         .add(e.transactionId()));
         Map<Long, BigDecimal> amounts = new HashMap<>();

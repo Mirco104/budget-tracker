@@ -808,6 +808,85 @@ describe('ImportPage', () => {
     })
   })
 
+  // Review 27.12.2026: with the choices the page makes itself, a transfer into the depot takes the place of its entry
+  describe('a transfer that fulfils a saving item', () => {
+    const transfer = entry({
+      line: 2, fingerprint: 'a'.repeat(64), description: 'Broker', amount: -250, transfer: true, transferCertain: true,
+      saving: true, replaces: { recurringId: 6, date: '2026-12-20', description: 'Sparplan Welt', amount: 250, categoryId: null, autoEntryId: 90 },
+    })
+
+    it('replaces the automatic entry without any choice of the user', async () => {
+      const fetchMock = renderPage(() => json({ ...preview, entries: [transfer] }))
+      await upload({ step: 'recurring' })
+      expect(screen.getByRole('region', { name: 'Schon in deiner Planung' })).toHaveTextContent('1 von 1 wird abgehakt')
+      next()
+      expect(row('Broker')[0]).toHaveTextContent('Ersetzt den automatischen Eintrag „Sparplan Welt“ vom 20.12.2026')
+      commitAll('1 Buchung übernehmen')
+
+      await screen.findByRole('status')
+      expect(body(fetchMock).rows).toEqual([
+        expect.objectContaining({ saving: true, transfer: false, replaces: { recurringId: 6, date: '2026-12-20' } }),
+      ])
+    })
+
+    it('says that the money counts twice when the user unticks it', async () => {
+      const fetchMock = renderPage(() => json({ ...preview, entries: [transfer] }))
+      await upload({ step: 'recurring' })
+      const plan = screen.getByRole('region', { name: 'Schon in deiner Planung' })
+      fireEvent.click(within(plan).getByRole('button', { name: /Schon in deiner Planung/ }))
+      expect(plan).not.toHaveTextContent('Zählt doppelt')
+      fireEvent.click(within(plan).getByRole('checkbox', { name: '„Sparplan Welt“ abhaken' }))
+      expect(plan).toHaveTextContent('Zählt doppelt: Der automatische Eintrag bleibt.')
+      next()
+      expect(row('Broker')[0]).toHaveTextContent('Zählt doppelt: Der automatische Eintrag „Sparplan Welt“ vom 20.12.2026 bleibt.')
+      fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Zusammenfassung' }))
+      expect(screen.getByText('1 Buchung zählt doppelt')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /Buchung übernehmen$/ }))
+
+      await screen.findByRole('status')
+      expect(body(fetchMock).rows[0].replaces).toBeUndefined()
+    })
+  })
+
+  // Review 27.12.2026: transfers, duplicates and terms depend on the accounts, so the preview follows the choice
+  it('calculates the preview again for the accounts chosen by hand', async () => {
+    const rows = [
+      entry({ line: 2, fingerprint: 'a'.repeat(64), description: 'Broker', amount: -250 }),
+      entry({ line: 3, fingerprint: 'b'.repeat(64), description: 'Bäcker' }),
+    ]
+    let calls = 0
+    const fetchMock = renderPage(() => {
+      calls++
+      return json(
+        calls === 1
+          ? { ...preview, entries: rows }
+          : {
+              ...preview,
+              sources: preview.sources.map((s, i) => ({ ...s, accountId: i === 0 ? 1 : null })),
+              entries: [{ ...rows[0], status: 'POSSIBLE_DUPLICATE', duplicateOf: { id: 5, date: '2026-11-04', description: 'Sparplan Welt' } }, rows[1]],
+            },
+      )
+    })
+    await upload({ step: 'account' })
+    fireEvent.change(screen.getByLabelText('„Ausgabenkonto“ in der Datei'), { target: { value: '1' } })
+    next()
+    await screen.findByText(/keine regelmäßigen Buchungen/)
+    const form = fetchMock.mock.calls.filter(([url]) => url === '/api/imports/preview')[1][1]?.body as FormData
+    expect(JSON.parse(await (form.get('accounts') as Blob).text())).toEqual({ 'C24:Ausgabenkonto': 1, 'C24:Pocket Urlaub': null })
+    next()
+    expect(within(row('Broker')[0]).getByRole('checkbox', { name: 'Broker importieren' })).not.toBeChecked()
+
+    // Back and on again without another account: not calculated again, and the choices stay
+    fireEvent.click(within(row('Bäcker')[0]).getByRole('checkbox', { name: 'Bäcker importieren' }))
+    fireEvent.click(screen.getByRole('button', { name: '1. Konto' }))
+    expect(screen.queryByText('Wie beim letzten Import erkannt')).not.toBeInTheDocument()
+    next()
+    await screen.findByText(/keine regelmäßigen Buchungen/)
+    next()
+    expect(calls).toBe(2)
+    expect(within(row('Bäcker')[0]).getByRole('checkbox', { name: 'Bäcker importieren' })).not.toBeChecked()
+  })
+
   // Issue #119: an income series is named like its group of the planning page and shows how much the rows vary
   it('names an income series Einkommen and shows the range of its amounts', async () => {
     renderPage(() =>
@@ -1241,6 +1320,8 @@ describe('ImportPage', () => {
     })
 
     next()
+    // The accounts changed, so the preview is calculated again first
+    await screen.findByRole('region', { name: 'Schon in deiner Planung' })
     next()
     fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
@@ -1271,6 +1352,8 @@ describe('ImportPage', () => {
     await upload({ step: 'account' })
     fireEvent.change(screen.getByLabelText('„Ausgabenkonto“ in der Datei'), { target: { value: '2' } })
     next()
+    // The accounts changed, so the preview is calculated again first
+    await screen.findByRole('region', { name: 'Schon in deiner Planung' })
     next()
     fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
@@ -1316,6 +1399,8 @@ describe('ImportPage', () => {
     await upload({ step: 'account' })
     fireEvent.change(screen.getByLabelText('„Ausgabenkonto“ in der Datei'), { target: { value: '2' } })
     next()
+    // The accounts changed, so the preview is calculated again first
+    await screen.findByRole('region', { name: 'Schon in deiner Planung' })
     next()
     fireEvent.click(screen.getByRole('button', { name: /Alle Vorschläge übernehmen/ }))
     fireEvent.click(within(row('Auf Pocket')[0]).getByRole('button', { name: 'Vorschlag: Umbuchung' }))
