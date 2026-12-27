@@ -16,7 +16,7 @@ import { Dialog } from '../ui/Dialog'
 import { Loading } from '../ui/Loading'
 import { Segmented } from '../ui/Segmented'
 import { Ring, WealthIcon } from './WealthUi'
-import { limitSlices, monthTicks, seriesColor, toneClass } from './wealthHelpers'
+import { CLASS_COLORS, limitSlices, monthTicks, seriesColor, toneClass } from './wealthHelpers'
 
 type View = 'allocation' | 'history'
 
@@ -42,20 +42,6 @@ const PERIODS: { value: HistoryPeriod; label: string }[] = [
 ]
 
 const LIMIT = 10
-
-/** As in the mockup: a class keeps its color, a risk class the color of its level, else the series colors. */
-const CLASS_COLORS: Record<string, string> = {
-  'C:ETF': 'var(--alloc-1)',
-  'C:STOCK': 'var(--alloc-5)',
-  'C:BOND': 'var(--alloc-2)',
-  'C:CRYPTO': 'var(--alloc-4)',
-  'C:FUND': 'var(--alloc-8)',
-  'C:COMMODITY': 'var(--alloc-7)',
-  K: 'var(--alloc-10)',
-  'I:PROPERTY': 'var(--alloc-3)',
-  'I:VEHICLE': 'var(--alloc-7)',
-  'I:OTHER': 'var(--alloc-9)',
-}
 
 function groupColor(group: AllocationGroup, index: number): string {
   if (group.key.startsWith('S:')) {

@@ -1,13 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../../api/bankAccounts'
-import { ApiError, errorText } from '../../api/client'
+import { errorText } from '../../api/client'
 import type { Transaction } from '../../api/types'
 import {
   useAssets,
-  useCreateAsset,
   useCreateTrade,
-  useQuoteLookup,
-  useQuoteSources,
   useTradePreview,
   useUpdateTrade,
   type Position,
@@ -20,9 +17,9 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
 import { NoDepot } from './AddWealthDialog'
-import { draftError, draftFields, newDraft, type AssetDraft } from './assetDraft'
-import { AssetFields } from './AssetFields'
 import { formatUnits, parseDecimal, toInput } from './labels'
+import { NewAsset } from './NewAsset'
+import { useNewAsset } from './useNewAsset'
 
 type Kind = 'BUY' | 'SELL'
 
@@ -89,10 +86,7 @@ export function TradeDialog({
   const [picking, setPicking] = useState(assetId == null)
   // Decision 126: "+ Neue Anlage" in the selection; without any asset the dialog starts with it
   const [creating, setCreating] = useState<boolean | null>(null)
-  const sources = useQuoteSources().data
-  const createAsset = useCreateAsset()
-  const [draft, setDraft] = useState<AssetDraft>(() => newDraft(sources))
-  const draftFound = useQuoteLookup(draft.mode === 'AUTO' ? (draft.hit?.key ?? null) : null).isSuccess
+  const newAssetDraft = useNewAsset()
   const [units, setUnits] = useState(trade ? toInput(trade.units) : '')
   const [price, setPrice] = useState(trade ? toInput(trade.price) : '')
   const [fee, setFee] = useState(trade && trade.fee > 0 ? toInput(trade.fee) : '')
@@ -137,39 +131,19 @@ export function TradeDialog({
   /** Decision 126: saves the new asset and makes it the chosen one; null when it is not complete or fails. */
   async function saveNewAsset(): Promise<number | null> {
     setError(null)
-    const missing = draftError(draft, draftFound)
-    if (missing) {
-      setError(missing)
+    const saved = await newAssetDraft.save()
+    if ('error' in saved) {
+      setError(saved.error)
       return null
     }
-    try {
-      const created = await createAsset.mutateAsync({
-        ...draftFields(draft),
-        depotAccountId: null,
-        openingUnits: null,
-        openingPrice: null,
-        openingDate: null,
-        price: null,
-      })
-      chooseCreated(created.position.id)
-      return created.position.id
-    } catch (e: unknown) {
-      // Decision 127: an asset with the same ISIN, symbol or source is the existing one
-      if (e instanceof ApiError && e.problem.status === 409 && e.problem.existingId != null) {
-        chooseCreated(e.problem.existingId)
-        setError(e.problem.detail ?? null)
-        return null
-      }
-      setError(errorText(e, 'Speichern fehlgeschlagen.'))
-      return null
-    }
-  }
-
-  function chooseCreated(id: number) {
-    setAsset(String(id))
+    setAsset(String(saved.id))
     setPicking(false)
     setCreating(false)
-    setDraft(newDraft(sources))
+    if (saved.notice !== null) {
+      setError(saved.notice)
+      return null
+    }
+    return saved.id
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -267,9 +241,7 @@ export function TradeDialog({
           <NoDepot />
         ) : newAsset ? (
           <NewAsset
-            draft={draft}
-            onDraft={setDraft}
-            busy={createAsset.isPending}
+            newAsset={newAssetDraft}
             onSave={() => void saveNewAsset()}
             onCancel={assets.length > 0 ? () => setCreating(false) : undefined}
           />
@@ -484,41 +456,6 @@ function AssetPicker({
           + Neue Anlage
         </button>
       )}
-    </div>
-  )
-}
-
-/**
- * Decision 126: a new asset right in "Kauf oder Verkauf"; "Anlage anlegen" or "Kauf eintragen" saves it, then it is the
- * chosen asset of the purchase.
- */
-function NewAsset({
-  draft,
-  onDraft,
-  busy,
-  onSave,
-  onCancel,
-}: {
-  draft: AssetDraft
-  onDraft: (draft: AssetDraft) => void
-  busy: boolean
-  onSave: () => void
-  onCancel?: () => void
-}) {
-  return (
-    <div className="card w-new-asset" role="group" aria-label="Neue Anlage">
-      <strong>Neue Anlage</strong>
-      <AssetFields draft={draft} onChange={onDraft} />
-      <div className="dialog-buttons">
-        {onCancel && (
-          <button type="button" onClick={onCancel}>
-            Abbrechen
-          </button>
-        )}
-        <button type="button" disabled={busy} onClick={onSave}>
-          Anlage anlegen
-        </button>
-      </div>
     </div>
   )
 }

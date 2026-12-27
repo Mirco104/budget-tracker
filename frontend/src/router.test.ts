@@ -15,6 +15,11 @@ describe('pageOf', () => {
     expect(pageOf('#/auswertung/rueckblick')).toBe('evaluation')
   })
 
+  it('opens the page Sparen under its address and the former one', () => {
+    expect(pageOf('#/vermoegen/sparen')).toBe('saving')
+    expect(pageOf('#/vermoegen/sparplaene')).toBe('saving')
+  })
+
   it('shows the overview for an unknown address', () => {
     expect(pageOf('#/gibt-es-nicht')).toBe('overview')
   })

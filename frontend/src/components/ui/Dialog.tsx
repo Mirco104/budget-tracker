@@ -5,6 +5,8 @@ import { Icon } from './Icon'
 interface Props {
   title: string
   onClose: () => void
+  /** Two columns side by side on a wide screen. */
+  wide?: boolean
   children: ReactNode
 }
 
@@ -19,7 +21,7 @@ const DialogStack = createContext<string[]>([])
  * one (decision 66, e.g. "Neue Kategorie" from the booking) lies above it: it shows a layers icon (screen readers hear
  * the dialogs below), sits a bit lower and has a blue frame, so the one below still shows.
  */
-export function Dialog({ title, onClose, children }: Props) {
+export function Dialog({ title, onClose, wide = false, children }: Props) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -82,7 +84,7 @@ export function Dialog({ title, onClose, children }: Props) {
       >
         <div
           ref={panel}
-          className={stacked ? 'dialog stacked' : 'dialog'}
+          className={`dialog${stacked ? ' stacked' : ''}${wide ? ' wide' : ''}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}

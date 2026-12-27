@@ -14,15 +14,18 @@ export const ROUTES = {
   // Section 28: the pages of the area Vermögen
   wealth: '#/vermoegen',
   depots: '#/vermoegen/depots',
-  savingsPlans: '#/vermoegen/sparplaene',
+  saving: '#/vermoegen/sparen',
   forecast: '#/vermoegen/prognose',
   tax: '#/vermoegen/steuern',
 } as const
 
 export type Page = keyof typeof ROUTES
 
+/** Section 29: the page Sparen was called Sparpläne before; its old address leads to it. */
+export const FORMER_SAVING_ROUTE = '#/vermoegen/sparplaene'
+
 /** Section 28: the pages of the area Vermögen; all others belong to the area Budget. */
-export const WEALTH_PAGES: Page[] = ['wealth', 'depots', 'savingsPlans', 'forecast', 'tax']
+export const WEALTH_PAGES: Page[] = ['wealth', 'depots', 'saving', 'forecast', 'tax']
 
 export type Area = 'budget' | 'wealth'
 
@@ -52,6 +55,9 @@ export type EvaluationPage = keyof typeof EVALUATION_ROUTES
 export function pageOf(hash: string): Page {
   if (hash === '' || hash === '#' || hash === '#/') {
     return 'home'
+  }
+  if (hash === FORMER_SAVING_ROUTE) {
+    return 'saving'
   }
   const matches = (Object.keys(ROUTES) as Page[]).filter(
     (page) => ROUTES[page] === hash || hash.startsWith(`${ROUTES[page]}/`) || hash.startsWith(`${ROUTES[page]}?`),

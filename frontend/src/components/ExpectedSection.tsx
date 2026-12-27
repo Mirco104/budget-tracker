@@ -186,8 +186,8 @@ export function ExpectedSection({ from, to, categories, focus = false }: Props) 
               )
             )}
             {chosen.run !== null && (
-              <a className="w-btn" style={{ justifyContent: 'center', textAlign: 'center' }} href={ROUTES.savingsPlans}>
-                Zu den Sparplänen
+              <a className="w-btn" style={{ justifyContent: 'center', textAlign: 'center' }} href={ROUTES.saving}>
+                Sparen ansehen
               </a>
             )}
           </div>

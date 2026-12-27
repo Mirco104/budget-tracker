@@ -11,6 +11,20 @@ export function seriesColor(index: number): string {
   return index < 10 ? `var(--alloc-${index + 1})` : `hsl(${(index * 47 + 20) % 360} 42% 55%)`
 }
 
+/** As in the mockup: a class keeps its color, a risk class the color of its level, else the series colors. */
+export const CLASS_COLORS: Record<string, string> = {
+  'C:ETF': 'var(--alloc-1)',
+  'C:STOCK': 'var(--alloc-5)',
+  'C:BOND': 'var(--alloc-2)',
+  'C:CRYPTO': 'var(--alloc-4)',
+  'C:FUND': 'var(--alloc-8)',
+  'C:COMMODITY': 'var(--alloc-7)',
+  K: 'var(--alloc-10)',
+  'I:PROPERTY': 'var(--alloc-3)',
+  'I:VEHICLE': 'var(--alloc-7)',
+  'I:OTHER': 'var(--alloc-9)',
+}
+
 /** The largest slices and one grey "Weitere n …" for the rest, as in the mockup (at most 10). */
 export function limitSlices(slices: RingSlice[], noun: string, limit = 10): RingSlice[] {
   const positive = slices.filter((s) => s.value > 0)
