@@ -53,7 +53,6 @@ export function formatPrice(value: number | null): string {
   return value === null ? '–' : price.format(value)
 }
 
-/** "1.234,567" -> 1234.567; null for anything else. */
 const inputNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 8, useGrouping: false })
 
 /** A number for an input field, e.g. 12.5 → "12,5" (decision 127: an edited trade shows its values). */
@@ -61,8 +60,9 @@ export function toInput(value: number): string {
   return inputNumber.format(value)
 }
 
+/** "1.234,567" -> 1234.567, also with "€" as in a copied amount; null for anything else. */
 export function parseDecimal(input: string): number | null {
-  const text = input.trim().replace(/\./g, '').replace(',', '.')
+  const text = input.trim().replace(/\s*€$/, '').replace(/\./g, '').replace(',', '.')
   if (text === '' || !/^\d+(\.\d+)?$/.test(text)) {
     return null
   }

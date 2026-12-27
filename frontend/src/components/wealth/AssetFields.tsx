@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useIdentifierLookup, useQuoteLookup, useQuoteSearch, useQuoteSources, type AssetClass, type PriceMode, type QuoteHit } from '../../api/wealth'
 import { formatDate, todayIso } from '../../format'
 import { useDebounced } from '../../useDebounced'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
 import { canFetch, identifierCode, withClass, withCode, type AssetDraft } from './assetDraft'
 import { ASSET_CLASSES, assetClassLabel, formatPrice } from './labels'
@@ -176,11 +177,7 @@ export function QuoteSearch({
         autoComplete="off"
         onChange={(e) => onQuery(e.target.value)}
       />
-      {search.isError && (
-        <p className="error" role="alert">
-          Die Kursquelle ist nicht erreichbar.
-        </p>
-      )}
+      <ErrorMessage>{search.isError && 'Die Kursquelle ist nicht erreichbar.'}</ErrorMessage>
       {search.isSuccess && hits.length === 0 && <span className="hint">Kein Treffer.</span>}
       <QuoteAttribution className="quote-attribution hint" />
       {hits.length > 0 && (

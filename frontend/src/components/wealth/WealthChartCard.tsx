@@ -95,7 +95,7 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
         </div>
         <div className="w-row" style={{ margin: '10px 0 4px' }}>
           <span />
-          <div className="num" style={{ textAlign: 'right' }}>
+          <div className="num" style={{ textAlign: 'right', whiteSpace: 'normal' }}>
             {view === 'allocation' && data && (
               <>
                 <strong>{formatEuroWhole(data.total)}</strong>{' '}

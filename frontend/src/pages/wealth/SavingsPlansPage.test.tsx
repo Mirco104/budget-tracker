@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SavingsPlansPage } from './SavingsPlansPage'
 
@@ -73,6 +73,18 @@ describe('SavingsPlansPage', () => {
     expect(screen.getByText('Sparplan Welt am 01.12.2026 ausgeführt?')).toBeInTheDocument()
     // R69: the depot cash is not enough for the open run
     expect(screen.getByText('Im Depot fehlen 120,00 €')).toBeInTheDocument()
+  })
+
+  it('does not take an asset out of the plan for an unreadable amount', async () => {
+    const fetchMock = renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan ändern' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Sparplan ändern' })
+    fireEvent.change(within(dialog).getByPlaceholderText('0,00'), { target: { value: '150 Euro' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Bitte Beträge wie 1.234,56 eingeben.')
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/savings-plans/k-1'))).toBe(false)
   })
 
   it('confirms a run with the units of the statement', async () => {

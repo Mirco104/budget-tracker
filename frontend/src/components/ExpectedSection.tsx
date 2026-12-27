@@ -6,6 +6,7 @@ import { formatDate, formatEuro, formatSigned } from '../format'
 import { ROUTES } from '../router'
 import { BookingDialog } from './BookingDialog'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 import { Icon } from './ui/Icon'
 import { Toast } from './ui/Toast'
 
@@ -110,7 +111,10 @@ export function ExpectedSection({ from, to, categories, focus = false }: Props) 
                   {term.status === 'TRANSFERRED' ? <Icon name="transfer" size={14} /> : paid ? '✓' : ''}
                 </button>
               )}
-              <button type="button" className="expected-main" onClick={() => setChosen(term)}>
+              <button type="button" className="expected-main" onClick={() => {
+                  setError(null)
+                  setChosen(term)
+                }}>
                 <span className="tx-description">{term.name}</span>
                 <span className="tx-meta">
                   {term.status === 'SKIPPED'
@@ -137,17 +141,14 @@ export function ExpectedSection({ from, to, categories, focus = false }: Props) 
           )
         })}
       </ul>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
+      {!chosen && <ErrorMessage>{error}</ErrorMessage>}
 
       {chosen && (
         <Dialog title={chosen.name} onClose={() => setChosen(null)}>
           <p className="hint">
             {formatEuro(Math.abs(chosen.bookedAmount ?? chosen.amount))} · fällig am {formatDate(chosen.dueDate)}
           </p>
+          <ErrorMessage>{error}</ErrorMessage>
           <div className="term-choices">
             {chosen.linked ? (
               chosen.entryMode !== 'AUTO' && (

@@ -32,8 +32,8 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           value={text}
           onChange={(e) => {
             setText(e.target.value)
-            const parsed = e.target.value.trim() === '' ? null : parseDecimal(e.target.value.replace('-', ''))
-            onChange(parsed === null ? null : e.target.value.trim().startsWith('-') ? -parsed : parsed)
+            const parsed = parseDecimal(e.target.value.replace(/[-−]/, ''))
+            onChange(parsed === null ? null : /^\s*[-−]/.test(e.target.value) ? -parsed : parsed)
           }}
         />
         <span className="cell-note">{suffix}</span>

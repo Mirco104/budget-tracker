@@ -75,7 +75,8 @@ export function formatDateTime(isoInstant: string): string {
 
 /** Parses German amount input ("12,50", "1.234,5") into a number, or null if the format is invalid. */
 export function parseAmountInput(input: string): number | null {
-  const trimmed = input.trim()
+  // The app shows "−120,50 €", so a copied amount is read too
+  const trimmed = input.trim().replace('−', '-').replace(/\s*€$/, '')
   // Dots are only accepted as thousands separators in groups of three, so "12.50" is rejected, not read as 1250.
   if (!/^-?(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(trimmed)) {
     return null

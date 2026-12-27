@@ -5,6 +5,7 @@ import { useSaveTax, useTax, type TaxBank, type TaxData, type TaxInput } from '.
 import { parseDecimal } from '../../components/wealth/labels'
 import { seriesColor } from '../../components/wealth/wealthHelpers'
 import { Dialog } from '../../components/ui/Dialog'
+import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { formatAmount, formatDate, formatEuro, todayIso } from '../../format'
@@ -179,8 +180,8 @@ function AllowanceDialog({ year, data, onClose }: { year: number; data: TaxData;
           Betrag
           <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
         </label>
-        {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>
@@ -249,8 +250,8 @@ function BankDialog({ year, data, bank, onClose }: { year: number; data: TaxData
           Auftrag
           <input inputMode="decimal" placeholder="0,00" value={order} onChange={(e) => setOrder(e.target.value)} />
         </label>
-        {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>

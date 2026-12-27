@@ -5,6 +5,7 @@ import type { Category } from '../api/types'
 import { CategoryIcon } from './ui/CategoryIcon'
 import { CATEGORY_ICON_KEYS, categoryIconLabel } from './ui/categoryIcons'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 
 /**
  * R32: "Oberkategorie: keine / …". Only active top-level categories can be a parent, never the category itself; a
@@ -179,12 +180,8 @@ export function CategoryDialog({
             onClose={() => setPicking(false)}
           />
         )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>
