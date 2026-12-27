@@ -204,6 +204,9 @@ export interface PlannedItem {
   reserveAccountId?: number | null
   /** R52: how a rare expense item sets its share aside; null for other items. */
   reserveMode?: ReserveMode | null
+  /** R69: the depot of a saving item ("in Depot"); null without one. */
+  depotAccountId?: number | null
+  depotAccountName?: string | null
 }
 
 /** Create or change a planned item; validFrom is the month from which the item or the change applies. */
@@ -220,6 +223,8 @@ export interface PlannedItemInput {
   workdaysOnly?: boolean
   validFrom: string
   savingGoalId?: number | null
+  /** R69: the depot of a saving item ("in Depot"). */
+  depotAccountId?: number | null
 }
 
 /** Status of a term (P5). */

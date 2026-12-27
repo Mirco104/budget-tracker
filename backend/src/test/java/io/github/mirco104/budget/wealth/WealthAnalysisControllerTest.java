@@ -123,4 +123,19 @@ class WealthAnalysisControllerTest {
                 .andExpect(jsonPath("$.returnRate").value(6.00))
                 .andExpect(jsonPath("$.points[0].paidIn").value(1000.00));
     }
+
+    @Test
+    void theReturnCoversTheWholeSelectionWithRealAssets() throws Exception {
+        // Decision 129 (R62): the flat had 100.000 two months ago and 101.000 today; with it selected its gain counts
+        mockMvc.perform(post("/api/wealth-items/{id}/values", house).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\": \"%s\", \"amount\": 100000}".formatted(today.minusMonths(2))));
+        mockMvc.perform(post("/api/wealth-items/{id}/values", house).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\": \"%s\", \"amount\": 101000}".formatted(today)));
+        mockMvc.perform(put("/api/settings/allocation").contentType(MediaType.APPLICATION_JSON).content("{\"excluded\": []}"));
+
+        // 1.000 € gain on a start of 100.000 + 1.000 (the two ETFs) = 0,99 %
+        mockMvc.perform(get("/api/wealth/history").param("period", "M1"))
+                .andExpect(jsonPath("$.performance").value(1000.00))
+                .andExpect(jsonPath("$.returnRate").value(0.99));
+    }
 }

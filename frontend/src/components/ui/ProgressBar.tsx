@@ -3,13 +3,15 @@ interface Props {
   value: number
   /** Over the target: the bar turns to the warning color. */
   over?: boolean
+  /** Saving and reserves are green (CLAUDE.md, colors). */
+  save?: boolean
 }
 
 /** A thin bar for "Ist von Soll"; decorative, the numbers stand next to it. */
-export function ProgressBar({ value, over = false }: Props) {
+export function ProgressBar({ value, over = false, save = false }: Props) {
   const width = Math.max(0, Math.min(1, value)) * 100
   return (
-    <div className={`progress${over ? ' over' : ''}`} aria-hidden="true" data-testid="progress">
+    <div className={`progress${over ? ' over' : ''}${save ? ' save' : ''}`} aria-hidden="true" data-testid="progress">
       <div className="progress-fill" style={{ width: `${width}%` }} />
     </div>
   )

@@ -132,6 +132,7 @@ public class BankAccountService {
         // Ticket #145: a goal on the account stays, without account; so does a reserve linked to it (P8)
         goalRepository.clearAccount(account);
         itemRepository.clearReserveAccount(account);
+        itemRepository.clearDepotAccount(account);
         // 27h: the dismissed lower limit notification of the account goes with it
         dismissedRepository.deleteByOwnerAndKey(currentUser.get(), NotificationService.LIMIT_PREFIX + id);
         bankAccountRepository.deleteById(id);
@@ -169,6 +170,7 @@ public class BankAccountService {
         int moved = transactionRepository.moveAccount(source, target);
         itemRepository.moveAccount(source, target);
         itemRepository.moveReserveAccount(source, target);
+        itemRepository.moveDepotAccount(source, target);
         goalRepository.moveAccount(source, target);
         // Section 28: the assets of a merged depot move to the target
         tradeRepository.moveDepot(source, target);

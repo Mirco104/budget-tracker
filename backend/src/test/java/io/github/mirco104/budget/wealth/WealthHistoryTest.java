@@ -72,4 +72,23 @@ class WealthHistoryTest {
         // Accounts are cash: paid in as they stand
         assertThat(points.get(1).paidIn()).isEqualByComparingTo("-147800.00");
     }
+
+    @Test
+    void theFlowsBesideTheAssetsAreTheStepsOfWhatAccountsAndRealAssetsPaidIn() {
+        // R62 over the selection: a buy is a flow of the asset itself (exact date), not here; 500 more on the accounts
+        // is paid in at the month end; the house gaining value is no flow, a real asset appearing is one
+        AssetSeries etf = new AssetSeries(List.of(new Trade(d("2026-11-10"), TradeKind.BUY, b("5"), b("100"), b("0"))),
+                List.of(new Price(d("2026-11-10"), b("100"))));
+        List<Value> house = List.of(new Value(d("2026-01-01"), b("200000")), new Value(d("2026-11-15"), b("210000")));
+        List<Value> car = List.of(new Value(d("2026-12-05"), b("9000")));
+        List<LocalDate> days = List.of(d("2026-10-31"), d("2026-11-30"), d("2026-12-16"));
+        List<Point> points = WealthHistory.points(days, List.of(etf), List.of(house, car), List.of(),
+                Map.of(d("2026-10-31"), b("1000"), d("2026-11-30"), b("1500"), d("2026-12-16"), b("1500")), false);
+
+        List<PeriodReturn.Flow> flows = WealthHistory.otherFlows(points, List.of(etf));
+
+        assertThat(flows).extracting(PeriodReturn.Flow::date).containsExactly(d("2026-11-30"), d("2026-12-16"));
+        assertThat(flows.get(0).amount()).isEqualByComparingTo("500.00");
+        assertThat(flows.get(1).amount()).isEqualByComparingTo("9000.00");
+    }
 }

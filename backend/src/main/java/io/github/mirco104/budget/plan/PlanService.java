@@ -265,6 +265,18 @@ public class PlanService {
         item.setSavingGoal(request.savingGoalId() == null ? null
                 : goalRepository.findByIdAndOwner(request.savingGoalId(), currentUser.get())
                         .orElseThrow(() -> new InvalidFieldException("savingGoalId", "Das Sparziel gibt es nicht.")));
+        // R69: only a saving item goes to a depot, and only to an account of the role Depot
+        BankAccount depot = null;
+        if (request.depotAccountId() != null) {
+            if (!saving) {
+                throw new InvalidFieldException("depotAccountId", "Nur ein Sparposten geht in ein Depot.");
+            }
+            depot = bankAccountService.findBookable(request.depotAccountId());
+            if (depot.getRole() != io.github.mirco104.budget.bankaccount.AccountRole.DEPOT) {
+                throw new InvalidFieldException("depotAccountId", "Bitte ein Depot wählen.");
+            }
+        }
+        item.setDepotAccount(depot);
     }
 
     /** P8: links the pot of a rare item (all versions) to an account (27f4: of any role), or unlinks it. */

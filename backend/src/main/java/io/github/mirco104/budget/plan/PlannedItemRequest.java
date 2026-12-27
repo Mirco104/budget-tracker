@@ -36,5 +36,7 @@ public record PlannedItemRequest(
         @NotNull(message = "„Gilt ab“ ist Pflicht.")
         YearMonth validFrom,
         // Concept 3.6: the saving goal of a saving item, optional
-        Long savingGoalId) {
+        Long savingGoalId,
+        // R69: the depot of a saving item ("in Depot"), optional
+        Long depotAccountId) {
 }
