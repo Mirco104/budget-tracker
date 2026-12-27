@@ -604,4 +604,22 @@ class DepotTransferTest {
         json(put("/api/account/wealth-level"), "{\"level\": \"TRADES\"}");
         assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
     }
+
+    /** R71: the precision never books or reopens anything, also not for a run that was answered before. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"AUTO, SKIPPED", "TICK, SKIPPED", "AUTO, DONE", "TICK, DONE"})
+    void anAnsweredRunStaysAnsweredAtEveryPrecision(String mode, String state) throws Exception {
+        String[] plan = plan(mode, depot);
+        read(run(plan[1], state));
+        String term = term();
+        List<Map<String, Object>> bookings = bookings();
+        String accounts = read(get("/api/accounts"));
+
+        for (String level : List.of("HOLDINGS", "TOTAL", "HOLDINGS", "TRADES", "TOTAL", "TRADES")) {
+            json(put("/api/account/wealth-level"), "{\"level\": \"%s\"}".formatted(level));
+            assertThat(term()).as(level).isEqualTo(term);
+            assertThat(bookings()).as(level).isEqualTo(bookings);
+            assertThat(read(get("/api/accounts"))).as(level).isEqualTo(accounts);
+        }
+    }
 }

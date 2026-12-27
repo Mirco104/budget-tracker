@@ -5,6 +5,7 @@ import io.github.mirco104.budget.common.NotFoundException;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.user.WealthLevel;
 import io.github.mirco104.budget.wealth.SavingsPlan;
 import io.github.mirco104.budget.wealth.SavingsPlanRunRepository;
 import io.github.mirco104.budget.wealth.SavingsPlanSplitRepository;
@@ -164,12 +165,17 @@ public class TermService {
         Fulfillment.Result result = Fulfillment.of(terms, bookings, LocalDate.now(clock));
         bookings.forEach(booking -> amounts.put(booking.id(), booking.amount()));
         SavingsPlans plans = savingsPlans(itemOf.values());
+        // R79: only with TRADES the user confirms the open runs
+        boolean confirms = currentUser.get().getWealthLevel() == WealthLevel.TRADES;
         List<Evaluated> evaluated = terms.stream()
                 .map(term -> {
                     PlannedItem item = itemOf.get(term.key());
                     SavingsPlanTerm plan = SavingsPlanTerm.of(result.status(term), term.date(),
                             item.isSaving() ? plans.firstSplit().get(term.itemKey()) : null,
                             plans.runs().get(key(term.itemKey(), term.date().withDayOfMonth(1))));
+                    if (!confirms) {
+                        plan = plan.withoutConfirming();
+                    }
                     return new Evaluated(item, term, plan.status(), result.fulfilledBy(term),
                             result.fulfilledBy(term) == null ? null : amounts.get(result.fulfilledBy(term)),
                             plan.open(), plan.run());
@@ -186,9 +192,7 @@ public class TermService {
     private SavingsPlans savingsPlans(Collection<PlannedItem> items) {
         Map<UUID, YearMonth> firstSplit = new HashMap<>();
         Map<String, SavingsPlan.RunState> runs = new HashMap<>();
-        // R79: only with TRADES the user confirms runs; else the transfer fulfils the term as without a split
-        if (currentUser.get().getWealthLevel() == io.github.mirco104.budget.user.WealthLevel.TRADES
-                && items.stream().anyMatch(PlannedItem::isSaving)) {
+        if (items.stream().anyMatch(PlannedItem::isSaving)) {
             splitRepository.findAllOf(currentUser.get()).forEach(split ->
                     firstSplit.merge(split.getItemKey(), YearMonth.from(split.getValidFrom()), (a, b) -> a.isBefore(b) ? a : b));
             runRepository.findAllOf(currentUser.get())

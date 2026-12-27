@@ -63,4 +63,20 @@ class SavingsPlanTermTest {
         assertThat(SavingsPlanTerm.of(Status.FULFILLED, LocalDate.parse("2026-11-30"), SPLIT, null).status())
                 .isEqualTo(Status.TRANSFERRED);
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "FULFILLED, OPEN,    FULFILLED,   false, ",
+            "EXPECTED,  OPEN,    EXPECTED,    true, ",
+            "MISSED,    OPEN,    MISSED,      true, ",
+            "EXPECTED,  DONE,    FULFILLED,   true,  DONE",
+            "FULFILLED, DONE,    FULFILLED,   false, DONE",
+            "MISSED,    SKIPPED, SKIPPED,     false, SKIPPED",
+            "FULFILLED, SKIPPED, TRANSFERRED, false, SKIPPED"})
+    void withoutConfirmingOnlyTheOpenRunIsFulfilledByTheTransfer(
+            Status byTransfer, RunState run, Status status, boolean open, RunState shown) {
+        // R79 below TRADES: answered runs stay as they are
+        assertThat(SavingsPlanTerm.of(byTransfer, LocalDate.parse("2026-12-01"), SPLIT, run).withoutConfirming())
+                .isEqualTo(new SavingsPlanTerm(status, open, shown));
+    }
 }
