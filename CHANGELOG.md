@@ -22,10 +22,10 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 - **Vermögen wie im Entwurf:** Übersicht mit Kacheln (*Kacheln anpassen*), Ring und Auswahl in einer Karte und Listen mit Symbolen; *Depots* mit Ring und Tabelle je Depot; neue Dialoge für Anlage, *Kurs eintragen*, *Kauf oder Verkauf* und *Sparplan ändern*; *Sparpläne*, *Prognose* (mit eingezahlt und Wertentwicklung) und *Steuern* (Balken je Bank, *Wert aus Broker*) neu aufgebaut; die Startseite zeigt einen kleinen Verlauf des Vermögens. Die Risikoklassen haben eigene Farben.
 - **Zinsen und Erträge auf Tagesgeld und Depot** zählen nicht mehr als Einnahme, auch in vergangenen Monaten: Das Geld bleibt zurückgelegt und zählt im Vermögen. Auf dem Girokonto bleibt ein Ertrag eine Einnahme.
-- **Meldungen in Dialogen** sind nach dem Klick immer zu sehen: Der Dialog scrollt zu der Stelle, wenn sie verdeckt ist.
+- **Fehlermeldungen in Dialogen** stehen jetzt direkt über den Knöpfen und sind immer zu sehen; fehlt eine Angabe in einem Feld, scrollt der Dialog dorthin.
 - **Neue Seiten beginnen oben:** Wechselst du die Seite, während du nach unten gescrollt hast, öffnet die nächste am Anfang; „Zurück“ führt an die alte Stelle.
 - **Transaktionen ohne Kategorien:** Vor dem Konto einer Buchung steht kein loser Punkt mehr.
-- **Minuszeichen** sehen in allen Beträgen mit € und in den Diagrammen gleich aus.
+- **Minuszeichen** sehen in allen Beträgen mit € und in den Diagrammen gleich aus; ein kopierter Betrag wie „−120,50 €“ lässt sich wieder einfügen.
 
 ## 0.10.0-alpha (15.12.2026)
 
