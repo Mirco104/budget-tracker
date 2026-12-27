@@ -720,6 +720,8 @@ export function useProjection(input: ProjectionInput) {
 // R67: allowance and exemption orders per year
 
 export interface TaxBank {
+  /** Decision 130: the bank entry; bank is its name. */
+  bankId: number
   bank: string
   order: number | null
   income: number
@@ -743,7 +745,7 @@ export interface TaxData {
 
 export interface TaxInput {
   allowance: number
-  orders: { bank: string; amount: number | null; brokerUsed: number | null; brokerDate: string | null }[]
+  orders: { bankId: number; amount: number | null; brokerUsed: number | null; brokerDate: string | null }[]
 }
 
 export function useTax(year: number) {

@@ -13,19 +13,19 @@ import java.util.List;
  */
 public final class AllowanceEstimate {
 
-    public record Bank(String bank, BigDecimal order, BigDecimal income, BigDecimal gains, BigDecimal estimate,
+    public record Bank(Long bankId, String bank, BigDecimal order, BigDecimal income, BigDecimal gains, BigDecimal estimate,
             BigDecimal broker, LocalDate brokerDate, BigDecimal used, boolean fromBroker, boolean aboveOrder) {
     }
 
     private AllowanceEstimate() {
     }
 
-    public static Bank bank(String bank, BigDecimal order, BigDecimal income, BigDecimal gains, BigDecimal broker,
+    public static Bank bank(Long bankId, String bank, BigDecimal order, BigDecimal income, BigDecimal gains, BigDecimal broker,
             LocalDate brokerDate) {
         BigDecimal estimate = income.add(gains).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         BigDecimal used = broker != null ? broker.setScale(2, RoundingMode.HALF_UP) : estimate;
         boolean above = order != null && used.compareTo(order) > 0;
-        return new Bank(bank, order, money(income), money(gains), estimate, broker, brokerDate, used, broker != null,
+        return new Bank(bankId, bank, order, money(income), money(gains), estimate, broker, brokerDate, used, broker != null,
                 above);
     }
 

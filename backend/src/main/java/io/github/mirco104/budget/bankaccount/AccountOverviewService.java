@@ -44,7 +44,7 @@ public class AccountOverviewService {
     public record AccountLine(
             long id, String name, String iban, AccountRole role, boolean defaultAccount, boolean archived,
             BigDecimal balance, LocalDate statementDate, BigDecimal statementAmount, LowerLimitMode lowerLimitMode,
-            BigDecimal lowerLimit, boolean belowLimit, String bank) {
+            BigDecimal lowerLimit, boolean belowLimit, Long bankId, String bank) {
     }
 
     /** The accounts of one role with the sum of their balances. */
@@ -79,7 +79,7 @@ public class AccountOverviewService {
                                 account.isDefaultAccount(), account.isArchived(), balance,
                                 last == null ? null : last.getDate(), last == null ? null : last.getAmount(),
                                 account.getLowerLimitMode(), limit, AccountBalance.below(balance, limit),
-                                account.getBank());
+                                account.getBank() == null ? null : account.getBank().getId(), account.getBankName());
                     })
                     .toList();
             BigDecimal total = lines.stream().map(AccountLine::balance).reduce(BigDecimal.ZERO, BigDecimal::add);

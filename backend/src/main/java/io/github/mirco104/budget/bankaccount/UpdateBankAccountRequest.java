@@ -20,7 +20,6 @@ public record UpdateBankAccountRequest(
         Boolean defaultAccount,
         // Concept 3.4: optional, unchanged without it
         AccountRole role,
-        // R67: optional, unchanged without it; blank removes it
-        @Size(max = 50, message = "Die Bank darf höchstens 50 Zeichen haben.")
-        String bank) {
+        // Decision 130: one of the user's banks; null means the account has none
+        Long bankId) {
 }

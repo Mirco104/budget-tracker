@@ -29,8 +29,10 @@ public class ExemptionOrder {
     @Column(name = "tax_year", nullable = false)
     private int year;
 
-    @Column(nullable = false, length = 50)
-    private String bank;
+    // Decision 130: the bank of the order
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "bank_id", nullable = false)
+    private io.github.mirco104.budget.bankaccount.Bank bank;
 
     @Column(precision = 19, scale = 2)
     private BigDecimal amount;
@@ -44,13 +46,13 @@ public class ExemptionOrder {
     protected ExemptionOrder() {
     }
 
-    public ExemptionOrder(User owner, int year, String bank) {
+    public ExemptionOrder(User owner, int year, io.github.mirco104.budget.bankaccount.Bank bank) {
         this.owner = owner;
         this.year = year;
         this.bank = bank;
     }
 
-    public String getBank() {
+    public io.github.mirco104.budget.bankaccount.Bank getBank() {
         return bank;
     }
 

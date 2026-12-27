@@ -51,6 +51,7 @@ public class AccountService {
     private final InvitationRepository invitationRepository;
     private final PasswordResetRepository passwordResetRepository;
     private final BankAccountRepository bankAccountRepository;
+    private final io.github.mirco104.budget.bankaccount.BankRepository bankRepository;
     private final BankAccountSourceRepository sourceRepository;
     private final ImportBatchRepository importBatchRepository;
     private final Clock clock;
@@ -77,8 +78,10 @@ public class AccountService {
             io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository,
             io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository,
             io.github.mirco104.budget.device.DeviceTokenService deviceTokenService,
-            io.github.mirco104.budget.wealth.WealthCleanup wealthCleanup) {
+            io.github.mirco104.budget.wealth.WealthCleanup wealthCleanup,
+            io.github.mirco104.budget.bankaccount.BankRepository bankRepository) {
         this.wealthCleanup = wealthCleanup;
+        this.bankRepository = bankRepository;
         this.passkeyRepository = passkeyRepository;
         this.deviceTokenRepository = deviceTokenRepository;
         this.deviceTokenService = deviceTokenService;
@@ -237,6 +240,7 @@ public class AccountService {
         categoryRepository.deleteByOwner(user);
         sourceRepository.deleteByOwner(user);
         bankAccountRepository.deleteByOwner(user);
+        bankRepository.deleteByOwner(user);
         invitationRepository.deleteByCreatedBy(user);
         passwordResetRepository.deleteByUserOrCreatedBy(user);
         passkeyRepository.deleteByOwner(user);

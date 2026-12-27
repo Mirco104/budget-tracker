@@ -318,7 +318,7 @@ describe('DepotsPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Neues Konto' })
     expect(within(dialog).getByLabelText('Kontoart')).toHaveValue('DEPOT')
-    expect(within(dialog).getByLabelText('Bank (optional)')).toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox', { name: 'Bank' })).toBeInTheDocument()
 
     // The depot page shows the new depot right away
     const wealthCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/wealth').length
