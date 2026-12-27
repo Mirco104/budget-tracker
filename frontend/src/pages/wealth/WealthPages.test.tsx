@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Position, Wealth } from '../../api/wealth'
+import { Ring } from '../../components/wealth/WealthUi'
 import { DepotsPage } from './DepotsPage'
 import { WealthOverviewPage } from './WealthOverviewPage'
 
@@ -165,6 +166,13 @@ describe('WealthChartCard', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/settings/allocation')).toBe(true))
     const put = fetchMock.mock.calls.find(([url]) => url === '/api/settings/allocation')
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ excluded: [] })
+  })
+
+  it('shows a long name in full in the middle of the ring', async () => {
+    renderWith(<Ring slices={[{ label: 'ISHARES CORE MSCI WORLD', value: 100, color: 'red' }]} total={100} label="Depotwert" sub="1 Position" shareOf="des Depots" />)
+
+    fireEvent.focus(await screen.findByRole('button', { name: 'ISHARES CORE MSCI WORLD 100 %' }))
+    expect(screen.getByText('ISHARES CORE MSCI WORLD', { selector: '.w-ring-name' })).toBeInTheDocument()
   })
 
   it('shows the history with its return', async () => {

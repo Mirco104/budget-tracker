@@ -6909,6 +6909,39 @@ p.warning {
   overflow: visible;
 }
 
+/* The hole of the ring, 154 wide while a slice is highlighted; the name wraps and has at most three lines */
+.w-ring foreignObject {
+  pointer-events: none;
+}
+
+.w-ring-center {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.w-ring-center strong {
+  color: var(--ink);
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+.w-ring-name {
+  display: -webkit-box;
+  max-width: 124px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .w-ring circle {
   outline: none;
   cursor: pointer;
