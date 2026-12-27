@@ -74,7 +74,7 @@ public class BankAccountService {
                 account.setLowerLimit(LowerLimitMode.OFF, null);
             }
         }
-        account.setBank(bankService.reference(request.bankId(), "bankId"));
+        account.setBank(bankOf(request.bankId(), request.newBank()));
         return BankAccountResponse.from(account, false);
     }
 
@@ -113,7 +113,7 @@ public class BankAccountService {
         if (request.role() != null) {
             account.setRole(request.role());
         }
-        account.setBank(bankService.reference(request.bankId(), "bankId"));
+        account.setBank(bankOf(request.bankId(), request.newBank()));
         return BankAccountResponse.from(account, isUsed(account));
     }
 
@@ -207,6 +207,11 @@ public class BankAccountService {
     private BankAccount find(long id) {
         return bankAccountRepository.findByIdAndOwner(id, currentUser.get())
                 .orElseThrow(() -> new NotFoundException("Konto " + id + " wurde nicht gefunden."));
+    }
+
+    // Decision 130: in the transaction of the account, so a new bank never stays without it
+    private Bank bankOf(Long bankId, String newBank) {
+        return newBank == null || newBank.isBlank() ? bankService.reference(bankId, "bankId") : bankService.named(newBank);
     }
 
     private boolean isUsed(BankAccount account) {

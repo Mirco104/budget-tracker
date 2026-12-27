@@ -464,6 +464,8 @@ export interface BankAccountInput {
   role?: AccountRole
   /** Decision 130: optional, one of the user's banks */
   bankId?: number | null
+  /** The name of a bank to create with the account; an existing one in another spelling is chosen */
+  newBank?: string
 }
 
 /** defaultAccount true makes this the default account; the previous one becomes a normal account. */
@@ -475,6 +477,8 @@ export interface BankAccountUpdate {
   role?: AccountRole
   /** Decision 130: one of the user's banks; null or missing means none. */
   bankId?: number | null
+  /** As in BankAccountInput */
+  newBank?: string
 }
 
 export interface FieldError {
