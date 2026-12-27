@@ -125,6 +125,8 @@ public class DepotStateService {
     }
 
     public record DepotUnits(@NotNull(message = "Bitte ein Depot wählen.") Long accountId,
+            @Digits(integer = 10, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
+            BigDecimal cash,
             @NotNull(message = "Die Anlagen fehlen.") List<@NotNull @Valid UnitsInput> holdings) {
     }
 
@@ -167,7 +169,7 @@ public class DepotStateService {
 
     /**
      * R74: per asset a holding, per price by hand a price, per cash a balance of the account (P11). A second save on the
-     * same day replaces all holdings of the depot on that day. Assets that are left out stay as they are.
+     * same day replaces the first for every asset it names. Assets that are left out stay as they are.
      */
     @Transactional
     public StateResponse saveHoldings(HoldingsRequest request) {
@@ -181,10 +183,6 @@ public class DepotStateService {
             BankAccount depot = depot(input.accountId(), seen);
             Set<Long> assets = new HashSet<>();
             Set<Asset> changed = new HashSet<>();
-            for (SecurityTrade trade : tradeRepository.findHoldings(depot, request.date())) {
-                changed.add(trade.getAsset());
-                tradeRepository.delete(trade);
-            }
             for (HoldingInput holding : input.holdings()) {
                 Asset asset = asset(holding.assetId(), assets);
                 if (holding.averagePrice() == null && holding.units().signum() > 0) {
@@ -227,34 +225,43 @@ public class DepotStateService {
         return state();
     }
 
-    /** R77: only for units that deviate a holding of today, with the average price so far. */
+    /** R77: only for units that deviate a holding of today, with the last known average price, and only for deviating cash a balance. */
     @Transactional
     public StateResponse reconcile(ReconcileRequest request) {
         LocalDate today = LocalDate.now(clock);
+        Map<Long, BigDecimal> balances = accountOverviewService.groups().stream().flatMap(g -> g.accounts().stream())
+                .collect(Collectors.toMap(AccountLine::id, AccountLine::balance));
         Set<Long> seen = new HashSet<>();
         for (DepotUnits input : request.depots()) {
             BankAccount depot = depot(input.accountId(), seen);
             Set<Long> assets = new HashSet<>();
             for (UnitsInput line : input.holdings()) {
                 Asset asset = asset(line.assetId(), assets);
-                Holdings now = Holdings.of(trades(asset, depot), today);
-                if (now.units().compareTo(line.units()) == 0) {
+                List<Holdings.Trade> trades = trades(asset, depot);
+                if (Holdings.of(trades, today).units().compareTo(line.units()) == 0) {
                     continue;
                 }
-                BigDecimal average = Holdings.exactAverage(now.cost(), now.units());
+                BigDecimal average = Holdings.lastAverage(trades, today);
                 if (average == null) {
                     throw new InvalidFieldException("depots",
                             asset.getName() + " hat noch keinen Kaufkurs. Bitte den fehlenden Kauf nachtragen.");
                 }
-                tradeRepository.findHoldings(depot, today).stream().filter(t -> t.getAsset().equals(asset))
-                        .forEach(tradeRepository::delete);
                 saveHolding(asset, depot, today, line.units(), average);
+            }
+            if (input.cash() != null && input.cash().compareTo(balances.get(depot.getId())) != 0) {
+                accountOverviewService.reconcile(depot.getId(), today, input.cash());
             }
         }
         return state();
     }
 
+    /** Replaces the holding of the asset in the depot on this day. */
     private void saveHolding(Asset asset, BankAccount depot, LocalDate date, BigDecimal units, BigDecimal average) {
+        if (!SecurityTrade.amountFits(units, average) || average.precision() - average.scale() > 13) {
+            throw new InvalidFieldException("depots", "Stück × Ø Kaufkurs von " + asset.getName() + " ist zu groß.");
+        }
+        tradeRepository.findHoldings(depot, date).stream().filter(t -> t.getAsset().getId().equals(asset.getId()))
+                .forEach(tradeRepository::delete);
         tradeRepository.save(new SecurityTrade(currentUser.get(), asset, depot, date, TradeKind.HOLDING, units, average,
                 BigDecimal.ZERO));
     }

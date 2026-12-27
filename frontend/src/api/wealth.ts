@@ -595,7 +595,12 @@ export interface TotalsInput {
 }
 
 export interface ReconcileInput {
-  depots: { accountId: number; holdings: { assetId: number; units: number }[] }[]
+  depots: {
+    accountId: number
+    /** Null leaves the balance as it is. */
+    cash: number | null
+    holdings: { assetId: number; units: number }[]
+  }[]
 }
 
 export function useDepotStates() {
@@ -625,7 +630,7 @@ export function useSaveTotals() {
   return useSaveDepotStates<TotalsInput>('totals')
 }
 
-/** R77: only deviating units become a holding of today, with the average price so far. */
+/** R77: only what deviates is saved: units as a holding of today with the last average price, cash as a balance. */
 export function useReconcileHoldings() {
   return useSaveDepotStates<ReconcileInput>('reconcile')
 }

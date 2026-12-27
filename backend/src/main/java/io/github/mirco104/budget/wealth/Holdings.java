@@ -82,6 +82,19 @@ public record Holdings(BigDecimal units, BigDecimal cost, BigDecimal averagePric
         return units.signum() == 0 ? null : cost.divide(units, PRICE_SCALE, RoundingMode.HALF_UP);
     }
 
+    /** R77: the average price as exactAverage when there were units last, up to the day; null when there never were any. */
+    public static BigDecimal lastAverage(List<Trade> trades, LocalDate day) {
+        Running running = new Running();
+        BigDecimal average = null;
+        for (Trade t : byDate(trades)) {
+            if (!t.date().isAfter(day)) {
+                running.apply(t);
+                average = running.units.signum() == 0 ? average : exactAverage(running.cost, running.units);
+            }
+        }
+        return average;
+    }
+
     /**
      * The money each trade paid in (+) or took out (−), at its day (R62, R63): a buy units × price + fee, a sale its
      * proceeds. R73: a holding with as many or more units the change of the cost; one with fewer units the missing units

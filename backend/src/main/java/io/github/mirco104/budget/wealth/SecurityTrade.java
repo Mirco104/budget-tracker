@@ -79,6 +79,11 @@ public class SecurityTrade {
         set(date, kind, units, price, fee);
     }
 
+    /** Whether units × price fits into the column of the amount. */
+    static boolean amountFits(BigDecimal units, BigDecimal price) {
+        return units.multiply(price).setScale(2, RoundingMode.HALF_UP).precision() <= 19;
+    }
+
     /** Sets the values of the trade, also when it is edited. */
     public void set(LocalDate date, TradeKind kind, BigDecimal units, BigDecimal price, BigDecimal fee) {
         this.date = date;

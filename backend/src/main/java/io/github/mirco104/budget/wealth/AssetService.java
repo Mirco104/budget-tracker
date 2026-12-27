@@ -224,6 +224,9 @@ public class AssetService {
             if (date.isAfter(today)) {
                 throw new InvalidFieldException("openingDate", "Das Datum darf nicht in der Zukunft liegen.");
             }
+            if (!SecurityTrade.amountFits(request.openingUnits(), average)) {
+                throw new InvalidFieldException("openingUnits", "Stück × Ø Kaufkurs ist zu groß.");
+            }
             tradeRepository.save(new SecurityTrade(owner, asset, openingDepot, date, TradeKind.HOLDING,
                     request.openingUnits(), average, BigDecimal.ZERO));
         }

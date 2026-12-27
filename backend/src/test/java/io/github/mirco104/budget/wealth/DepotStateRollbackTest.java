@@ -66,4 +66,25 @@ class DepotStateRollbackTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.depots[0].holdings[0].price").value(6));
     }
+
+    @Test
+    void anErrorWhileReconcilingSavesNothing() throws Exception {
+        MockMvc mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-q@example.test"));
+        int depot = JsonPath.read(mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Depot A\", \"role\": \"DEPOT\"}")).andReturn().getResponse().getContentAsString(), "$.id");
+        int etf = JsonPath.read(mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
+                .content(("{\"name\": \"Welt-ETF\", \"assetClass\": \"ETF\", \"sri\": 4, \"depotAccountId\": %d, "
+                        + "\"openingUnits\": 10, \"openingPrice\": 100}").formatted(depot))).andReturn().getResponse()
+                .getContentAsString(), "$.position.id");
+
+        mockMvc.perform(put("/api/depots/state/reconcile").contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"depots\": [{\"accountId\": %d, \"cash\": 50, \"holdings\": [{\"assetId\": %d, \"units\": 12}]}, "
+                                + "{\"accountId\": 999999, \"holdings\": []}]}").formatted(depot, etf)))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/depots/state"))
+                .andExpect(jsonPath("$.depots[0].holdings[0].units").value(10))
+                .andExpect(jsonPath("$.depots[0].cash").value(0.00));
+        mockMvc.perform(get("/api/bank-accounts/{id}/balances", depot)).andExpect(jsonPath("$").isEmpty());
+    }
 }

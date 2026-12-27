@@ -160,4 +160,18 @@ class HoldingsTest {
         assertThat(sum.cost()).isEqualByComparingTo("1650.00");
         assertThat(sum.averagePrice()).isEqualByComparingTo("110.00");
     }
+
+    @Test
+    void theLastAveragePriceIsKnownAlsoWithoutUnits() {
+        // R77
+        List<Holdings.Trade> trades = List.of(
+                new Holdings.Trade(LocalDate.parse("2026-01-01"), Holdings.TradeKind.BUY, new BigDecimal("3"), new BigDecimal("10"), new BigDecimal("1")),
+                new Holdings.Trade(LocalDate.parse("2026-02-01"), Holdings.TradeKind.HOLDING, BigDecimal.ZERO, BigDecimal.ZERO, null),
+                new Holdings.Trade(LocalDate.parse("2026-03-01"), Holdings.TradeKind.BUY, new BigDecimal("1"), new BigDecimal("99"), null));
+
+        assertThat(Holdings.lastAverage(trades, LocalDate.parse("2025-12-31"))).isNull();
+        assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-01-01"))).isEqualByComparingTo("10.333333");
+        assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-02-01"))).isEqualByComparingTo("10.333333");
+        assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-03-01"))).isEqualByComparingTo("99");
+    }
 }

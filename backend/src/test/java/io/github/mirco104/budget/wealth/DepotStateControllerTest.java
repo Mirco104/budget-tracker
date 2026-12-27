@@ -147,7 +147,8 @@ class DepotStateControllerTest {
                 .andExpect(jsonPath("$.prices.length()").value(1))
                 .andExpect(jsonPath("$.position.units").value(12))
                 .andExpect(jsonPath("$.position.value").value(1332.00));
-        mockMvc.perform(get("/api/assets/{id}", bond)).andExpect(jsonPath("$.trades").isEmpty());
+        // R74: only the named assets are replaced
+        mockMvc.perform(get("/api/assets/{id}", bond)).andExpect(jsonPath("$.position.units").value(5));
         mockMvc.perform(get("/api/bank-accounts/{id}/balances", depot))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].amount").value(20.00));
@@ -316,5 +317,73 @@ class DepotStateControllerTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.wealthSetupDone").value(true));
         mockMvc.perform(put("/api/account/wealth-level").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anOmittedAssetStaysAsItIsAlsoWithZeroUnits() throws Exception {
+        long bond = asset(mockMvc, "Anleihe-ETF");
+        save("holdings", holdings(today.minusDays(30), "null", line(etf, "10", "100", "null")));
+        save("holdings", holdings(today, "null", line(etf, "0", "null", "null"), line(bond, "5", "50", "null")));
+        save("holdings", holdings(today, "null", line(bond, "6", "50", "null")));
+
+        mockMvc.perform(get("/api/assets/{id}", etf)).andExpect(jsonPath("$.position.units").value(0));
+        mockMvc.perform(get("/api/assets/{id}", bond))
+                .andExpect(jsonPath("$.position.units").value(6)).andExpect(jsonPath("$.trades.length()").value(1));
+    }
+
+    @Test
+    void reconcilingTheCashCountsAForgottenPurchaseOnce() throws Exception {
+        long giro = ((Number) JsonPath.read(ok(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Konto A\"}"), "$.id")).longValue();
+        save("holdings", holdings(today.minusDays(3), "0", line(etf, "10", "100", "100")));
+        ok(mockMvc, post("/api/transactions"), """
+                {"amount": -500, "description": "Sparen", "date": "%s", "accountId": %d, "targetAccountId": %d,
+                 "transfer": true, "saving": true, "withdrawal": false}""".formatted(today.minusDays(1), giro, depot));
+        String body = "{\"depots\": [{\"accountId\": %d, \"cash\": %s, \"holdings\": [{\"assetId\": %d, \"units\": %s}]}]}";
+
+        // Nothing deviates: nothing is saved
+        save("reconcile", body.formatted(depot, "500", etf, "10"));
+        mockMvc.perform(get("/api/bank-accounts/{id}/balances", depot)).andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(get("/api/assets/{id}", etf)).andExpect(jsonPath("$.trades.length()").value(1));
+
+        save("reconcile", body.formatted(depot, "0", etf, "15"));
+        mockMvc.perform(get("/api/bank-accounts/{id}/balances", depot)).andExpect(jsonPath("$.length()").value(2));
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.depotList[0].value").value(1500.00))
+                .andExpect(jsonPath("$.depotList[0].cost").value(1500.00))
+                .andExpect(jsonPath("$.depotList[0].cash").value(0.00));
+        mockMvc.perform(get("/api/wealth/history").param("period", "MAX")).andExpect(jsonPath("$.performance").value(0.00));
+    }
+
+    @Test
+    void reconcilingAfterZeroUnitsTakesTheLastAveragePrice() throws Exception {
+        save("holdings", holdings(today.minusDays(3), "null", line(etf, "10", "100", "null")));
+        save("holdings", holdings(today, "null", line(etf, "0", "null", "null")));
+        save("reconcile", "{\"depots\": [{\"accountId\": %d, \"holdings\": [{\"assetId\": %d, \"units\": 4}]}]}".formatted(depot, etf));
+
+        mockMvc.perform(get("/api/assets/{id}", etf)).andExpect(jsonPath("$.position.cost").value(400.00));
+    }
+
+    @Test
+    void amountsBeyondWhatCanBeStoredAreRefused() throws Exception {
+        send("holdings", holdings(today, "null", line(etf, "10000000000", "10000000", "null"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("depots"));
+        String trade = "{\"assetId\": %d, \"kind\": \"%s\", \"date\": \"%s\", \"units\": %s, \"price\": %s, \"depotAccountId\": %d, \"accountId\": %s}";
+        for (String kind : List.of("BUY", "HOLDING")) {
+            mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON)
+                            .content(trade.formatted(etf, kind, today, "10000000000", "10000000", depot, "null")))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("units"));
+        }
+        // The booking of the money side holds less than the trade
+        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON)
+                        .content(trade.formatted(etf, "BUY", today, "100000", "100000", depot, depot)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("units"));
+        mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name": "Fonds A", "assetClass": "ETF", "sri": 4, "depotAccountId": %d, "openingUnits": 10000000000,
+                         "openingPrice": 10000000}""".formatted(depot)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("openingUnits"));
+
+        save("holdings", holdings(today, "null", line(etf, "10", "10000000", "null")));
+        send("reconcile", "{\"depots\": [{\"accountId\": %d, \"holdings\": [{\"assetId\": %d, \"units\": 10000000000}]}]}"
+                .formatted(depot, etf)).andExpect(status().isBadRequest());
     }
 }

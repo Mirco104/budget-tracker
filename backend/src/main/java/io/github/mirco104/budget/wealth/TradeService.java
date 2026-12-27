@@ -32,6 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TradeService {
 
+    /** Digits of the amount of a booking, with 2 decimals. */
+    private static final int BOOKING_DIGITS = 12;
+
     private final AssetRepository assetRepository;
     private final SecurityTradeRepository tradeRepository;
     private final TransactionRepository transactionRepository;
@@ -174,6 +177,11 @@ public class TradeService {
         }
 
         BigDecimal cash = cash(request.kind(), request.units(), request.price(), fee);
+        // A new booking on an account holds less than a trade
+        boolean booked = !holding && request.transactionId() == null && request.accountId() != null;
+        if (!SecurityTrade.amountFits(request.units(), request.price()) || (booked && cash.precision() > BOOKING_DIGITS)) {
+            throw new InvalidFieldException("units", "Stück × Kurs ist zu groß.");
+        }
         Transaction saved = null;
         BankAccount account = null;
         if (!holding && request.transactionId() != null) {
