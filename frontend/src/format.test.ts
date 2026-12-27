@@ -21,6 +21,8 @@ describe('parseAmountInput', () => {
     ['12.345.678,90', 12345678.9],
     [' 7,05 ', 7.05],
     ['-5', -5],
+    ['−5', -5],
+    [formatEuro(-1120.5), -1120.5],
   ])('parses %s', (input, expected) => {
     expect(parseAmountInput(input)).toBe(expected)
   })
