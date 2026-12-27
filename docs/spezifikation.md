@@ -1572,6 +1572,8 @@ Mit dem Nutzer abgestimmt am 13.12.2026 über ein klickbares Mockup auf dem Stan
 
 Mit dem Nutzer abgestimmt am 14. bis 16.12.2026 über ein klickbares Mockup (Artifact „Vermögen im Budget-Tracker“, Kommentare im Mockup) auf dem Stand der App 0.10.0-alpha. **Für Aussehen und Bedienung gilt das Mockup**; dieser Abschnitt hält nur fest, was ein Mockup nicht zeigt: Regeln, Rechnungen, Randfälle, Datenmodell und Arbeitspakete. Widersprechen sich Mockup und Regel, gilt das Mockup, und die Regel wird angepasst (Entscheidung des Nutzers vom 16.12.2026). Ersetzt R19 bis R22, US20 bis US23, die Arbeitspakete 21, 22, 23 und 25 und Entscheidung 44.
 
+> **Ab AP 40 (Abschnitt 29):** Seite *Sparen*, Genauigkeit und Einrichtung; R71 bis R86 ergänzen oder ändern R55, R57, R60, R62 bis R66 und R69.
+
 ### 28.0 Abgestimmt
 
 - Umfang: das ganze Vermögen (Konten, Wertpapiere, Krypto, Sachwerte, Schulden).
@@ -1726,3 +1728,98 @@ Wie überall: Antworten als Records, Fehler als `ProblemDetail`, fremde Ressourc
 | F9 | Woran erkennt die App die passende Buchung zu einem Kauf? | Depotkonto, Betrag ±1 €, Datum ±5 Tage; nur Vorschlag (R70). |
 | 39d | Welche freie Kursquelle? | Bestätigt am 19.12.2026: CoinGecko für Krypto (kostenloser Demo-Tarif oder ohne Schlüssel, Quellenangabe Pflicht, nur für private Nutzung), ab Werk aus, Schalter in `.env`; die früheren Kurse von Kraken ebenso (Entscheidung 128). Für ETFs und Aktien nach ISIN gibt es derzeit keine freie, erlaubte Quelle (K6); bis eine gefunden ist, gelten Kurse von Hand. Das ist keine Festlegung: eine Quelle für ETFs und Aktien kann später dazukommen. |
 | 39i | Stammdaten aus ISIN oder WKN? | OpenFIGI (28.5, Entscheidung 131). Im Dialog „Neue Anlage“ heißt das Feld „ISIN, WKN oder Symbol (optional)“. Sobald dort eine gültige ISIN (12 Zeichen mit Prüfziffer) oder WKN (6 Zeichen) steht, fragt die App OpenFIGI und füllt vor: den Name, wenn er leer ist (wie geliefert, meist in Großbuchstaben), und die Klasse, wenn der Nutzer sie nicht selbst gewählt hat; die Kursart bleibt *Von Hand*. Was der Nutzer eingetragen hat, überschreibt sie nie, alles bleibt änderbar. Ändert er die Kennung, nimmt die App ihren eigenen Vorschlag zurück (Name nur, solange er unverändert ist; Klasse auf ETF, wenn nicht selbst gewählt); eine verspätete Antwort zur alten Kennung zählt nicht. Antwortet OpenFIGI nach 5 Sekunden nicht, gibt es keinen Vorschlag. Nur bei Kursen von Hand und nicht für Krypto (dort ist das Feld ein Coin-Kürzel). Gespeichert wird die Eingabe (eine WKN als Symbol), nie das Börsenkürzel, weil es nicht eindeutig ist. Kein Hinweistext, kein Fehler ohne Treffer. Löst nicht die Kursquelle für ETFs (K6); eine spätere Quelle, die Kürzel statt ISIN erwartet, kann sie über OpenFIGI aus ISIN oder WKN holen. |
+
+## 29. Sparen, Genauigkeit und Einrichtung im Vermögen ab 28.12.2026
+
+> Mit dem Nutzer am 27. und 28.12.2026 über das Mockup „Sparen und Einrichtung“ (Version 4) abgestimmt. Für Aussehen und Ablauf der Seite *Sparen*, der Einmalanlage, des Dialogs für den Bestand, der Einrichtung und der Einstellung gilt dieses Mockup; es geht dem Mockup „Vermögen im Budget-Tracker“ vor. Ergänzt oder ändert R55, R57, R60, R62 bis R66, R69 und die Entscheidungen 129 und 132.
+
+### 29.1 Begriffe
+
+| Begriff | Bedeutung |
+|---|---|
+| **Sparen** | Oberbegriff für alles, was zurückgelegt wird (R49); Name der Seite, die bis dahin *Sparpläne* hieß |
+| **Investieren** | Geld, das in ein Depot geht: Sparpläne und Einmalanlage |
+| **Zur Seite legen** | Geld, das auf einem Konto bleibt: Sparraten ohne Depot und die Spartöpfe (R51) |
+| **Genauigkeit** | wie genau der Nutzer sein Vermögen verfolgt (R71); nicht zu verwechseln mit der *Tracking-Stufe* des Budgets (R35) |
+| **Bestand** | Stück und Ø Kaufkurs je Anlage in einem Depot an einem Tag |
+| **Gesamtwert** | Wert eines Depots an einem Tag, Anlagen und Guthaben zusammen |
+
+„Noch frei“, „Weitere Sparraten“ und „In Anlagen sparen“ gibt es in der Oberfläche nicht.
+
+### 29.2 Regeln
+
+| # | Regel |
+|---|---|
+| R71 | **Genauigkeit:** Jeder Nutzer hat eine Genauigkeit für das ganze Vermögen (nicht je Depot): **Gesamtwert** (einmal im Monat ein Wert je Depot), **Bestand** (einmal im Monat Stück, Ø Kaufkurs und Guthaben je Depot) oder **Käufe** (jeder Kauf und Verkauf). Vorgabe ist *Bestand*, als „Empfohlen“ markiert; wer bei der Migration schon Käufe oder Verkäufe hat, bekommt *Käufe*. Die Genauigkeit bestimmt, wonach die App fragt und was sie zeigt. Sie löscht und verändert nie Daten. |
+| R72 | **Bestand:** Eine Wertpapierbuchung der Art *Bestand* **setzt** Stück und Einstand (Stück × Ø Kaufkurs) einer Anlage in einem Depot auf die eingetragenen Werte. Sie ersetzt damit die Rechnung aus allem davor; spätere Käufe und Verkäufe rechnen darauf weiter. Am selben Tag gilt die Reihenfolge des Eintragens. 0 Stück heißt „nicht mehr im Depot“. „Bestand übernehmen“ aus R57 ist dasselbe (vorher addierte es). Ein Bestand hat keine Geldseite und zählt nie als Sparen oder Einnahme; ein Rückgang ergibt keinen realisierten Gewinn, weil die App den Verkauf nicht kennt. |
+| R73 | **Bestand als Zahlung:** Für „eingezahlt“ (R63) und die Rendite (R62) zählt an einem Bestand: bei gleich vielen oder mehr Stück die Änderung des Einstands als Einzahlung; bei weniger Stück (Stück davor − Stück danach) × Kurs des Tages (ohne Kurs: Ø Kaufkurs davor) als Auszahlung. |
+| R74 | **Bestand aktualisieren** (Genauigkeit *Bestand*): Ein Dialog für alle nicht archivierten Depots mit einem Datum (Vorgabe heute, nie in der Zukunft), je Depot das Guthaben und je Anlage Stück, Ø Kaufkurs und Kurs, vorausgefüllt mit dem letzten Stand; bei automatischen Kursen ist der Kurs nur zu lesen. „+ Anlage hinzufügen“ bietet vorhandene Anlagen und „+ Neue Anlage“. Gespeichert wird alles oder nichts: je Anlage ein Bestand, je Kurs von Hand ein Kurs, je Guthaben ein Kontostand (P11). Ein zweites Speichern am selben Tag ersetzt das erste. |
+| R75 | **Gesamtwert eintragen** (Genauigkeit *Gesamtwert*): derselbe Dialog mit einem Betrag je Depot, Anlagen und Guthaben zusammen. **Wert eines Depots am Tag T** = letzter Gesamtwert bis T + Buchungen auf dem Depotkonto danach bis T. „Eingezahlt“ = erster Gesamtwert + Umbuchungen auf das und von dem Depotkonto danach; alles andere ist Wertentwicklung. |
+| R76 | **Welche Grundlage gilt:** Bei *Bestand* und *Käufe* gilt für ein Depot am Tag T die Rechnung aus Wertpapierbuchungen und Guthaben, sobald es bis T eine Wertpapierbuchung in diesem Depot gibt, davor der Gesamtwert. Bei *Gesamtwert* gilt der jüngere Eintrag bis T; am selben Tag der Gesamtwert. Gibt es keines von beiden, zählt nur das Guthaben. Wechselt die Grundlage im Verlauf, zählt der Unterschied beider Werte an diesem Tag als Zahlung, nie als Wertentwicklung. |
+| R77 | **Bestand abgleichen** (Genauigkeit *Käufe*), jederzeit: je Anlage die echten Stück, daneben „erfasst: …“ und die Abweichung. „Bestand übernehmen“ speichert nur für abweichende Anlagen einen Bestand von heute, mit dem bisherigen Ø Kaufkurs. „Fehlenden Kauf nachtragen“ öffnet *Kauf oder Verkauf*. |
+| R78 | **Noch offen** auf der Seite *Sparen*, einklappbar, mit Anzahl; ohne Punkte ist der Bereich nicht da. *Gesamtwert* und *Bestand*: eine Zeile ab dem Monatsersten, solange ein nicht archiviertes Depot in diesem Monat noch keinen Stand hat („zuletzt am …“). *Bestand* und *Käufe*: je Sparplan mit einem offenen Rest eine Zeile „… € sind keiner Anlage zugeteilt“. *Käufe*: je offener Ausführung eine Zeile (R79). |
+| R79 | **Ausführung je Termin (ersetzt den vorläufigen Teil von Entscheidung 132):** Jeder Termin eines Sparplans ist eine eigene Ausführung, auch bei wöchentlichem Rhythmus; jede wird einzeln bestätigt oder ausgesetzt, weil die App Tag, Kurs und Stück nie kennt. Die Käufe einer Ausführung sind mit ihr verknüpft; ist der letzte davon gelöscht, ist sie wieder offen. Eine Ausführung, die vor AP 40 für einen Monat gespeichert wurde, gilt weiter für alle Termine dieses Monats. Bestätigt wird nur bei *Käufe*. Bei *Gesamtwert* und *Bestand* erfüllt die Umbuchung den Termin (wie ohne Aufteilung). Bei *Käufe* fragt die App nicht nach einem Termin, wenn jede Anlage seiner Aufteilung im Depot des Sparplans einen Bestand an oder nach diesem Tag hat: Der Kauf steckt schon darin. |
+| R80 | **Investieren oder Zur Seite legen:** Eine Sparrate gehört zu *Investieren*, wenn sie in ein Depot geht (R69: „in Depot“, oder ihr Konto ist ein Depot) oder eine Aufteilung hat, sonst zu *Zur Seite legen*. „Investieren“ an einer Sparrate macht sie zum Sparplan, „Nur zur Seite legen“ macht das ab dem laufenden Monat rückgängig; der Posten bleibt im Plan. „+ Sparplan“ bietet zuerst die vorhandenen Sparraten ohne Depot an, dann „Neue Sparrate“. Name, Betrag, Rhythmus, Tag, Konto, Depot und Aufteilung stehen in einem Dialog und werden zusammen gespeichert, alles oder nichts. |
+| R81 | **Fluss der Sparrate (ersetzt den Fluss aus Entscheidung 129):** umschaltbar *Balken \| Fluss*, die Wahl wird im Browser gemerkt. Balken: Investieren und Zur Seite legen. Fluss (Sankey): Sparen → jeder Sparplan und „Zur Seite legen“ → Anlagen (Rest als „offen“) bzw. Sparraten und Spartöpfe. Gruppen und Ziele stehen in derselben Reihenfolge, sodass sich keine Bänder kreuzen; Namen bleiben auch am Handy lesbar. Bei *Gesamtwert* endet ein Sparplan im Depot. |
+| R82 | **Einmalanlage:** Betrag, Depot und Aufteilung auf Anlagen, mit „+ Neue Anlage“ im Dialog wie bei *Kauf oder Verkauf* (ohne Anlage gleich offen). Daneben die Auswertung als Ring, umschaltbar *Klasse \| Einzeln \| Risiko*, beim Tippen mitgerechnet, der Rest als „offen“. „Weiter zum Kauf“ fragt die Stück je Anlage und trägt die Käufe ein, bezahlt aus dem Guthaben des Depots, alle oder keinen. |
+| R83 | **Was bei *Gesamtwert* fehlt:** Aufteilung nach Klasse, einzeln und Risiko (es bleibt *Ort* mit einem Wert je Depot), Listen der Anlagen, *Kauf oder Verkauf*, Einmalanlage und die Aufteilung eines Sparplans. Bei *Bestand* fehlt nur der Knopf *Kauf oder Verkauf* auf *Depots*. Gespeicherte Daten bleiben und sind nach dem Wechsel wieder da. *Prognose:* Ein Depot zählt dann mit seinem Gesamtwert; seine Rendite ist wie bei Sachwerten mit 5 % vorbelegt und überschreibbar. |
+| R84 | **Wechsel der Genauigkeit** unter *Einstellungen › Einrichtung*, eigener Teil „Wie genau verfolgst du dein Vermögen?“. Von *Gesamtwert* auf eine genauere öffnet sich „Bestand eintragen“ (R74); erst das Speichern wechselt. Sonst fragt ein kurzer Dialog nach. In der Einrichtung wechselt die Auswahl direkt. |
+| R85 | **Einrichtung des Vermögens** (`#/vermoegen/einrichtung`), wie die des Budgets (US40, US41): Sie öffnet sich beim ersten Öffnen von *Vermögen*, auch für bestehende Nutzer, mit ihren Daten vorausgefüllt; bis sie erledigt ist, führt jede andere Adresse im Vermögen zu ihr. Das Budget bleibt erreichbar. Schritte: *Start, Genauigkeit, Depots, Anlagen, Sachwerte und Schulden, Sparpläne, Freistellungsauftrag, Fertig*; bei *Gesamtwert* entfällt *Anlagen* und *Depots* fragt den Gesamtwert. „Später einrichten“ schließt sie ohne Änderung. Neu starten geht unter *Einstellungen › Einrichtung*. |
+| R86 | **Auswahl und Verlauf passen zusammen (Fehlerbehebung zu R63, R64):** Alles, was im Verlauf zählt, steht in der Auswahl und ist abwählbar, auch Konten und Guthaben mit 0 € oder weniger und ganz verkaufte Anlagen, als Gruppe „Heute ohne Wert“. Ist nichts ausgewählt, zeigen Aufteilung und Verlauf statt eines Diagramms „Nichts ausgewählt“; auch Schulden zählen dann nicht. |
+
+### 29.3 User Stories
+
+- **US47 Genauigkeit wählen:** Als Nutzer wähle ich, wie genau ich mein Vermögen verfolge. *AK:* R71, R76, R83, R84; ein Wechsel hin und zurück ändert keine Zahl.
+- **US48 Stand nachtragen:** Als Nutzer trage ich einmal im Monat den Stand meiner Depots ein. *AK:* R72 bis R75, R77, R78.
+- **US49 Sparen und Investieren:** Als Nutzer sehe ich auf einer Seite, was ich investiere und was ich zur Seite lege, und mache aus einer Sparrate einen Sparplan. *AK:* R78 bis R82.
+- **US50 Vermögen einrichten:** Als Nutzer werde ich beim ersten Öffnen durch die Einrichtung geführt. *AK:* R85.
+
+### 29.4 Datenmodell
+
+```
+V46 (40a)
+users            + wealth_level (TOTAL|HOLDINGS|TRADES), + wealth_setup_done (boolean, false)
+depot_values     id, owner_id, account_id, value_date, amount numeric(19,2), eindeutig (account_id, value_date)
+security_trades  kind OPENING wird HOLDING (Prüfregel HOLDING|BUY|SELL); units darf bei HOLDING 0 sein
+V47 (40b)
+savings_plan_runs  + term_date (nullable; leer = gilt für den Monat, nur Altbestand), eindeutig je Termin
+security_trades    + savings_plan_run_id (nullable)
+```
+
+### 29.5 REST
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/auth/me` | dazu `wealthLevel` und `wealthSetupDone` |
+| PUT | `/api/account/wealth-level` | `{level}`, Antwort `MeResponse` (wie `/stage`) |
+| PUT | `/api/account/wealth-setup` | `{done}`, Antwort `MeResponse` (wie `/setup`) |
+| GET | `/api/depots/state` | letzter Stand je Depot zum Vorausfüllen: `depots[{accountId, name, total, totalDate, cash, stateDate, holdings[{assetId, name, assetClass, priceMode, units, averagePrice, price}]}]`, dazu `due` (R78) und `lastDate` |
+| PUT | `/api/depots/state/holdings` | `{date, depots[{accountId, cash, holdings[{assetId, units, averagePrice, price}]}], level?}` (R74, mit `level` in einem Schritt R84) |
+| PUT | `/api/depots/state/totals` | `{date, depots[{accountId, total}]}` (R75) |
+| PUT | `/api/depots/state/reconcile` | `{depots[{accountId, holdings[{assetId, units}]}]}` (R77) |
+| GET | `/api/wealth/allocation` | dazu `withoutValue[{key, label}]` (R86) |
+| POST | `/api/savings-plans` | Sparplan anlegen oder eine Sparrate investieren (R80), alles in einem |
+| PUT | `/api/savings-plans/{itemKey}` | Sparplan ändern (R80) |
+| DELETE | `/api/savings-plans/{itemKey}` | „Nur zur Seite legen“ (R80) |
+| POST | `/api/savings-plans/{itemKey}/runs` | `{date, state, buys}` statt `{month, …}` (R79) |
+| GET | `/api/savings-plans/flow` | R81: Sparpläne mit Teilen und Rest, Sparraten ohne Depot, Spartöpfe |
+| POST | `/api/distribution/buys` | Käufe der Einmalanlage, alle oder keiner (R82) |
+
+### 29.6 Arbeitspakete
+
+| AP | Inhalt | Abnahme |
+|---|---|---|
+| 40·0 | Dieser Abschnitt | Spec-PR |
+| 40a | Genauigkeit und Stände im Backend (R71 bis R77, Rechenteil von R83), Auswahl und Verlauf (R86, auch Oberfläche) | Tests zuerst in den Rechenklassen, alles grün |
+| 40b | Seite *Sparen* mit Ausführung je Termin (R78 bis R82), Backend und Oberfläche, wie bei *Käufe* | Tests grün, Mockup |
+| 40c | Oberfläche der Genauigkeit: Dialoge für Stände, *Noch offen*, was wegfällt, Wechsel (R74, R75, R77, R78, R83, R84) | Tests grün, Mockup |
+| 40d | Einrichtung des Vermögens (R85) | Tests grün, Mockup |
+| danach | Broker-Import, zuerst Trade Republic und Scalable | eigene Runde |
+
+### 29.7 Entscheidungen
+
+135. **Eine Genauigkeit für das ganze Vermögen (27.12.2026, mit dem Nutzer abgestimmt):** nicht je Depot, das wäre zu viel. Wer ein Depot nicht Kauf für Kauf pflegen will, gleicht bei *Käufe* dessen Bestand ab (R77).
+136. **Keine geschätzten Käufe, keine Verbindung zum Broker (27.12.2026, mit dem Nutzer abgestimmt).**
+137. **Bestand setzt statt addiert (28.12.2026, eigene Entscheidung):** Es gibt nur eine Art „Bestand“, für die Übernahme, den Monat und den Abgleich. „Käufe“ rechnet auf dem letzten Bestand weiter; deshalb braucht kein Wechsel eine Umrechnung.
+138. **Freistellungsauftrag ist ein Schritt der Einrichtung (27.12.2026, mit dem Nutzer abgestimmt).**
+139. **Der Broker-Import verhält sich bei jeder Genauigkeit gleich (28.12.2026, Wunsch des Nutzers):** gleiche Datei, gleicher Ablauf, alles wird gespeichert; die Genauigkeit bestimmt nur, was zu sehen ist. Wer später genauer verfolgt, hat die Daten schon.
