@@ -26,6 +26,10 @@ public final class Allocation {
             List<Line> items) {
     }
 
+    /** Decision 133: an account below zero, named under the chart. */
+    public record NotIncluded(String key, String label, BigDecimal value) {
+    }
+
     private Allocation() {
     }
 
@@ -52,6 +56,14 @@ public final class Allocation {
         }
         groups.sort(Comparator.comparing(Group::selected).reversed().thenComparing(Group::value, Comparator.reverseOrder()));
         return groups;
+    }
+
+    /** Decision 133: the selected accounts below zero; they cannot be a slice. One with 0 changes no sum. */
+    public static List<NotIncluded> notIncluded(List<Item> accounts, Set<String> excluded) {
+        return accounts.stream()
+                .filter(i -> i.value().signum() < 0 && !excluded.contains(i.key()))
+                .map(i -> new NotIncluded(i.key(), i.label(), money(i.value())))
+                .toList();
     }
 
     private static final Comparator<Line> ORDER_LINES =

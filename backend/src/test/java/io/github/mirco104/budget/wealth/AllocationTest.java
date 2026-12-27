@@ -49,4 +49,14 @@ class AllocationTest {
 
         assertThat(groups).extracting(Group::label).containsExactly("Immobilie", "ETF", "Krypto");
     }
+
+    @Test
+    void aSelectedAccountBelowZeroIsNotIncluded() {
+        List<Allocation.NotIncluded> left = Allocation.notIncluded(List.of(
+                item("K:1", "K", "500"), item("K:2", "K", "0"), item("K:3", "K", "-120.5"), item("K:4", "K", "-80")),
+                Set.of("K:4"));
+
+        // Decision 133: an account with 0 changes no sum, an unselected one belongs to neither
+        assertThat(left).containsExactly(new Allocation.NotIncluded("K:3", "K:3", new BigDecimal("-120.50")));
+    }
 }

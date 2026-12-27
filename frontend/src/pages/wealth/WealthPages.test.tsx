@@ -45,6 +45,7 @@ const allocation = {
   total: 1000,
   excluded: ['R:3'],
   hasDebts: true,
+  notIncluded: [{ key: 'K:4', label: 'Konto B', value: -120.5 }],
   groups: [
     { key: 'C:ETF', label: 'ETF', value: 1000, share: 100, selected: true,
       items: [{ key: 'A:7', label: 'Welt-ETF', value: 1000, share: 100, selected: true }] },
@@ -166,6 +167,13 @@ describe('WealthChartCard', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/settings/allocation')).toBe(true))
     const put = fetchMock.mock.calls.find(([url]) => url === '/api/settings/allocation')
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ excluded: [] })
+  })
+
+  // Decision 133: an account below zero is no slice, but the overview names it
+  it('names an account below zero as not included', async () => {
+    renderWith(<WealthOverviewPage />)
+
+    expect(await screen.findByText(/^Nicht enthalten/)).toHaveTextContent('Nicht enthalten: Konto B −120,50 €')
   })
 
   it('shows a long name in full in the middle of the ring', async () => {

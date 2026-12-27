@@ -6987,6 +6987,11 @@ p.warning {
   text-align: right;
 }
 
+.w-not-included {
+  margin: 6px 0 0;
+  font-size: 0.87rem;
+}
+
 .w-debt-toggle {
   display: flex;
   gap: 8px;

@@ -138,4 +138,27 @@ class WealthAnalysisControllerTest {
                 .andExpect(jsonPath("$.performance").value(1000.00))
                 .andExpect(jsonPath("$.returnRate").value(0.99));
     }
+
+    @Test
+    void anAccountBelowZeroIsNamedAsNotIncluded() throws Exception {
+        String created = mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Konto B\", \"role\": \"EVERYDAY\"}"))
+                .andReturn().getResponse().getContentAsString();
+        long account = ((Number) JsonPath.read(created, "$.id")).longValue();
+        mockMvc.perform(post("/api/bank-accounts/{id}/balances", account).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\": \"%s\", \"amount\": -120.5}".formatted(today)))
+                .andExpect(status().is2xxSuccessful());
+
+        // Decision 133 (R64): total 1.000 € and −120,50 € are the net worth without the unselected flat
+        mockMvc.perform(get("/api/wealth/allocation").param("by", "PLACE"))
+                .andExpect(jsonPath("$.total").value(1000.00))
+                .andExpect(jsonPath("$.groups[0].share").value(100.00))
+                .andExpect(jsonPath("$.notIncluded.length()").value(1))
+                .andExpect(jsonPath("$.notIncluded[0].label").value("Konto B"))
+                .andExpect(jsonPath("$.notIncluded[0].value").value(-120.50));
+
+        mockMvc.perform(put("/api/settings/allocation").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"excluded\": [\"K:%d\"]}".formatted(account)))
+                .andExpect(jsonPath("$.notIncluded").isEmpty());
+    }
 }

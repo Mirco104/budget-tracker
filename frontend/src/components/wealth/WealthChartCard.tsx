@@ -132,6 +132,12 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
                 </span>
               ))}
             </div>
+            {/* Decision 133: an account below zero is no slice, but belongs to the net worth */}
+            {data.notIncluded.length > 0 && (
+              <p className="hint w-not-included">
+                Nicht enthalten: {data.notIncluded.map((a) => `${a.label} ${formatEuro(a.value)}`).join(' · ')}
+              </p>
+            )}
           </>
         )}
         {view === 'history' && (

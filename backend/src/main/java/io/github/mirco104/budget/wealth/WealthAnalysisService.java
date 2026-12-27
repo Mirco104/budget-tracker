@@ -69,9 +69,12 @@ public class WealthAnalysisService {
         this.clock = clock;
     }
 
-    /** R64: the groups with their items; excluded are the unselected keys, hasDebts tells whether debts exist. */
+    /**
+     * R64: the groups with their items; excluded are the unselected keys, hasDebts tells whether debts exist,
+     * notIncluded are the selected accounts below zero (decision 133).
+     */
     public record AllocationResponse(AllocationBy by, BigDecimal total, List<Allocation.Group> groups,
-            List<String> excluded, boolean hasDebts) {
+            List<Allocation.NotIncluded> notIncluded, List<String> excluded, boolean hasDebts) {
     }
 
     public record SelectionRequest(List<String> excluded) {
@@ -87,9 +90,13 @@ public class WealthAnalysisService {
         WealthResponse wealth = wealthService.today();
         Set<String> excluded = excluded(wealth);
         List<Allocation.Item> items = items(wealth, by);
+        List<Allocation.Item> accounts = wealth.accountList().stream()
+                .map(a -> new Allocation.Item("K:" + a.id(), a.name(), "K", "Konten", a.balance()))
+                .toList();
         BigDecimal total = items.stream().filter(i -> !excluded.contains(i.key())).map(Allocation.Item::value)
                 .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
-        return new AllocationResponse(by, total, Allocation.of(items, excluded), List.copyOf(excluded),
+        return new AllocationResponse(by, total, Allocation.of(items, excluded),
+                Allocation.notIncluded(accounts, excluded), List.copyOf(excluded),
                 !wealth.debtList().isEmpty());
     }
 
@@ -232,6 +239,7 @@ public class WealthAnalysisService {
             }
         }
         for (WealthService.AccountItem a : wealth.accountList()) {
+            // Below zero it is no slice but in notIncluded (decision 133)
             if (a.balance().signum() <= 0) {
                 continue;
             }
