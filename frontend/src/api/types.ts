@@ -233,7 +233,7 @@ export type TermStatus = 'EXPECTED' | 'FULFILLED' | 'MISSED' | 'SKIPPED' | 'IN_D
 /**
  * A term of a planned item: date is the planned date (with itemId the key for tick-off and skip), dueDate the date
  * after the working-day shift. transactionId is the booking that fulfils it; linked when ticked off or entered.
- * open: its money is not booked yet; run: the run of a savings plan with a split, else null (decision 132).
+ * open: its money is not booked yet; depotAccountId: where the transfer arrives (R69), else null; run: the run of a savings plan with a split, else null (decision 132).
  */
 export interface Term {
   itemId: number
@@ -251,6 +251,7 @@ export interface Term {
   transactionId: number | null
   linked: boolean
   open: boolean
+  depotAccountId: number | null
   run: 'OPEN' | 'DONE' | 'SKIPPED' | null
 }
 

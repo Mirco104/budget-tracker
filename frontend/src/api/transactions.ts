@@ -57,6 +57,9 @@ function useInvalidateAfterChange() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ['transactions'] }),
       queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      // A booking may fulfil a term or bring money to a depot
+      queryClient.invalidateQueries({ queryKey: ['terms'] }),
+      queryClient.invalidateQueries({ queryKey: ['savings-plans'] }),
     ])
 }
 

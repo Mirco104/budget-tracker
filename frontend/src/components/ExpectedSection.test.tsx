@@ -22,10 +22,16 @@ function term(overrides: Partial<Term>): Term {
     transactionId: null,
     linked: false,
     open: (overrides.status ?? 'EXPECTED') === 'EXPECTED' || overrides.status === 'MISSED',
+    depotAccountId: null,
     run: null,
     ...overrides,
   }
 }
+
+const accounts = [
+  { id: 1, name: 'Girokonto', defaultAccount: true, archived: false, role: 'EVERYDAY' },
+  { id: 3, name: 'Depot A', defaultAccount: false, archived: false, role: 'DEPOT' },
+]
 
 const allTerms: Term[] = [
   term({ itemId: 1, name: 'Miete', dueDate: '2026-11-30', date: '2026-11-30' }),
@@ -41,6 +47,9 @@ function renderSection(terms: Term[] = allTerms) {
     void init
     if (url.startsWith('/api/terms?')) {
       return Promise.resolve(new Response(JSON.stringify(terms), { status: 200 }))
+    }
+    if (url === '/api/bank-accounts') {
+      return Promise.resolve(new Response(JSON.stringify(accounts), { status: 200 }))
     }
     return Promise.resolve(new Response(url === '/api/terms/paid' ? '{"id": 1}' : null, { status: url === '/api/terms/paid' ? 201 : 204 }))
   })
@@ -96,6 +105,25 @@ describe('ExpectedSection', () => {
     fireEvent.click(within(section).getByText('Plan E'))
     expect(screen.queryByRole('button', { name: 'Rückgängig: wieder erwarten' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Zu den Sparplänen' })).toHaveAttribute('href', '#/vermoegen/sparplaene')
+  })
+
+  // R69: another amount or date is the same transfer into the depot, linked to the term
+  it('books another amount of a savings plan as a transfer into its depot', async () => {
+    const fetchMock = renderSection([
+      term({ itemId: 7, itemKey: 'p', name: 'Plan A', entryMode: 'TICK', group: 'SAVING', amount: -250, categoryId: null, depotAccountId: 3, run: 'OPEN' }),
+    ])
+    fireEvent.click(await screen.findByText('Plan A'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anderer Betrag oder anderes Datum' }))
+    await waitFor(() => expect(screen.getByLabelText('Auf Konto')).toHaveValue('3'))
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '200' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/transactions' && init?.method === 'POST')).toBe(true))
+    const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/transactions' && init?.method === 'POST')
+    expect(JSON.parse(call![1]!.body as string)).toMatchObject({
+      amount: -200, accountId: 1, targetAccountId: 3, transfer: true, saving: true, withdrawal: false,
+      replaces: { itemId: 7, date: '2026-11-01' },
+    })
   })
 
   it('ticks off a term and offers to undo it', async () => {
