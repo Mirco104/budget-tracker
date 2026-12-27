@@ -1,0 +1,61 @@
+package io.github.mirco104.budget.plan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import io.github.mirco104.budget.TestUsers;
+import io.github.mirco104.budget.user.UserService;
+import java.time.Clock;
+import java.time.LocalDate;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.context.WebApplicationContext;
+
+/**
+ * The terms as in production: without a transaction around the test the response is built after the session is closed,
+ * so an association the query does not fetch fails here and nowhere else. Own database, the bookings stay in it.
+ */
+@SpringBootTest(properties = "spring.datasource.url="
+        + "jdbc:h2:mem:terms-outside-transaction;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH")
+@DirtiesContext
+class TermsOutsideTransactionTest {
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private UserService userService;
+
+    @Autowired
+    private Clock clock;
+
+    @Test
+    void listsTheOpenTermOfASavingItemWithDepot() throws Exception {
+        MockMvc mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-o@example.test"));
+        LocalDate today = LocalDate.now(clock);
+        int giro = create(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Giro\"}");
+        int depot = create(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Depot\", \"role\": \"DEPOT\"}");
+        create(mockMvc, post("/api/planned-items"), """
+                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "depotAccountId": %d,
+                 "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
+                .formatted(giro, depot, today, today.toString().substring(0, 7)));
+
+        String terms = mockMvc.perform(get("/api/terms").param("from", today.toString()).param("to", today.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        assertThat((Integer) JsonPath.read(terms, "$[0].depotAccountId")).isEqualTo(depot);
+    }
+
+    private static int create(MockMvc mockMvc, MockHttpServletRequestBuilder request, String body) throws Exception {
+        return JsonPath.read(mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString(), "$.id");
+    }
+}

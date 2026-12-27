@@ -82,7 +82,7 @@ public final class Fulfillment {
                 statuses.put(term.key(), Status.SKIPPED);
             } else {
                 open.add(new TermMatcher.Planned(term.itemId(), term.itemKey(), term.date(), term.dueDate(),
-                        term.amount(), term.name(), term.categoryId(), term.toleranceDays(), term.earlyDays()));
+                        term.amount(), term.name(), term.categoryId(), term.toleranceDays(), term.earlyDays(), null));
                 openByKey.put(term.key(), term);
             }
         }

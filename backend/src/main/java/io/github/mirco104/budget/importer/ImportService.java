@@ -222,11 +222,12 @@ public class ImportService {
                         .ifPresent(suggestion -> suggestions.put(c.index(), suggestion));
             }
         }
-        Set<Integer> savingRows = savingRows(fresh, transfers, candidates, sources, accounts, storedById);
         Map<Long, BankAccount> accountsById = new HashMap<>();
         accounts.forEach(account -> accountsById.put(account.getId(), account));
+        Map<Integer, BankAccount> peers = peerAccounts(fresh, transfers, candidates, sources, accountsById, storedById);
+        Set<Integer> savingRows = savingRows(fresh, peers, sources, accountsById);
         Map<Long, Long> autoEntries = new HashMap<>();
-        Map<Integer, Planned> matches = occurrenceMatches(fresh, transfers, savingRows, suggestions, autoEntries);
+        Map<Integer, Planned> matches = occurrenceMatches(fresh, transfers, peers, savingRows, suggestions, autoEntries);
         // P6: a row that takes the place of an automatic entry is no duplicate, and the entry no booking to compare with
         Map<Integer, Long> replacedEntries = new HashMap<>();
         matches.forEach((index, match) -> {
@@ -444,14 +445,15 @@ public class ImportService {
     // P5: open terms around the dates of the file that the rows fulfil; since decision 67 also the terms of saving items,
     // which have no category. A transfer fulfils only those
     private Map<Integer, Planned> occurrenceMatches(
-            List<Candidate> fresh, Map<Integer, ImportMatcher.Transfer> transfers, Set<Integer> savingRows,
-            Map<Integer, Suggestion> suggestions, Map<Long, Long> autoEntries) {
+            List<Candidate> fresh, Map<Integer, ImportMatcher.Transfer> transfers, Map<Integer, BankAccount> peers,
+            Set<Integer> savingRows, Map<Integer, Suggestion> suggestions, Map<Long, Long> autoEntries) {
         List<TermMatcher.Booking> bookings = fresh.stream()
                 // Ticket #142: the counterparty and the description, like the bookings on the planning page
                 .map(c -> new TermMatcher.Booking(c.index(), c.line().row().bookingDate(), c.line().row().amount(),
                         c.counterparty() != null ? c.counterparty() + " " + c.description() : c.description(),
                         suggestions.containsKey(c.index()) ? suggestions.get(c.index()).categoryId() : null,
-                        savingRows.contains(c.index()), transfers.containsKey(c.index())))
+                        savingRows.contains(c.index()), transfers.containsKey(c.index()),
+                        peers.containsKey(c.index()) ? peers.get(c.index()).getId() : null))
                 .toList();
         if (bookings.isEmpty()) {
             return Map.of();
@@ -471,27 +473,21 @@ public class ImportService {
     }
 
     /**
-     * Decision 67: the transfers (R27) that bring money from an everyday account, or a new one, to a savings or depot
-     * account: a negative amount whose other side (the own account with the IBAN of the counterparty, the stored
-     * counterpart or the counterpart row of the file) is on an account with that role.
+     * The own account on the other side of each transfer (R27), as far as known: the one with the IBAN of the
+     * counterparty, else that of the stored counterpart or of the counterpart row of the file.
      */
-    private static Set<Integer> savingRows(List<Candidate> fresh, Map<Integer, ImportMatcher.Transfer> transfers,
-            List<Candidate> candidates, Map<String, Source> sources, List<BankAccount> accounts,
-            Map<Long, Transaction> storedById) {
-        Map<Long, BankAccount> byId = new HashMap<>();
-        accounts.forEach(account -> byId.put(account.getId(), account));
-        Set<Integer> result = new HashSet<>();
+    private static Map<Integer, BankAccount> peerAccounts(List<Candidate> fresh,
+            Map<Integer, ImportMatcher.Transfer> transfers, List<Candidate> candidates, Map<String, Source> sources,
+            Map<Long, BankAccount> accounts, Map<Long, Transaction> storedById) {
+        Map<Integer, BankAccount> result = new HashMap<>();
         for (Candidate c : fresh) {
             ImportMatcher.Transfer transfer = transfers.get(c.index());
-            if (transfer == null || c.line().row().amount().signum() >= 0) {
+            if (transfer == null) {
                 continue;
             }
-            BankAccount own = accountOf(c, sources, byId);
-            if (own != null && own.getRole() != AccountRole.EVERYDAY) {
-                continue;
-            }
+            BankAccount own = accountOf(c, sources, accounts);
             String iban = Iban.normalize(c.line().row().counterpartyIban());
-            BankAccount peer = iban == null ? null : accounts.stream()
+            BankAccount peer = iban == null ? null : accounts.values().stream()
                     .filter(account -> iban.equals(account.getIban()) && account != own)
                     .findFirst()
                     .orElse(null);
@@ -500,9 +496,27 @@ public class ImportService {
                 peer = stored == null ? null : stored.getAccount();
             }
             if (peer == null && transfer.peerIndex() != null) {
-                peer = accountOf(candidates.get(transfer.peerIndex()), sources, byId);
+                peer = accountOf(candidates.get(transfer.peerIndex()), sources, accounts);
             }
-            if (peer != null && peer.getRole() != AccountRole.EVERYDAY) {
+            if (peer != null) {
+                result.put(c.index(), peer);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Decision 67: the transfers (R27) that bring money from an everyday account, or a new one, to a savings or depot
+     * account: a negative amount whose other side is on an account with that role.
+     */
+    private static Set<Integer> savingRows(List<Candidate> fresh, Map<Integer, BankAccount> peers,
+            Map<String, Source> sources, Map<Long, BankAccount> accounts) {
+        Set<Integer> result = new HashSet<>();
+        for (Candidate c : fresh) {
+            BankAccount peer = peers.get(c.index());
+            BankAccount own = accountOf(c, sources, accounts);
+            if (peer != null && peer.getRole() != AccountRole.EVERYDAY && c.line().row().amount().signum() < 0
+                    && (own == null || own.getRole() == AccountRole.EVERYDAY)) {
                 result.add(c.index());
             }
         }

@@ -86,7 +86,7 @@ class TermMatcherTest {
     void incomeOfAMonthlyItemMayComeUpToTenDaysEarly() {
         // Ticket #142: the salary of November often comes at the end of October
         Planned gehalt = new Planned(60, new UUID(0, 60), LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-02"),
-                new BigDecimal("2500"), "Gehalt", 9L, 5, 10);
+                new BigDecimal("2500"), "Gehalt", 9L, 5, 10, null);
         assertThat(TermMatcher.match(List.of(booking(0, "2026-10-23", "2480", "Lohn Gehalt", null)), List.of(gehalt)))
                 .containsExactly(Map.entry(0, gehalt));
         // 11 days before the due date is too early
@@ -100,7 +100,7 @@ class TermMatcherTest {
     @Test
     void anExpenseMayNotComeEarlierThanTheTolerance() {
         Planned miete = new Planned(61, new UUID(0, 61), LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-01"),
-                new BigDecimal("-900"), "Miete Wohnung", WOHNEN, 5, TermSchedule.earlyDays(RhythmUnit.MONTH, 1, false));
+                new BigDecimal("-900"), "Miete Wohnung", WOHNEN, 5, TermSchedule.earlyDays(RhythmUnit.MONTH, 1, false), null);
         assertThat(TermMatcher.match(List.of(booking(0, "2026-10-26", "-900", "Miete", null)), List.of(miete)))
                 .isEmpty();
     }
@@ -174,13 +174,13 @@ class TermMatcherTest {
         // Decision 67: a saving item has no category, so the same amount counts for a row suggested as saving
         Planned saving = new Planned(50, new UUID(0, 50), LocalDate.parse("2026-11-03"), LocalDate.parse("2026-11-03"),
                 new BigDecimal("-200"), "Notgroschen", null, 5);
-        Booking savingRow = new Booking(0, LocalDate.parse("2026-11-04"), new BigDecimal("-200"), "Person A", null, true, false);
+        Booking savingRow = new Booking(0, LocalDate.parse("2026-11-04"), new BigDecimal("-200"), "Person A", null, true, false, null);
         assertThat(TermMatcher.match(List.of(savingRow), List.of(saving))).containsExactly(Map.entry(0, saving));
 
         // Not for a row that is no saving, and not for another amount without a shared word
         assertThat(TermMatcher.match(List.of(booking(0, "2026-11-04", "-200", "Person A", null)), List.of(saving)))
                 .isEmpty();
-        Booking other = new Booking(0, LocalDate.parse("2026-11-04"), new BigDecimal("-210"), "Person A", null, true, false);
+        Booking other = new Booking(0, LocalDate.parse("2026-11-04"), new BigDecimal("-210"), "Person A", null, true, false, null);
         assertThat(TermMatcher.match(List.of(other), List.of(saving))).isEmpty();
         // The shared word still matches
         assertThat(TermMatcher.match(List.of(booking(0, "2026-11-04", "-210", "NOTGROSCHEN", null)), List.of(saving)))

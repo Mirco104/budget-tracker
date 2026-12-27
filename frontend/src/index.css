@@ -6075,6 +6075,10 @@ button.stepper-label:hover {
   box-shadow: var(--shadow-menu);
 }
 
+.import-footer > .error {
+  flex-basis: 100%;
+}
+
 .import-footer-info {
   color: var(--muted);
   font-size: 0.9rem;

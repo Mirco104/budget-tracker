@@ -365,7 +365,7 @@ public class TermService {
                     Fulfillment.Term term = term(item, date, null, false);
                     open.add(new TermMatcher.Planned(item.getId(), item.getItemKey(), date, term.dueDate(),
                             item.getAmount(), item.getName(), term.categoryId(), term.toleranceDays(),
-                            term.earlyDays()));
+                            term.earlyDays(), null));
                 }
             }
         }
@@ -397,7 +397,7 @@ public class TermService {
                     Fulfillment.Term term = term(item, date, null, false);
                     terms.add(new ImportTerm(new TermMatcher.Planned(item.getId(), item.getItemKey(), date,
                             term.dueDate(), item.getAmount(), item.getName(), term.categoryId(), term.toleranceDays(),
-                            term.earlyDays()),
+                            term.earlyDays(), item.transferTarget() == null ? null : item.transferTarget().getId()),
                             auto));
                 }
             }

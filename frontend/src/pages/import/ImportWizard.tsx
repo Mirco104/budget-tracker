@@ -11,6 +11,7 @@ import {
   type MissingAuto,
 } from '../../api/imports'
 import type { BankAccount, Category } from '../../api/types'
+import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Stepper } from '../../components/ui/Stepper'
 import { formatDate, formatEuro, parseAmountInput } from '../../format'
 import { AccountStep } from './AccountStep'
@@ -547,7 +548,7 @@ export function ImportWizard({
                 <strong className="warning">
                   {doubled.length === 1 ? '1 Buchung zählt' : `${doubled.length} Buchungen zählen`} doppelt
                 </strong>
-                <span className="hint">Ihre automatischen Einträge bleiben.</span>
+                <span className="hint">Der automatische Eintrag bleibt.</span>
               </li>
             )}
             {savedSeries.length > 0 && (
@@ -612,13 +613,8 @@ export function ImportWizard({
         </section>
       )}
 
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-
       <div className="import-footer">
+        <ErrorMessage>{error}</ErrorMessage>
         <span
           className={
             (step === 'recurring' && undecided > 0) || (step === 'account' && invalidBalance)

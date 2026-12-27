@@ -440,6 +440,19 @@ class DepotTransferTest {
     }
 
     @Test
+    void aTransferToAnotherOwnAccountNeverFulfilsTheItemOfTheDepot() throws Exception {
+        json(post("/api/bank-accounts"), "{\"name\": \"Tagesgeld\", \"role\": \"SAVINGS\", \"iban\": \"%s\"}".formatted(OTHER_IBAN));
+        item("AUTO", giro, depot);
+        bookings();
+
+        List<Map<String, Object>> entries = JsonPath.read(preview(row(today, "Hauptkonto", "-250.00", OTHER_IBAN, "Sparplan Tagesgeld")
+                + row(today.plusDays(1), "Hauptkonto", "-250.00", DEPOT_IBAN, "Sparplan Welt")), "$.entries");
+
+        assertThat(entries.get(0)).containsEntry("status", "NEW").containsEntry("transfer", true).containsEntry("replaces", null);
+        assertThat(entries.get(1).get("replaces")).isNotNull();
+    }
+
+    @Test
     void aTransferToAnEverydayAccountFulfilsASavingItemWithoutDepotByName() throws Exception {
         json(post("/api/bank-accounts"), "{\"name\": \"Urlaub\", \"iban\": \"%s\"}".formatted(OTHER_IBAN));
         item("Urlaub", "AUTO", null, "250");
