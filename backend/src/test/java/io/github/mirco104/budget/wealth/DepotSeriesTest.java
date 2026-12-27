@@ -1,0 +1,126 @@
+package io.github.mirco104.budget.wealth;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.mirco104.budget.bankaccount.AccountBalance;
+import io.github.mirco104.budget.user.WealthLevel;
+import io.github.mirco104.budget.wealth.DepotSeries.Booking;
+import io.github.mirco104.budget.wealth.Holdings.Trade;
+import io.github.mirco104.budget.wealth.Holdings.TradeKind;
+import io.github.mirco104.budget.wealth.NetWorth.Value;
+import io.github.mirco104.budget.wealth.Valuation.Price;
+import io.github.mirco104.budget.wealth.WealthHistory.AssetSeries;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** R75, R76: the value of a depot from its total values or its trades, and what counts as paid in. */
+class DepotSeriesTest {
+
+    private static LocalDate d(String date) {
+        return LocalDate.parse(date);
+    }
+
+    private static BigDecimal b(String value) {
+        return new BigDecimal(value);
+    }
+
+    private static DepotSeries depot(WealthLevel level, List<Trade> trades, List<Price> prices, List<Value> totals,
+            List<AccountBalance.Statement> statements, List<Booking> bookings) {
+        return new DepotSeries(level, trades.stream().map(Trade::date).toList(), List.of(new AssetSeries(trades, prices)),
+                totals, statements, bookings, true);
+    }
+
+    private static BigDecimal paidIn(DepotSeries depot, String day) {
+        return depot.payments().stream().filter(f -> !f.date().isAfter(d(day))).map(PeriodReturn.Flow::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal performance(DepotSeries depot, String day) {
+        return depot.valueOn(d(day)).subtract(paidIn(depot, day));
+    }
+
+    @Test
+    void theTotalCountsWithTheBookingsAfterItAndOnlyTransfersArePaidIn() {
+        DepotSeries depot = depot(WealthLevel.TOTAL, List.of(), List.of(),
+                List.of(new Value(d("2026-01-01"), b("1000")), new Value(d("2026-03-01"), b("1700"))), List.of(),
+                List.of(new Booking(d("2025-12-15"), b("300"), true), new Booking(d("2026-01-01"), b("50"), true),
+                        new Booking(d("2026-02-01"), b("500"), true), new Booking(d("2026-02-10"), b("20"), false)));
+
+        // Before the first total only the cash
+        assertThat(depot.valueOn(d("2025-12-31"))).isEqualByComparingTo("300");
+        assertThat(paidIn(depot, "2025-12-31")).isEqualByComparingTo("300");
+        // The first total is paid in as it stands; the booking of its day is part of it
+        assertThat(depot.valueOn(d("2026-01-01"))).isEqualByComparingTo("1000");
+        assertThat(paidIn(depot, "2026-01-31")).isEqualByComparingTo("1000");
+        assertThat(depot.valueOn(d("2026-02-28"))).isEqualByComparingTo("1520");
+        assertThat(paidIn(depot, "2026-02-28")).isEqualByComparingTo("1500");
+        // The next total is performance
+        assertThat(depot.valueOn(d("2026-03-01"))).isEqualByComparingTo("1700");
+        assertThat(paidIn(depot, "2026-03-01")).isEqualByComparingTo("1500");
+    }
+
+    private static final List<Trade> TRADES = List.of(new Trade(d("2026-02-10"), TradeKind.HOLDING, b("10"), b("100"), b("0")));
+    private static final List<Price> PRICES = List.of(new Price(d("2026-02-10"), b("120")));
+    private static final List<Value> TOTALS = List.of(new Value(d("2026-01-01"), b("1000")), new Value(d("2026-03-01"), b("1500")));
+
+    @Test
+    void withHoldingsOrTradesTheFirstTradeEndsTheTotalForGood() {
+        for (WealthLevel level : List.of(WealthLevel.HOLDINGS, WealthLevel.TRADES)) {
+            DepotSeries depot = depot(level, TRADES, PRICES, TOTALS, List.of(), List.of());
+            assertThat(depot.totalCounts(d("2025-12-31"))).isFalse();
+            assertThat(depot.totalCounts(d("2026-02-09"))).isTrue();
+            assertThat(depot.totalCounts(d("2026-02-10"))).isFalse();
+            assertThat(depot.totalCounts(d("2026-03-01"))).isFalse();
+            assertThat(depot.valueOn(d("2026-03-01"))).isEqualByComparingTo("1200");
+        }
+    }
+
+    @Test
+    void withTotalsTheYoungerEntryCountsAndOnTheSameDayTheTotal() {
+        DepotSeries depot = depot(WealthLevel.TOTAL, TRADES, PRICES, TOTALS, List.of(), List.of());
+        assertThat(depot.totalCounts(d("2026-02-09"))).isTrue();
+        assertThat(depot.totalCounts(d("2026-02-10"))).isFalse();
+        assertThat(depot.totalCounts(d("2026-03-01"))).isTrue();
+
+        DepotSeries sameDay = depot(WealthLevel.TOTAL, TRADES, PRICES, List.of(new Value(d("2026-02-10"), b("900"))), List.of(), List.of());
+        assertThat(sameDay.valueOn(d("2026-02-10"))).isEqualByComparingTo("900");
+    }
+
+    @Test
+    void aChangeOfTheBasisIsPaidInAndNeverPerformance() {
+        DepotSeries depot = depot(WealthLevel.TOTAL, TRADES, PRICES, TOTALS, List.of(), List.of());
+
+        // 1000 to 1200 by the holding, 1200 to 1500 by the next total
+        assertThat(paidIn(depot, "2026-02-10")).isEqualByComparingTo("1200");
+        assertThat(paidIn(depot, "2026-03-01")).isEqualByComparingTo("1500");
+        assertThat(performance(depot, "2026-12-31")).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void thePerformanceBeforeAChangeStaysAndTheMoneyOfABuyDoesNotDisturbIt() {
+        DepotSeries depot = depot(WealthLevel.TRADES,
+                List.of(new Trade(d("2026-02-10"), TradeKind.BUY, b("5"), b("100"), b("0"))),
+                List.of(new Price(d("2026-02-10"), b("100"))),
+                List.of(new Value(d("2026-01-01"), b("1000")), new Value(d("2026-02-01"), b("1100"))),
+                List.of(new AccountBalance.Statement(d("2026-01-31"), b("700"))),
+                List.of(new Booking(d("2026-02-10"), b("-500"), true)));
+
+        assertThat(performance(depot, "2026-02-09")).isEqualByComparingTo("100");
+        // 5 x 100 and the cash 700 - 500
+        assertThat(depot.valueOn(d("2026-02-10"))).isEqualByComparingTo("700");
+        assertThat(performance(depot, "2026-02-10")).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void anUnselectedAccountLeavesOnlyTheSelectedAssets() {
+        DepotSeries depot = new DepotSeries(WealthLevel.HOLDINGS, List.of(d("2026-02-10")),
+                List.of(new AssetSeries(TRADES, PRICES)), TOTALS, List.of(),
+                List.of(new Booking(d("2026-01-15"), b("50"), true)), false);
+
+        assertThat(depot.valueOn(d("2026-02-09"))).isEqualByComparingTo("0");
+        assertThat(paidIn(depot, "2026-02-09")).isEqualByComparingTo("0");
+        assertThat(depot.valueOn(d("2026-02-10"))).isEqualByComparingTo("1200");
+    }
+}

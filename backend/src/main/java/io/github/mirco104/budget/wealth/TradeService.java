@@ -14,7 +14,6 @@ import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.wealth.Holdings.TradeKind;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -53,8 +52,8 @@ public class TradeService {
 
     /**
      * R57: a buy or sale in a depot (decision 127). The money side is a saved booking (transactionId, R70), a new
-     * booking on accountId, or none ("nicht in der App") without both. An edit may also set a holding (OPENING), which
-     * has no money side.
+     * booking on accountId, or none ("nicht in der App") without both. A holding (HOLDING, R72) has no
+     * money side; only it may have 0 units ("no longer in the depot"), then also without a price.
      */
     public record TradeRequest(
             @NotNull(message = "Bitte eine Anlage wählen.")
@@ -64,11 +63,11 @@ public class TradeService {
             @NotNull(message = "Bitte ein Datum wählen.")
             LocalDate date,
             @NotNull(message = "Bitte die Stück eintragen.")
-            @Positive(message = "Die Stückzahl muss größer als 0 sein.")
+            @PositiveOrZero(message = "Die Stückzahl darf nicht negativ sein.")
             @Digits(integer = 11, fraction = 8, message = "Die Stückzahl hat höchstens 8 Nachkommastellen.")
             BigDecimal units,
             @NotNull(message = "Bitte den Kurs eintragen.")
-            @Positive(message = "Der Kurs muss größer als 0 sein.")
+            @PositiveOrZero(message = "Der Kurs darf nicht negativ sein.")
             @Digits(integer = 13, fraction = 6, message = "Der Kurs hat höchstens 6 Nachkommastellen.")
             BigDecimal price,
             @PositiveOrZero(message = "Die Gebühr darf nicht negativ sein.")
@@ -131,7 +130,7 @@ public class TradeService {
         return new Preview(cash, effect(saving), saving, matches);
     }
 
-    /** A buy, a sale or a holding (OPENING, without money) of an existing asset in a depot (decision 127). */
+    /** A buy, a sale or a holding (HOLDING, without money) of an existing asset in a depot (decision 127). */
     @Transactional
     public TradeResponse create(TradeRequest request) {
         return save(null, request);
@@ -153,26 +152,31 @@ public class TradeService {
         User owner = currentUser.get();
         Asset asset = asset(request.assetId(), true);
         BankAccount depot = depot(request.depotAccountId());
-        boolean opening = request.kind() == TradeKind.OPENING;
-        BigDecimal fee = opening || request.fee() == null ? BigDecimal.ZERO : request.fee().setScale(2, RoundingMode.HALF_UP);
+        boolean holding = request.kind() == TradeKind.HOLDING;
+        if (!holding && request.units().signum() == 0) {
+            throw new InvalidFieldException("units", "Die Stückzahl muss größer als 0 sein.");
+        }
+        if (request.price().signum() == 0 && !(holding && request.units().signum() == 0)) {
+            throw new InvalidFieldException("price", "Der Kurs muss größer als 0 sein.");
+        }
+        BigDecimal fee = holding || request.fee() == null ? BigDecimal.ZERO : request.fee().setScale(2, RoundingMode.HALF_UP);
         Long existingId = existing == null ? null : existing.getId();
 
         // A trade may not leave a negative holding in its depot, neither on its day nor later
-        List<Holdings.Trade> after = new java.util.ArrayList<>(others(asset, depot, existingId));
-        after.add(new Holdings.Trade(request.date(), request.kind(), request.units(), request.price(), fee));
-        if (negative(after)) {
+        if (Holdings.negative(with(others(asset, depot, existingId), existingId,
+                new Holdings.Trade(request.date(), request.kind(), request.units(), request.price(), fee)))) {
             throw new InvalidFieldException("units", "So viele Stück sind an dem Tag nicht im Bestand.");
         }
         if (existing != null && (!existing.getAsset().getId().equals(asset.getId())
                 || !existing.getDepot().getId().equals(depot.getId()))
-                && negative(others(existing.getAsset(), existing.getDepot(), existingId))) {
+                && Holdings.negative(trades(others(existing.getAsset(), existing.getDepot(), existingId)))) {
             throw new ConflictException("Ohne diese Buchung wäre der Bestand später negativ. Lösche erst den Verkauf.");
         }
 
         BigDecimal cash = cash(request.kind(), request.units(), request.price(), fee);
         Transaction saved = null;
         BankAccount account = null;
-        if (!opening && request.transactionId() != null) {
+        if (!holding && request.transactionId() != null) {
             // R57, R70: a saved booking becomes the money side; its sign sets buy or sale
             saved = transactionRepository.findByIdAndOwner(request.transactionId(), owner)
                     .orElseThrow(() -> new InvalidFieldException("transactionId", "Die Buchung existiert nicht."));
@@ -190,7 +194,7 @@ public class TradeService {
                 throw new InvalidFieldException("kind",
                         "Die zugeordnete Buchung ist eine Gutschrift. Für einen Kauf bitte eine andere Buchung wählen.");
             }
-        } else if (!opening && request.accountId() != null) {
+        } else if (!holding && request.accountId() != null) {
             account = account(request.accountId());
         }
 
@@ -232,7 +236,7 @@ public class TradeService {
     @Transactional
     public void delete(long id) {
         SecurityTrade trade = trade(id);
-        if (negative(others(trade.getAsset(), trade.getDepot(), trade.getId()))) {
+        if (Holdings.negative(trades(others(trade.getAsset(), trade.getDepot(), trade.getId())))) {
             throw new ConflictException("Ohne diese Buchung wäre der Bestand später negativ. Lösche erst den Verkauf.");
         }
         Transaction booking = trade.getTransaction();
@@ -268,16 +272,24 @@ public class TradeService {
     }
 
     /** The trades of an asset in a depot without the one with id skip. */
-    private List<Holdings.Trade> others(Asset asset, BankAccount depot, Long skip) {
+    private List<SecurityTrade> others(Asset asset, BankAccount depot, Long skip) {
         return tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
                 .filter(t -> t.getDepot().getId().equals(depot.getId()))
                 .filter(t -> skip == null || !t.getId().equals(skip))
-                .map(SecurityTrade::toTrade)
                 .toList();
     }
 
-    private static boolean negative(List<Holdings.Trade> trades) {
-        return trades.stream().map(Holdings.Trade::date).distinct().anyMatch(day -> holding(trades, day).signum() < 0);
+    private static List<Holdings.Trade> trades(List<SecurityTrade> trades) {
+        return trades.stream().map(SecurityTrade::toTrade).toList();
+    }
+
+    /** The trades with the changed one at its place in the order of entry (R72), a new one (id null) last. */
+    private static List<Holdings.Trade> with(List<SecurityTrade> others, Long id, Holdings.Trade changed) {
+        List<Holdings.Trade> result = new java.util.ArrayList<>();
+        others.stream().filter(t -> id == null || t.getId() < id).forEach(t -> result.add(t.toTrade()));
+        result.add(changed);
+        others.stream().filter(t -> id != null && t.getId() > id).forEach(t -> result.add(t.toTrade()));
+        return result;
     }
 
     private SecurityTrade trade(long id) {
@@ -304,16 +316,6 @@ public class TradeService {
         booking.setAsset(asset(assetId, true), null);
     }
 
-    private static BigDecimal holding(List<Holdings.Trade> trades, LocalDate day) {
-        BigDecimal units = BigDecimal.ZERO;
-        for (Holdings.Trade t : trades) {
-            if (!t.date().isAfter(day)) {
-                units = t.kind() == TradeKind.SELL ? units.subtract(t.units()) : units.add(t.units());
-            }
-        }
-        return units;
-    }
-
     /** R57: the signed money of a trade: − (units × price + fee) for a buy, + (units × price − fee) for a sale. */
     static BigDecimal cash(TradeKind kind, BigDecimal units, BigDecimal price, BigDecimal fee) {
         BigDecimal amount = units.multiply(price).setScale(2, RoundingMode.HALF_UP);
@@ -334,7 +336,7 @@ public class TradeService {
         return new TradeResponse(trade.getId(), trade.getAsset().getId(), trade.getDepot().getId(), trade.getDate(),
                 trade.getKind(), trade.getUnits(), trade.getPrice(), trade.getAmount(), trade.getFee(),
                 trade.getTransaction() == null ? null : trade.getTransaction().getId(),
-                effect(trade.getKind() == TradeKind.OPENING ? BigDecimal.ZERO
+                effect(trade.getKind() == TradeKind.HOLDING ? BigDecimal.ZERO
                         : SavingFlow.tradeSaving(trade.getKind() == TradeKind.BUY, side, cash)),
                 mismatch);
     }

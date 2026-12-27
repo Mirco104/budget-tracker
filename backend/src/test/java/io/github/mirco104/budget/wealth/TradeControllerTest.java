@@ -239,7 +239,7 @@ class TradeControllerTest {
     void aHoldingBecomesABuyWithMoneyAndBack() throws Exception {
         String created = book(trade("BUY", "4", "100", "0", girokonto, null));
 
-        String holding = edit(created, trade("OPENING", "4", "90", "5", girokonto, null));
+        String holding = edit(created, trade("HOLDING", "4", "90", "5", girokonto, null));
         org.assertj.core.api.Assertions.assertThat((Object) JsonPath.read(holding, "$.transactionId")).isNull();
         org.assertj.core.api.Assertions.assertThat(((Number) JsonPath.read(holding, "$.fee")).doubleValue()).isZero();
         mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(0.00));

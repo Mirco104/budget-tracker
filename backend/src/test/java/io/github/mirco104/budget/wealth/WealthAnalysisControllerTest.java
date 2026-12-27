@@ -161,4 +161,35 @@ class WealthAnalysisControllerTest {
                         .content("{\"excluded\": [\"K:%d\"]}".formatted(account)))
                 .andExpect(jsonPath("$.notIncluded").isEmpty());
     }
+
+    @Test
+    void whatIsWorthNothingTodayButCountsInTheHistoryCanBeUnselected() throws Exception {
+        // R86: the depot account and the everyday account have 0 €
+        String allocation = mockMvc.perform(get("/api/wealth/allocation"))
+                .andExpect(jsonPath("$.withoutValue.length()").value(2))
+                .andExpect(jsonPath("$.withoutValue[0].label").value("Depot A"))
+                .andReturn().getResponse().getContentAsString();
+        java.util.List<String> keys = new java.util.ArrayList<>(JsonPath.<java.util.List<String>>read(allocation, "$.withoutValue[*].key"));
+        keys.addAll(JsonPath.<java.util.List<String>>read(allocation, "$.groups[*].items[*].key"));
+        mockMvc.perform(post("/api/wealth-items").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kind\": \"DEBT\", \"name\": \"Kredit\", \"itemClass\": \"LOAN\", \"value\": 5000}"));
+
+        // One account of 0 € left: a history, and the debt counts
+        mockMvc.perform(put("/api/settings/allocation").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"excluded\": [%s]}".formatted(json(keys.subList(1, keys.size())))));
+        mockMvc.perform(get("/api/wealth/history").param("subtractDebts", "true"))
+                .andExpect(jsonPath("$.points[-1:].value").value(-5000.0));
+
+        // Nothing left: no points, no debts
+        mockMvc.perform(put("/api/settings/allocation").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"excluded\": [%s]}".formatted(json(keys))));
+        mockMvc.perform(get("/api/wealth/history").param("subtractDebts", "true"))
+                .andExpect(jsonPath("$.points").isEmpty())
+                .andExpect(jsonPath("$.performance").value(0.00))
+                .andExpect(jsonPath("$.returnRate").isEmpty());
+    }
+
+    private static String json(java.util.List<String> keys) {
+        return keys.stream().map(k -> "\"" + k + "\"").collect(java.util.stream.Collectors.joining(","));
+    }
 }

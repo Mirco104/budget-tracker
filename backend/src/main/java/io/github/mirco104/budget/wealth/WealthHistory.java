@@ -1,6 +1,5 @@
 package io.github.mirco104.budget.wealth;
 
-import io.github.mirco104.budget.wealth.Holdings.TradeKind;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -11,14 +10,36 @@ import java.util.Map;
 
 /**
  * R63: the history of the selection, counted back from trades, prices and dated values (no snapshots). An asset is
- * worth units × price (its cost without a price) and paid in the money of its trades (buys + fees − proceeds of
- * sales); a real asset steps with its values and its first value in the period counts as paid in; accounts are cash
+ * worth units × price (its cost without a price) and paid in the money of its trades (Holdings.payments); a depot with
+ * total values counts by its basis (DepotSeries); a real asset steps with its values and its first value in the period counts as paid in; accounts are cash
  * (value = paid in). With subtractDebts the remaining debt is taken off value and paid in. otherFlows gives what
  * accounts, real assets and debts paid in between the points, for the return over the selection (R62).
  */
 public final class WealthHistory {
 
-    public record AssetSeries(List<Holdings.Trade> trades, List<Valuation.Price> prices) {
+    /** Something whose value and payments are known for every day. */
+    public interface Series {
+
+        BigDecimal valueOn(LocalDate day);
+
+        /** What was paid in (+) or taken out (−), each at its day. */
+        List<PeriodReturn.Flow> payments();
+    }
+
+    /** An asset in one depot (a holding sets only the one of its depot, R72). */
+    public record AssetSeries(List<Holdings.Trade> trades, List<Valuation.Price> prices) implements Series {
+
+        @Override
+        public BigDecimal valueOn(LocalDate day) {
+            Holdings holdings = Holdings.of(trades, day);
+            BigDecimal worth = Valuation.value(holdings.units(), prices, day);
+            return worth == null ? holdings.cost() : worth;
+        }
+
+        @Override
+        public List<PeriodReturn.Flow> payments() {
+            return Holdings.payments(trades, prices);
+        }
     }
 
     public record Point(LocalDate date, BigDecimal value, BigDecimal paidIn) {
@@ -48,21 +69,19 @@ public final class WealthHistory {
         return days;
     }
 
-    public static List<Point> points(List<LocalDate> days, List<AssetSeries> assets, List<List<NetWorth.Value>> realAssets,
+    public static List<Point> points(List<LocalDate> days, List<? extends Series> assets, List<List<NetWorth.Value>> realAssets,
             List<List<NetWorth.Value>> debts, Map<LocalDate, BigDecimal> cash, boolean subtractDebts) {
         List<Point> points = new ArrayList<>();
         if (days.isEmpty()) {
             return points;
         }
         LocalDate first = days.get(0);
+        List<PeriodReturn.Flow> payments = payments(assets);
         for (LocalDate day : days) {
             BigDecimal value = BigDecimal.ZERO;
-            BigDecimal paidIn = BigDecimal.ZERO;
-            for (AssetSeries series : assets) {
-                Holdings holdings = Holdings.of(series.trades(), day);
-                BigDecimal worth = Valuation.value(holdings.units(), series.prices(), day);
-                value = value.add(worth == null ? holdings.cost() : worth);
-                paidIn = paidIn.add(paidIn(series.trades(), day));
+            BigDecimal paidIn = paidIn(payments, day);
+            for (Series series : assets) {
+                value = value.add(series.valueOn(day));
             }
             for (List<NetWorth.Value> item : realAssets) {
                 value = value.add(NetWorth.valueOn(item, day));
@@ -87,15 +106,13 @@ public final class WealthHistory {
      * R62 over the whole selection: the flows beside the trades of the assets, as the step of what accounts, real
      * assets and (taken off) debts paid in from one point to the next, dated at the later point. Zero steps are left out.
      */
-    public static List<PeriodReturn.Flow> otherFlows(List<Point> points, List<AssetSeries> assets) {
+    public static List<PeriodReturn.Flow> otherFlows(List<Point> points, List<? extends Series> assets) {
+        List<PeriodReturn.Flow> payments = payments(assets);
         List<PeriodReturn.Flow> flows = new ArrayList<>();
         BigDecimal before = null;
         for (Point point : points) {
-            BigDecimal assetsPaid = BigDecimal.ZERO;
-            for (AssetSeries series : assets) {
-                assetsPaid = assetsPaid.add(paidIn(series.trades(), point.date()));
-            }
-            BigDecimal other = point.paidIn().subtract(assetsPaid);
+            // In cents like the point, so rounding is no flow
+            BigDecimal other = point.paidIn().subtract(paidIn(payments, point.date()).setScale(2, RoundingMode.HALF_UP));
             if (before != null && other.compareTo(before) != 0) {
                 flows.add(new PeriodReturn.Flow(point.date(), other.subtract(before).setScale(2, RoundingMode.HALF_UP)));
             }
@@ -104,17 +121,13 @@ public final class WealthHistory {
         return flows;
     }
 
-    private static BigDecimal paidIn(List<Holdings.Trade> trades, LocalDate day) {
-        BigDecimal sum = BigDecimal.ZERO;
-        for (Holdings.Trade t : trades) {
-            if (t.date().isAfter(day)) {
-                continue;
-            }
-            BigDecimal amount = t.units().multiply(t.price());
-            BigDecimal fee = t.fee() == null ? BigDecimal.ZERO : t.fee();
-            sum = t.kind() == TradeKind.SELL ? sum.subtract(amount.subtract(fee)) : sum.add(amount).add(fee);
-        }
-        return sum;
+    private static List<PeriodReturn.Flow> payments(List<? extends Series> assets) {
+        return assets.stream().flatMap(series -> series.payments().stream()).toList();
+    }
+
+    private static BigDecimal paidIn(List<PeriodReturn.Flow> payments, LocalDate day) {
+        return payments.stream().filter(f -> !f.date().isAfter(day)).map(PeriodReturn.Flow::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** R63: the first value of a real asset in the period (on the first day, or its first value after it). */
