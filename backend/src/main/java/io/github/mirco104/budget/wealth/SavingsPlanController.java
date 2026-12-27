@@ -76,7 +76,7 @@ public class SavingsPlanController {
 
     /** R82: the purchases of a one-time investment, all or none. */
     @PostMapping("/api/distribution/buys")
-    @ResponseStatus(HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void buyDistribution(@Valid @RequestBody DistributionBuysRequest request) {
         service.buyDistribution(request);
     }

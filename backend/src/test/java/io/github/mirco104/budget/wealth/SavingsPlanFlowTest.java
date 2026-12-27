@@ -283,7 +283,7 @@ class SavingsPlanFlowTest {
         send(400, post("/api/distribution/buys"), buys.formatted(giro, etf, bond));
         assertThat(trades()).isZero();
 
-        send(201, post("/api/distribution/buys"), buys.formatted(depot, etf, bond));
+        send(204, post("/api/distribution/buys"), buys.formatted(depot, etf, bond));
         String wealth = read("/api/wealth");
         // Paid from the cash of the depot
         assertThat(JsonPath.<Double>read(wealth, "$.depotList[0].cash")).isEqualTo(-500);
