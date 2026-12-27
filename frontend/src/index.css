@@ -2335,6 +2335,34 @@ button.budget-toggle {
   gap: 14px;
 }
 
+/* "Bestand": units and price side by side; on the phone the date gets its own line, it is too wide for a third */
+.field-row.holding-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 520px) {
+  .field-row.holding-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field-row.holding-row > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* "+ Neue Bank …": the two buttons stay together, on the phone below the name */
+.new-bank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.new-bank input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -6894,6 +6922,39 @@ p.warning {
   overflow: visible;
 }
 
+/* The hole of the ring, 154 wide while a slice is highlighted; the name wraps and has at most three lines */
+.w-ring foreignObject {
+  pointer-events: none;
+}
+
+.w-ring-center {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.w-ring-center strong {
+  color: var(--ink);
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+.w-ring-name {
+  display: -webkit-box;
+  max-width: 124px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .w-ring circle {
   outline: none;
   cursor: pointer;
@@ -6937,6 +6998,11 @@ p.warning {
   color: var(--muted);
   font-style: normal;
   text-align: right;
+}
+
+.w-not-included {
+  margin: 6px 0 0;
+  font-size: 0.87rem;
 }
 
 .w-debt-toggle {

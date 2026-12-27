@@ -65,7 +65,6 @@ export function Ring({ slices, total, label, sub, shareOf, active = null, onActi
     slices.slice(0, index).reduce((sum, s) => sum + (total > 0 ? s.value / total : 0), 0),
   )
   const focus = shown !== null ? slices[shown] : undefined
-  const name = focus ? (focus.label.length > 22 ? `${focus.label.slice(0, 21)}…` : focus.label) : label
   return (
     <svg
       className={shown !== null ? 'w-ring has' : 'w-ring'}
@@ -109,15 +108,14 @@ export function Ring({ slices, total, label, sub, shareOf, active = null, onActi
         )
         return circle
       })}
-      <text x="150" y="128" fontSize="13" fill="var(--muted)" textAnchor="middle">
-        {name}
-      </text>
-      <text x="150" y="156" fontSize="22" fontWeight="700" fill="var(--ink)" textAnchor="middle" className="num">
-        {formatEuroWhole(focus ? focus.value : total)}
-      </text>
-      <text x="150" y="180" fontSize="13" fill="var(--muted)" textAnchor="middle">
-        {focus ? `${formatPercent(total > 0 ? (focus.value / total) * 100 : 0)} ${shareOf}` : sub}
-      </text>
+      {/* HTML, because SVG text does not wrap: a long name takes several lines in the hole of the ring */}
+      <foreignObject x="75" y="85" width="150" height="130">
+        <div className="w-ring-center">
+          <span className="w-ring-name">{focus ? focus.label : label}</span>
+          <strong className="num">{formatEuroWhole(focus ? focus.value : total)}</strong>
+          <span>{focus ? `${formatPercent(total > 0 ? (focus.value / total) * 100 : 0)} ${shareOf}` : sub}</span>
+        </div>
+      </foreignObject>
     </svg>
   )
 }

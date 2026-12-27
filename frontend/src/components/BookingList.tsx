@@ -57,6 +57,7 @@ export function BookingList({ entries, categories, today, showAccount = false, o
   const iconOf = (id: number | null) => categories.find((category) => category.id === id)?.icon ?? 'tag'
 
   function rowContent(entry: Transaction) {
+    const kind = entry.saving ? 'Sparen' : entry.transfer ? 'Umbuchung' : withCategories ? (entry.categoryName ?? 'Ohne Kategorie') : null
     return (
       <>
         {entry.transfer ? (
@@ -69,8 +70,13 @@ export function BookingList({ entries, categories, today, showAccount = false, o
         <span className="tx-main">
           <span className="tx-description">{entry.description}</span>
           <span className="tx-meta">
-            {entry.saving ? 'Sparen' : entry.transfer ? 'Umbuchung' : withCategories ? (entry.categoryName ?? 'Ohne Kategorie') : null}
-            {showAccount && <span className="tx-account"> · {entry.accountName}</span>}
+            {kind}
+            {showAccount && (
+              <span className="tx-account">
+                {kind !== null && ' · '}
+                {entry.accountName}
+              </span>
+            )}
             {entry.fix && (
               <span className="badge" title="Fix sind regelmäßige Zahlungen, die du in der Planung eingetragen hast, z. B. Miete, Versicherungen, Abos. Alles andere ist variabel.">
                 <Icon name="repeat" size={12} />

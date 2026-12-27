@@ -10,13 +10,13 @@ import {
   type HistoryPeriod,
   type HistoryPoint,
 } from '../../api/wealth'
-import { formatDate, formatEuro, formatEuroWhole, formatPercent, formatSignedPercent, formatSigned, formatWholeNumber } from '../../format'
+import { formatDate, formatEuro, formatEuroWhole, formatMonthShort, formatPercent, formatSignedPercent, formatSigned, formatWholeNumber } from '../../format'
 import { TOOLTIP, valueAxis } from '../../pages/evaluation/chart'
 import { Dialog } from '../ui/Dialog'
 import { Loading } from '../ui/Loading'
 import { Segmented } from '../ui/Segmented'
 import { Ring, WealthIcon } from './WealthUi'
-import { limitSlices, seriesColor, toneClass } from './wealthHelpers'
+import { limitSlices, monthTicks, seriesColor, toneClass } from './wealthHelpers'
 
 type View = 'allocation' | 'history'
 
@@ -132,6 +132,12 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
                 </span>
               ))}
             </div>
+            {/* Decision 133: an account below zero is no slice, but belongs to the net worth */}
+            {data.notIncluded.length > 0 && (
+              <p className="hint w-not-included">
+                Nicht enthalten: {data.notIncluded.map((a) => `${a.label} ${formatEuro(a.value)}`).join(' · ')}
+              </p>
+            )}
           </>
         )}
         {view === 'history' && (
@@ -209,7 +215,8 @@ function HistoryChart({ points }: { points: HistoryPoint[] }) {
           <XAxis
             dataKey="date"
             fontSize={12}
-            tickFormatter={(d: string) => new Date(d).toLocaleDateString('de-DE', { month: 'short', year: '2-digit' })}
+            ticks={monthTicks(points.map((p) => p.date))}
+            tickFormatter={(day: string) => formatMonthShort(day.slice(0, 7))}
             minTickGap={24}
           />
           <YAxis {...valueAxis(points.flatMap((p) => [p.value, p.paidIn]))} tickFormatter={formatWholeNumber} fontSize={12} width={64} />

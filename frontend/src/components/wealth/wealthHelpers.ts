@@ -24,6 +24,11 @@ export function limitSlices(slices: RingSlice[], noun: string, limit = 10): Ring
   ]
 }
 
+/** The days ("YYYY-MM-DD", in order) that name a month on a time axis: the first of each month. */
+export function monthTicks(days: string[]): string[] {
+  return days.filter((day, index) => index === 0 || day.slice(0, 7) !== days[index - 1].slice(0, 7))
+}
+
 /** Positive values in the income color, negative ones in the warning color (as in the mockup). */
 export function toneClass(value: number | null): string {
   return value === null || value >= 0 ? 'pos' : 'neg'

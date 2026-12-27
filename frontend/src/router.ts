@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /** Pages with their address (US29); the hash keeps the app a single static page. */
 export const ROUTES = {
@@ -72,6 +72,31 @@ export function useHash(): string {
 /** The page in the address bar; an empty or unknown address shows the overview. */
 export function usePage(): Page {
   return pageOf(useHash())
+}
+
+/**
+ * A page opened by a link or a tab starts at the top. Back and forward lead to an entry of the browser history that was
+ * shown before; there the browser restores the position itself. "Erwartet" is a section and scrolls to itself while the
+ * list above it still loads; a jump to the top in between would leave it out of sight.
+ */
+export function useStartAtTop() {
+  const hash = useHash()
+  const shown = useRef(pathOf(hash))
+  useLayoutEffect(() => {
+    const state = window.history.state as { shown?: boolean } | null
+    if (!state?.shown) {
+      window.history.replaceState({ ...state, shown: true }, '')
+      // Another filter in the address of the same page moves nothing
+      if (pathOf(hash) !== shown.current && hash !== EXPECTED_ROUTE) {
+        window.scrollTo(0, 0)
+      }
+    }
+    shown.current = pathOf(hash)
+  }, [hash])
+}
+
+function pathOf(hash: string): string {
+  return hash.split('?')[0]
 }
 
 /** Sub pages of the settings (US10); "#/einstellungen" alone shows the categories. */

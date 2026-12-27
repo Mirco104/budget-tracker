@@ -3,7 +3,7 @@ import { useIdentifierLookup, useQuoteLookup, useQuoteSearch, useQuoteSources, t
 import { formatDate, todayIso } from '../../format'
 import { useDebounced } from '../../useDebounced'
 import { Segmented } from '../ui/Segmented'
-import { canFetch, identifierCode, withCode, type AssetDraft } from './assetDraft'
+import { canFetch, identifierCode, withClass, withCode, type AssetDraft } from './assetDraft'
 import { ASSET_CLASSES, assetClassLabel, formatPrice } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
 import { SriPicker } from './SriPicker'
@@ -46,17 +46,6 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
     })
   }, [lookupCode, proposal.isSuccess, proposal.data, draft, onChange])
 
-  function chooseClass(next: AssetClass) {
-    set({
-      assetClass: next,
-      classChosen: true,
-      // F3: without a key information document the user chooses the SRI, suggestion 7
-      sri: next === 'CRYPTO' ? 7 : draft.sri,
-      mode: canFetch(sources, next) ? 'AUTO' : 'MANUAL',
-      hit: null,
-    })
-  }
-
   function choose(hit: QuoteHit) {
     // a name proposed for a code typed before is not the user's
     const open = draft.name.trim() === '' || draft.name === draft.proposedName
@@ -67,7 +56,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
     <>
       <label className="field">
         Klasse
-        <select value={draft.assetClass} onChange={(e) => chooseClass(e.target.value as AssetClass)}>
+        <select value={draft.assetClass} onChange={(e) => onChange(withClass(draft, e.target.value as AssetClass, sources))}>
           {ASSET_CLASSES.map((c) => (
             <option key={c.value} value={c.value}>
               {c.label}
@@ -107,7 +96,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
       </label>
       <div className="field">
         <span>Risikoklasse (SRI){crypto ? ' · selbst gewählt' : ''}</span>
-        <SriPicker value={draft.sri} onChange={(sri) => set({ sri })} />
+        <SriPicker value={draft.sri} onChange={(sri) => set({ sri, sriChosen: true })} />
       </div>
     </>
   )

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Position, Wealth } from '../../api/wealth'
+import { Ring } from '../../components/wealth/WealthUi'
 import { DepotsPage } from './DepotsPage'
 import { WealthOverviewPage } from './WealthOverviewPage'
 
@@ -44,6 +45,7 @@ const allocation = {
   total: 1000,
   excluded: ['R:3'],
   hasDebts: true,
+  notIncluded: [{ key: 'K:4', label: 'Konto B', value: -120.5 }],
   groups: [
     { key: 'C:ETF', label: 'ETF', value: 1000, share: 100, selected: true,
       items: [{ key: 'A:7', label: 'Welt-ETF', value: 1000, share: 100, selected: true }] },
@@ -165,6 +167,20 @@ describe('WealthChartCard', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/settings/allocation')).toBe(true))
     const put = fetchMock.mock.calls.find(([url]) => url === '/api/settings/allocation')
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ excluded: [] })
+  })
+
+  // Decision 133: an account below zero is no slice, but the overview names it
+  it('names an account below zero as not included', async () => {
+    renderWith(<WealthOverviewPage />)
+
+    expect(await screen.findByText(/^Nicht enthalten/)).toHaveTextContent('Nicht enthalten: Konto B −120,50 €')
+  })
+
+  it('shows a long name in full in the middle of the ring', async () => {
+    renderWith(<Ring slices={[{ label: 'ISHARES CORE MSCI WORLD', value: 100, color: 'red' }]} total={100} label="Depotwert" sub="1 Position" shareOf="des Depots" />)
+
+    fireEvent.focus(await screen.findByRole('button', { name: 'ISHARES CORE MSCI WORLD 100 %' }))
+    expect(screen.getByText('ISHARES CORE MSCI WORLD', { selector: '.w-ring-name' })).toBeInTheDocument()
   })
 
   it('shows the history with its return', async () => {

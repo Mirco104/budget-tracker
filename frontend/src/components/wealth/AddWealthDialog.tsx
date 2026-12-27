@@ -149,7 +149,7 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
           ))}
         </select>
       </label>
-      <div className="field-row three">
+      <div className="field-row holding-row">
         <label className="field">
           Stück
           <input inputMode="decimal" placeholder="z. B. 12,5" value={units} onChange={(e) => setUnits(e.target.value)} />

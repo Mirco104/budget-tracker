@@ -499,6 +499,8 @@ export interface AllocationData {
   by: AllocationBy
   total: number
   groups: AllocationGroup[]
+  /** Decision 133: the selected accounts below zero, which are no slice. */
+  notIncluded: { key: string; label: string; value: number }[]
   excluded: string[]
   hasDebts: boolean
 }

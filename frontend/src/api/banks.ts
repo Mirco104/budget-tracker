@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { request } from './client'
+import { ApiError, request } from './client'
 
 /** Decision 130 (R67): a bank of the user; used when an account or an exemption order belongs to it. */
 export interface Bank {
@@ -25,6 +25,22 @@ export function useCreateBank() {
     mutationFn: (name: string) => request<Bank>('/banks', { method: 'POST', body: JSON.stringify({ name }) }),
     onSuccess,
   })
+}
+
+/** Decision 130: creates a bank and gives its id; a name that exists in another spelling gives the existing one. */
+export function useAddBank() {
+  const create = useCreateBank()
+  async function add(name: string): Promise<number> {
+    try {
+      return (await create.mutateAsync(name.trim())).id
+    } catch (e) {
+      if (e instanceof ApiError && e.problem.status === 409 && e.problem.existingId != null) {
+        return e.problem.existingId
+      }
+      throw e
+    }
+  }
+  return { add, isPending: create.isPending }
 }
 
 export function useRenameBank() {

@@ -71,7 +71,7 @@ describe('Bell', () => {
     expect(within(panel).getByRole('heading', { name: 'Planung überplant' })).toBeInTheDocument()
     expect(panel).toHaveTextContent('180,00 € sind übrig geblieben. Soll es auf ein Sparziel gerechnet werden?')
     expect(panel).toHaveTextContent(
-      'Girokonto fällt nach den erwarteten Zahlungen voraussichtlich auf -120,00 €, unter die Untergrenze von 0,00 €.',
+      'Girokonto fällt nach den erwarteten Zahlungen voraussichtlich auf −120,00 €, unter die Untergrenze von 0,00 €.',
     )
     expect(panel).toHaveTextContent('„Streaming“ kostet jetzt 14,99 € statt 12,99 €.')
     expect(panel).toHaveTextContent('Deine Planung für November 2026 ist um 189,93 € überplant.')

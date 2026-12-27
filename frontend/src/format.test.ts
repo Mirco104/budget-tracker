@@ -5,8 +5,10 @@ import {
   formatAmount,
   formatDate,
   formatEuro,
+  formatEuroWhole,
   formatMonth,
   formatMonthShort,
+  formatWholeNumber,
   parseAmountInput,
   shiftMonth,
 } from './format'
@@ -73,6 +75,12 @@ describe('formatSigned and formatIban', () => {
     expect(formatSigned(12)).toBe('+12,00 €')
     expect(formatSigned(-3.5)).toBe('−3,50 €')
     expect(formatSigned(0)).toBe('0,00 €')
+  })
+
+  it('writes a negative amount with the same minus sign everywhere', () => {
+    expect(formatEuro(-3.5)).toBe('−3,50 €')
+    expect(formatEuroWhole(-1234)).toBe('−1.234 €')
+    expect(formatWholeNumber(-1234)).toBe('−1.234')
   })
 
   it('groups an IBAN in fours', () => {
