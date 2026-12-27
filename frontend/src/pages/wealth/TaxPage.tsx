@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { errorText } from '../../api/client'
+import { useRenameBank } from '../../api/banks'
 import { useSaveTax, useTax, type TaxBank, type TaxData, type TaxInput } from '../../api/wealth'
 import { parseDecimal } from '../../components/wealth/labels'
 import { seriesColor } from '../../components/wealth/wealthHelpers'
@@ -14,12 +15,12 @@ function text(value: number | null): string {
 }
 
 /** The whole input of a year with one bank or the allowance changed; the backend stores all orders of a year at once. */
-function inputOf(data: TaxData, change: { allowance?: number; bank?: string; order?: Partial<TaxInput['orders'][number]> }): TaxInput {
+function inputOf(data: TaxData, change: { allowance?: number; bankId?: number; order?: Partial<TaxInput['orders'][number]> }): TaxInput {
   return {
     allowance: change.allowance ?? data.allowance,
     orders: data.banks.map((b) => {
-      const order = { bank: b.bank, amount: b.order, brokerUsed: b.broker, brokerDate: b.brokerDate }
-      return b.bank === change.bank ? { ...order, ...change.order } : order
+      const order = { bankId: b.bankId, amount: b.order, brokerUsed: b.broker, brokerDate: b.brokerDate }
+      return b.bankId === change.bankId ? { ...order, ...change.order } : order
     }),
   }
 }
@@ -81,7 +82,7 @@ function Orders({ data, onBank }: { data: TaxData; onBank: (bank: TaxBank) => vo
         </div>
         <div className="w-stackbar" role="img" aria-label="Verteilung des Sparerpauschbetrags">
           {parts.map((b, i) => (
-            <span key={b.bank} style={{ flex: b.order ?? 0, background: seriesColor(i), color: '#fff' }} title={`${b.bank} · ${formatEuro(b.order ?? 0)}`}>
+            <span key={b.bankId} style={{ flex: b.order ?? 0, background: seriesColor(i), color: '#fff' }} title={`${b.bank} · ${formatEuro(b.order ?? 0)}`}>
               {b.bank}
             </span>
           ))}
@@ -99,7 +100,7 @@ function Orders({ data, onBank }: { data: TaxData; onBank: (bank: TaxBank) => vo
               const order = b.order ?? 0
               const share = order > 0 ? Math.min(100, (b.used / order) * 100) : b.used > 0 ? 100 : 0
               return (
-                <li key={b.bank}>
+                <li key={b.bankId}>
                   <div className="w-item w-tax">
                     <span className="main">
                       <span className="t">
@@ -197,6 +198,8 @@ function AllowanceDialog({ year, data, onClose }: { year: number; data: TaxData;
 
 function BankDialog({ year, data, bank, onClose }: { year: number; data: TaxData; bank: TaxBank; onClose: () => void }) {
   const save = useSaveTax(year)
+  const rename = useRenameBank()
+  const [name, setName] = useState(bank.bank)
   const [used, setUsed] = useState(text(bank.broker))
   const [date, setDate] = useState(bank.brokerDate ?? todayIso())
   const [order, setOrder] = useState(text(bank.order))
@@ -210,8 +213,16 @@ function BankDialog({ year, data, bank, onClose }: { year: number; data: TaxData
       setError('Bitte Beträge wie 120,50 eintragen.')
       return
     }
-    save
-      .mutateAsync(inputOf(data, { bank: bank.bank, order: { amount, brokerUsed, brokerDate: brokerUsed === null ? null : date } }))
+    if (name.trim() === '') {
+      setError('Der Name ist Pflicht.')
+      return
+    }
+    // Decision 129: renaming the bank renames it on every account
+    const renamed = name.trim() === bank.bank ? Promise.resolve() : rename.mutateAsync({ id: bank.bankId, name: name.trim() })
+    renamed
+      .then(() =>
+        save.mutateAsync(inputOf(data, { bankId: bank.bankId, order: { amount, brokerUsed, brokerDate: brokerUsed === null ? null : date } })),
+      )
       .then(onClose)
       .catch((e: unknown) => setError(errorText(e, 'Speichern fehlgeschlagen.')))
   }
@@ -219,6 +230,10 @@ function BankDialog({ year, data, bank, onClose }: { year: number; data: TaxData
   return (
     <Dialog title={bank.bank} onClose={onClose}>
       <form className="booking-form" noValidate onSubmit={submit}>
+        <label className="field">
+          Name
+          <input value={name} maxLength={50} autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        </label>
         <span className="hint">Geschätzt {formatEuro(bank.estimate)}</span>
         <div className="field-row">
           <label className="field">
