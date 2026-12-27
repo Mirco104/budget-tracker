@@ -9,6 +9,7 @@ import {
 } from '../api/bankAccounts'
 import { errorText } from '../api/client'
 import type { AccountLine, AccountRole, LowerLimitMode } from '../api/types'
+import { useAddBank } from '../api/banks'
 import { BankSelect } from './BankSelect'
 import { formatDate, formatEuro, formatSigned, parseAmountInput, todayIso } from '../format'
 import { ROLE_HINTS, ROLE_NAMES } from '../accountRoles'
@@ -66,6 +67,9 @@ export function AccountDialog({
   const [iban, setIban] = useState(account?.iban ?? '')
   const [role, setRole] = useState<AccountRole>(account?.role ?? initialRole)
   const [bankId, setBankId] = useState<number | null>(account?.bankId ?? null)
+  // Decision 130: the name typed for a new bank, null while none is typed
+  const [newBank, setNewBank] = useState<string | null>(null)
+  const addBank = useAddBank()
   const [defaultAccount, setDefaultAccount] = useState(account?.defaultAccount ?? false)
   // P12: a new everyday account starts at 0 €, a savings or depot account without a limit
   const initialMode: LowerLimitMode | null = account?.lowerLimitMode ?? null
@@ -81,6 +85,7 @@ export function AccountDialog({
   const [mergeTarget, setMergeTarget] = useState('')
   const [historyOpen, setHistoryOpen] = useState(false)
   const busy =
+    addBank.isPending ||
     create.isPending ||
     update.isPending ||
     remove.isPending ||
@@ -109,20 +114,27 @@ export function AccountDialog({
     setError(null)
     const ibanValue = iban.trim() === '' ? null : iban.trim()
     try {
+      // A typed bank without "Anlegen" is saved with the account
+      let bank = bankId
+      if (newBank !== null && newBank.trim() !== '') {
+        bank = await addBank.add(newBank)
+        setBankId(bank)
+        setNewBank(null)
+      }
       let id = account?.id
       if (account === null) {
-        id = (await create.mutateAsync({ name: name.trim(), iban: ibanValue, role, ...(bankId !== null ? { bankId } : {}) })).id
+        id = (await create.mutateAsync({ name: name.trim(), iban: ibanValue, role, ...(bank !== null ? { bankId: bank } : {}) })).id
         onCreated?.(id)
       } else if (
         name.trim() !== account.name ||
         ibanValue !== account.iban ||
         role !== account.role ||
-        bankId !== (account.bankId ?? null) ||
+        bank !== (account.bankId ?? null) ||
         defaultAccount !== account.defaultAccount
       ) {
         await update.mutateAsync({
           id: account.id,
-          input: { name: name.trim(), iban: ibanValue, archived: account.archived, defaultAccount, role, bankId },
+          input: { name: name.trim(), iban: ibanValue, archived: account.archived, defaultAccount, role, bankId: bank },
         })
       }
       const limitChanged = account === null ? limitMode !== null : mode !== initialMode || limitText.trim() !== initialLimit
@@ -223,7 +235,7 @@ export function AccountDialog({
         <span className="hint">Mit IBAN erkennt der Import Umbuchungen auf dieses Konto.</span>
         <div className="field">
           <span>Bank (optional)</span>
-          <BankSelect value={bankId} onChange={setBankId} />
+          <BankSelect value={bankId} onChange={setBankId} newBank={newBank} onNewBank={setNewBank} />
         </div>
         {account !== null && !account.archived && (
           <label className="check-field">

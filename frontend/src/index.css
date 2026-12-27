@@ -2344,6 +2344,19 @@ button.budget-toggle {
   }
 }
 
+/* "+ Neue Bank …": the two buttons stay together, on the phone below the name */
+.new-bank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.new-bank input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

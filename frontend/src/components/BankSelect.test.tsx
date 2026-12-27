@@ -79,4 +79,39 @@ describe('BankSelect in the account dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(sent(fetchMock, 'PUT')).toMatchObject({ bankId: null }))
   })
+
+  // Decision 130: a typed bank must not get lost when the account is saved without "Anlegen"
+  it('creates the typed bank when the account is saved', async () => {
+    const fetchMock = renderDialog(depot, { status: 201, body: { id: 3, name: 'Bank C', used: false } })
+    await screen.findByRole('option', { name: 'Bank A' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Bank' }), { target: { value: 'new' } })
+    fireEvent.change(screen.getByLabelText('Name der Bank'), { target: { value: ' Bank C ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'PUT')).toMatchObject({ name: 'Depot A', bankId: 3 }))
+    const post = fetchMock.mock.calls.find(([url, init]) => url === '/api/banks' && (init as RequestInit)?.method === 'POST')
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ name: 'Bank C' })
+  })
+
+  it('chooses the existing bank for a typed name in another spelling when the account is saved', async () => {
+    const fetchMock = renderDialog(null, { status: 409, body: { status: 409, detail: 'Die Bank "Bank B" gibt es schon.', existingId: 2 } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Depot B' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Bank' }), { target: { value: 'new' } })
+    fireEvent.change(screen.getByLabelText('Name der Bank'), { target: { value: 'BANK B' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent(fetchMock, 'POST')).toMatchObject({ name: 'Depot B', bankId: 2 }))
+  })
+
+  it('does not save the account when the bank cannot be created', async () => {
+    const fetchMock = renderDialog(depot, { status: 400, body: { status: 400, detail: 'Die Bank ist ungültig.' } })
+    await screen.findByRole('option', { name: 'Bank A' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Bank' }), { target: { value: 'new' } })
+    fireEvent.change(screen.getByLabelText('Name der Bank'), { target: { value: 'Bank C' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Die Bank ist ungültig.')
+    expect(screen.getByLabelText('Name der Bank')).toHaveValue('Bank C')
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url).startsWith('/api/bank-accounts') && (init as RequestInit)?.method === 'PUT')).toBe(false)
+  })
 })
