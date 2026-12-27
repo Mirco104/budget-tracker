@@ -103,4 +103,22 @@ class BankControllerTest {
                 .andExpect(jsonPath("$.bankId").doesNotExist());
         mockMvc.perform(delete("/api/banks/{id}", bank)).andExpect(status().isNoContent());
     }
+
+    /** Decision 130: a typed bank comes with the account, both or none. */
+    @Test
+    void anAccountBringsItsNewBank() throws Exception {
+        long account = id(mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Depot A\", \"newBank\": \" Bank A \"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.bank").value("Bank A")));
+        // Another spelling is the existing bank
+        mockMvc.perform(put("/api/bank-accounts/{id}", account).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Depot A\", \"archived\": false, \"defaultAccount\": false, \"newBank\": \"BANK a\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.bank").value("Bank A"));
+        // The account fails (its name is taken), so there is no new bank
+        mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"depot a\", \"newBank\": \"Bank Z\"}")).andExpect(status().isConflict());
+        mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Depot B\", \"newBank\": \"%s\"}".formatted("x".repeat(51)))).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/banks")).andExpect(jsonPath("$.length()").value(1));
+    }
 }

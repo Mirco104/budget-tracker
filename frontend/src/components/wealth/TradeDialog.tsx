@@ -17,6 +17,7 @@ import {
 } from '../../api/wealth'
 import { formatDate, formatEuro, todayIso } from '../../format'
 import { Dialog } from '../ui/Dialog'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
 import { NoDepot } from './AddWealthDialog'
 import { draftError, draftFields, newDraft, type AssetDraft } from './assetDraft'
@@ -91,7 +92,6 @@ export function TradeDialog({
   const sources = useQuoteSources().data
   const createAsset = useCreateAsset()
   const [draft, setDraft] = useState<AssetDraft>(() => newDraft(sources))
-  const [newError, setNewError] = useState<string | null>(null)
   const draftFound = useQuoteLookup(draft.mode === 'AUTO' ? (draft.hit?.key ?? null) : null).isSuccess
   const [units, setUnits] = useState(trade ? toInput(trade.units) : '')
   const [price, setPrice] = useState(trade ? toInput(trade.price) : '')
@@ -136,10 +136,10 @@ export function TradeDialog({
 
   /** Decision 126: saves the new asset and makes it the chosen one; null when it is not complete or fails. */
   async function saveNewAsset(): Promise<number | null> {
-    setNewError(null)
+    setError(null)
     const missing = draftError(draft, draftFound)
     if (missing) {
-      setNewError(missing)
+      setError(missing)
       return null
     }
     try {
@@ -157,11 +157,10 @@ export function TradeDialog({
       // Decision 127: an asset with the same ISIN, symbol or source is the existing one
       if (e instanceof ApiError && e.problem.status === 409 && e.problem.existingId != null) {
         chooseCreated(e.problem.existingId)
-        setNewError(null)
         setError(e.problem.detail ?? null)
         return null
       }
-      setNewError(errorText(e, 'Speichern fehlgeschlagen.'))
+      setError(errorText(e, 'Speichern fehlgeschlagen.'))
       return null
     }
   }
@@ -270,7 +269,6 @@ export function TradeDialog({
           <NewAsset
             draft={draft}
             onDraft={setDraft}
-            error={newError}
             busy={createAsset.isPending}
             onSave={() => void saveNewAsset()}
             onCancel={assets.length > 0 ? () => setCreating(false) : undefined}
@@ -402,17 +400,13 @@ export function TradeDialog({
             </div>
           </>
         )}
-        {mismatch && (
-          <div className="w-effect out" role="alert">
-            Gespeichert. Der Betrag weicht von der zugeordneten Buchung ab.
-          </div>
-        )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          {mismatch && (
+            <div className="w-effect out" role="alert">
+              Gespeichert. Der Betrag weicht von der zugeordneten Buchung ab.
+            </div>
+          )}
+          <ErrorMessage>{error}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             {!mismatch && (
@@ -501,14 +495,12 @@ function AssetPicker({
 function NewAsset({
   draft,
   onDraft,
-  error,
   busy,
   onSave,
   onCancel,
 }: {
   draft: AssetDraft
   onDraft: (draft: AssetDraft) => void
-  error: string | null
   busy: boolean
   onSave: () => void
   onCancel?: () => void
@@ -517,11 +509,6 @@ function NewAsset({
     <div className="card w-new-asset" role="group" aria-label="Neue Anlage">
       <strong>Neue Anlage</strong>
       <AssetFields draft={draft} onChange={onDraft} />
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
       <div className="dialog-buttons">
         {onCancel && (
           <button type="button" onClick={onCancel}>

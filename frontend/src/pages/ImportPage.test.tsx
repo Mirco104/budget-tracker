@@ -883,7 +883,7 @@ describe('ImportPage', () => {
 
     const terms = within(income).getAllByRole('term').map((term) => term.textContent)
     expect(terms).toEqual(['Gegenseite', 'Art', 'Entgelt'])
-    expect(within(income).getAllByRole('definition').at(-1)).toHaveTextContent(/^-3,25\s€$/u)
+    expect(within(income).getAllByRole('definition').at(-1)).toHaveTextContent(/^−3,25\s€$/u)
   })
 
   it('offers a new category at the end of the selection', async () => {

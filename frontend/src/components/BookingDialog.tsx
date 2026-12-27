@@ -13,6 +13,8 @@ import { formatDate, formatEuro, formatIban, formatSigned, parseAmountInput, shi
 import { useTermMatch, useTerms, type TermProbe } from '../api/terms'
 import { CategoryIcon } from './ui/CategoryIcon'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
+import { useErrorInView } from './ui/useErrorInView'
 import { AssetLink } from './wealth/AssetLink'
 import { useDebounced } from '../useDebounced'
 import { Segmented } from './ui/Segmented'
@@ -20,7 +22,8 @@ import { Segmented } from './ui/Segmented'
 // R47: what a booking is; the category says what it is for
 type Kind = 'expense' | 'income' | 'transfer'
 type Side = 'available' | 'setAside' | 'outside'
-type Field = 'amount' | 'description' | 'date' | 'categoryId' | 'accountId' | 'targetAccountId'
+const FIELDS = ['amount', 'description', 'date', 'categoryId', 'accountId', 'targetAccountId'] as const
+type Field = (typeof FIELDS)[number]
 type Errors = Partial<Record<Field, string>>
 
 interface Props {
@@ -155,6 +158,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   // 27f3: the target account of a new transfer; '' = not in the app (only one booking)
   const [targetAccountId, setTargetAccountId] = useState('')
   const [errors, setErrors] = useState<Errors>({})
+  const form = useErrorInView(errors)
   const [generalError, setGeneralError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -408,7 +412,10 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
       onDone(message)
     } catch (error) {
       if (error instanceof ApiError && error.problem.errors?.length) {
-        setErrors(Object.fromEntries(error.problem.errors.map((e) => [SERVER_FIELDS[e.field] ?? e.field, e.message])))
+        const found = error.problem.errors.map((e) => ({ field: SERVER_FIELDS[e.field] ?? e.field, message: e.message }))
+        setErrors(Object.fromEntries(found.map((e) => [e.field, e.message])))
+        // One of a field without a place for errors, e.g. the saving goal
+        setGeneralError(found.find((e) => !FIELDS.some((field) => field === e.field))?.message ?? null)
       } else {
         setGeneralError(error instanceof Error ? error.message : 'Speichern fehlgeschlagen.')
       }
@@ -423,6 +430,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
     }
     const found = validate()
     setErrors(found)
+    setGeneralError(null)
     if (Object.keys(found).length > 0) {
       return
     }
@@ -440,7 +448,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
 
   return (
     <Dialog title={title} onClose={onClose}>
-      <form className="booking-form" noValidate onSubmit={handleSubmit}>
+      <form ref={form} className="booking-form" noValidate onSubmit={handleSubmit}>
         {/* R47: three kinds in every stage; a booking for a term is never a transfer */}
         <Segmented
           label="Art"
@@ -468,11 +476,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
             €
           </span>
         </div>
-        {errors.amount && (
-          <span className="error" id="booking-amount-error">
-            {errors.amount}
-          </span>
-        )}
+        <ErrorMessage id="booking-amount-error">{errors.amount}</ErrorMessage>
 
         <label className="field">
           Beschreibung
@@ -483,7 +487,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
             onChange={(e) => setDescription(e.target.value)}
             aria-invalid={errors.description ? true : undefined}
           />
-          {errors.description && <span className="error">{errors.description}</span>}
+          <ErrorMessage>{errors.description}</ErrorMessage>
         </label>
 
         {!transfer && withCategories && (
@@ -520,7 +524,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
                 Vorschlag: {suggested.path}
               </button>
             )}
-            {errors.categoryId && <span className="error">{errors.categoryId}</span>}
+            <ErrorMessage>{errors.categoryId}</ErrorMessage>
           </div>
         )}
 
@@ -532,7 +536,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
             onChange={(e) => setDate(e.target.value)}
             aria-invalid={errors.date ? true : undefined}
           />
-          {errors.date && <span className="error">{errors.date}</span>}
+          <ErrorMessage>{errors.date}</ErrorMessage>
         </label>
 
         {/* R53: which planned expense the booking is; its reserve pays it silently */}
@@ -586,7 +590,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
               onChange={setAccountId}
               invalid={errors.accountId !== undefined}
             />
-            {errors.accountId && <span className="error">{errors.accountId}</span>}
+            <ErrorMessage>{errors.accountId}</ErrorMessage>
           </div>
         )}
 
@@ -603,7 +607,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
                 emptyValue={OUTSIDE}
                 invalid={errors.accountId !== undefined}
               />
-              {errors.accountId && <span className="error">{errors.accountId}</span>}
+              <ErrorMessage>{errors.accountId}</ErrorMessage>
             </div>
             {(fromPots.length > 0 || potFrom !== '') && !fromOutside && (
               <div className="field">
@@ -638,7 +642,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
                 invalid={errors.targetAccountId !== undefined}
               />
               {fromOutside && <span className="hint">Gebucht wird nur der Eingang auf diesem Konto.</span>}
-              {errors.targetAccountId && <span className="error">{errors.targetAccountId}</span>}
+              <ErrorMessage>{errors.targetAccountId}</ErrorMessage>
             </div>
             {(toPots.length > 0 || potTo !== '') && (
               <div className="field">
@@ -716,7 +720,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
               invalid={errors.categoryId !== undefined}
               onCreated={(category) => setCreated((current) => [...current, category])}
             />
-            {errors.categoryId && <span className="error">{errors.categoryId}</span>}
+            <ErrorMessage>{errors.categoryId}</ErrorMessage>
           </div>
         )}
 
@@ -745,14 +749,10 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
 
         {entry && <AssetLink entry={entry} />}
 
-        {generalError && (
-          <p className="error" role="alert">
-            {generalError}
-          </p>
-        )}
 
         {confirmingDelete ? (
           <div className="dialog-actions confirm" role="group" aria-label="Löschen bestätigen">
+            <ErrorMessage>{generalError}</ErrorMessage>
             <span>
               {entry?.auto
                 ? 'Automatischen Eintrag löschen? Er wird für diesen Termin nicht neu angelegt.'
@@ -769,6 +769,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </div>
         ) : (
           <div className="dialog-actions">
+            <ErrorMessage>{generalError}</ErrorMessage>
             <div>
               {entry && (
                 <button type="button" className="danger" onClick={() => setConfirmingDelete(true)} disabled={submitting}>

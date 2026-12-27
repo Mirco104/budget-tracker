@@ -3,6 +3,7 @@ import { confirmWithPassword } from '../api/auth'
 import { errorText, setConfirmHandler } from '../api/client'
 import { confirmWithPasskey, passkeyErrorText, passkeysSupported, usePasskeys } from '../api/passkeys'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 import { PasswordInput } from './ui/PasswordInput'
 
 interface Props {
@@ -82,11 +83,7 @@ export function ConfirmLoginDialog({ onConfirmed, onCancel }: Props) {
             Abbrechen
           </button>
         </span>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
+        <ErrorMessage>{error}</ErrorMessage>
       </form>
     </Dialog>
   )

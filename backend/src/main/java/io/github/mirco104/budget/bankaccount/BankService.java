@@ -71,6 +71,15 @@ public class BankService {
                 .orElseThrow(() -> new InvalidFieldException(field, "Die Bank existiert nicht."));
     }
 
+    /** The user's bank with the name, case ignored; a new one when there is none. */
+    @Transactional
+    public Bank named(String rawName) {
+        User owner = currentUser.get();
+        String name = rawName.trim();
+        return bankRepository.findFirstByOwnerAndNameIgnoreCase(owner, name)
+                .orElseGet(() -> bankRepository.save(new Bank(owner, name)));
+    }
+
     private Bank find(long id) {
         return bankRepository.findByIdAndOwner(id, currentUser.get())
                 .orElseThrow(() -> new NotFoundException("Bank " + id + " wurde nicht gefunden."));

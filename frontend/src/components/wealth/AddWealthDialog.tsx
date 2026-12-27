@@ -5,6 +5,7 @@ import { useCreateAsset, useCreateTrade, useCreateWealthItem, useQuoteLookup, us
 import { parseAmountInput, todayIso } from '../../format'
 import { AccountDialog } from '../AccountDialog'
 import { Dialog } from '../ui/Dialog'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
 import { draftError, draftFields, newDraft, type AssetDraft } from './assetDraft'
 import { AssetFields } from './AssetFields'
@@ -32,9 +33,10 @@ export function AddWealthDialog({ onClose, initial = 'holding' }: { onClose: () 
   )
 }
 
-function Actions({ busy, label, onClose }: { busy: boolean; label: string; onClose: () => void }) {
+function Actions({ error, busy, label, onClose }: { error: string | null; busy: boolean; label: string; onClose: () => void }) {
   return (
     <div className="dialog-actions">
+      <ErrorMessage>{error}</ErrorMessage>
       <div />
       <div className="dialog-buttons">
         <button type="button" onClick={onClose}>
@@ -149,7 +151,7 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
           ))}
         </select>
       </label>
-      <div className="field-row three">
+      <div className="field-row holding-row">
         <label className="field">
           Stück
           <input inputMode="decimal" placeholder="z. B. 12,5" value={units} onChange={(e) => setUnits(e.target.value)} />
@@ -175,12 +177,7 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
           </span>
         </label>
       )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <Actions busy={busy} label="Bestand eintragen" onClose={onClose} />
+      <Actions error={error} busy={busy} label="Bestand eintragen" onClose={onClose} />
     </form>
   )
 }
@@ -260,12 +257,7 @@ function ItemForm({ kind, onClose }: { kind: 'real' | 'debt'; onClose: () => voi
           </select>
         </label>
       )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-      <Actions busy={busy} label={kind === 'real' ? 'Sachwert anlegen' : 'Schuld anlegen'} onClose={onClose} />
+      <Actions error={error} busy={busy} label={kind === 'real' ? 'Sachwert anlegen' : 'Schuld anlegen'} onClose={onClose} />
     </form>
   )
 }

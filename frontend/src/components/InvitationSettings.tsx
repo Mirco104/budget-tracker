@@ -56,7 +56,7 @@ export function InvitationSettings({ senderName }: { senderName: string }) {
           <span className="hint">Gültig bis {formatDateTime(invitation.expiresAt)}</span>
         </CopyLink>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </section>
   )
 }

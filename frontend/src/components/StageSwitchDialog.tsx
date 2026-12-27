@@ -5,6 +5,7 @@ import type { IstStage } from '../api/types'
 import { currentMonth, formatDate, todayIso } from '../format'
 import { stageName } from '../stages'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 
 /**
  * Decision 90: leaving stage 1 asks whether income and fixed costs are entered automatically (saving on ticking) and
@@ -94,12 +95,8 @@ export function StageSwitchDialog({
         ) : (
           <p>In Stufe 1 trägt die App nichts mehr ein. Bisherige Buchungen bleiben gespeichert und sind wieder da, wenn du zurückwechselst.</p>
         )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>
               Abbrechen

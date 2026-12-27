@@ -19,6 +19,7 @@ import { SavingsFlowChart } from '../../components/wealth/SavingsFlowChart'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { seriesColor } from '../../components/wealth/wealthHelpers'
 import { Dialog } from '../../components/ui/Dialog'
+import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Loading } from '../../components/ui/Loading'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -295,6 +296,11 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
   async function submit(event: FormEvent) {
     event.preventDefault()
     event.stopPropagation()
+    // An unreadable amount must not take the asset out of the plan
+    if (rows.some((r) => r.amount.trim() !== '' && parseDecimal(r.amount) === null)) {
+      setError('Bitte Beträge wie 1.234,56 eingeben.')
+      return
+    }
     const shares = rows.map((r) => ({ assetId: r.assetId, amount: parseDecimal(r.amount) ?? 0 })).filter((s) => s.amount > 0)
     try {
       await save.mutateAsync({ itemKey: plan.itemKey, validFrom: from, shares })
@@ -372,8 +378,8 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
                 : `Noch zu verteilen: ${formatEuro(rest)}`}
           </b>
         </div>
-        {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>
@@ -457,8 +463,8 @@ function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; on
             ))}
           </tbody>
         </table>
-        {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div>
             <button type="button" onClick={() => void send('SKIPPED')} disabled={save.isPending}>
               Ausgesetzt
@@ -556,8 +562,8 @@ export function OnceDialog({ onClose }: { onClose: () => void }) {
             <b>{result.open > 0 ? `Noch zu verteilen: ${formatEuro(result.open)}` : 'Ganz verteilt'}</b>
           </div>
         )}
-        {error && <p className="error">{errorText(error, 'Die Einmalanlage konnte nicht geplant werden.')}</p>}
         <div className="dialog-actions">
+          <ErrorMessage>{error && errorText(error, 'Die Einmalanlage konnte nicht geplant werden.')}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" className="primary" onClick={onClose}>

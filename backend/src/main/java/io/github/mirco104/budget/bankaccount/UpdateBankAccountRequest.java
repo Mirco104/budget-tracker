@@ -21,5 +21,9 @@ public record UpdateBankAccountRequest(
         // Concept 3.4: optional, unchanged without it
         AccountRole role,
         // Decision 130: one of the user's banks; null means the account has none
-        Long bankId) {
+        Long bankId,
+
+        // Decision 130: the name of a bank to create with the account, wins over bankId; an existing one is taken
+        @Size(max = 50, message = "Der Name der Bank darf höchstens 50 Zeichen haben.")
+        String newBank) {
 }

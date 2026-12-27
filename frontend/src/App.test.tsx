@@ -200,6 +200,31 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Transaktionen' })).toBeInTheDocument()
   })
 
+  it('starts a new page at the top, but leaves the position to the browser on the way back', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    await renderApp()
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    goTo('#/planung')
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
+
+    act(() => window.history.back())
+    expect(await screen.findByRole('heading', { level: 1, name: 'Übersicht' })).toBeInTheDocument()
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    scrollTo.mockRestore()
+  })
+
+  it('leaves the position to the section "Erwartet" and when only the filter in the address changes', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    window.history.replaceState(null, '', '/#/transaktionen')
+    await renderApp()
+
+    goTo('#/transaktionen?von=2026-11-01&bis=2026-11-30')
+    goTo('#/transaktionen/erwartet')
+    expect(scrollTo).not.toHaveBeenCalled()
+    scrollTo.mockRestore()
+  })
+
   it('shows the overview for an unknown address', async () => {
     window.history.replaceState(null, '', '/#/gibt-es-nicht')
 

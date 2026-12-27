@@ -18,7 +18,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { PlanningPage } from './pages/PlanningPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TransactionsRoute } from './pages/TransactionsPage'
-import { areaOf, IMPORT_ROUTE, ROUTES, useHash, usePage, type Page } from './router'
+import { areaOf, IMPORT_ROUTE, ROUTES, useHash, usePage, useStartAtTop, type Page } from './router'
 import { HomePage } from './pages/HomePage'
 import { ForecastPage } from './pages/wealth/ForecastPage'
 import { SavingsPlansPage } from './pages/wealth/SavingsPlansPage'
@@ -187,6 +187,7 @@ function SignedIn({ me }: { me: Me }) {
   // The month of overview and planning (27f2); it stays when switching pages. Transaktionen has its own period.
   const [month, setMonth] = useState(currentMonth)
   const hash = useHash()
+  useStartAtTop()
   // US40, US41: until the setup is done the app opens it; the import may run in between (start with bank files)
   const setupOpen = !me.setupDone && page !== 'setup' && hash !== IMPORT_ROUTE
   // While the setup runs (also its import) tabs, notifications and the profile menu are hidden: they would only lead back

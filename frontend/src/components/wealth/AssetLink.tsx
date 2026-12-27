@@ -3,6 +3,7 @@ import { errorText } from '../../api/client'
 import type { Transaction } from '../../api/types'
 import { useAssets, useAssignIncome } from '../../api/wealth'
 import { formatUnits } from './labels'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { TradeDialog } from './TradeDialog'
 
 /**
@@ -45,11 +46,7 @@ export function AssetLink({ entry }: { entry: Transaction }) {
             </option>
           ))}
         </select>
-        {error && (
-          <span className="error" role="alert">
-            {error}
-          </span>
-        )}
+        <ErrorMessage>{error}</ErrorMessage>
       </label>
     )
   }

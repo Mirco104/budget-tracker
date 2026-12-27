@@ -79,4 +79,28 @@ describe('BankSelect in the account dialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(sent(fetchMock, 'PUT')).toMatchObject({ bankId: null }))
   })
+
+  // Decision 130: a typed bank must not get lost when the account is saved without "Anlegen"
+  it('creates the typed bank when the account is saved', async () => {
+    const fetchMock = renderDialog(depot, { status: 201, body: { id: 3, name: 'Bank C', used: false } })
+    await screen.findByRole('option', { name: 'Bank A' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Bank' }), { target: { value: 'new' } })
+    fireEvent.change(screen.getByLabelText('Name der Bank'), { target: { value: ' Bank C ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+
+    // One request for both, so no bank stays without the account
+    await waitFor(() => expect(sent(fetchMock, 'PUT')).toMatchObject({ name: 'Depot A', newBank: 'Bank C' }))
+    expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/banks' && (init as RequestInit)?.method === 'POST')).toBe(false)
+  })
+
+  it('shows the error of a new bank in the bar with the buttons', async () => {
+    renderDialog(depot, { status: 400, body: { status: 400, detail: 'Die Bank ist ungültig.' } })
+    await screen.findByRole('option', { name: 'Bank A' })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Bank' }), { target: { value: 'new' } })
+    fireEvent.change(screen.getByLabelText('Name der Bank'), { target: { value: 'Bank C' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+
+    expect((await screen.findByRole('alert')).closest('.dialog-actions')).toContainElement(screen.getByRole('button', { name: 'Speichern' }))
+    expect(screen.getByLabelText('Name der Bank')).toHaveValue('Bank C')
+  })
 })

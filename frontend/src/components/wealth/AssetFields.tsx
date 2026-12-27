@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useIdentifierLookup, useQuoteLookup, useQuoteSearch, useQuoteSources, type AssetClass, type PriceMode, type QuoteHit } from '../../api/wealth'
 import { formatDate, todayIso } from '../../format'
 import { useDebounced } from '../../useDebounced'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
-import { canFetch, identifierCode, withCode, type AssetDraft } from './assetDraft'
+import { canFetch, identifierCode, withClass, withCode, type AssetDraft } from './assetDraft'
 import { ASSET_CLASSES, assetClassLabel, formatPrice } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
 import { SriPicker } from './SriPicker'
@@ -46,17 +47,6 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
     })
   }, [lookupCode, proposal.isSuccess, proposal.data, draft, onChange])
 
-  function chooseClass(next: AssetClass) {
-    set({
-      assetClass: next,
-      classChosen: true,
-      // F3: without a key information document the user chooses the SRI, suggestion 7
-      sri: next === 'CRYPTO' ? 7 : draft.sri,
-      mode: canFetch(sources, next) ? 'AUTO' : 'MANUAL',
-      hit: null,
-    })
-  }
-
   function choose(hit: QuoteHit) {
     // a name proposed for a code typed before is not the user's
     const open = draft.name.trim() === '' || draft.name === draft.proposedName
@@ -67,7 +57,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
     <>
       <label className="field">
         Klasse
-        <select value={draft.assetClass} onChange={(e) => chooseClass(e.target.value as AssetClass)}>
+        <select value={draft.assetClass} onChange={(e) => onChange(withClass(draft, e.target.value as AssetClass, sources))}>
           {ASSET_CLASSES.map((c) => (
             <option key={c.value} value={c.value}>
               {c.label}
@@ -107,7 +97,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
       </label>
       <div className="field">
         <span>Risikoklasse (SRI){crypto ? ' · selbst gewählt' : ''}</span>
-        <SriPicker value={draft.sri} onChange={(sri) => set({ sri })} />
+        <SriPicker value={draft.sri} onChange={(sri) => set({ sri, sriChosen: true })} />
       </div>
     </>
   )
@@ -187,11 +177,7 @@ export function QuoteSearch({
         autoComplete="off"
         onChange={(e) => onQuery(e.target.value)}
       />
-      {search.isError && (
-        <p className="error" role="alert">
-          Die Kursquelle ist nicht erreichbar.
-        </p>
-      )}
+      <ErrorMessage>{search.isError && 'Die Kursquelle ist nicht erreichbar.'}</ErrorMessage>
       {search.isSuccess && hits.length === 0 && <span className="hint">Kein Treffer.</span>}
       <QuoteAttribution className="quote-attribution hint" />
       {hits.length > 0 && (

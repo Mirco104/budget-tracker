@@ -14,12 +14,19 @@ export interface AssetDraft {
   /** Decision 131: the name the app filled in; while it is unchanged, a new code takes it back. */
   proposedName: string | null
   sri: number
+  /** F3: whether the user chose the SRI; the suggestion for the class changes it only when not. */
+  sriChosen: boolean
   /** The search words for automatic prices and the hit chosen from the list. */
   query: string
   hit: QuoteHit | null
 }
 
 const DEFAULT_CLASS: AssetClass = 'ETF'
+
+/** F3: crypto has no key information document, suggestion 7; the others start in the middle. */
+function suggestedSri(assetClass: AssetClass): number {
+  return assetClass === 'CRYPTO' ? 7 : 4
+}
 
 const ISIN = /^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/
 /** Six letters or digits with at least one digit; six letters alone are a symbol. */
@@ -46,6 +53,18 @@ export function withCode(draft: AssetDraft, code: string): AssetDraft {
   }
 }
 
+/** A class the user chose; the SRI follows its suggestion (F3), one the user chose stays. */
+export function withClass(draft: AssetDraft, assetClass: AssetClass, sources: QuoteSources | undefined): AssetDraft {
+  return {
+    ...draft,
+    assetClass,
+    classChosen: true,
+    sri: draft.sriChosen ? draft.sri : suggestedSri(assetClass),
+    mode: canFetch(sources, assetClass) ? 'AUTO' : 'MANUAL',
+    hit: null,
+  }
+}
+
 /** Whether a quote source that is on knows the class (section 28.5). */
 export function canFetch(sources: QuoteSources | undefined, assetClass: AssetClass): boolean {
   return sources ? (assetClass === 'CRYPTO' ? sources.crypto : sources.securities) : false
@@ -60,7 +79,8 @@ export function newDraft(sources: QuoteSources | undefined): AssetDraft {
     classChosen: false,
     proposedFor: null,
     proposedName: null,
-    sri: 4,
+    sri: suggestedSri(DEFAULT_CLASS),
+    sriChosen: false,
     query: '',
     hit: null,
   }

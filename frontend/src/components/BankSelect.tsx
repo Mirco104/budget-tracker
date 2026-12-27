@@ -1,6 +1,5 @@
-import { useState } from 'react'
-import { useBanks, useCreateBank } from '../api/banks'
-import { ApiError, errorText } from '../api/client'
+import { useAddBank, useBanks } from '../api/banks'
+import { errorText } from '../api/client'
 
 const NEW = 'new'
 
@@ -8,66 +7,67 @@ interface Props {
   /** The chosen bank id; null is none. */
   value: number | null
   onChange: (value: number | null) => void
+  /** The name typed for a new bank; null while the user chooses from the list. The dialog saves it with the account. */
+  newBank: string | null
+  onNewBank: (name: string | null) => void
+  /** The error of "Anlegen", for the bar of the dialog; null takes it back. */
+  onError: (error: string | null) => void
 }
 
 /**
  * Decision 130 (R67): the bank of an account, chosen from the user's banks. "+ Neue Bank …" adds one in place; a name
  * that exists already in another spelling chooses the existing bank.
  */
-export function BankSelect({ value, onChange }: Props) {
+export function BankSelect({ value, onChange, newBank, onNewBank, onError }: Props) {
   const banks = useBanks().data ?? []
-  const create = useCreateBank()
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const { add: addBank, isPending } = useAddBank()
 
-  async function add() {
+  async function add(name: string) {
     if (name.trim() === '') {
-      setError('Der Name ist Pflicht.')
+      onError('Der Name ist Pflicht.')
       return
     }
-    setError(null)
+    onError(null)
     try {
-      onChange((await create.mutateAsync(name.trim())).id)
+      onChange(await addBank(name))
+      onNewBank(null)
     } catch (e) {
-      if (e instanceof ApiError && e.problem.status === 409 && e.problem.existingId != null) {
-        onChange(e.problem.existingId)
-      } else {
-        setError(errorText(e, 'Speichern fehlgeschlagen.'))
-        return
-      }
+      onError(errorText(e, 'Speichern fehlgeschlagen.'))
     }
-    setAdding(false)
-    setName('')
   }
 
-  if (adding) {
+  if (newBank !== null) {
     return (
-      <>
-        <div className="field-row">
-          <input
-            aria-label="Name der Bank"
-            value={name}
-            maxLength={50}
-            autoComplete="off"
-            autoFocus
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                void add()
-              }
+      <div className="new-bank">
+        <input
+          aria-label="Name der Bank"
+          value={newBank}
+          maxLength={50}
+          autoComplete="off"
+          autoFocus
+          onChange={(e) => onNewBank(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void add(newBank)
+            }
+          }}
+        />
+        <div className="dialog-buttons">
+          <button
+            type="button"
+            onClick={() => {
+              onError(null)
+              onNewBank(null)
             }}
-          />
-          <button type="button" onClick={() => setAdding(false)}>
+          >
             Abbrechen
           </button>
-          <button type="button" className="primary" onClick={() => void add()} disabled={create.isPending}>
+          <button type="button" className="primary" onClick={() => void add(newBank)} disabled={isPending}>
             Anlegen
           </button>
         </div>
-        {error && <p className="error">{error}</p>}
-      </>
+      </div>
     )
   }
 
@@ -76,7 +76,7 @@ export function BankSelect({ value, onChange }: Props) {
       aria-label="Bank"
       value={value === null ? '' : String(value)}
       onChange={(e) =>
-        e.target.value === NEW ? setAdding(true) : onChange(e.target.value === '' ? null : Number(e.target.value))
+        e.target.value === NEW ? onNewBank('') : onChange(e.target.value === '' ? null : Number(e.target.value))
       }
     >
       <option value="">Keine</option>

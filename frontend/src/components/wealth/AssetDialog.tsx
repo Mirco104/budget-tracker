@@ -20,6 +20,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { formatAmount, formatDate, formatEuro, formatSigned, formatSignedPercent, formatWholeNumber, todayIso } from '../../format'
 import { TOOLTIP } from '../../pages/evaluation/chart'
 import { Dialog } from '../ui/Dialog'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { Loading } from '../ui/Loading'
 import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, parseDecimal, tradeKindLabel } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
@@ -188,7 +189,7 @@ function AssetView({
                   type="button"
                   className="w-x"
                   aria-label={`Buchung vom ${formatDate(t.date)} löschen`}
-                  onClick={() => void deleteTrade.mutateAsync({ id: position.id, tradeId: t.id })}
+                  onClick={() => deleteTrade.mutate({ id: position.id, tradeId: t.id })}
                 >
                   ×
                 </button>
@@ -199,6 +200,7 @@ function AssetView({
       )}
 
       <div className="dialog-actions">
+        <ErrorMessage>{deleteTrade.isError && errorText(deleteTrade.error, 'Löschen fehlgeschlagen.')}</ErrorMessage>
         <div className="dialog-buttons">
           <button type="button" onClick={onClose}>
             Schließen
@@ -288,7 +290,7 @@ function PriceDialog({
                     type="button"
                     className="w-x"
                     aria-label={`Kurs vom ${formatDate(p.date)} löschen`}
-                    onClick={() => void deletePrice.mutateAsync({ id: position.id, priceId: p.id })}
+                    onClick={() => deletePrice.mutate({ id: position.id, priceId: p.id })}
                   >
                     ×
                   </button>
@@ -297,12 +299,8 @@ function PriceDialog({
             ))}
           </ul>
         )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          <ErrorMessage>{error ?? (deletePrice.isError && errorText(deletePrice.error, 'Löschen fehlgeschlagen.'))}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>
@@ -443,12 +441,8 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
             </div>
           )
         )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div>
             <button
               type="button"
