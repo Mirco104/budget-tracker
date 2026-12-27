@@ -2329,6 +2329,21 @@ button.budget-toggle {
   gap: 14px;
 }
 
+/* "Bestand": units and price side by side; on the phone the date gets its own line, it is too wide for a third */
+.field-row.holding-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 520px) {
+  .field-row.holding-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field-row.holding-row > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;
