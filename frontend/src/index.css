@@ -7027,6 +7027,12 @@ p.warning {
   text-align: right;
 }
 
+.w-nothing {
+  margin: 0;
+  padding: 72px 0;
+  text-align: center;
+}
+
 .w-not-included {
   margin: 6px 0 0;
   font-size: 0.87rem;

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Position, Wealth } from '../../api/wealth'
+import type { AllocationData, Position, Wealth } from '../../api/wealth'
 import { Ring } from '../../components/wealth/WealthUi'
 import { DepotsPage } from './DepotsPage'
 import { WealthOverviewPage } from './WealthOverviewPage'
@@ -23,7 +23,7 @@ const wealth: Wealth = {
   ],
   depotList: [
     { accountId: 3, name: 'Depot A', cash: 0, value: 1200, cost: 1000, performance: 200, returnRate: 20,
-      priceMissing: false, income: 0, positions: [{ position: etf, share: 100 }] },
+      priceMissing: false, income: 0, positions: [{ position: etf, share: 100 }], whole: false },
   ],
   realAssetList: [
     { id: 11, kind: 'REAL', name: 'Wohnung', itemClass: 'PROPERTY', linkedItemId: null, linkedItemName: null,
@@ -40,12 +40,13 @@ const accounts = [
   { id: 3, name: 'Depot A', iban: null, defaultAccount: false, archived: false, used: true, role: 'DEPOT' },
 ]
 
-const allocation = {
+let allocation: AllocationData = {
   by: 'CLASS',
   total: 1000,
   excluded: ['R:3'],
   hasDebts: true,
   notIncluded: [{ key: 'K:4', label: 'Konto B', value: -120.5 }],
+  withoutValue: [{ key: 'K:4', label: 'Konto B' }, { key: 'A:9', label: 'Verkaufte Aktie' }],
   groups: [
     { key: 'C:ETF', label: 'ETF', value: 1000, share: 100, selected: true,
       items: [{ key: 'A:7', label: 'Welt-ETF', value: 1000, share: 100, selected: true }] },
@@ -106,7 +107,7 @@ function renderWith(ui: React.ReactElement) {
         ? accounts
         : url === '/api/assets/7'
           ? { position: etf, prices: [{ id: 1, date: '2026-12-14', price: 120 }], quotes: assetQuotes,
-              trades: [{ id: 2, date: '2026-01-02', kind: 'OPENING', units: 10, price: 100, amount: 1000, fee: 0, transactionId: null,
+              trades: [{ id: 2, date: '2026-01-02', kind: 'HOLDING', units: 10, price: 100, amount: 1000, fee: 0, transactionId: null,
               depotAccountId: 3, depotName: 'Depot A', accountId: null, moneyCreated: false }] }
           : null
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
@@ -174,6 +175,33 @@ describe('WealthChartCard', () => {
     renderWith(<WealthOverviewPage />)
 
     expect(await screen.findByText(/^Nicht enthalten/)).toHaveTextContent('Nicht enthalten: Konto B −120,50 €')
+  })
+
+  // R86: what counts in the history can always be unselected
+  it('lists accounts and assets without value today in their own group', async () => {
+    const fetchMock = renderWith(<WealthOverviewPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Heute ohne Wert/ }))
+    expect(screen.getByRole('checkbox', { name: 'Konto B einbeziehen' })).toBeChecked()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Verkaufte Aktie einbeziehen' }))
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/settings/allocation')).toBe(true))
+    const put = fetchMock.mock.calls.find(([url]) => url === '/api/settings/allocation')
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ excluded: ['R:3', 'A:9'] })
+  })
+
+  it('shows neither ring nor line when nothing is selected', async () => {
+    const before = allocation
+    allocation = { ...before, total: 0, excluded: ['A:7', 'R:3', 'K:4', 'A:9'], notIncluded: [],
+      groups: before.groups.map((g) => ({ ...g, selected: false, items: g.items.map((i) => ({ ...i, selected: false })) })) }
+    renderWith(<WealthOverviewPage />)
+
+    expect(await screen.findByText('Nichts ausgewählt')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Verlauf' }))
+    expect(screen.getByText('Nichts ausgewählt')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Verlauf der Auswahl' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Schulden abziehen' })).not.toBeInTheDocument()
+    allocation = before
   })
 
   it('shows a long name in full in the middle of the ring', async () => {
