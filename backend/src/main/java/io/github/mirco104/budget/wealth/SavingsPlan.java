@@ -72,4 +72,19 @@ public final class SavingsPlan {
         }
         return amount.divide(price, 3, RoundingMode.HALF_UP);
     }
+
+    /**
+     * R69: the buys of a run pay from the depot cash. need and cash per depot; the shortfall is the sum of what each
+     * depot lacks (null when the cash is enough), so that confirming can warn.
+     */
+    public static BigDecimal shortfall(Map<Long, BigDecimal> need, Map<Long, BigDecimal> cash) {
+        BigDecimal missing = BigDecimal.ZERO;
+        for (Map.Entry<Long, BigDecimal> entry : need.entrySet()) {
+            BigDecimal left = cash.getOrDefault(entry.getKey(), BigDecimal.ZERO).subtract(entry.getValue());
+            if (left.signum() < 0) {
+                missing = missing.subtract(left);
+            }
+        }
+        return missing.signum() == 0 ? null : missing.setScale(2, RoundingMode.HALF_UP);
+    }
 }

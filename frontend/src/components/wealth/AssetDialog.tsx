@@ -13,6 +13,7 @@ import {
   type Position,
   type PriceMode,
   type QuoteHit,
+  type QuoteLine,
   type TradeLine,
 } from '../../api/wealth'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -46,6 +47,7 @@ export function AssetDialog({ id, onClose, edit = false }: { id: number; onClose
         <AssetView
           position={data.position}
           prices={data.prices}
+          quotes={data.quotes}
           trades={data.trades}
           onEdit={() => setEditing(true)}
           onClose={onClose}
@@ -58,12 +60,14 @@ export function AssetDialog({ id, onClose, edit = false }: { id: number; onClose
 function AssetView({
   position,
   prices,
+  quotes,
   trades,
   onEdit,
   onClose,
 }: {
   position: Position
   prices: { id: number; date: string; price: number }[]
+  quotes: QuoteLine[]
   trades: TradeLine[]
   onEdit: () => void
   onClose: () => void
@@ -73,6 +77,9 @@ function AssetView({
   // Decision 127: a click on a trade edits it
   const [editTrade, setEditTrade] = useState<TradeLine | null>(null)
   const held = position.depots.filter((d) => d.units > 0)
+  // Decision 128: the last past price of another source (e.g. Kraken) names where the history comes from
+  const past = [...quotes].reverse().find((q) => q.history !== null)
+  const chart = quotes.map((q) => ({ time: Date.parse(q.date), price: q.price }))
   const [pricing, setPricing] = useState(false)
 
   const code = position.isin ?? position.symbol
@@ -118,19 +125,29 @@ function AssetView({
           ))}
         </ul>
       )}
-      {prices.length > 1 && (
+      {quotes.length > 1 && (
         <div className="chart" role="img" aria-label="Kursverlauf">
           <ResponsiveContainer width="100%" height={150}>
-            <LineChart data={prices} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <LineChart data={chart} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} />
-              <XAxis dataKey="date" fontSize={12} tickFormatter={(d: string) => formatDate(d).slice(3)} minTickGap={24} />
+              {/* Decision 128: a time axis, so weekly and daily prices take the room of their time */}
+              <XAxis
+                dataKey="time"
+                type="number"
+                scale="time"
+                domain={['dataMin', 'dataMax']}
+                fontSize={12}
+                tickFormatter={(t: number) => formatDate(isoDay(t)).slice(3)}
+                minTickGap={24}
+              />
               <YAxis fontSize={12} width={56} domain={['auto', 'auto']} tickFormatter={(v: number) => formatWholeNumber(v)} />
-              <Tooltip {...TOOLTIP} formatter={(value) => formatPrice(Number(value))} labelFormatter={(label) => formatDate(String(label))} />
+              <Tooltip {...TOOLTIP} formatter={(value) => formatPrice(Number(value))} labelFormatter={(label) => formatDate(isoDay(Number(label)))} />
               <Line dataKey="price" name="Kurs" stroke="var(--primary)" strokeWidth={2.4} dot={false} isAnimationActive={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
       )}
+      {past && <span className="hint">Kurse bis {formatDate(past.date)}: {past.history}</span>}
       <div className="w-row">
         <span className="hint">
           {position.price === null
@@ -455,4 +472,9 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
       </form>
     </Dialog>
   )
+}
+
+/** A time of the chart axis back to its day, e.g. 2026-12-14. */
+function isoDay(time: number): string {
+  return new Date(time).toISOString().slice(0, 10)
 }

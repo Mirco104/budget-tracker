@@ -176,7 +176,8 @@ public class NotificationService {
                 item.getCategory() == null ? null : item.getCategory().getId(), item.getAccount().getId(),
                 item.getRhythmUnit(), item.getRhythmCount(), item.getAnchorDate(), item.getEntryMode(),
                 item.isWorkdaysOnly(), YearMonth.now(clock),
-                item.getSavingGoal() == null ? null : item.getSavingGoal().getId()));
+                item.getSavingGoal() == null ? null : item.getSavingGoal().getId(),
+                item.getDepotAccount() == null ? null : item.getDepotAccount().getId()));
     }
 
     // P10, decision 65: only the month before the current one, while it is open and something is left

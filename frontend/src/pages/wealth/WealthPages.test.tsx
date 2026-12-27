@@ -66,6 +66,7 @@ const history = {
 
 // Decision 126: a fictional quote source for the automatic prices; off unless a test turns it on
 let quoteSources: unknown = null
+let assetQuotes: unknown[] = [{ date: '2026-12-14', price: 120, history: null }]
 let lookupFound = true
 
 function renderWith(ui: React.ReactElement) {
@@ -75,7 +76,7 @@ function renderWith(ui: React.ReactElement) {
       return Promise.resolve(new Response(JSON.stringify({ status: 404, detail: 'Kein Kurs gefunden.' }), { status: 404 }))
     }
     if (url === '/api/assets' && method === 'POST') {
-      return Promise.resolve(new Response(JSON.stringify({ position: etf, prices: [], trades: [] }), { status: 201 }))
+      return Promise.resolve(new Response(JSON.stringify({ position: etf, prices: [], quotes: [], trades: [] }), { status: 201 }))
     }
     if (url.startsWith('/api/identifiers/lookup') && url !== '/api/identifiers/lookup?code=A0RPWH') {
       return Promise.resolve(new Response(null, { status: 204 }))
@@ -97,7 +98,7 @@ function renderWith(ui: React.ReactElement) {
       : url === '/api/bank-accounts'
         ? accounts
         : url === '/api/assets/7'
-          ? { position: etf, prices: [{ id: 1, date: '2026-12-14', price: 120 }],
+          ? { position: etf, prices: [{ id: 1, date: '2026-12-14', price: 120 }], quotes: assetQuotes,
               trades: [{ id: 2, date: '2026-01-02', kind: 'OPENING', units: 10, price: 100, amount: 1000, fee: 0, transactionId: null,
               depotAccountId: 3, depotName: 'Depot A', accountId: null, moneyCreated: false }] }
           : null
@@ -112,6 +113,7 @@ function renderWith(ui: React.ReactElement) {
 afterEach(() => {
   vi.unstubAllGlobals()
   quoteSources = null
+  assetQuotes = [{ date: '2026-12-14', price: 120, history: null }]
   lookupFound = true
 })
 
@@ -196,6 +198,31 @@ describe('DepotsPage', () => {
     expect(screen.queryByLabelText('Depot')).not.toBeInTheDocument()
   })
 
+  it('names the source of past prices under the price chart', async () => {
+    assetQuotes = [
+      { date: '2026-12-12', price: 110, history: 'Kraken' },
+      { date: '2026-12-13', price: 112, history: 'Kraken' },
+      { date: '2026-12-14', price: 120, history: null },
+    ]
+    renderWith(<DepotsPage />)
+
+    fireEvent.click((await screen.findAllByText('Welt-ETF'))[0].closest('tr') as HTMLElement)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Welt-ETF' })
+    expect(await within(dialog).findByRole('img', { name: 'Kursverlauf' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Kurse bis 13.12.2026: Kraken')).toBeInTheDocument()
+  })
+
+  it('shows no source of past prices without one', async () => {
+    renderWith(<DepotsPage />)
+
+    fireEvent.click((await screen.findAllByText('Welt-ETF'))[0].closest('tr') as HTMLElement)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Welt-ETF' })
+    expect(await within(dialog).findByText(/Bestand übernommen/)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Kurse bis/)).not.toBeInTheDocument()
+  })
+
   it('opens a booking of an asset to edit it', async () => {
     renderWith(<DepotsPage />)
 
@@ -236,7 +263,7 @@ describe('DepotsPage', () => {
 
     const dialog = await openHolding()
     fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
-    // Decision 129: OpenFIGI proposes the name and the class; the price mode stays by hand
+    // Decision 131: OpenFIGI proposes the name and the class; the price mode stays by hand
     await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
     expect(within(dialog).getByLabelText('Klasse')).toHaveValue('STOCK')
     expect(within(dialog).getByRole('button', { name: 'Von Hand' })).toHaveAttribute('aria-pressed', 'true')
@@ -276,7 +303,7 @@ describe('DepotsPage', () => {
   })
 
   it('confirms the price of a hit before an automatic asset is saved', async () => {
-    quoteSources = { sources: ['Testquelle'], crypto: true, securities: false }
+    quoteSources = { sources: ['Testquelle'], crypto: true, securities: false, history: [] }
     const fetchMock = renderWith(<DepotsPage />)
 
     const dialog = await openHolding()
@@ -301,7 +328,7 @@ describe('DepotsPage', () => {
   })
 
   it('saves no automatic asset without a price', async () => {
-    quoteSources = { sources: ['Testquelle'], crypto: true, securities: false }
+    quoteSources = { sources: ['Testquelle'], crypto: true, securities: false, history: [] }
     lookupFound = false
     const fetchMock = renderWith(<DepotsPage />)
 
@@ -327,7 +354,7 @@ describe('DepotsPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Neues Konto' })
     expect(within(dialog).getByLabelText('Kontoart')).toHaveValue('DEPOT')
-    expect(within(dialog).getByLabelText('Bank (optional)')).toBeInTheDocument()
+    expect(within(dialog).getByRole('combobox', { name: 'Bank' })).toBeInTheDocument()
 
     // The depot page shows the new depot right away
     const wealthCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/wealth').length

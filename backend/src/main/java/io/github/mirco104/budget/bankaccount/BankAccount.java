@@ -46,15 +46,21 @@ public class BankAccount {
     @Column(nullable = false)
     private boolean archived;
 
-    // R67: the bank of the account, for the exemption order; null until the user enters it
-    @Column(length = 50)
-    private String bank;
+    // R67, decision 130: the bank of the account, for the exemption order; null until the user chooses one
+    @jakarta.persistence.ManyToOne(fetch = jakarta.persistence.FetchType.LAZY)
+    @jakarta.persistence.JoinColumn(name = "bank_id")
+    private Bank bank;
 
-    public String getBank() {
+    public Bank getBank() {
         return bank;
     }
 
-    public void setBank(String bank) {
+    /** The name of the bank, null without one. */
+    public String getBankName() {
+        return bank == null ? null : bank.getName();
+    }
+
+    public void setBank(Bank bank) {
         this.bank = bank;
     }
 

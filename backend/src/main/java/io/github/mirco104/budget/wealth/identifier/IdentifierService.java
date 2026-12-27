@@ -10,7 +10,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 
-/** Decision 129: the proposal for a new asset from its ISIN or WKN; empty without OpenFIGI, match or on failure. */
+/** Decision 131: the proposal for a new asset from its ISIN or WKN; empty without OpenFIGI, match or on failure. */
 @Service
 public class IdentifierService {
 

@@ -55,4 +55,18 @@ class SavingsPlanTest {
         assertThat(SavingsPlan.aboutUnits(new BigDecimal("150"), new BigDecimal("98.20"))).isEqualByComparingTo("1.527");
         assertThat(SavingsPlan.aboutUnits(new BigDecimal("150"), null)).isNull();
     }
+
+    @Test
+    void theShortfallIsWhatTheDepotCashLacksPerDepot() {
+        // Depot 10 needs 250 and has 100, depot 20 needs 50 and has 80: 150 are missing
+        Map<Long, BigDecimal> need = Map.of(10L, new BigDecimal("250"), 20L, new BigDecimal("50"));
+        Map<Long, BigDecimal> cash = Map.of(10L, new BigDecimal("100"), 20L, new BigDecimal("80"));
+        assertThat(SavingsPlan.shortfall(need, cash)).isEqualByComparingTo("150.00");
+        // Enough cash, or a depot without any cash entry
+        assertThat(SavingsPlan.shortfall(Map.of(10L, new BigDecimal("100")), cash)).isNull();
+        assertThat(SavingsPlan.shortfall(Map.of(30L, new BigDecimal("40")), cash)).isEqualByComparingTo("40.00");
+        // Cash that is already negative counts in full
+        assertThat(SavingsPlan.shortfall(Map.of(10L, new BigDecimal("10")), Map.of(10L, new BigDecimal("-5"))))
+                .isEqualByComparingTo("15.00");
+    }
 }

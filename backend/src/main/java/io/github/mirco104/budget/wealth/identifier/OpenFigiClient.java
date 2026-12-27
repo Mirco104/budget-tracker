@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Decision 129: name and kind of an ISIN or WKN from OpenFIGI (Bloomberg). No prices, no key, identifiers
+ * Decision 131: name and kind of an ISIN or WKN from OpenFIGI (Bloomberg). No prices, no key, identifiers
  * free for any use; only the code leaves the app. On unless IDENTIFIERS_OPENFIGI_ENABLED=false.
  */
 @Component

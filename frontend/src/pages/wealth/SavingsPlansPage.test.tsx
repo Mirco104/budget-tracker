@@ -12,15 +12,36 @@ const plan = {
   splitFrom: '2026-10',
   split: [{ assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }],
   open: 50,
+  depotAccountId: 3,
+  depotName: 'Depot A',
   runs: [
-    { month: '2026-12', date: '2026-12-01', state: 'OPEN', shares: [{ assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }] },
-    { month: '2026-11', date: '2026-11-02', state: 'DONE', shares: [] },
+    { month: '2026-12', date: '2026-12-01', state: 'OPEN', shares: [{ assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }], shortfall: 120 },
+    { month: '2026-11', date: '2026-11-02', state: 'DONE', shares: [], shortfall: null },
+  ],
+}
+
+const flow = {
+  rate: 390,
+  plans: 250,
+  pots: 60,
+  free: 80,
+  planList: [{ itemKey: 'k-1', name: 'Sparplan Welt', monthly: 250, parts: [{ assetId: 7, name: 'Welt-ETF', monthly: 200 }], open: 50 }],
+  potList: [
+    { key: 'G:1', name: 'Notgroschen', kind: 'GOAL', monthly: 60, balance: 1500, goal: 3000 },
+    { key: 'R:2', name: 'Auto-Rücklage', kind: 'RESERVE', monthly: 0, balance: 400, goal: null },
   ],
 }
 
 function renderPage() {
   const fetchMock = vi.fn((url: string) => {
-    const body = url === '/api/savings-plans' || url.startsWith('/api/savings-plans/') ? [plan] : url === '/api/assets' ? [] : null
+    const body =
+      url === '/api/savings-plans/flow'
+        ? flow
+        : url === '/api/savings-plans' || url.startsWith('/api/savings-plans/')
+          ? [plan]
+          : url === '/api/assets'
+            ? []
+            : null
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -46,6 +67,8 @@ describe('SavingsPlansPage', () => {
     expect(screen.getByText('50,00 €')).toBeInTheDocument()
     expect(screen.getByText(/: ausgeführt$/)).toBeInTheDocument()
     expect(screen.getByText('Sparplan Welt am 01.12.2026 ausgeführt?')).toBeInTheDocument()
+    // R69: the depot cash is not enough for the open run
+    expect(screen.getByText('Im Depot fehlen 120,00 €')).toBeInTheDocument()
   })
 
   it('confirms a run with the units of the statement', async () => {
@@ -53,11 +76,25 @@ describe('SavingsPlansPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bestätigen' }))
     expect(screen.getByLabelText('Stück Welt-ETF')).toHaveValue('2,04')
+    expect(screen.getByText('Im Depot fehlen 120,00 €. Fehlt die Umbuchung ins Depot?')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Stück Welt-ETF'), { target: { value: '2,051' } })
     fireEvent.click(screen.getByRole('button', { name: 'Käufe anlegen' }))
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/savings-plans/k-1/runs')).toBe(true))
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/savings-plans/k-1/runs') as unknown as [string, RequestInit]
     expect(JSON.parse(String(call[1].body))).toEqual({ month: '2026-12', state: 'DONE', buys: [{ assetId: 7, units: 2.051 }] })
+  })
+
+  it('shows the Sparrate of the plan and the Spartöpfe with their goal', async () => {
+    renderPage()
+
+    expect(await screen.findByText(/Sparen im Plan:/)).toBeInTheDocument()
+    expect(screen.getByText('390,00 €')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Spartöpfe' })).toBeInTheDocument()
+    expect(screen.getByText('Sparziel')).toBeInTheDocument()
+    expect(screen.getByText('Rücklage')).toBeInTheDocument()
+    expect(screen.getByText('50 % von 3.000,00 €')).toBeInTheDocument()
+    // R69: the depot of the saving item
+    expect(screen.getByText(/in Depot A/)).toBeInTheDocument()
   })
 })

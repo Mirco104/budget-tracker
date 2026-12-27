@@ -16,6 +16,7 @@ public record HistoricReturn(BigDecimal rate, BigDecimal history, boolean capped
 
     public static final BigDecimal CAP = new BigDecimal("15.00");
     public static final BigDecimal DEFAULT = new BigDecimal("5.00");
+    private static final MathContext MC = MathContext.DECIMAL128;
 
     public static HistoricReturn fallbackRate() {
         return new HistoricReturn(DEFAULT, null, false, true);
@@ -37,12 +38,14 @@ public record HistoricReturn(BigDecimal rate, BigDecimal history, boolean capped
         }
         LocalDate startDay = start.date().isBefore(from) ? from : start.date();
         Valuation.Price end = sorted.get(sorted.size() - 1);
-        double years = ChronoUnit.DAYS.between(startDay, end.date()) / 365.25;
-        if (years < 3 || start.price().signum() <= 0) {
+        BigDecimal years = BigDecimal.valueOf(ChronoUnit.DAYS.between(startDay, end.date()))
+                .divide(new BigDecimal("365.25"), MC);
+        if (years.compareTo(BigDecimal.valueOf(3)) < 0 || start.price().signum() <= 0) {
             return fallbackRate();
         }
-        double rate = Math.pow(end.price().doubleValue() / start.price().doubleValue(), 1 / years) - 1;
-        BigDecimal history = new BigDecimal(rate * 100, MathContext.DECIMAL64).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal growth = end.price().divide(start.price(), MC);
+        BigDecimal rate = DecimalPower.pow(growth, BigDecimal.ONE.divide(years, MC)).subtract(BigDecimal.ONE);
+        BigDecimal history = rate.multiply(BigDecimal.valueOf(100)).setScale(2, RoundingMode.HALF_UP);
         boolean capped = history.compareTo(CAP) > 0;
         return new HistoricReturn(capped ? CAP : history, history, capped, false);
     }

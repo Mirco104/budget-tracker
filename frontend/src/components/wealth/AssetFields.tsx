@@ -10,7 +10,7 @@ import { SriPicker } from './SriPicker'
 
 /**
  * Decision 126: class, "Kurse: Von Hand | Automatisch" and, by that choice, ISIN, WKN or symbol (optional) or the
- * search in the quote source with the confirmation of today's price; then name and SRI. Decision 129: for an ISIN or
+ * search in the quote source with the confirmation of today's price; then name and SRI. Decision 131: for an ISIN or
  * WKN by hand OpenFIGI proposes the name and, unless the user chose one, the class.
  */
 export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: (draft: AssetDraft) => void }) {

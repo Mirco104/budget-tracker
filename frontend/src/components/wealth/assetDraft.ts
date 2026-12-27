@@ -7,9 +7,9 @@ export interface AssetDraft {
   name: string
   /** ISIN, WKN or symbol by hand, optional. */
   code: string
-  /** Decision 129: whether the user chose the class; a proposal from OpenFIGI changes it only when not. */
+  /** Decision 131: whether the user chose the class; a proposal from OpenFIGI changes it only when not. */
   classChosen: boolean
-  /** Decision 129: the code the proposal from OpenFIGI was applied for. */
+  /** Decision 131: the code the proposal from OpenFIGI was applied for. */
   proposedFor: string | null
   sri: number
   /** The search words for automatic prices and the hit chosen from the list. */
@@ -21,7 +21,7 @@ const ISIN = /^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/
 /** Six letters or digits with at least one digit; six letters alone are a symbol. */
 const WKN = /^(?=.*[0-9])[A-Za-z0-9]{6}$/
 
-/** Decision 129: the code in capitals when it looks like an ISIN or WKN (the backend checks the ISIN), else null. */
+/** Decision 131: the code in capitals when it looks like an ISIN or WKN (the backend checks the ISIN), else null. */
 export function identifierCode(value: string): string | null {
   const code = value.trim()
   return ISIN.test(code) || WKN.test(code) ? code.toUpperCase() : null

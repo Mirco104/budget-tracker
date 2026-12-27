@@ -34,7 +34,10 @@ public record PlannedItemResponse(
         String savingGoalName,
         Long reserveAccountId,
         // R52: IN_APP, ACCOUNT or NONE for a rare expense item, else null
-        ReserveMode reserveMode) {
+        ReserveMode reserveMode,
+        // R69: the depot of a saving item ("in Depot"), null without one
+        Long depotAccountId,
+        String depotAccountName) {
 
     static PlannedItemResponse from(PlannedItem item) {
         return new PlannedItemResponse(
@@ -60,6 +63,8 @@ public record PlannedItemResponse(
                 item.getSavingGoal() == null ? null : item.getSavingGoal().getId(),
                 item.getSavingGoal() == null ? null : item.getSavingGoal().getName(),
                 item.getReserveAccount() == null ? null : item.getReserveAccount().getId(),
-                item.getReserveMode());
+                item.getReserveMode(),
+                item.getDepotAccount() == null ? null : item.getDepotAccount().getId(),
+                item.getDepotAccount() == null ? null : item.getDepotAccount().getName());
     }
 }

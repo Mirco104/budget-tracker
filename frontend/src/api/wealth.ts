@@ -73,9 +73,17 @@ export interface TradeLine {
   moneyCreated: boolean
 }
 
+/** Decision 128: a price of the chart; history names the source of a past price (e.g. Kraken), else null. */
+export interface QuoteLine {
+  date: string
+  price: number
+  history: string | null
+}
+
 export interface AssetDetail {
   position: Position
   prices: PriceLine[]
+  quotes: QuoteLine[]
   trades: TradeLine[]
 }
 
@@ -300,6 +308,8 @@ export interface QuoteSources {
   sources: string[]
   crypto: boolean
   securities: boolean
+  /** Decision 128: sources of past prices, e.g. Kraken. */
+  history: string[]
 }
 
 export function useQuoteSources() {
@@ -321,13 +331,13 @@ export interface QuoteFound {
   date: string
 }
 
-/** Decision 129: what OpenFIGI knows for an ISIN or WKN; the class can be missing. */
+/** Decision 131: what OpenFIGI knows for an ISIN or WKN; the class can be missing. */
 export interface IdentifierProposal {
   name: string
   assetClass: AssetClass | null
 }
 
-/** Decision 129: null when there is no proposal (204); asked once per code, a failure is no proposal. */
+/** Decision 131: null when there is no proposal (204); asked once per code, a failure is no proposal. */
 export function useIdentifierLookup(code: string | null) {
   return useQuery({
     queryKey: ['identifier', code],
@@ -546,6 +556,8 @@ export interface PlanRun {
   date: string
   state: RunState
   shares: PlanShare[]
+  /** What the depot cash lacks for an open run (R69); null when it is enough. */
+  shortfall: number | null
 }
 
 export interface SavingsPlan {
@@ -559,6 +571,44 @@ export interface SavingsPlan {
   split: PlanShare[]
   open: number
   runs: PlanRun[]
+  /** R69: the depot of the saving item ("in Depot"); null without one. */
+  depotAccountId: number | null
+  depotName: string | null
+}
+
+// R65, R69: where the Sparrate of the month flows; the backend splits it (SavingRateFlow)
+
+export interface FlowPart {
+  assetId: number
+  name: string
+  monthly: number
+}
+
+export interface FlowPlan {
+  itemKey: string
+  name: string
+  monthly: number
+  parts: FlowPart[]
+  open: number
+}
+
+/** A Spartopf (R51): a reserve or a saving goal with its monthly rate, balance today and goal amount. */
+export interface Pot {
+  key: string
+  name: string
+  kind: 'RESERVE' | 'GOAL'
+  monthly: number
+  balance: number
+  goal: number | null
+}
+
+export interface SavingsFlow {
+  rate: number
+  plans: number
+  pots: number
+  free: number
+  planList: FlowPlan[]
+  potList: Pot[]
 }
 
 export interface DistributionPart {
@@ -576,6 +626,10 @@ export function useSavingsPlans() {
   return useQuery({ queryKey: ['savings-plans'], queryFn: () => request<SavingsPlan[]>('/savings-plans') })
 }
 
+export function useSavingsFlow() {
+  return useQuery({ queryKey: ['savings-plans', 'flow'], queryFn: () => request<SavingsFlow>('/savings-plans/flow') })
+}
+
 export function useSaveSplit() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -584,7 +638,10 @@ export function useSaveSplit() {
         method: 'PUT',
         body: JSON.stringify({ validFrom: input.validFrom, shares: input.shares }),
       }),
-    onSuccess: (plans) => queryClient.setQueryData(['savings-plans'], plans),
+    onSuccess: (plans) => {
+      queryClient.setQueryData(['savings-plans'], plans)
+      void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
+    },
   })
 }
 
@@ -598,6 +655,7 @@ export function useSaveRun() {
       }),
     onSuccess: (plans) => {
       queryClient.setQueryData(['savings-plans'], plans)
+      void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
       void queryClient.invalidateQueries({ queryKey: ['wealth'] })
       void queryClient.invalidateQueries({ queryKey: ['assets'] })
     },
@@ -624,6 +682,8 @@ export interface ProjectionItem {
   fallback: boolean
   rate: number
   selected: boolean
+  /** What the savings plans put into the asset per month (only to show, R66); null for none. */
+  planMonthly: number | null
 }
 
 export interface ProjectionYear {
@@ -677,6 +737,8 @@ export function useProjection(input: ProjectionInput) {
 // R67: allowance and exemption orders per year
 
 export interface TaxBank {
+  /** Decision 130: the bank entry; bank is its name. */
+  bankId: number
   bank: string
   order: number | null
   income: number
@@ -700,7 +762,7 @@ export interface TaxData {
 
 export interface TaxInput {
   allowance: number
-  orders: { bank: string; amount: number | null; brokerUsed: number | null; brokerDate: string | null }[]
+  orders: { bankId: number; amount: number | null; brokerUsed: number | null; brokerDate: string | null }[]
 }
 
 export function useTax(year: number) {

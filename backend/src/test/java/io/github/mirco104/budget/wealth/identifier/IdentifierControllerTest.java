@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.context.WebApplicationContext;
 
-/** Decision 129: GET /api/identifiers/lookup proposes name and class; nothing leaves the test. */
+/** Decision 131: GET /api/identifiers/lookup proposes name and class; nothing leaves the test. */
 @SpringBootTest
 @Transactional
 @Import(IdentifierControllerTest.FakeFigiConfig.class)

@@ -53,7 +53,7 @@ public class Asset {
     @Column(name = "price_mode", nullable = false, length = 6)
     private PriceMode priceMode;
 
-    @Column(name = "source_key", length = 40)
+    @Column(name = "source_key", length = 120)
     private String sourceKey;
 
     @Column(nullable = false)

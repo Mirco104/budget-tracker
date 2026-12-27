@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Decision 129 (section 28.5): which kind of code the user entered and which name and class the app proposes from
+ * Decision 131 (section 28.5): which kind of code the user entered and which name and class the app proposes from
  * the hits of OpenFIGI. Plain class without Spring. No ticker: it is not unique (one per exchange), ISIN and WKN are.
  */
 public final class FigiMatch {

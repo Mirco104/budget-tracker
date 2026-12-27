@@ -71,8 +71,10 @@ public class ProjectionService {
             @PositiveOrZero(message = "Der Ertrag darf nicht negativ sein.") BigDecimal incomePerMonth) {
     }
 
+    /** planMonthly: what the savings plans put into the asset per month (only to show, R66), null for none. */
     public record ItemLine(String key, String name, boolean real, BigDecimal value, BigDecimal suggestion,
-            BigDecimal history, boolean capped, boolean fallback, BigDecimal rate, boolean selected) {
+            BigDecimal history, boolean capped, boolean fallback, BigDecimal rate, boolean selected,
+            BigDecimal planMonthly) {
     }
 
     public record ProjectionResponse(boolean startWithWealth, List<ItemLine> items, BigDecimal start,
@@ -93,6 +95,17 @@ public class ProjectionService {
             request.items().forEach(c -> choices.put(c.key(), c));
         }
 
+        List<PlanResponse> plans = savingsPlanService.list().stream().filter(p -> !p.split().isEmpty()).toList();
+        // R66 (mockup): the column "Sparplan im Monat" per asset, the split of each plan as monthly amounts
+        Map<Long, BigDecimal> planMonthly = new HashMap<>();
+        for (PlanResponse plan : plans) {
+            List<BigDecimal> parts = SavingRateFlow.monthlyParts(plan.rate(), plan.monthly(),
+                    plan.split().stream().map(ShareResponse::amount).toList());
+            for (int i = 0; i < parts.size(); i++) {
+                planMonthly.merge(plan.split().get(i).assetId(), parts.get(i), BigDecimal::add);
+            }
+        }
+
         List<ItemLine> items = new ArrayList<>();
         Map<Long, BigDecimal> assetRates = new HashMap<>();
         // Decision 127: an asset in two depots is one line with its value over both
@@ -106,12 +119,13 @@ public class ProjectionService {
         }
         for (Position p : held.values()) {
             HistoricReturn suggestion = HistoricReturn.suggest(positions.prices(p.id()), today);
-            ItemLine line = line("A:" + p.id(), p.name(), false, values.get(p.id()), suggestion, choices, true);
+            ItemLine line = line("A:" + p.id(), p.name(), false, values.get(p.id()), suggestion, choices, true,
+                    planMonthly.get(p.id()));
             assetRates.put(p.id(), line.rate());
             items.add(line);
         }
         for (ItemResponse r : wealth.realAssetList()) {
-            items.add(line("R:" + r.id(), r.name(), true, r.value(), HistoricReturn.fallbackRate(), choices, false));
+            items.add(line("R:" + r.id(), r.name(), true, r.value(), HistoricReturn.fallbackRate(), choices, false, null));
         }
 
         boolean start = request.startWithWealth() == null || request.startWithWealth();
@@ -119,7 +133,6 @@ public class ProjectionService {
         BigDecimal startValue = start ? sum(ticked.stream().map(ItemLine::value).toList()) : BigDecimal.ZERO;
         BigDecimal wealthSuggestion = weighted(ticked.stream().map(i -> new BigDecimal[] {i.value(), i.rate()}).toList());
 
-        List<PlanResponse> plans = savingsPlanService.list().stream().filter(p -> !p.split().isEmpty()).toList();
         BigDecimal monthlySuggestion = sum(plans.stream().map(PlanResponse::monthly).toList());
         List<BigDecimal[]> planWeights = new ArrayList<>();
         for (PlanResponse plan : plans) {
@@ -150,12 +163,12 @@ public class ProjectionService {
     }
 
     private static ItemLine line(String key, String name, boolean real, BigDecimal value, HistoricReturn suggestion,
-            Map<String, ItemChoice> choices, boolean selectedByDefault) {
+            Map<String, ItemChoice> choices, boolean selectedByDefault, BigDecimal planMonthly) {
         ItemChoice choice = choices.get(key);
         boolean selected = choice == null || choice.selected() == null ? selectedByDefault : choice.selected();
         BigDecimal rate = choice != null && choice.rate() != null ? choice.rate() : suggestion.rate();
         return new ItemLine(key, name, real, value, suggestion.rate(), suggestion.history(), suggestion.capped(),
-                suggestion.fallback(), rate, selected);
+                suggestion.fallback(), rate, selected, planMonthly);
     }
 
     /** The mean of the rates weighted by their amounts; null without any weight. */

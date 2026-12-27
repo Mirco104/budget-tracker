@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mirco104.budget.wealth.identifier.FigiMatch.Hit;
 import org.junit.jupiter.api.Test;
 
-/** Decision 129: the answer of the OpenFIGI mapping, read into hits. */
+/** Decision 131: the answer of the OpenFIGI mapping, read into hits. */
 class OpenFigiClientTest {
 
     @Test

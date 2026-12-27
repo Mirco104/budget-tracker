@@ -238,7 +238,7 @@ public class SampleDataSeeder implements ApplicationRunner {
         void fixed(String amount, String name, String category, int months, String anchor, String end) {
             LocalDate anchorDate = LocalDate.parse(anchor);
             PlannedItem item = create(new PlannedItemRequest(name, new BigDecimal(amount), false, id(category), null,
-                    RhythmUnit.MONTH, months, anchorDate, EntryMode.AUTO, false, YearMonth.from(anchorDate), null));
+                    RhythmUnit.MONTH, months, anchorDate, EntryMode.AUTO, false, YearMonth.from(anchorDate), null, null));
             if (end != null) {
                 planService.delete(item.getId(), YearMonth.from(LocalDate.parse(end)).plusMonths(1));
                 item = itemRepository.findById(item.getId()).orElseThrow();
@@ -273,7 +273,7 @@ public class SampleDataSeeder implements ApplicationRunner {
         void weekly(String amount, String name, String category, String anchor) {
             LocalDate anchorDate = LocalDate.parse(anchor);
             enterPastTerms(create(new PlannedItemRequest(name, new BigDecimal(amount), false, id(category), null,
-                    RhythmUnit.WEEK, 1, anchorDate, EntryMode.AUTO, false, YearMonth.from(anchorDate), null)));
+                    RhythmUnit.WEEK, 1, anchorDate, EntryMode.AUTO, false, YearMonth.from(anchorDate), null, null)));
         }
 
         /** A budget for variable costs, without a fixed date (P4). A later month starts a new version. */
@@ -285,9 +285,9 @@ public class SampleDataSeeder implements ApplicationRunner {
                     .ifPresentOrElse(
                             existing -> planService.update(existing.getId(), new PlannedItemRequest(name,
                                     new BigDecimal(amount).negate(), false, id(category), null, null, null, null,
-                                    EntryMode.MANUAL, false, from, null)),
+                                    EntryMode.MANUAL, false, from, null, null)),
                             () -> planService.create(new PlannedItemRequest(name, new BigDecimal(amount).negate(),
-                                    false, id(category), null, null, null, null, EntryMode.MANUAL, false, from, null)));
+                                    false, id(category), null, null, null, null, EntryMode.MANUAL, false, from, null, null)));
         }
 
         /**
@@ -299,7 +299,7 @@ public class SampleDataSeeder implements ApplicationRunner {
             long goal = goalService.create(new io.github.mirco104.budget.goal.SavingGoalService.GoalRequest(
                     name, new BigDecimal("3000"), null, null)).id();
             planService.create(new PlannedItemRequest(name, new BigDecimal(amount), true, null, null,
-                    RhythmUnit.MONTH, 1, anchorDate, EntryMode.TICK, false, YearMonth.from(anchorDate), goal));
+                    RhythmUnit.MONTH, 1, anchorDate, EntryMode.TICK, false, YearMonth.from(anchorDate), goal, null));
         }
 
         private PlannedItem create(PlannedItemRequest request) {

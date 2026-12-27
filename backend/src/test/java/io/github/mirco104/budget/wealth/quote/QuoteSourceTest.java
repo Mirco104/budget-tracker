@@ -36,8 +36,12 @@ import org.springframework.web.context.WebApplicationContext;
 class QuoteSourceTest {
 
     /** A fictional free source for crypto; nothing leaves the test. */
+    static final String LONG_KEY = "FAKE:" + "a".repeat(60);
+    static final String TOO_LONG_KEY = "FAKE:" + "b".repeat(130);
+
     static class FakeSource implements QuoteSource {
-        final Map<String, BigDecimal> prices = new HashMap<>(Map.of("FAKE:coin-a", new BigDecimal("50")));
+        final Map<String, BigDecimal> prices = new HashMap<>(Map.of("FAKE:coin-a", new BigDecimal("50"),
+                LONG_KEY, new BigDecimal("3"), TOO_LONG_KEY, new BigDecimal("4")));
         int calls;
 
         @Override
@@ -65,6 +69,9 @@ class QuoteSourceTest {
 
         @Override
         public List<QuoteHit> search(String query) {
+            if ("lang".equals(query)) {
+                return List.of(new QuoteHit(LONG_KEY, "Langer Coin", "LANG", null), new QuoteHit(TOO_LONG_KEY, "Zu lang", "ZL", null));
+            }
             return Stream.of(new QuoteHit("FAKE:coin-a", "Coin A", "COINA", null),
                             new QuoteHit("FAKE:coin-b", "Coin B", "COINB", null))
                     .filter(h -> h.name().toLowerCase().contains(query.toLowerCase()))
@@ -170,6 +177,20 @@ class QuoteSourceTest {
         org.assertj.core.api.Assertions.assertThat(source.calls).isEqualTo(1);
         mockMvc.perform(get("/api/quotes/lookup").param("key", "FAKE:coin-b"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aHitWithALongKeyKeepsTheSearchWorking() throws Exception {
+        mockMvc.perform(get("/api/quotes/search").param("assetClass", "CRYPTO").param("q", "lang"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].price").value(3))
+                .andExpect(jsonPath("$[1].price").value(4));
+        mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"name\": \"Langer Coin\", \"assetClass\": \"CRYPTO\", \"sri\": 7, \"priceMode\": \"AUTO\", "
+                                + "\"sourceKey\": \"%s\", \"depotAccountId\": %d, \"openingUnits\": 2, \"openingPrice\": 2}")
+                                .formatted(LONG_KEY, depot)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.position.value").value(6.00));
     }
 
     @Test

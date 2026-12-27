@@ -33,7 +33,7 @@ function renderDialog(withAsset = true, trade: TradeLine | null = null) {
     if (url === '/api/assets' && init?.method === 'POST') {
       const created: Position = { ...etf, id: 8, name: 'Fonds A', isin: null, units: 0, depots: [] }
       assets.push(created)
-      return Promise.resolve(new Response(JSON.stringify({ position: created, prices: [], trades: [] }), { status: 201 }))
+      return Promise.resolve(new Response(JSON.stringify({ position: created, prices: [], quotes: [], trades: [] }), { status: 201 }))
     }
     const body = url === '/api/assets'
       ? assets

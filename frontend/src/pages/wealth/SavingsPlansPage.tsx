@@ -6,17 +6,21 @@ import {
   useDistribution,
   useSaveRun,
   useSaveSplit,
+  useSavingsFlow,
   useSavingsPlans,
   type DistributionPart,
   type PlanRun,
+  type Pot,
   type SavingsPlan,
 } from '../../api/wealth'
 import { PlannedItemDialog } from '../../components/PlannedItemDialog'
 import { formatUnits, parseDecimal } from '../../components/wealth/labels'
+import { SavingsFlowChart } from '../../components/wealth/SavingsFlowChart'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { seriesColor } from '../../components/wealth/wealthHelpers'
 import { Dialog } from '../../components/ui/Dialog'
 import { Loading } from '../../components/ui/Loading'
+import { ProgressBar } from '../../components/ui/ProgressBar'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Segmented } from '../../components/ui/Segmented'
 import { currentMonth, formatAmount, formatDate, formatEuro, formatMonth, formatPercent } from '../../format'
@@ -25,12 +29,12 @@ import { ROUTES } from '../../router'
 /** Section 28, R65: the savings plans with their split and the runs to confirm (F5), and the one-time investment. */
 export function SavingsPlansPage() {
   const plans = useSavingsPlans()
+  const flow = useSavingsFlow()
   const [splitting, setSplitting] = useState<SavingsPlan | null>(null)
   const [running, setRunning] = useState<{ plan: SavingsPlan; run: PlanRun } | null>(null)
   const [once, setOnce] = useState(false)
   const [creating, setCreating] = useState(false)
   const list = plans.data ?? []
-  const total = list.reduce((sum, p) => sum + p.monthly, 0)
   // One color per asset on the whole page, in the order the assets first appear
   const assetIds = [...new Set(list.flatMap((p) => p.split.map((s) => s.assetId)))]
   const colorOf = (assetId: number) => seriesColor(assetIds.indexOf(assetId))
@@ -58,32 +62,15 @@ export function SavingsPlansPage() {
           </button>
         </div>
       )}
-      {list.length > 0 && (
+      {flow.data && flow.data.rate > 0 && (
         <section className="card">
           <div className="w-row">
             <h2>
-              Sparpläne im Plan: <span className="num">{formatEuro(total)}</span> im Monat
+              Sparen im Plan: <span className="num">{formatEuro(flow.data.rate)}</span> im Monat
             </h2>
             <a href={ROUTES.planning}>im Plan ändern</a>
           </div>
-          <div className="w-stackbar" role="img" aria-label="Aufteilung aller Sparpläne">
-            {list.flatMap((plan) => [
-              ...plan.split.map((s) => ({ key: `${plan.itemKey}-${s.assetId}`, label: s.assetName, value: s.amount, color: colorOf(s.assetId) })),
-              ...(plan.open > 0 ? [{ key: `${plan.itemKey}-open`, label: 'noch frei', value: plan.open, color: null }] : []),
-            ]).map((part) => (
-              <span
-                key={part.key}
-                title={`${part.label} · ${formatEuro(part.value)}`}
-                style={{
-                  flex: part.value,
-                  background: part.color ?? 'var(--surface-3)',
-                  color: part.color ? '#fff' : 'var(--muted)',
-                }}
-              >
-                {part.label}
-              </span>
-            ))}
-          </div>
+          <SavingsFlowChart flow={flow.data} colorOf={colorOf} />
         </section>
       )}
       {due.map(({ plan, run }) => (
@@ -96,6 +83,12 @@ export function SavingsPlansPage() {
             <span className="hint">
               {formatEuro(run.shares.reduce((sum, s) => sum + s.amount, 0))} in {run.shares.map((s) => s.assetName).join(', ')}
             </span>
+            {run.shortfall !== null && (
+              <>
+                <br />
+                <span className="warning">Im Depot fehlen {formatEuro(run.shortfall)}</span>
+              </>
+            )}
           </span>
           <span className="dialog-buttons">
             <button type="button" className="primary" onClick={() => setRunning({ plan, run })}>
@@ -107,6 +100,7 @@ export function SavingsPlansPage() {
       {list.map((plan) => (
         <PlanCard key={plan.itemKey} plan={plan} colorOf={colorOf} onSplit={() => setSplitting(plan)} />
       ))}
+      {flow.data && flow.data.potList.length > 0 && <PotsCard pots={flow.data.potList} total={flow.data.pots} />}
       {splitting && <SplitDialog plan={splitting} onClose={() => setSplitting(null)} />}
       {running && <RunDialog plan={running.plan} run={running.run} onClose={() => setRunning(null)} />}
       {once && <OnceDialog onClose={() => setOnce(false)} />}
@@ -134,6 +128,74 @@ function NewPlanDialog({ onClose }: { onClose: () => void }) {
 
 const STATE_LABELS = { OPEN: 'offen', DONE: 'ausgeführt', SKIPPED: 'ausgesetzt' } as const
 
+const POT_KINDS = { RESERVE: 'Rücklage', GOAL: 'Sparziel' } as const
+
+/** R51: the Spartöpfe of the budget with their monthly rate, balance today and goal (mockup "Sparpläne"). */
+function PotsCard({ pots, total }: { pots: Pot[]; total: number }) {
+  const shown = pots.filter((p) => p.monthly > 0)
+  return (
+    <section className="card">
+      <div className="w-row">
+        <span>
+          <h2 style={{ margin: 0 }}>Spartöpfe</h2>
+          <span className="hint">{formatEuro(total)} im Monat</span>
+        </span>
+        <a href={ROUTES.planning}>im Plan ändern</a>
+      </div>
+      {shown.length > 0 && (
+        <div className="w-stackbar" role="img" aria-label="Aufteilung der Spartöpfe">
+          {shown.map((p, i) => (
+            <span
+              key={p.key}
+              title={`${p.name} · ${formatEuro(p.monthly)}`}
+              style={{ flex: p.monthly, background: 'var(--save)', opacity: Math.max(0.4, 1 - i * 0.2), color: '#fff' }}
+            >
+              {p.name}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="w-scroll">
+        <table className="w-table">
+          <thead>
+            <tr>
+              <th>Spartopf</th>
+              <th className="r">im Monat</th>
+              <th className="r">Stand heute</th>
+              <th className="w-hide-phone">Ziel</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pots.map((p) => (
+              <tr key={p.key}>
+                <td>
+                  {p.name}
+                  <br />
+                  <span className="hint">{POT_KINDS[p.kind]}</span>
+                </td>
+                <td className="r num">{formatEuro(p.monthly)}</td>
+                <td className="r num">{formatEuro(p.balance)}</td>
+                <td className="w-hide-phone">
+                  {p.goal !== null ? (
+                    <>
+                      <ProgressBar value={p.goal > 0 ? p.balance / p.goal : 0} save />
+                      <span className="hint">
+                        {formatPercent(Math.min(100, (p.balance / p.goal) * 100))} von {formatEuro(p.goal)}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="hint">–</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
 function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (assetId: number) => string; onSplit: () => void }) {
   const runs = [...plan.runs].reverse().slice(0, 6)
   return (
@@ -143,6 +205,7 @@ function PlanCard({ plan, colorOf, onSplit }: { plan: SavingsPlan; colorOf: (ass
           <h2 style={{ margin: 0 }}>{plan.name}</h2>
           <span className="hint">
             {formatEuro(plan.rate)} vom {plan.accountName}
+            {plan.depotName ? ` · in ${plan.depotName}` : ''}
             {plan.monthly !== plan.rate ? ` · ${formatEuro(plan.monthly)} im Monat` : ''}
           </span>
         </span>
@@ -357,6 +420,9 @@ function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; on
     <Dialog title={`${plan.name} am ${formatDate(run.date)}`} onClose={onClose}>
       <form onSubmit={submit} className="booking-form" noValidate>
         <span className="hint">Bezahlt aus dem Guthaben im Depot</span>
+        {run.shortfall !== null && (
+          <p className="warning">Im Depot fehlen {formatEuro(run.shortfall)}. Fehlt die Umbuchung ins Depot?</p>
+        )}
         <table className="w-table">
           <thead>
             <tr>

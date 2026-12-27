@@ -9,7 +9,7 @@ import io.github.mirco104.budget.wealth.identifier.FigiMatch.Proposal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** Decision 129: which name and class the app proposes for an ISIN or WKN from the hits of OpenFIGI. */
+/** Decision 131: which name and class the app proposes for an ISIN or WKN from the hits of OpenFIGI. */
 class FigiMatchTest {
 
     private static Hit hit(String type, String type2, String sector) {
