@@ -22,6 +22,8 @@ public interface SecurityTradeRepository extends JpaRepository<SecurityTrade, Lo
     @Query("delete from SecurityTrade t where t.owner = :owner")
     void deleteByOwner(User owner);
 
+    boolean existsBySavingsPlanRun(SavingsPlanRun run);
+
     /** An account with trades is in use as a depot (decision 127). */
     boolean existsByDepot(io.github.mirco104.budget.bankaccount.BankAccount depot);
 

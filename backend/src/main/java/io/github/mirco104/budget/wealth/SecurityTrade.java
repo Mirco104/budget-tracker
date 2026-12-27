@@ -68,6 +68,11 @@ public class SecurityTrade {
     @Column(name = "money_created", nullable = false)
     private boolean moneyCreated;
 
+    // R79: the run of a savings plan this purchase belongs to; null for any other trade
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "savings_plan_run_id")
+    private SavingsPlanRun savingsPlanRun;
+
     protected SecurityTrade() {
     }
 
@@ -108,6 +113,14 @@ public class SecurityTrade {
     public void setTransaction(Transaction transaction, boolean created) {
         this.transaction = transaction;
         this.moneyCreated = transaction != null && created;
+    }
+
+    public SavingsPlanRun getSavingsPlanRun() {
+        return savingsPlanRun;
+    }
+
+    public void setSavingsPlanRun(SavingsPlanRun savingsPlanRun) {
+        this.savingsPlanRun = savingsPlanRun;
     }
 
     public boolean isMoneyCreated() {

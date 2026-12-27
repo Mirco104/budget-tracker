@@ -13,9 +13,10 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.UUID;
 
-/** R65, F5: a month of a savings plan confirmed (with its buys) or skipped. */
+/** R79, F5: a term of a savings plan confirmed (with its buys) or skipped. */
 @Entity
 @Table(name = "savings_plan_runs")
 public class SavingsPlanRun {
@@ -34,6 +35,10 @@ public class SavingsPlanRun {
     @Column(name = "run_month", nullable = false)
     private LocalDate month;
 
+    // R79: the term; null for a run saved before AP 40, which counts for all terms of the month
+    @Column(name = "term_date")
+    private LocalDate termDate;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 7)
     private SavingsPlan.RunState state;
@@ -41,10 +46,11 @@ public class SavingsPlanRun {
     protected SavingsPlanRun() {
     }
 
-    public SavingsPlanRun(User owner, UUID itemKey, LocalDate month, SavingsPlan.RunState state) {
+    public SavingsPlanRun(User owner, UUID itemKey, LocalDate termDate, SavingsPlan.RunState state) {
         this.owner = owner;
         this.itemKey = itemKey;
-        this.month = month;
+        this.month = termDate.withDayOfMonth(1);
+        this.termDate = termDate;
         this.state = state;
     }
 
@@ -52,8 +58,8 @@ public class SavingsPlanRun {
         return itemKey;
     }
 
-    public LocalDate getMonth() {
-        return month;
+    public SavingsPlan.Answer toAnswer() {
+        return new SavingsPlan.Answer(YearMonth.from(month), termDate, state);
     }
 
     public SavingsPlan.RunState getState() {

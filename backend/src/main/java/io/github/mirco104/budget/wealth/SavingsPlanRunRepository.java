@@ -14,8 +14,16 @@ public interface SavingsPlanRunRepository extends JpaRepository<SavingsPlanRun, 
     @Query("select r from SavingsPlanRun r where r.owner = :owner")
     List<SavingsPlanRun> findAllOf(User owner);
 
-    @Query("select r from SavingsPlanRun r where r.owner = :owner and r.itemKey = :itemKey and r.month = :month")
-    Optional<SavingsPlanRun> find(User owner, UUID itemKey, LocalDate month);
+    @Query("""
+            select r from SavingsPlanRun r where r.owner = :owner and r.itemKey = :itemKey
+            and (r.termDate = :term or (r.termDate is null and r.month = :month)) order by r.termDate nulls last
+            """)
+    List<SavingsPlanRun> findFor(User owner, UUID itemKey, LocalDate term, LocalDate month);
+
+    /** R79: the run of a term, else the one saved for its month before AP 40. */
+    default Optional<SavingsPlanRun> find(User owner, UUID itemKey, LocalDate term) {
+        return findFor(owner, itemKey, term, term.withDayOfMonth(1)).stream().findFirst();
+    }
 
     @Modifying
     @Query("delete from SavingsPlanRun r where r.owner = :owner")

@@ -6,7 +6,9 @@ import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.wealth.SavingsPlan;
+import io.github.mirco104.budget.wealth.SavingsPlanRun;
 import io.github.mirco104.budget.wealth.SavingsPlanRunRepository;
+import io.github.mirco104.budget.wealth.SavingsPlanSplit;
 import io.github.mirco104.budget.wealth.SavingsPlanSplitRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -167,9 +169,10 @@ public class TermService {
         List<Evaluated> evaluated = terms.stream()
                 .map(term -> {
                     PlannedItem item = itemOf.get(term.key());
-                    SavingsPlanTerm plan = SavingsPlanTerm.of(result.status(term), term.date(),
-                            item.isSaving() ? plans.firstSplit().get(term.itemKey()) : null,
-                            plans.runs().get(key(term.itemKey(), term.date().withDayOfMonth(1))));
+                    SavingsPlanTerm plan = SavingsPlanTerm.of(result.status(term),
+                            item.isSaving() && !SavingsPlan.splitAt(plans.splits().getOrDefault(term.itemKey(), List.of()),
+                                    YearMonth.from(term.date())).isEmpty(),
+                            SavingsPlan.answer(plans.answers().getOrDefault(term.itemKey(), List.of()), term.date()));
                     return new Evaluated(item, term, plan.status(), result.fulfilledBy(term),
                             result.fulfilledBy(term) == null ? null : amounts.get(result.fulfilledBy(term)),
                             plan.open(), plan.run());
@@ -179,20 +182,21 @@ public class TermService {
         return new Evaluation(evaluated, result.fixIds());
     }
 
-    /** Month of the first split per item, and the recorded runs per item and first day of the month (R65). */
-    private record SavingsPlans(Map<UUID, YearMonth> firstSplit, Map<String, SavingsPlan.RunState> runs) {
+    /** The splits (R65) and the answers to the runs (R79) per item. */
+    private record SavingsPlans(Map<UUID, List<SavingsPlan.Version>> splits, Map<UUID, List<SavingsPlan.Answer>> answers) {
     }
 
     private SavingsPlans savingsPlans(Collection<PlannedItem> items) {
-        Map<UUID, YearMonth> firstSplit = new HashMap<>();
-        Map<String, SavingsPlan.RunState> runs = new HashMap<>();
-        if (items.stream().anyMatch(PlannedItem::isSaving)) {
-            splitRepository.findAllOf(currentUser.get()).forEach(split ->
-                    firstSplit.merge(split.getItemKey(), YearMonth.from(split.getValidFrom()), (a, b) -> a.isBefore(b) ? a : b));
-            runRepository.findAllOf(currentUser.get())
-                    .forEach(run -> runs.put(key(run.getItemKey(), run.getMonth()), run.getState()));
+        if (items.stream().noneMatch(PlannedItem::isSaving)) {
+            return new SavingsPlans(Map.of(), Map.of());
         }
-        return new SavingsPlans(firstSplit, runs);
+        Map<UUID, List<SavingsPlan.Version>> splits = new HashMap<>();
+        splitRepository.findAllOf(currentUser.get()).stream()
+                .collect(java.util.stream.Collectors.groupingBy(SavingsPlanSplit::getItemKey))
+                .forEach((key, rows) -> splits.put(key, SavingsPlanSplit.versions(rows)));
+        return new SavingsPlans(splits, runRepository.findAllOf(currentUser.get()).stream()
+                .collect(java.util.stream.Collectors.groupingBy(SavingsPlanRun::getItemKey,
+                        java.util.stream.Collectors.mapping(SavingsPlanRun::toAnswer, java.util.stream.Collectors.toList()))));
     }
 
     /**
@@ -303,7 +307,7 @@ public class TermService {
             throw new InvalidFieldException("date", "Der Termin ist schon bezahlt.");
         }
         if (runState(item.getItemKey(), date) == SavingsPlan.RunState.DONE) {
-            throw new InvalidFieldException("date", "Der Kauf für diesen Monat ist schon eingetragen.");
+            throw new InvalidFieldException("date", "Der Kauf zu diesem Termin ist schon eingetragen.");
         }
         row.skip();
         termRepository.save(row);
@@ -316,8 +320,8 @@ public class TermService {
         termRepository.findByOwnerAndItemKeyAndTermDate(currentUser.get(), item.getItemKey(), date)
                 .filter(row -> row.getTransaction() == null)
                 .ifPresent(termRepository::delete);
-        // F5: the month skipped on Sparpläne is the same skip
-        runRepository.find(currentUser.get(), item.getItemKey(), date.withDayOfMonth(1))
+        // F5: a run skipped on the page Sparen is the same skip
+        runRepository.find(currentUser.get(), item.getItemKey(), date)
                 .filter(run -> run.getState() == SavingsPlan.RunState.SKIPPED)
                 .ifPresent(runRepository::delete);
     }
@@ -332,8 +336,7 @@ public class TermService {
     }
 
     private SavingsPlan.RunState runState(UUID itemKey, LocalDate date) {
-        return runRepository.find(currentUser.get(), itemKey, date.withDayOfMonth(1))
-                .map(io.github.mirco104.budget.wealth.SavingsPlanRun::getState).orElse(null);
+        return runRepository.find(currentUser.get(), itemKey, date).map(SavingsPlanRun::getState).orElse(null);
     }
 
     // Decision 132: bought, but the booking of the transfer was deleted; it can be booked again

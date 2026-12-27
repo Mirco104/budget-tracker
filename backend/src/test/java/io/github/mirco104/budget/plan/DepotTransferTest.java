@@ -13,6 +13,9 @@ import com.jayway.jsonpath.JsonPath;
 import io.github.mirco104.budget.TestUsers;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserService;
+import io.github.mirco104.budget.wealth.AssetRepository;
+import io.github.mirco104.budget.wealth.SavingsPlanSplit;
+import io.github.mirco104.budget.wealth.SavingsPlanSplitRepository;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -20,6 +23,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +58,13 @@ class DepotTransferTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private SavingsPlanSplitRepository splitRepository;
+
+    @Autowired
+    private AssetRepository assetRepository;
+
+    private User user;
     private MockMvc mockMvc;
     private LocalDate today;
     private long giro;
@@ -61,7 +72,7 @@ class DepotTransferTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        User user = TestUsers.create(userService, "person-t@example.test");
+        user = TestUsers.create(userService, "person-t@example.test");
         mockMvc = TestUsers.mockMvcFor(context, user);
         today = LocalDate.now(clock);
         giro = id(json(post("/api/bank-accounts"), "{\"name\": \"N26 Hauptkonto\"}"));
@@ -150,6 +161,13 @@ class DepotTransferTest {
                 .file(new MockMultipartFile("accounts", "", "application/json", accounts.getBytes(StandardCharsets.UTF_8))));
     }
 
+    private void split(String key, long assetId, int amount) {
+        splitRepository.save(new SavingsPlanSplit(user, UUID.fromString(key), today.withDayOfMonth(1),
+                assetRepository.findById(assetId).orElseThrow(), java.math.BigDecimal.valueOf(amount)));
+        entityManager.flush();
+        entityManager.clear();
+    }
+
     /** A savings plan with a split of 100 today; returns id and item key. */
     private String[] plan(String mode, Long depotAccount) throws Exception {
         String created = item(mode, giro, depotAccount);
@@ -157,8 +175,7 @@ class DepotTransferTest {
         asset = ((Number) JsonPath.read(json(post("/api/assets"), """
                 {"name": "Welt-ETF", "assetClass": "ETF", "sri": 4, "depotAccountId": %d, "openingUnits": 1,
                  "openingPrice": 100}""".formatted(depot)), "$.position.id")).longValue();
-        json(put("/api/savings-plans/{key}/split", key), "{\"validFrom\": \"%s\", \"shares\": [{\"assetId\": %d, \"amount\": 100}]}"
-                .formatted(today.toString().substring(0, 7), asset));
+        split(key, asset, 100);
         return new String[] {String.valueOf(id(created)), key};
     }
 
@@ -166,8 +183,8 @@ class DepotTransferTest {
 
     private MockHttpServletRequestBuilder run(String key, String state) {
         return post("/api/savings-plans/{key}/runs", key).contentType(MediaType.APPLICATION_JSON).content("""
-                {"month": "%s", "state": "%s", "buys": [{"assetId": %d, "units": 1}]}"""
-                .formatted(today.toString().substring(0, 7), state, asset));
+                {"date": "%s", "state": "%s", "buys": [{"assetId": %d, "units": 1}]}"""
+                .formatted(today, state, asset));
     }
 
     private String runState() throws Exception {
@@ -289,14 +306,17 @@ class DepotTransferTest {
         long etf = ((Number) JsonPath.read(json(post("/api/assets"), """
                 {"name": "Welt-ETF", "assetClass": "ETF", "sri": 4, "depotAccountId": %d, "openingUnits": 1,
                  "openingPrice": 100}""".formatted(depot)), "$.position.id")).longValue();
-        String plans = json(put("/api/savings-plans/{key}/split", JsonPath.<String>read(created, "$.itemKey")),
-                "{\"validFrom\": \"%s\", \"shares\": [{\"assetId\": %d, \"amount\": 250}]}"
-                        .formatted(today.toString().substring(0, 7), etf));
-        assertThat(JsonPath.<Double>read(plans, "$[0].runs[0].shortfall")).isEqualTo(250);
+        split(JsonPath.read(created, "$.itemKey"), etf, 250);
+        String before = read(get("/api/savings-plans"));
+        assertThat(JsonPath.<Double>read(before, "$[0].runs[0].shortfall")).isEqualTo(250);
+        assertThat(JsonPath.<Object>read(before, "$[0].runs[0].transferred")).isNull();
 
         pay(id(created), "");
 
-        assertThat(JsonPath.<Object>read(read(get("/api/savings-plans")), "$[0].runs[0].shortfall")).isNull();
+        String after = read(get("/api/savings-plans"));
+        assertThat(JsonPath.<Object>read(after, "$[0].runs[0].shortfall")).isNull();
+        assertThat(JsonPath.<Double>read(after, "$[0].runs[0].transferred")).isEqualTo(250);
+        assertThat(JsonPath.<Boolean>read(after, "$[0].runs[0].inDepot")).isTrue();
     }
 
     @Test

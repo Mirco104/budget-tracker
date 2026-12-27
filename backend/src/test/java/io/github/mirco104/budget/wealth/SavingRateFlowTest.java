@@ -36,7 +36,8 @@ class SavingRateFlowTest {
         assertThat(flow.rate()).isEqualByComparingTo("650.00");
         assertThat(flow.plans()).isEqualByComparingTo("450.00");
         assertThat(flow.pots()).isEqualByComparingTo("120.00");
-        assertThat(flow.free()).isEqualByComparingTo("80.00");
+        // Reserves, the goal and the rate without either
+        assertThat(flow.aside()).isEqualByComparingTo("200.00");
     }
 
     @Test
@@ -71,6 +72,6 @@ class SavingRateFlowTest {
         Flow flow = SavingRateFlow.of(List.of(), List.of());
 
         assertThat(flow.rate()).isEqualByComparingTo("0.00");
-        assertThat(flow.free()).isEqualByComparingTo("0.00");
+        assertThat(flow.aside()).isEqualByComparingTo("0.00");
     }
 }

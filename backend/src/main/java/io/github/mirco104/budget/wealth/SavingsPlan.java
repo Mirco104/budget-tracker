@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * R65: a savings plan is a saving item with a split per asset from a month ("gilt ab"). A sum below the rate leaves a
@@ -19,24 +20,30 @@ public final class SavingsPlan {
     public record Share(long assetId, BigDecimal amount) {
     }
 
-    public record Version(YearMonth validFrom, List<Share> shares) {
+    /** validTo is the last month of the split, null while it goes on (R80, "Nur zur Seite legen" ends it). */
+    public record Version(YearMonth validFrom, YearMonth validTo, List<Share> shares) {
     }
 
     public enum RunState {
         OPEN, DONE, SKIPPED
     }
 
-    public record Run(YearMonth month, LocalDate date, RunState state, List<Share> shares) {
+    /** R79: a stored answer to the term date; null for one saved before AP 40, it counts for all terms of the month. */
+    public record Answer(YearMonth month, LocalDate date, RunState state) {
+    }
+
+    public record Run(LocalDate date, RunState state, List<Share> shares) {
     }
 
     private SavingsPlan() {
     }
 
-    /** The split of the month: the version with the latest "gilt ab" up to it; empty before the first. */
+    /** The split of the month: the version with the latest "gilt ab" up to it; empty before the first and after its end. */
     public static List<Share> splitAt(List<Version> versions, YearMonth month) {
         return versions.stream()
                 .filter(v -> !v.validFrom().isAfter(month))
                 .max(Comparator.comparing(Version::validFrom))
+                .filter(v -> v.validTo() == null || !v.validTo().isBefore(month))
                 .map(Version::shares)
                 .orElse(List.of());
     }
@@ -50,24 +57,32 @@ public final class SavingsPlan {
         return rate.abs().subtract(sum).setScale(2, RoundingMode.HALF_UP);
     }
 
-    /** The runs of the terms that have a split, newest first. */
-    public static List<Run> runs(List<LocalDate> terms, List<Version> versions, Map<YearMonth, RunState> recorded) {
-        return runs(terms, versions, recorded, java.util.Set.of());
+    /** R79: the answer to a term, its own before the one of its month; null when there is none. */
+    public static RunState answer(List<Answer> answers, LocalDate term) {
+        return answers.stream()
+                .filter(a -> a.date() == null ? a.month().equals(YearMonth.from(term)) : a.date().equals(term))
+                .min(Comparator.comparing(a -> a.date() == null))
+                .map(Answer::state)
+                .orElse(null);
     }
 
-    /** The same with the terms skipped under "Erwartet" (P7): without an answer for the month their run is skipped. */
-    public static List<Run> runs(List<LocalDate> terms, List<Version> versions, Map<YearMonth, RunState> recorded,
-            java.util.Set<LocalDate> skipped) {
+    /**
+     * R79: one run per term that has a split, newest first. A term skipped under "Erwartet" (P7) without an answer of
+     * its own is skipped.
+     */
+    public static List<Run> runs(List<LocalDate> terms, List<Version> versions, List<Answer> answers,
+            Set<LocalDate> skipped) {
         List<Run> runs = new ArrayList<>();
         for (LocalDate term : terms) {
-            YearMonth month = YearMonth.from(term);
-            List<Share> shares = splitAt(versions, month);
+            List<Share> shares = splitAt(versions, YearMonth.from(term));
             if (shares.isEmpty()) {
                 continue;
             }
-            runs.add(new Run(month, term, recorded.getOrDefault(month, skipped.contains(term) ? RunState.SKIPPED : RunState.OPEN), shares));
+            RunState answer = answer(answers, term);
+            runs.add(new Run(term, answer != null ? answer : skipped.contains(term) ? RunState.SKIPPED : RunState.OPEN,
+                    shares));
         }
-        runs.sort(Comparator.comparing(Run::month).reversed());
+        runs.sort(Comparator.comparing(Run::date).reversed());
         return runs;
     }
 

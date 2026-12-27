@@ -38,11 +38,13 @@ public class TradeService {
     private final TransactionRepository transactionRepository;
     private final BankAccountRepository accountRepository;
     private final CurrentUser currentUser;
+    private final SavingsPlanRunRepository runRepository;
     private final Clock clock;
 
     public TradeService(AssetRepository assetRepository, SecurityTradeRepository tradeRepository,
             TransactionRepository transactionRepository, BankAccountRepository accountRepository,
-            CurrentUser currentUser, Clock clock) {
+            CurrentUser currentUser, SavingsPlanRunRepository runRepository, Clock clock) {
+        this.runRepository = runRepository;
         this.assetRepository = assetRepository;
         this.tradeRepository = tradeRepository;
         this.transactionRepository = transactionRepository;
@@ -225,6 +227,9 @@ public class TradeService {
             trade.setTransaction(booking, true);
         }
         tradeRepository.save(trade);
+        if (trade.getKind() != TradeKind.BUY) {
+            leaveRun(trade);
+        }
         return response(trade, side, mismatch);
     }
 
@@ -237,6 +242,7 @@ public class TradeService {
         }
         Transaction booking = trade.getTransaction();
         boolean created = trade.isMoneyCreated();
+        leaveRun(trade);
         tradeRepository.delete(trade);
         if (booking != null) {
             if (created) {
@@ -244,6 +250,19 @@ public class TradeService {
             } else {
                 booking.setAsset(null, null);
             }
+        }
+    }
+
+    /** R79: the trade is no purchase of its run any more; without the last one the run is open again. */
+    private void leaveRun(SecurityTrade trade) {
+        SavingsPlanRun run = trade.getSavingsPlanRun();
+        if (run == null) {
+            return;
+        }
+        trade.setSavingsPlanRun(null);
+        tradeRepository.saveAndFlush(trade);
+        if (!tradeRepository.existsBySavingsPlanRun(run)) {
+            runRepository.delete(run);
         }
     }
 

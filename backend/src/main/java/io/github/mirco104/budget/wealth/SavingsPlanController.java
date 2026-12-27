@@ -1,23 +1,26 @@
 package io.github.mirco104.budget.wealth;
 
+import io.github.mirco104.budget.wealth.SavingsPlanService.DistributionBuysRequest;
 import io.github.mirco104.budget.wealth.SavingsPlanService.DistributionRequest;
 import io.github.mirco104.budget.wealth.SavingsPlanService.DistributionResponse;
+import io.github.mirco104.budget.wealth.SavingsPlanService.PlanRequest;
 import io.github.mirco104.budget.wealth.SavingsPlanService.PlanResponse;
 import io.github.mirco104.budget.wealth.SavingsPlanService.RunRequest;
-import io.github.mirco104.budget.wealth.SavingsPlanService.SplitRequest;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Savings plans, their split and runs, and the one-time investment (section 28, R65). */
+/** Savings plans with split and runs, the flow and the one-time investment (sections 28 and 29, R65, R79 to R82). */
 @RestController
 public class SavingsPlanController {
 
@@ -32,15 +35,27 @@ public class SavingsPlanController {
         return service.list();
     }
 
-    /** R65, R69: where the Sparrate of the month flows, with the Spartöpfe (R51). */
+    /** R81: where the money saved in the month goes, with the Spartöpfe (R51). */
     @GetMapping("/api/savings-plans/flow")
     public SavingsPlanService.FlowResponse flow() {
         return service.flow();
     }
 
-    @PutMapping("/api/savings-plans/{itemKey}/split")
-    public List<PlanResponse> split(@PathVariable UUID itemKey, @Valid @RequestBody SplitRequest request) {
-        return service.split(itemKey, request);
+    @PostMapping("/api/savings-plans")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<PlanResponse> create(@Valid @RequestBody PlanRequest request) {
+        return service.create(request);
+    }
+
+    @PutMapping("/api/savings-plans/{itemKey}")
+    public List<PlanResponse> update(@PathVariable UUID itemKey, @Valid @RequestBody PlanRequest request) {
+        return service.update(itemKey, request);
+    }
+
+    /** R80: "Nur zur Seite legen"; the saving item stays in the plan. */
+    @DeleteMapping("/api/savings-plans/{itemKey}")
+    public List<PlanResponse> remove(@PathVariable UUID itemKey) {
+        return service.remove(itemKey);
     }
 
     @PostMapping("/api/savings-plans/{itemKey}/runs")
@@ -57,5 +72,12 @@ public class SavingsPlanController {
     @PostMapping("/api/distribution")
     public DistributionResponse distribute(@Valid @RequestBody DistributionRequest request) {
         return service.distribute(request);
+    }
+
+    /** R82: the purchases of a one-time investment, all or none. */
+    @PostMapping("/api/distribution/buys")
+    @ResponseStatus(HttpStatus.CREATED)
+    public void buyDistribution(@Valid @RequestBody DistributionBuysRequest request) {
+        service.buyDistribution(request);
     }
 }

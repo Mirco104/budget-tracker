@@ -1,7 +1,6 @@
 package io.github.mirco104.budget.wealth;
 
 import io.github.mirco104.budget.user.User;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,9 +12,8 @@ public interface SavingsPlanSplitRepository extends JpaRepository<SavingsPlanSpl
     @Query("select s from SavingsPlanSplit s join fetch s.asset where s.owner = :owner order by s.validFrom asc, s.id asc")
     List<SavingsPlanSplit> findAllOf(User owner);
 
-    @Modifying
-    @Query("delete from SavingsPlanSplit s where s.owner = :owner and s.itemKey = :itemKey and s.validFrom = :validFrom")
-    void deleteVersion(User owner, UUID itemKey, LocalDate validFrom);
+    @Query("select s from SavingsPlanSplit s where s.owner = :owner and s.itemKey = :itemKey order by s.validFrom asc, s.id asc")
+    List<SavingsPlanSplit> findOf(User owner, UUID itemKey);
 
     @Modifying
     @Query("delete from SavingsPlanSplit s where s.owner = :owner")
