@@ -31,7 +31,7 @@ import org.springframework.web.context.WebApplicationContext;
 @Import(IdentifierControllerTest.FakeFigiConfig.class)
 class IdentifierControllerTest {
 
-    /** A fictional OpenFIGI that knows one ISIN and one WKN, and limits a third code. */
+    /** A fictional OpenFIGI that knows one ISIN and one WKN, and limits a third code and answers a fourth with a web page. */
     static class FakeFigi extends OpenFigiClient {
         final List<String> asked = new ArrayList<>();
 
@@ -41,6 +41,7 @@ class IdentifierControllerTest {
             return switch (code) {
                 case "IE00B4L5Y983", "A0RPWH" -> List.of(new Hit("ANLAGE A", "ETP", "Mutual Fund", "Equity"));
                 case "716460" -> throw new HttpClientErrorException(HttpStatus.TOO_MANY_REQUESTS);
+                case "840400" -> parse("<html>not JSON</html>");
                 default -> List.of();
             };
         }
@@ -88,8 +89,9 @@ class IdentifierControllerTest {
     void noProposalWithoutMatchOnFailureOrForOtherCodes() throws Exception {
         mockMvc.perform(get("/api/identifiers/lookup").param("code", "DE0007164600")).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/identifiers/lookup").param("code", "716460")).andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/identifiers/lookup").param("code", "840400")).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/identifiers/lookup").param("code", "EUNL")).andExpect(status().isNoContent());
         // only ISIN and WKN are asked; a symbol never leaves the app
-        assertThat(figi.asked).containsExactly("ISIN:DE0007164600", "WKN:716460");
+        assertThat(figi.asked).containsExactly("ISIN:DE0007164600", "WKN:716460", "WKN:840400");
     }
 }

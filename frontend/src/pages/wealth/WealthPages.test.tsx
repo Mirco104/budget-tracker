@@ -68,6 +68,8 @@ const history = {
 let quoteSources: unknown = null
 let assetQuotes: unknown[] = [{ date: '2026-12-14', price: 120, history: null }]
 let lookupFound = true
+/** Set to hold back the answer for A0RPWH. */
+let slowLookup: Promise<void> | null = null
 
 function renderWith(ui: React.ReactElement) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -77,6 +79,9 @@ function renderWith(ui: React.ReactElement) {
     }
     if (url === '/api/assets' && method === 'POST') {
       return Promise.resolve(new Response(JSON.stringify({ position: etf, prices: [], quotes: [], trades: [] }), { status: 201 }))
+    }
+    if (url === '/api/identifiers/lookup?code=A0RPWH' && slowLookup !== null) {
+      return slowLookup.then(() => new Response(JSON.stringify({ name: 'ANLAGE A', assetClass: 'STOCK' }), { status: 200 }))
     }
     if (url.startsWith('/api/identifiers/lookup') && url !== '/api/identifiers/lookup?code=A0RPWH') {
       return Promise.resolve(new Response(null, { status: 204 }))
@@ -115,6 +120,7 @@ afterEach(() => {
   quoteSources = null
   assetQuotes = [{ date: '2026-12-14', price: 120, history: null }]
   lookupFound = true
+  slowLookup = null
 })
 
 function postedAsset(fetchMock: ReturnType<typeof renderWith>) {
@@ -287,6 +293,64 @@ describe('DepotsPage', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Mein Fonds')
     expect(within(dialog).getByLabelText('Klasse')).toHaveValue('FUND')
+    // a change of the code takes back only what the app proposed
+    fireEvent.change(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'ZZZZ99' } })
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Mein Fonds')
+    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('FUND')
+  })
+
+  it('takes its proposal back when the code changes', async () => {
+    renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    const code = await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)')
+    fireEvent.change(code, { target: { value: 'A0RPWH' } })
+    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
+
+    fireEvent.change(code, { target: { value: 'ZZZZ99' } })
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('')
+    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('ETF')
+
+    // the same code again brings the proposal back
+    fireEvent.change(code, { target: { value: 'A0RPWH' } })
+    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
+    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('STOCK')
+
+    // a proposed name the user changed is the user's
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Anlage A' } })
+    fireEvent.change(code, { target: { value: 'ZZZZ99' } })
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Anlage A')
+  })
+
+  it('ignores an answer for a code the user has already changed', async () => {
+    let answer = () => {}
+    slowLookup = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const fetchMock = renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    const code = await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)')
+    fireEvent.change(code, { target: { value: 'A0RPWH' } })
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/identifiers/lookup?code=A0RPWH')).toBe(true))
+    fireEvent.change(code, { target: { value: 'ZZZZ99' } })
+    answer()
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/identifiers/lookup?code=ZZZZ99')).toBe(true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('')
+    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('ETF')
+  })
+
+  it('asks for no proposal for crypto', async () => {
+    const fetchMock = renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('Klasse'), { target: { value: 'CRYPTO' } })
+    fireEvent.change(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
+
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/identifiers/lookup'))).toBe(false)
   })
 
   it('needs the average price of a holding', async () => {

@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
+import tools.jackson.core.JacksonException;
 
 /** Decision 131: the proposal for a new asset from its ISIN or WKN; empty without OpenFIGI, match or on failure. */
 @Service
@@ -30,7 +31,7 @@ public class IdentifierService {
         }
         try {
             return FigiMatch.choose(figi.map(kind, code.trim().toUpperCase(Locale.ROOT)));
-        } catch (RestClientException e) {
+        } catch (RestClientException | JacksonException e) {
             LOG.info("OpenFIGI lookup failed: {}", e.getMessage());
             return Optional.empty();
         }

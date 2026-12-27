@@ -3,7 +3,7 @@ import { useIdentifierLookup, useQuoteLookup, useQuoteSearch, useQuoteSources, t
 import { formatDate, todayIso } from '../../format'
 import { useDebounced } from '../../useDebounced'
 import { Segmented } from '../ui/Segmented'
-import { canFetch, identifierCode, type AssetDraft } from './assetDraft'
+import { canFetch, identifierCode, withCode, type AssetDraft } from './assetDraft'
 import { ASSET_CLASSES, assetClassLabel, formatPrice } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
 import { SriPicker } from './SriPicker'
@@ -30,12 +30,18 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
     if (lookupCode === null || !proposal.isSuccess || draft.proposedFor === lookupCode) {
       return
     }
+    // the user has typed on since the question
+    if (identifierCode(draft.code) !== lookupCode) {
+      return
+    }
     const found = proposal.data
+    const name = draft.name.trim() === '' && found ? found.name : null
     onChange({
       ...draft,
       proposedFor: lookupCode,
+      proposedName: name,
       // never overwrites what the user entered; the price mode stays "Von Hand"
-      name: draft.name.trim() === '' && found ? found.name : draft.name,
+      name: name ?? draft.name,
       assetClass: !draft.classChosen && found?.assetClass ? found.assetClass : draft.assetClass,
     })
   }, [lookupCode, proposal.isSuccess, proposal.data, draft, onChange])
@@ -81,7 +87,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
             maxLength={20}
             placeholder={crypto ? 'BTC' : 'IE00B4L5Y983'}
             autoComplete="off"
-            onChange={(e) => set({ code: e.target.value })}
+            onChange={(e) => onChange(withCode(draft, e.target.value))}
           />
         </label>
       ) : (

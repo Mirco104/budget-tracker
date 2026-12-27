@@ -2,11 +2,14 @@ package io.github.mirco104.budget.wealth.identifier;
 
 import io.github.mirco104.budget.wealth.identifier.FigiMatch.Hit;
 import io.github.mirco104.budget.wealth.identifier.FigiMatch.Kind;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -22,9 +25,20 @@ public class OpenFigiClient {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final RestClient client = RestClient.builder().baseUrl("https://api.openfigi.com/v3").build();
+    private final RestClient client;
 
-    /** The hits of one code; throws a RestClientException when OpenFIGI fails or limits (429). */
+    public OpenFigiClient() {
+        this("https://api.openfigi.com/v3", Duration.ofSeconds(5));
+    }
+
+    OpenFigiClient(String baseUrl, Duration timeout) {
+        JdkClientHttpRequestFactory requests =
+                new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build());
+        requests.setReadTimeout(timeout);
+        client = RestClient.builder().baseUrl(baseUrl).requestFactory(requests).build();
+    }
+
+    /** The hits of one code; throws a RestClientException when OpenFIGI fails, limits (429) or does not answer. */
     public List<Hit> map(Kind kind, String code) {
         String idType = kind == Kind.ISIN ? "ID_ISIN" : "ID_WERTPAPIER";
         String body = client.post().uri("/mapping").contentType(MediaType.APPLICATION_JSON)
