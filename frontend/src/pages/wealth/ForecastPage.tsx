@@ -240,6 +240,7 @@ export function ForecastPage() {
                           <th />
                           <th>Anlage</th>
                           <th className="r w-hide-phone">Wert heute</th>
+                          <th className="r w-hide-phone">Sparplan im Monat</th>
                           <th className="r">Rendite im Jahr</th>
                         </tr>
                       </thead>
@@ -268,6 +269,9 @@ export function ForecastPage() {
                               )}
                             </td>
                             <td className="r num w-hide-phone">{formatEuro(item.value)}</td>
+                            <td className="r num w-hide-phone">
+                              {item.planMonthly !== null ? `+${formatEuro(item.planMonthly)}` : '–'}
+                            </td>
                             <td className="r">
                               <NumberField
                                 label={`Rendite ${item.name}`}

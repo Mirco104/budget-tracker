@@ -68,6 +68,8 @@ interface Props {
     categoryId?: number
     savingGoalId?: number
     accountId?: number
+    /** R69: the depot of a new saving item, e.g. from "+ Sparplan". */
+    depotAccountId?: number
     day?: number
     /** "UNIT:COUNT" like the field "Wie oft", e.g. "MONTH:12" for a yearly payment (setup wizard). */
     rhythm?: string
@@ -112,6 +114,9 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const [goalId, setGoalId] = useState(
     item?.savingGoalId ? String(item.savingGoalId) : preset?.savingGoalId ? String(preset.savingGoalId) : '',
   )
+  const [depotId, setDepotId] = useState(
+    item?.depotAccountId ? String(item.depotAccountId) : preset?.depotAccountId ? String(preset.depotAccountId) : '',
+  )
   const [rhythm, setRhythm] = useState(initialRhythm)
   const [day, setDay] = useState(anchor ? String(anchor.day) : preset?.day ? String(preset.day) : '1')
   const [dueMonth, setDueMonth] = useState(anchor ? anchor.month : Number(month.slice(5, 7)))
@@ -142,6 +147,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const withReserve = kind === 'expense' && rare
   const shareText = formatEuro((parseAmountInput(amount) ?? 0) / (rhythmCount ?? 1))
   const itemAccount = bankAccounts.find((a) => String(a.id) === accountId) ?? bankAccounts.find((a) => a.defaultAccount)
+  const depots = bankAccounts.filter((a) => a.role === 'DEPOT' && (!a.archived || String(a.id) === depotId))
   const savingAccounts = bankAccounts.filter((a) => !a.archived && a.role !== undefined && a.role !== 'EVERYDAY')
 
   // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. Only
@@ -235,6 +241,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
       workdaysOnly: unit !== null && workdaysOnly,
       validFrom,
       savingGoalId: kind === 'saving' && goalId !== '' ? Number(goalId) : null,
+      depotAccountId: kind === 'saving' && depotId !== '' ? Number(depotId) : null,
     }
   }
 
@@ -411,6 +418,20 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               onChange={setGoalId}
             />
           </div>
+        )}
+
+        {kind === 'saving' && depots.length > 0 && (
+          <label className="field">
+            In Depot (optional)
+            <select value={depotId} onChange={(e) => setDepotId(e.target.value)}>
+              <option value="">kein Depot</option>
+              {depots.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
 
         <div className="field">

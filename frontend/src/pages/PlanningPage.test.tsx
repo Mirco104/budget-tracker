@@ -294,6 +294,7 @@ describe('PlanningPage', () => {
       workdaysOnly: false,
       validFrom: month,
       savingGoalId: null,
+      depotAccountId: null,
     })
   })
 
