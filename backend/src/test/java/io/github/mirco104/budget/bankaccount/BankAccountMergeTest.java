@@ -14,6 +14,7 @@ import io.github.mirco104.budget.category.CategoryRepository;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserService;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.YearMonth;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +55,7 @@ class BankAccountMergeTest {
     private long categoryId;
     private long girokonto;
     private long vrBank;
-    private final LocalDate today = LocalDate.now();
+    private final LocalDate today = LocalDate.now(ZoneId.of("Europe/Berlin"));
 
     @BeforeEach
     void setUp() throws Exception {
