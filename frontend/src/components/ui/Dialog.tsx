@@ -8,38 +8,7 @@ interface Props {
   children: ReactNode
 }
 
-const ALERT = '[role="alert"]'
-
-/** Space between a revealed message and the fixed parts of the dialog. */
-const GAP = 12
-
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, [href]'
-
-/** Scrolls the dialog just as far as a message is visible between its fixed title and its fixed buttons. */
-function reveal(panel: HTMLElement, alert: Element) {
-  const box = alert.getBoundingClientRect()
-  const top = panel.querySelector('.dialog-top')?.getBoundingClientRect().bottom ?? panel.getBoundingClientRect().top
-  const actions = panel.querySelector('.dialog-actions')
-  const below = actions !== null && (alert.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-  const bottom = (below ? actions : panel).getBoundingClientRect()[below ? 'top' : 'bottom']
-  if (box.bottom + GAP > bottom) {
-    panel.scrollTop += box.bottom + GAP - bottom
-  } else if (box.top - GAP < top) {
-    panel.scrollTop -= top - box.top + GAP
-  }
-}
-
-/** The message that a change of the page added or gave another text, null when it was something else. */
-function changedAlert(change: MutationRecord): Element | null {
-  for (const node of change.addedNodes) {
-    const alert = node instanceof Element ? (node.matches(ALERT) ? node : node.querySelector(ALERT)) : null
-    if (alert) {
-      return alert
-    }
-  }
-  const target = change.target instanceof Element ? change.target : change.target.parentElement
-  return target?.closest(ALERT) ?? null
-}
 
 /** The titles of the dialogs this one lies on (decision 66). */
 const DialogStack = createContext<string[]>([])
@@ -49,7 +18,6 @@ const DialogStack = createContext<string[]>([])
  * and the focus goes back to where it was when the dialog closes. It lies in the body, so a dialog opened from another
  * one (decision 66, e.g. "Neue Kategorie" from the booking) lies above it: it shows a layers icon (screen readers hear
  * the dialogs below), sits a bit lower and has a blue frame, so the one below still shows.
- * A message that follows a click is always in sight: the dialog scrolls to it.
  */
 export function Dialog({ title, onClose, children }: Props) {
   const titleId = useId()
@@ -70,56 +38,6 @@ export function Dialog({ title, onClose, children }: Props) {
     )
     first?.focus()
     return () => opener?.focus?.()
-  }, [])
-
-  useEffect(() => {
-    if (!panel.current) {
-      return
-    }
-    const element: HTMLElement = panel.current
-    // Only a message that answers a click or Enter moves the dialog, never one that comes while typing
-    let acted = false
-    let revealed = false
-    const observer = new MutationObserver((changes) => {
-      const alert = acted ? changes.map(changedAlert).find((found) => found !== null) : null
-      if (alert && element.contains(alert)) {
-        revealed = true
-        reveal(element, alert)
-      }
-    })
-    observer.observe(element, { childList: true, characterData: true, subtree: true })
-
-    function handleAction(event: Event) {
-      const target = event.target as Element
-      if (event.type === 'click' && !target.closest('button')) {
-        return
-      }
-      acted = true
-      revealed = false
-      // The same message again changes nothing on the page, but the user may have scrolled away from it; one at a field
-      // is no alert
-      if (event.type === 'submit' || target.closest('.dialog-actions')) {
-        window.setTimeout(() => {
-          // The message of the dialog, else the first one at a field
-          const message = Array.from(element.querySelectorAll('.error[role="alert"]')).pop() ?? element.querySelector('.error')
-          if (message && !revealed) {
-            reveal(element, message)
-          }
-        })
-      }
-    }
-    function handleInput() {
-      acted = false
-    }
-    element.addEventListener('click', handleAction)
-    element.addEventListener('submit', handleAction)
-    element.addEventListener('input', handleInput)
-    return () => {
-      observer.disconnect()
-      element.removeEventListener('click', handleAction)
-      element.removeEventListener('submit', handleAction)
-      element.removeEventListener('input', handleInput)
-    }
   }, [])
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {

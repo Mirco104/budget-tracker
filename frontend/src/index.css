@@ -2199,6 +2199,8 @@ button.budget-toggle {
   /* dvh follows the visible area when Safari shows or hides its bars; vh stays for older browsers */
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
+  /* What scrolls into view or gets the focus must not lie behind the fixed title and buttons */
+  scroll-padding: 88px 0 100px;
   padding: var(--dialog-pad-top) var(--dialog-pad-x) var(--dialog-pad-bottom);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -2415,6 +2417,12 @@ button.budget-toggle {
   align-items: center;
   justify-content: space-between;
   margin-top: 4px;
+}
+
+/* The error of the form stands above the buttons and is always in sight like them */
+.dialog-actions > .error,
+.dialog-actions > .w-effect {
+  width: 100%;
 }
 
 .dialog-actions.confirm {

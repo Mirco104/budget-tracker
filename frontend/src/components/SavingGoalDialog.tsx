@@ -5,6 +5,7 @@ import type { SavingGoal } from '../api/types'
 import { parseAmountInput } from '../format'
 import { AccountSelect } from './AccountSelect'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 
 function amountText(value: number | null): string {
   return value === null ? '' : value.toFixed(2).replace('.', ',')
@@ -92,12 +93,8 @@ export function SavingGoalDialog({
           <AccountSelect labelledBy="goal-account-label" value={accountId} onChange={setAccountId} empty="ohne Konto" />
           <span className="hint">Auf Konten siehst du dann, ob das Konto genug für das Sparziel hat.</span>
         </div>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div>
             {goal && (
               <button type="button" className="danger" disabled={busy} onClick={() => void run(() => remove.mutateAsync(goal.id))}>

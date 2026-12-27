@@ -11,6 +11,7 @@ import {
 } from '../../api/wealth'
 import { formatDate, formatEuro, parseAmountInput, todayIso } from '../../format'
 import { Dialog } from '../ui/Dialog'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { DEBT_CLASSES, REAL_CLASSES } from './labels'
 
 /** R68: a real asset or a debt; every change of the value is a new value with its date. */
@@ -142,12 +143,8 @@ export function WealthItemDialog({ item, onClose }: { item: WealthItem; onClose:
             </select>
           </label>
         )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div>
             <button type="button" className="danger" disabled={busy} onClick={() => run(() => remove.mutateAsync(item.id), true)}>
               Löschen

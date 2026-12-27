@@ -11,11 +11,14 @@ import { formatEuro, formatMonth, parseAmountInput, shiftMonth } from '../format
 import { RHYTHM_PRESETS } from '../labels'
 import { anchorFromDay, dayOfAnchor } from '../planning'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
+import { useErrorInView } from './ui/useErrorInView'
 import { SavingGoalSelect } from './SavingGoalSelect'
 import { Segmented } from './ui/Segmented'
 
 type Kind = 'income' | 'expense' | 'saving'
-type Field = 'name' | 'amount' | 'categoryId' | 'rhythm' | 'day' | 'anchorDate' | 'validFrom' | 'accountId'
+const FIELDS = ['name', 'amount', 'categoryId', 'rhythm', 'day', 'anchorDate', 'validFrom'] as const
+type Field = (typeof FIELDS)[number]
 type Errors = Partial<Record<Field, string>>
 
 const KINDS: { value: Kind; label: string }[] = [
@@ -126,6 +129,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   // A change applies from the month the page shows, never before the version starts
   const [validFrom, setValidFrom] = useState(item && item.validFrom > month ? item.validFrom : month)
   const [errors, setErrors] = useState<Errors>({})
+  const form = useErrorInView(errors)
   const [generalError, setGeneralError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -253,7 +257,10 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
       onDone(message)
     } catch (error) {
       if (error instanceof ApiError && error.problem.errors?.length) {
-        setErrors(Object.fromEntries(error.problem.errors.map((e) => [SERVER_FIELDS[e.field] ?? e.field, e.message])))
+        const found = error.problem.errors.map((e) => ({ field: SERVER_FIELDS[e.field] ?? e.field, message: e.message }))
+        setErrors(Object.fromEntries(found.map((e) => [e.field, e.message])))
+        // One of a field without a place for errors, e.g. the saving goal
+        setGeneralError(found.find((e) => !FIELDS.some((field) => field === e.field))?.message ?? null)
       } else {
         setGeneralError(error instanceof Error ? error.message : 'Speichern fehlgeschlagen.')
       }
@@ -268,6 +275,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
     }
     const found = validate()
     setErrors(found)
+    setGeneralError(null)
     if (Object.keys(found).length > 0) {
       return
     }
@@ -296,7 +304,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
 
   return (
     <Dialog title={title} onClose={onClose}>
-      <form className="booking-form item-form" noValidate onSubmit={handleSubmit}>
+      <form ref={form} className="booking-form item-form" noValidate onSubmit={handleSubmit}>
         <Segmented label="Art" options={KINDS} value={kind} onChange={chooseKind} className="booking-kind" />
 
         <label className="field">
@@ -308,7 +316,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             onChange={(e) => setName(e.target.value)}
             aria-invalid={errors.name ? true : undefined}
           />
-          {errors.name && <span className="error">{errors.name}</span>}
+          <ErrorMessage>{errors.name}</ErrorMessage>
         </label>
 
         <div className="field-row">
@@ -328,7 +336,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               )}
               <option value={NONE}>ohne festen Termin</option>
             </select>
-            {errors.rhythm && <span className="error">{errors.rhythm}</span>}
+            <ErrorMessage>{errors.rhythm}</ErrorMessage>
           </label>
           <label className="field">
             {unit === null ? 'Betrag im Monat' : 'Betrag pro Zahlung'}
@@ -339,7 +347,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               onChange={(e) => setAmount(e.target.value)}
               aria-invalid={errors.amount ? true : undefined}
             />
-            {errors.amount && <span className="error">{errors.amount}</span>}
+            <ErrorMessage>{errors.amount}</ErrorMessage>
           </label>
         </div>
 
@@ -373,7 +381,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
                 />
                 <span aria-hidden="true">{rare ? '.' : '. des Monats'}</span>
               </span>
-              {errors.day && <span className="error">{errors.day}</span>}
+              <ErrorMessage>{errors.day}</ErrorMessage>
             </label>
           </div>
         )}
@@ -386,7 +394,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               onChange={(e) => setFirstDate(e.target.value)}
               aria-invalid={errors.anchorDate ? true : undefined}
             />
-            {errors.anchorDate && <span className="error">{errors.anchorDate}</span>}
+            <ErrorMessage>{errors.anchorDate}</ErrorMessage>
           </label>
         )}
         {item && item.rhythmUnit !== null && (item.rhythmUnit === 'WEEK' || (item.rhythmCount ?? 1) > 1) && (
@@ -444,7 +452,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             placeholder={kind === 'saving' ? 'ohne Kategorie' : 'Kategorie wählen …'}
             invalid={errors.categoryId !== undefined}
           />
-          {errors.categoryId && <span className="error">{errors.categoryId}</span>}
+          <ErrorMessage>{errors.categoryId}</ErrorMessage>
         </div>
 
         {bankAccounts.length > 0 && (
@@ -479,7 +487,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               onChange={(e) => setValidFrom(e.target.value)}
               aria-invalid={errors.validFrom ? true : undefined}
             />
-            {errors.validFrom && <span className="error">{errors.validFrom}</span>}
+            <ErrorMessage>{errors.validFrom}</ErrorMessage>
           </label>
         </div>
         {pastQuery && pastTerms > 0 && (
@@ -501,14 +509,10 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           </p>
         )}
 
-        {generalError && (
-          <p className="error" role="alert">
-            {generalError}
-          </p>
-        )}
 
         {confirmingDelete && item ? (
           <div className="dialog-actions confirm" role="group" aria-label="Löschen bestätigen">
+            <ErrorMessage>{generalError}</ErrorMessage>
             <span>Ab {formatMonth(validFrom)} beenden oder den Posten ganz löschen? Buchungen bleiben.</span>
             <div className="dialog-buttons">
               <button type="button" onClick={() => setConfirmingDelete(false)} disabled={submitting}>
@@ -535,6 +539,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           </div>
         ) : (
           <div className="dialog-actions">
+            <ErrorMessage>{generalError}</ErrorMessage>
             <div>
               {item && (
                 <button type="button" className="danger" onClick={() => setConfirmingDelete(true)} disabled={submitting}>

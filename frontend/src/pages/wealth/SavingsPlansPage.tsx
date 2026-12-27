@@ -19,6 +19,7 @@ import { SavingsFlowChart } from '../../components/wealth/SavingsFlowChart'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { seriesColor } from '../../components/wealth/wealthHelpers'
 import { Dialog } from '../../components/ui/Dialog'
+import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Loading } from '../../components/ui/Loading'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -372,8 +373,8 @@ function SplitDialog({ plan, onClose }: { plan: SavingsPlan; onClose: () => void
                 : `Noch zu verteilen: ${formatEuro(rest)}`}
           </b>
         </div>
-        {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>
@@ -457,8 +458,8 @@ function RunDialog({ plan, run, onClose }: { plan: SavingsPlan; run: PlanRun; on
             ))}
           </tbody>
         </table>
-        {error && <p className="error">{error}</p>}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div>
             <button type="button" onClick={() => void send('SKIPPED')} disabled={save.isPending}>
               Ausgesetzt
@@ -556,8 +557,8 @@ export function OnceDialog({ onClose }: { onClose: () => void }) {
             <b>{result.open > 0 ? `Noch zu verteilen: ${formatEuro(result.open)}` : 'Ganz verteilt'}</b>
           </div>
         )}
-        {error && <p className="error">{errorText(error, 'Die Einmalanlage konnte nicht geplant werden.')}</p>}
         <div className="dialog-actions">
+          <ErrorMessage>{error && errorText(error, 'Die Einmalanlage konnte nicht geplant werden.')}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" className="primary" onClick={onClose}>

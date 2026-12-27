@@ -20,6 +20,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { formatAmount, formatDate, formatEuro, formatSigned, formatSignedPercent, formatWholeNumber, todayIso } from '../../format'
 import { TOOLTIP } from '../../pages/evaluation/chart'
 import { Dialog } from '../ui/Dialog'
+import { ErrorMessage } from '../ui/ErrorMessage'
 import { Loading } from '../ui/Loading'
 import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, parseDecimal, tradeKindLabel } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
@@ -297,12 +298,8 @@ function PriceDialog({
             ))}
           </ul>
         )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div />
           <div className="dialog-buttons">
             <button type="button" onClick={onClose}>
@@ -443,12 +440,8 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
             </div>
           )
         )}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         <div className="dialog-actions">
+          <ErrorMessage>{error}</ErrorMessage>
           <div>
             <button
               type="button"

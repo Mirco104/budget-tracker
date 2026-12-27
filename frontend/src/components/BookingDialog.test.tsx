@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BankAccount, Category, Transaction, Term } from '../api/types'
 import type { BookingSuggestion } from '../api/suggestions'
 import { BookingDialog } from './BookingDialog'
@@ -802,6 +802,41 @@ describe('BookingDialog in stage 3', () => {
     ])
     await waitFor(() => expect(screen.queryByText('Kategorie')).not.toBeInTheDocument())
     expect(screen.queryByLabelText('Zählt als')).not.toBeInTheDocument()
+  })
+
+  describe('errors stay in sight', () => {
+    const scrollIntoView = vi.fn()
+    beforeEach(() => {
+      scrollIntoView.mockClear()
+      Element.prototype.scrollIntoView = scrollIntoView
+    })
+
+    it('scrolls to the first field error on every submit, not while typing', () => {
+      renderDialog()
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      expect(scrollIntoView.mock.contexts[0]).toHaveTextContent('Der Betrag ist Pflicht.')
+      fireEvent.change(screen.getByLabelText(/^Beschreibung/), { target: { value: 'Markt' } })
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      expect(scrollIntoView).toHaveBeenCalledTimes(2)
+    })
+
+    it('scrolls to a field error of the server', async () => {
+      renderDialog(null, () => json({ status: 400, errors: [{ field: 'date', message: 'Das Datum passt nicht.' }] }, 400))
+      fillValid()
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Das Datum passt nicht.')
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(screen.getByRole('alert'))
+    })
+
+    it('shows a server error of a field without a place for it above the buttons', async () => {
+      renderDialog(null, () => json({ status: 400, errors: [{ field: 'savingGoalId', message: 'Das Sparziel existiert nicht.' }] }, 400))
+      fillValid()
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Das Sparziel existiert nicht.')
+      expect(alert.closest('.dialog-actions')).not.toBeNull()
+    })
   })
 })
 
