@@ -186,7 +186,9 @@ public class TermService {
     private SavingsPlans savingsPlans(Collection<PlannedItem> items) {
         Map<UUID, YearMonth> firstSplit = new HashMap<>();
         Map<String, SavingsPlan.RunState> runs = new HashMap<>();
-        if (items.stream().anyMatch(PlannedItem::isSaving)) {
+        // R79: only with TRADES the user confirms runs; else the transfer fulfils the term as without a split
+        if (currentUser.get().getWealthLevel() == io.github.mirco104.budget.user.WealthLevel.TRADES
+                && items.stream().anyMatch(PlannedItem::isSaving)) {
             splitRepository.findAllOf(currentUser.get()).forEach(split ->
                     firstSplit.merge(split.getItemKey(), YearMonth.from(split.getValidFrom()), (a, b) -> a.isBefore(b) ? a : b));
             runRepository.findAllOf(currentUser.get())

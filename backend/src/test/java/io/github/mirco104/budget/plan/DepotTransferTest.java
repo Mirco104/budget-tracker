@@ -62,6 +62,8 @@ class DepotTransferTest {
     @BeforeEach
     void setUp() throws Exception {
         User user = TestUsers.create(userService, "person-t@example.test");
+        // Runs of a savings plan are confirmed only with TRADES (R79)
+        user.changeWealthLevel(io.github.mirco104.budget.user.WealthLevel.TRADES);
         mockMvc = TestUsers.mockMvcFor(context, user);
         today = LocalDate.now(clock);
         giro = id(json(post("/api/bank-accounts"), "{\"name\": \"N26 Hauptkonto\"}"));
@@ -587,5 +589,19 @@ class DepotTransferTest {
         read(run(plan[1], "DONE"));
         assertThat(bookings()).noneMatch(b -> ((Number) b.get("accountId")).longValue() == other);
         assertThat(cash()).isEqualTo(-100);
+    }
+
+    @Test
+    void withHoldingsOrTotalsTheTransferFulfilsTheTermOfASplitPlan() throws Exception {
+        // R79: nothing is confirmed there; the level only decides, the split stays
+        String[] plan = plan("TICK", depot);
+        pay(Long.parseLong(plan[0]), "");
+        assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
+        for (String level : List.of("HOLDINGS", "TOTAL")) {
+            json(put("/api/account/wealth-level"), "{\"level\": \"%s\"}".formatted(level));
+            assertThat(term()).isEqualTo("FULFILLED false null");
+        }
+        json(put("/api/account/wealth-level"), "{\"level\": \"TRADES\"}");
+        assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
     }
 }
