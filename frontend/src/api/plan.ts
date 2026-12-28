@@ -22,12 +22,18 @@ export function deletePlannedItem(id: number, from?: string): Promise<void> {
   return request<void>(`/planned-items/${id}${query}`, { method: 'DELETE' })
 }
 
-/** 27f2: how many past terms an automatic item with these values would enter at once. */
-export function usePastTerms(input: PlannedItemInput | null) {
+/**
+ * Before saving: how many past terms the app would enter at once (27f2), and from which month the change of the item
+ * applies (P14); without an itemId for a new item.
+ */
+export function usePastTerms(input: PlannedItemInput | null, itemId?: number) {
   return useQuery({
-    queryKey: ['past-terms', input],
+    queryKey: ['past-terms', itemId, input],
     queryFn: () =>
-      request<{ count: number }>('/planned-items/past-terms', { method: 'POST', body: JSON.stringify(input) }),
+      request<{ count: number; validFrom: string }>(
+        `/planned-items/past-terms${itemId === undefined ? '' : `?itemId=${itemId}`}`,
+        { method: 'POST', body: JSON.stringify(input) },
+      ),
     enabled: input !== null,
     staleTime: 30_000,
     // The last count stays while a changed date loads, so the hint does not disappear and reappear (#126)
@@ -44,7 +50,7 @@ function useRefresh() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['plan', 'dashboard', 'reserves', 'transactions', 'terms', 'evaluation'].map((key) =>
+      ['plan', 'dashboard', 'reserves', 'transactions', 'terms', 'evaluation', 'past-terms'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     )
