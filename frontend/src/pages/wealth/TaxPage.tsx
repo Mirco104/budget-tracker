@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { errorText } from '../../api/client'
 import { useRenameBank } from '../../api/banks'
-import { useSaveTax, useTax, type TaxBank, type TaxData, type TaxInput } from '../../api/wealth'
+import { useSaveTax, useTax, type TaxBank, type TaxData } from '../../api/wealth'
+import { taxInput } from '../../components/wealth/taxInput'
 import { seriesColor } from '../../components/wealth/wealthHelpers'
 import { Dialog } from '../../components/ui/Dialog'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
@@ -12,17 +13,6 @@ import { ROUTES } from '../../router'
 
 function text(value: number | null): string {
   return value === null ? '' : formatAmount(value)
-}
-
-/** The whole input of a year with one bank or the allowance changed; the backend stores all orders of a year at once. */
-function inputOf(data: TaxData, change: { allowance?: number; bankId?: number; order?: Partial<TaxInput['orders'][number]> }): TaxInput {
-  return {
-    allowance: change.allowance ?? data.allowance,
-    orders: data.banks.map((b) => {
-      const order = { bankId: b.bankId, amount: b.order, brokerUsed: b.broker, brokerDate: b.brokerDate }
-      return b.bankId === change.bankId ? { ...order, ...change.order } : order
-    }),
-  }
 }
 
 /** Section 28, R67: allowance and exemption orders per bank with the estimate or the value from the broker. */
@@ -167,7 +157,7 @@ function AllowanceDialog({ year, data, onClose }: { year: number; data: TaxData;
       return
     }
     save
-      .mutateAsync(inputOf(data, { allowance }))
+      .mutateAsync(taxInput(data, { allowance }))
       .then(onClose)
       .catch((e: unknown) => setError(errorText(e, 'Speichern fehlgeschlagen.')))
   }
@@ -221,7 +211,7 @@ function BankDialog({ year, data, bank, onClose }: { year: number; data: TaxData
     const renamed = name.trim() === bank.bank ? Promise.resolve() : rename.mutateAsync({ id: bank.bankId, name: name.trim() })
     renamed
       .then(() =>
-        save.mutateAsync(inputOf(data, { bankId: bank.bankId, order: { amount, brokerUsed, brokerDate: brokerUsed === null ? null : date } })),
+        save.mutateAsync(taxInput(data, { orders: { [bank.bankId]: { amount, brokerUsed, brokerDate: brokerUsed === null ? null : date } } })),
       )
       .then(onClose)
       .catch((e: unknown) => setError(errorText(e, 'Speichern fehlgeschlagen.')))

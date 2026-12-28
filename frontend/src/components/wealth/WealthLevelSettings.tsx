@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useChangeWealthLevel } from '../../api/account'
+import { useChangeWealthLevel, useChangeWealthSetup } from '../../api/account'
 import { errorText } from '../../api/client'
 import type { WealthLevel } from '../../api/types'
+import { ROUTES } from '../../router'
 import { switchedMessage, switchText, wealthLevelName } from '../../wealthLevels'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -10,18 +11,33 @@ import { HoldingsDialog } from './HoldingsDialog'
 import { useOneAtATime } from './useOneAtATime'
 import { WealthLevelChoice } from './WealthLevelChoice'
 
-/** R84: Einstellungen › Einrichtung: another precision; from Gesamtwert upwards the holdings are entered first. */
+/** R84: Einstellungen › Einrichtung: another precision; from Gesamtwert upwards the holdings are entered first. The setup starts again from here (R85). */
 export function WealthLevelSettings({ level }: { level: WealthLevel }) {
   const [asking, setAsking] = useState<WealthLevel | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const changeSetup = useChangeWealthSetup()
   const close = () => setAsking(null)
+  async function restart() {
+    try {
+      await changeSetup.mutateAsync(false)
+      window.location.hash = ROUTES.wealthSetup
+    } catch {
+      // The error stands below the button
+    }
+  }
   const done = (to: WealthLevel) => {
     setAsking(null)
     setToast(switchedMessage(to))
   }
   return (
     <>
-      <h2>Wie genau verfolgst du dein Vermögen?</h2>
+      <div className="w-section-head">
+        <h2 className="w-section">Wie genau verfolgst du dein Vermögen?</h2>
+        <button type="button" disabled={changeSetup.isPending} onClick={() => void restart()}>
+          Vermögen einrichten
+        </button>
+      </div>
+      <ErrorMessage>{changeSetup.isError && errorText(changeSetup.error, 'Die Einrichtung konnte nicht gestartet werden.')}</ErrorMessage>
       <WealthLevelChoice value={level} onChange={setAsking} />
       {asking !== null &&
         (level === 'TOTAL' && asking !== 'TOTAL' ? (

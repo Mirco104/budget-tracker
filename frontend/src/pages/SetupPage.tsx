@@ -13,6 +13,7 @@ import { BufferDone } from '../components/BufferDone'
 import { useBufferToOther } from '../components/useBufferToOther'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
 import { SavingGoalDialog } from '../components/SavingGoalDialog'
+import { SetupLead, SetupOutline, SetupStepper } from '../components/SetupParts'
 import { StageChoice } from '../components/StageChoice'
 import { StageQuestions } from '../components/StageQuestions'
 import { StageSwitchDialog } from '../components/StageSwitchDialog'
@@ -418,21 +419,12 @@ export function SetupPage({ me }: { me: Me }) {
 
   return (
     <section className="setup">
-      <nav className="setup-steps" aria-label="Schritte der Einrichtung">
-        {STEPS.map((label, i) =>
-          i !== step && i <= maxJump ? (
-            <a key={label} className="done" href={`${ROUTES.setup}/${i}`} onClick={(e) => { e.preventDefault(); go(i) }}>
-              <span className="step-icon">{STEP_ICONS[i]}</span>
-              {label}
-            </a>
-          ) : (
-            <span key={label} className={i === step ? 'now' : i < step ? 'done' : undefined} aria-current={i === step ? 'step' : undefined}>
-              <span className="step-icon">{STEP_ICONS[i]}</span>
-              {label}
-            </span>
-          ),
-        )}
-      </nav>
+      <SetupStepper
+        steps={STEPS.map((label, i) => ({ label, icon: STEP_ICONS[i], href: `${ROUTES.setup}/${i}` }))}
+        step={step}
+        maxJump={maxJump}
+        onGo={go}
+      />
       {step > 0 && step < LAST && <p className="setup-count">Schritt {step} von {LAST - 1}</p>}
       {body}
       {!complete(step) && missingText(step, me.istStage, hasBookings) !== null && (
@@ -495,36 +487,9 @@ function missingText(step: number, stage: IstStage, hasBookings: boolean): strin
   return null
 }
 
-/** Decision 88: with a step the lead is its icon and one line; the explanation folds behind "Mehr dazu". */
-function Lead({ title, step, info, children }: { title: string; step?: number; info?: string; children?: ReactNode }) {
-  if (step !== undefined) {
-    return (
-      <div className="setup-lead with-icon">
-        <span className="setup-step-icon" aria-hidden="true">
-          {STEP_ICONS[step]}
-        </span>
-        <div>
-          <h1>{STEP_LINES[step]}</h1>
-          {(info || children) && (
-            <details className="setup-more">
-              <summary>
-                <Icon name="info" size={16} /> Mehr dazu
-              </summary>
-              {info && <p>{info}</p>}
-              {children && <p className="tx-meta">{children}</p>}
-            </details>
-          )}
-        </div>
-      </div>
-    )
-  }
-  return (
-    <div className="setup-lead">
-      <h1>{title}</h1>
-      {info && <p className="setup-info">{info}</p>}
-      {children && <p className="tx-meta">{children}</p>}
-    </div>
-  )
+/** Decision 88: a step has its icon and its one line. */
+function Lead({ title, step, ...rest }: { title: string; step?: number; info?: string; children?: ReactNode }) {
+  return <SetupLead title={step === undefined ? title : STEP_LINES[step]} icon={step === undefined ? undefined : STEP_ICONS[step]} {...rest} />
 }
 
 function StartStep({ existing }: { existing: boolean }) {
@@ -535,7 +500,7 @@ function StartStep({ existing }: { existing: boolean }) {
           Deine bisherige Planung ist übernommen: Konten, Posten und Sparziele stehen schon in den Schritten. Du prüfst
           jeden Schritt, ergänzt, was fehlt, und wählst, wie genau du dein Ist verfolgst.
         </Lead>
-        <SetupOutline />
+        <SetupOutline rows={OUTLINE} />
       </>
     )
   }
@@ -544,7 +509,7 @@ function StartStep({ existing }: { existing: boolean }) {
       <Lead title="Willkommen! Lass uns deinen Monat planen.">
         Du planst einmal einen normalen Monat. Das dauert etwa 10 Minuten, und du kannst später alles ändern.
       </Lead>
-      <SetupOutline />
+      <SetupOutline rows={OUTLINE} />
     </>
   )
 }
@@ -684,35 +649,15 @@ function ImportStep({
   )
 }
 
-function SetupOutline() {
-  const rows: [number, string, string][] = [
-    [1, 'Tracking-Stufe', 'Wie genau du später nachsehen willst, was du wirklich ausgibst'],
-    [2, 'Import', 'Ein Kontoauszug als CSV-Datei schlägt deinen Plan vor, oder du trägst ihn selbst ein'],
-    [3, 'Konten', 'Girokonto, Sparkonto, Depot …'],
-    [4, 'Einkommen', 'Was jeden Monat reinkommt, z. B. das Gehalt'],
-    [5, 'Fixkosten', 'Was regelmäßig abgeht, z. B. Miete, Strom, Versicherungen'],
-    [6, 'Variable Kosten (Budgets)', 'Wie viel du für variable Kosten einplanst, z. B. Lebensmittel'],
-    [7, 'Sparen', 'Regelmäßige Sparraten und, wenn du willst, Sparziele'],
-  ]
-  return (
-    <div className="card setup-outline">
-      <h3>Das richten wir zusammen ein</h3>
-      <dl>
-        {rows.map(([step, title, text]) => (
-          <div key={title}>
-            <dt>
-              <span className="step-icon" aria-hidden="true">
-                {STEP_ICONS[step]}
-              </span>
-              {title}
-            </dt>
-            <dd>{text}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  )
-}
+const OUTLINE = [
+  { icon: STEP_ICONS[1], title: 'Tracking-Stufe', text: 'Wie genau du später nachsehen willst, was du wirklich ausgibst' },
+  { icon: STEP_ICONS[2], title: 'Import', text: 'Ein Kontoauszug als CSV-Datei schlägt deinen Plan vor, oder du trägst ihn selbst ein' },
+  { icon: STEP_ICONS[3], title: 'Konten', text: 'Girokonto, Sparkonto, Depot …' },
+  { icon: STEP_ICONS[4], title: 'Einkommen', text: 'Was jeden Monat reinkommt, z. B. das Gehalt' },
+  { icon: STEP_ICONS[5], title: 'Fixkosten', text: 'Was regelmäßig abgeht, z. B. Miete, Strom, Versicherungen' },
+  { icon: STEP_ICONS[6], title: 'Variable Kosten (Budgets)', text: 'Wie viel du für variable Kosten einplanst, z. B. Lebensmittel' },
+  { icon: STEP_ICONS[7], title: 'Sparen', text: 'Regelmäßige Sparraten und, wenn du willst, Sparziele' },
+]
 
 function StageStep({
   me,

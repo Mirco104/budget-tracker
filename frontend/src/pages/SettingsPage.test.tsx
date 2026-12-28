@@ -262,6 +262,14 @@ describe('SettingsPage', () => {
     expect(writeCalls(fetchMock).map(([url, init]) => [url, init?.body])).toEqual([['/api/account/wealth-level', '{"level":"TRADES"}']])
   })
 
+  it('starts the setup of the wealth part again', async () => {
+    const fetchMock = renderSettings(user, () => json({ ...user, wealthSetupDone: false }), '#/einstellungen/einrichtung')
+    fireEvent.click(screen.getByRole('button', { name: 'Vermögen einrichten' }))
+
+    await waitFor(() => expect(window.location.hash).toBe('#/vermoegen/einrichtung'))
+    expect(writeCalls(fetchMock).map(([url, init]) => [url, init?.body])).toEqual([['/api/account/wealth-setup', JSON.stringify({ done: false })]])
+  })
+
   it('goes from Gesamtwert to Bestand only by entering the holdings, both in one request', async () => {
     const fetchMock = renderSettings({ ...user, wealthLevel: 'TOTAL' }, () => json({}), '#/einstellungen/einrichtung')
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>

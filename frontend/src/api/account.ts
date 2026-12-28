@@ -115,6 +115,12 @@ export function useChangeWealthLevel() {
   return useChangeMeAndAll(changeWealthLevel)
 }
 
+/** R85: only the answer about the user changes, no data. */
+export function useChangeWealthSetup() {
+  const setMe = useSetMe()
+  return useMutation({ mutationFn: changeWealthSetup, onMutate: setMe.cancel, onSuccess: setMe.set })
+}
+
 export function useChangeSetup() {
   const setMe = useSetMe()
   return useMutation({ mutationFn: changeSetup, onMutate: setMe.cancel, onSuccess: setMe.set })
