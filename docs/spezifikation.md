@@ -785,6 +785,10 @@ Geprüft am 07.12.2026 (Ticket #207, im Nachtlauf ohne Rückfrage entschieden, z
 
 125. **Import nennt die Stufe (Ticket #207, ergänzt Entscheidung 110):** Der erste Satz im Schritt *Konto* nennt in Stufe 1 und 2 die Stufe wie der Hinweis in Stufe 3 („In **Stufe 1: Nur Plan** liest die App aus der Datei nur die regelmäßigen Buchungen für deine Planung. Es wird keine Buchung gespeichert.“, „In **Stufe 2: Kontostand** übernimmt die App aus der Datei die regelmäßigen Buchungen und, wenn du willst, den Kontostand. Die übrigen Ausgaben zählen als variable Ausgaben.“). Hat die Datei in Stufe 1 keine regelmäßigen Buchungen, sagt die Zusammenfassung „In dieser Datei gibt es keine regelmäßigen Buchungen, darum speichert der Import nichts.“ statt auf „Zurück“ zu verweisen. Die übrigen Punkte des Tickets erfüllt der Import seit Entscheidung 103 und 110: Zeilen werden nicht mehr ausgegraut (Stufe 1 zeigt keine, Stufe 2 nur auf Wunsch, Stufe 3 alle mit „Zählt als“), und die Knöpfe stehen in der festen Leiste unten.
 
+Mit dem Nutzer entschieden am 28.12.2026:
+
+140. **Neuer Tag oder Rhythmus ab dem Folgemonat (P14; Nummern 126–139 stehen auf dem Branch des Vermögens-Teils):** Eine Änderung von Tag oder Rhythmus in einem Monat mit erledigtem Termin buchte den Monat doppelt oder vergaß, dass ein Termin ausgesetzt oder vorab bezahlt war. Sie gilt jetzt erst ab dem Folgemonat; der Dialog sagt das vor dem Speichern („Dezember 2026 hat schon einen erledigten Termin. Die Änderung gilt ab Januar 2027.“). Verworfen: Die Buchung wandert auf den neuen Tag mit, weil die App dann das Datum einer Buchung ändert, die vielleicht genau so auf dem Kontoauszug steht.
+
 ## 12. Testfixtures F1, F2 und Sonderfall Einnahmen = 0
 
 Alle Zahlen sind erfunden und durchgerechnet. Sie dienen als End-to-End-Test für `DashboardCalculator` und `ReserveCalculator` (ergänzend zu den Fällen aus Abschnitt 7).
@@ -1077,7 +1081,7 @@ Umsetzung der Entscheidungen 39 bis 45, nach AP 19j und vor AP 13 und AP 20. Zie
 
 Umsetzung des Konzepts `docs/konzept-plan-ist.md` (PR #105, abgestimmt mit dem klickbaren Entwurf Version 21) und der Entscheidungen 48 bis 56. Ziel: Der Nutzer plant einen **normalen Monat** aus einzelnen Posten; als Ist zählen **nur echte Buchungen**. Jedes Arbeitspaket ist ein eigener Branch und PR, gestapelt auf dem vorigen (27a auf PR #105). Rechenklassen ohne Spring, Tests zuerst.
 
-### 19.1 Regeln P1 bis P13
+### 19.1 Regeln P1 bis P14
 
 Sie ersetzen die in 19.2 genannten R-Regeln. `M` ist der gewählte Monat.
 
@@ -1096,6 +1100,7 @@ Sie ersetzen die in 19.2 genannten R-Regeln. `M` ist der gewählte Monat.
 | P11 | **App-Saldo** eines Kontos = letzter eingetragener Kontostand + Summe aller Buchungen des Kontos nach dessen Stichtag (Umbuchungen eingeschlossen). Ohne Kontostand: Summe aller Buchungen. Ein neuer Kontostand zeigt die **Differenz** = Kontostand − App-Saldo am Stichtag; sie wird nicht gebucht. Seit Ticket #135 zeigt der Verlauf alle Kontostände mit ihrer Differenz; ein falscher lässt sich löschen (Entscheidung 68). |
 | P12 | **Untergrenze** eines Kontos (ab 27h): Aus, 0 € oder ein eigener Betrag ≥ 0. Liegt der App-Saldo heute (P11) darunter, ist das Konto **darunter**. **Voraussichtlicher Stand** = App-Saldo heute + Summe der Beträge der Termine des laufenden Monats auf diesem Konto, die noch erwartet oder überfällig sind (P5; Ausgaben negativ). Liegt er unter der Untergrenze, gibt es eine Benachrichtigung. |
 | P13 | **Preisänderung** (ab 27h): Die beiden letzten erfüllten Termine eines Postens (P5) haben Buchungen mit demselben Betrag, der vom Betrag des Postens abweicht. „Übernehmen“ ändert den Posten ab dem aktuellen Monat auf diesen Betrag. |
+| P14 | **Neuer Tag oder Rhythmus:** Kein Monat bekommt durch eine Änderung einen zweiten Termin, und erledigte Termine ändern sich nie. **Erledigt** ist ein Termin, der erfüllt (P5) oder ausgesetzt (P7, auch ein gelöschter automatischer Eintrag) ist, auch im Voraus. Bekäme ein Monat ab „Gilt ab“ mit einem erledigten Termin durch die Änderung andere Termine, gilt die **ganze** Änderung (auch Betrag, Name und Kategorie) erst ab dem Monat nach dem letzten solchen Monat; bis dahin bleibt der bisherige Stand. Sonst gilt sie ab „Gilt ab“: wenn Tag und Rhythmus gleich bleiben (z. B. nur ein neuer Betrag oder ein früheres „Gilt ab“ für den Import alter Monate) oder noch kein Termin erledigt ist; ein vergangener offener Termin hält die Änderung nicht auf. Beispiel: 250 € am 1., für Dezember gebucht; am 28.12. auf den 28. geändert → nächster Termin am 28.01. |
 
 ### 19.2 Abgelöste Regeln und Entscheidungen
 
@@ -1131,7 +1136,8 @@ Sie ersetzen die in 19.2 genannten R-Regeln. `M` ist der gewählte Monat.
 |---|---|---|
 | GET | `/api/plan?month=` | Planung eines Monats: Gruppen, Posten mit Monatsanteil je Kategorie, Summen, Nicht verplant, Ø und Minimum der Einnahmen (P2–P4, P9) |
 | POST | `/api/planned-items` | Posten anlegen |
-| PUT | `/api/planned-items/{id}` | Posten ändern, `validFrom` im Body: gleicher Monat wie die Fassung → ändern, späterer → alte Fassung endet im Vormonat, neue Fassung |
+| PUT | `/api/planned-items/{id}` | Posten ändern, `validFrom` im Body: gleicher Monat wie die Fassung → ändern, späterer → alte Fassung endet im Vormonat, neue Fassung; bei neuem Tag oder Rhythmus evtl. ab einem späteren Monat (P14), `validFrom` der Antwort nennt ihn. 400, wenn dort schon eine andere Fassung gilt oder der Posten vorher endet |
+| POST | `/api/planned-items/past-terms?itemId=` | Vorschau vor dem Speichern: `count` vergangene Termine, die die App gleich einträgt, `validFrom` Monat, ab dem die Änderung gilt (P14); ohne `itemId` für einen neuen Posten |
 | DELETE | `/api/planned-items/{id}?from=` | Posten ab einem Monat beenden; ohne `from` ganz löschen |
 | GET | `/api/terms?from=&to=` | Termine mit Status, Werktagsdatum und verknüpfter Buchung |
 | POST / DELETE | `/api/terms/paid` | abhaken (P7) bzw. rückgängig |

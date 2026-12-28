@@ -40,13 +40,11 @@ public class PlanController {
         return planService.create(request);
     }
 
-    /** 27f2: the number of past terms an automatic item would enter at once, for the hint before saving. */
-    public record PastTermsResponse(int count) {
-    }
-
+    /** 27f2, P14: the past terms the app would enter at once and the month the change applies from, before saving. */
     @PostMapping("/planned-items/past-terms")
-    public PastTermsResponse pastTerms(@Valid @RequestBody PlannedItemRequest request) {
-        return new PastTermsResponse(planService.pastTerms(request));
+    public PlanService.Preview pastTerms(
+            @RequestParam(required = false) Long itemId, @Valid @RequestBody PlannedItemRequest request) {
+        return planService.preview(itemId, request);
     }
 
     @PutMapping("/planned-items/{id}")
