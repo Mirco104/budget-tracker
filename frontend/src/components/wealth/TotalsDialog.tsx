@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import { errorText } from '../../api/client'
 import { useSaveTotals, type DepotState } from '../../api/wealth'
-import { formatAmount, todayIso } from '../../format'
+import { formatAmount, todayIso, parseDecimal } from '../../format'
 import { STATE_ACTIONS } from '../../wealthLevels'
-import { parseDecimal } from './labels'
 import { StateDialog } from './StateDialog'
 import { useOneAtATime } from './useOneAtATime'
 import { useStateInput } from './useStateInput'
@@ -25,7 +23,11 @@ export function TotalsDialog({ onClose, onDone }: { onClose: () => void; onDone:
     }
     const totals: { accountId: number; total: number }[] = []
     for (const depot of depots) {
-      const total = parseDecimal(input.text(keyOf(depot), known(depot)))
+      // Another depot may not have existed on an earlier day; at least one value is needed
+      if (depot.total === null && !input.touched(keyOf(depot)) && date < todayIso() && depots.some((d) => d.total !== null || input.touched(keyOf(d)))) {
+        continue
+      }
+      const total = input.touched(keyOf(depot)) ? parseDecimal(input.text(keyOf(depot), '')) : depot.total
       if (total === null) {
         input.fail(keyOf(depot), `Bitte den Gesamtwert von ${depot.name} eintragen, z. B. 5.200,00.`)
         return
@@ -37,7 +39,10 @@ export function TotalsDialog({ onClose, onDone }: { onClose: () => void; onDone:
         await save.mutateAsync({ date, depots: totals })
         onDone('Gesamtwert gespeichert.')
       } catch (e) {
-        input.setError(errorText(e, 'Der Gesamtwert konnte nicht gespeichert werden.'))
+        input.refuse(e, 'Der Gesamtwert konnte nicht gespeichert werden.', (i) => {
+          const depot = depots.find((d) => d.accountId === totals[i].accountId)
+          return { key: `${totals[i].accountId}.total`, names: depot ? [depot.name] : [] }
+        })
       }
     })
   }

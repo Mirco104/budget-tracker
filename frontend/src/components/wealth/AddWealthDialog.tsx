@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../../api/bankAccounts'
 import { ApiError, errorText } from '../../api/client'
 import { useCreateAsset, useCreateTrade, useCreateWealthItem, useQuoteLookup, useQuoteSources, useWealth, type WealthItemClass } from '../../api/wealth'
-import { parseAmountInput, todayIso } from '../../format'
+import { parseAmountInput, todayIso, parseDecimal } from '../../format'
 import { useWealthLevel } from '../../useWealthLevel'
 import { AccountDialog } from '../AccountDialog'
 import { Dialog } from '../ui/Dialog'
@@ -10,7 +10,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
 import { draftError, draftFields, newDraft, type AssetDraft } from './assetDraft'
 import { AssetFields } from './AssetFields'
-import { DEBT_CLASSES, parseDecimal, REAL_CLASSES } from './labels'
+import { DEBT_CLASSES, REAL_CLASSES } from './labels'
 
 type Tab = 'holding' | 'real' | 'debt'
 
@@ -99,8 +99,12 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
     }
     const openingPrice = parseDecimal(average)
     const todayPrice = price.trim() === '' ? null : parseDecimal(price)
-    if (openingPrice === null || (price.trim() !== '' && todayPrice === null)) {
+    if (openingPrice === null) {
       setError('Bitte den Ø Kaufkurs eintragen, z. B. 81,71.')
+      return
+    }
+    if (draft.mode === 'MANUAL' && price.trim() !== '' && todayPrice === null) {
+      setError('Bitte den Kurs heute eintragen, z. B. 98,00.')
       return
     }
     setBusy(true)

@@ -10,7 +10,7 @@ import type { StateInput } from './useStateInput'
 
 /**
  * R74, R75, R77: the frame of the dialogs that take the state of every depot: one block per depot, filled in with the
- * last state, saved all or nothing.
+ * state of the chosen day, saved all or nothing.
  */
 export function StateDialog({ title, input, date, submitLabel, busy, depot, children, onSubmit, onClose }: {
   title: string
@@ -19,12 +19,12 @@ export function StateDialog({ title, input, date, submitLabel, busy, depot, chil
   date?: { value: string; onChange: (date: string) => void }
   submitLabel: string
   busy: boolean
-  depot: (state: DepotState) => ReactNode
+  depot: (state: DepotState, all: DepotState[]) => ReactNode
   children?: ReactNode
   onSubmit: (depots: DepotState[]) => void
   onClose: () => void
 }) {
-  const states = useDepotStates()
+  const states = useDepotStates(date ? date.value || todayIso() : null)
   const depots = states.data?.depots
 
   function submit(event: FormEvent) {
@@ -49,7 +49,7 @@ export function StateDialog({ title, input, date, submitLabel, busy, depot, chil
         {depots?.map((state) => (
           <section key={state.accountId} className="w-state" aria-label={state.name}>
             <h3>{state.name}</h3>
-            {depot(state)}
+            {depot(state, depots)}
           </section>
         ))}
         {children}
@@ -60,7 +60,7 @@ export function StateDialog({ title, input, date, submitLabel, busy, depot, chil
             <button type="button" onClick={onClose}>
               Abbrechen
             </button>
-            <button type="submit" className="primary" disabled={busy || !depots}>
+            <button type="submit" className="primary" disabled={busy || !depots || states.isFetching}>
               {submitLabel}
             </button>
           </div>

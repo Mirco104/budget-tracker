@@ -184,7 +184,7 @@ describe('SavingPage', () => {
     expect(within(dialog).getByLabelText('Stück Welt-ETF')).toHaveValue('')
     expect(within(dialog).getByText('ca. 2,04')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Kauf eintragen' }))
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte für jede Anlage die Stück eintragen.')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte die Stück von Welt-ETF eintragen')
     type(within(dialog).getByLabelText('Stück Welt-ETF'), '2,051')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Kauf eintragen' }))
 
@@ -223,7 +223,7 @@ describe('SavingPage', () => {
     type(within(dialog).getByLabelText('Betrag Welt-ETF'), '250 Euro')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
     // An unreadable amount does not take the asset out
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte Beträge wie 1.234,56 eingeben.')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte den Betrag von Welt-ETF eintragen')
     type(within(dialog).getByLabelText('Betrag Welt-ETF'), '300')
     expect(within(dialog).getByText('50,00 € zu viel verteilt')).toBeInTheDocument()
     type(within(dialog).getByLabelText('Betrag Welt-ETF'), '250')
@@ -405,6 +405,7 @@ describe('with Gesamtwert (R83)', () => {
     expect(value).toHaveFocus()
     type(value, '5.300,5')
     type(within(dialog).getByLabelText('Stand vom'), '2026-12-20')
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Speichern' })).toBeEnabled())
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => expect(sent('PUT', '/api/depots/state/totals')).toEqual([{ date: '2026-12-20', depots: [{ accountId: 3, total: 5300.5 }] }]))
@@ -448,7 +449,7 @@ describe('with Bestand (R74, R78)', () => {
     type(add, '8')
     type(await within(dialog).findByLabelText('Stück Anleihe-ETF'), '3')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Bitte den Ø Kaufkurs von Anleihe-ETF eintragen')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Bitte den Ø Kaufkurs von Anleihe-ETF in Depot A eintragen')
     type(within(dialog).getByLabelText('Ø Kaufkurs Anleihe-ETF'), '50')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
 
@@ -475,6 +476,117 @@ describe('with Bestand (R74, R78)', () => {
 
     expect(await within(dialog).findByText('Der Tag liegt in der Zukunft.')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('Stück Welt-ETF')).toHaveValue('20')
+  })
+})
+
+describe('the state of the chosen day (R74, R75)', () => {
+  const holding = depotState.holdings[0]
+  const early = { ...depotState, cash: 20, total: 900, holdings: [{ ...holding, units: 5, averagePrice: 70, price: 90 }] }
+  const answer = (depots: unknown[]) => [200, { ...due, depots }] as [number, unknown]
+  const onDay: Handler = (url) => (url === '/api/depots/state?date=2026-12-01' ? answer([early]) : undefined)
+
+  it('follows the date in every field nobody has changed', async () => {
+    const { sent } = renderPage({ level: 'HOLDINGS', handler: onDay })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestand eintragen' }))
+    const dialog = await screen.findByRole('dialog')
+    type(await within(dialog).findByLabelText('Ø Kaufkurs Welt-ETF'), '71')
+    type(within(dialog).getByLabelText('Stand vom'), '2026-12-01')
+
+    // Not while the day loads
+    expect(within(dialog).getByRole('button', { name: 'Speichern' })).toBeDisabled()
+    await waitFor(() => expect(within(dialog).getByLabelText('Stück Welt-ETF')).toHaveValue('5'))
+    expect(within(dialog).getByLabelText('Guthaben Depot A')).toHaveValue('20,00')
+    expect(within(dialog).getByLabelText('Ø Kaufkurs Welt-ETF')).toHaveValue('71')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() =>
+      expect(sent('PUT', '/api/depots/state/holdings')).toEqual([
+        { date: '2026-12-01', depots: [{ accountId: 3, cash: 20, holdings: [{ assetId: 7, units: 5, averagePrice: 71, price: 90 }] }] },
+      ]),
+    )
+  })
+
+  it('keeps what was typed for an asset the depot did not have on that day', async () => {
+    renderPage({ level: 'HOLDINGS', handler: (url) => (url === '/api/depots/state?date=2026-12-01' ? answer([{ ...early, holdings: [] }]) : undefined) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestand eintragen' }))
+    const dialog = await screen.findByRole('dialog')
+    type(await within(dialog).findByLabelText('Stück Welt-ETF'), '3')
+    type(within(dialog).getByLabelText('Stand vom'), '2026-12-01')
+
+    await waitFor(() => expect(within(dialog).getByLabelText('Guthaben Depot A')).toHaveValue('20,00'))
+    expect(within(dialog).getByLabelText('Stück Welt-ETF')).toHaveValue('3')
+    expect(within(dialog).getByLabelText('Ø Kaufkurs Welt-ETF')).toHaveValue('')
+  })
+
+  it('leaves out a depot without a value on an earlier day', async () => {
+    const other = { ...early, accountId: 4, name: 'Depot B', total: null }
+    const { sent } = renderPage({ level: 'TOTAL', states: due, handler: (url) => (url === '/api/depots/state?date=2026-12-01' ? answer([early, other]) : undefined) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Gesamtwert eintragen' }))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByLabelText('Gesamtwert mit Guthaben Depot A')
+    type(within(dialog).getByLabelText('Stand vom'), '2026-12-01')
+    expect(await within(dialog).findByLabelText('Gesamtwert mit Guthaben Depot B')).toHaveValue('')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent('PUT', '/api/depots/state/totals')).toEqual([{ date: '2026-12-01', depots: [{ accountId: 3, total: 900 }] }]))
+  })
+
+  it('has one price for an asset in two depots', async () => {
+    const { sent } = renderPage({
+      level: 'HOLDINGS',
+      handler: (url, init) => (url.startsWith('/api/depots/state') && !init?.method ? answer([depotState, { ...depotState, accountId: 4, name: 'Depot B' }]) : undefined),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestand eintragen' }))
+    const dialog = await screen.findByRole('dialog')
+    const prices = await within(dialog).findAllByLabelText('Kurs Welt-ETF')
+    type(prices[0], '110')
+    expect(prices[1]).toHaveValue('110')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent('PUT', '/api/depots/state/holdings')).toHaveLength(1))
+    const { depots } = sent('PUT', '/api/depots/state/holdings')[0] as { depots: { holdings: { price: number }[] }[] }
+    expect(depots.map((d) => d.holdings[0].price)).toEqual([110, 110])
+  })
+
+  it('refuses a decimal point and leads to the field, also after an error of the server', async () => {
+    const { sent } = renderPage({
+      level: 'HOLDINGS',
+      handler: (url) =>
+        url === '/api/depots/state/holdings'
+          ? [400, { status: 400, errors: [{ field: 'depots[0].holdings[0].averagePrice', message: 'Der Kaufkurs hat höchstens 12 Nachkommastellen.' }] }]
+          : undefined,
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestand eintragen' }))
+    const dialog = await screen.findByRole('dialog')
+    const units = await within(dialog).findByLabelText('Stück Welt-ETF')
+    type(units, '13.5')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Bitte die Stück von Welt-ETF in Depot A eintragen')
+    expect(units).toHaveFocus()
+    expect(sent('PUT', '/api/depots/state/holdings')).toHaveLength(0)
+
+    type(units, '13,5')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    expect(await within(dialog).findByText('Depot A, Welt-ETF: Der Kaufkurs hat höchstens 12 Nachkommastellen.')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Ø Kaufkurs Welt-ETF')).toHaveFocus()
+  })
+})
+
+describe('the last terms below Käufe (R83)', () => {
+  it.each(['TOTAL', 'HOLDINGS'] as const)('shows them with %s and undoes a skipped one', async (level) => {
+    const run = { shares: [], shortfall: null, inDepot: true, depotName: 'Depot A' }
+    const { sent } = renderPage({
+      level,
+      plans: [{ ...plan, runs: [
+        { ...run, date: '2026-12-02', state: 'OPEN', transferred: 250 },
+        { ...run, date: '2026-11-02', state: 'SKIPPED', transferred: null },
+      ] }],
+    })
+    expect(await screen.findByText(/02\.12\. umgebucht/)).toBeInTheDocument()
+    expect(screen.getByText(/02\.11\. ausgesetzt/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Bestätigen' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Ausgesetzt am 02.11.2026 rückgängig machen' }))
+    await waitFor(() => expect(sent('DELETE', '/api/savings-plans/k-1/runs/2026-11-02')).toHaveLength(1))
   })
 })
 

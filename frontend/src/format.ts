@@ -73,15 +73,24 @@ export function formatDateTime(isoInstant: string): string {
   return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(isoInstant))
 }
 
+/**
+ * R74: digits with an optional decimal part after a comma. A dot only separates thousands, before exactly three digits,
+ * so "13.5" and "0.500" are no numbers.
+ */
+const GERMAN_NUMBER = /^(\d+|[1-9]\d{0,2}(\.\d{3})+)(,\d+)?$/
+
+/** "1.234,567" -> 1234.567, also with "€" as in a copied amount; null for anything else, also below 0. */
+export function parseDecimal(input: string): number | null {
+  const text = input.trim().replace(/\s*€$/, '')
+  return GERMAN_NUMBER.test(text) ? Number(text.replace(/\./g, '').replace(',', '.')) : null
+}
+
 /** Parses German amount input ("12,50", "1.234,5") into a number, or null if the format is invalid. */
 export function parseAmountInput(input: string): number | null {
   // The app shows "−120,50 €", so a copied amount is read too
-  const trimmed = input.trim().replace('−', '-').replace(/\s*€$/, '')
-  // Dots are only accepted as thousands separators in groups of three, so "12.50" is rejected, not read as 1250.
-  if (!/^-?(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(trimmed)) {
-    return null
-  }
-  return Number(trimmed.replace(/\./g, '').replace(',', '.'))
+  const trimmed = input.trim().replace('−', '-')
+  const value = /,\d{3}/.test(trimmed) ? null : parseDecimal(trimmed.replace(/^-/, ''))
+  return value !== null && trimmed.startsWith('-') ? -value : value
 }
 
 function toMonthString(date: Date): string {

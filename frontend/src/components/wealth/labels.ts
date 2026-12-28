@@ -75,12 +75,3 @@ export function formatDeviation(real: number | null, recorded: number): string |
   const difference = real === null ? 0 : Math.round((real - recorded) * 1e8) / 1e8
   return difference === 0 ? null : `${difference > 0 ? '+' : '−'}${formatUnits(Math.abs(difference))} Stück`
 }
-
-/** "1.234,567" -> 1234.567, also with "€" as in a copied amount; null for anything else. */
-export function parseDecimal(input: string): number | null {
-  const text = input.trim().replace(/\s*€$/, '').replace(/\./g, '').replace(',', '.')
-  if (text === '' || !/^\d+(\.\d+)?$/.test(text)) {
-    return null
-  }
-  return Number(text)
-}

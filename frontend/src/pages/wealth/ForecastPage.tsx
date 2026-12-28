@@ -2,12 +2,12 @@ import { useState, type CSSProperties } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { errorText } from '../../api/client'
 import { useProjection, type ProjectionData, type ProjectionInput } from '../../api/wealth'
-import { parseDecimal } from '../../components/wealth/labels'
+import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tile } from '../../components/wealth/WealthUi'
 import { toneClass } from '../../components/wealth/wealthHelpers'
-import { formatEuro, formatEuroWhole, formatPercent, formatSignedWhole, formatWholeNumber } from '../../format'
+import { formatEuro, formatEuroWhole, formatPercent, formatSignedWhole, formatWholeNumber, parseDecimal } from '../../format'
 import { useWealthLevel } from '../../useWealthLevel'
 import { TOOLTIP, valueAxis } from '../evaluation/chart'
 
@@ -21,6 +21,9 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
   onChange: (value: number | null) => void
 }) {
   const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
+  // Said when the user leaves the field, not while typing
+  const [left, setLeft] = useState(false)
+  const wrong = left && text.trim() !== '' && parseDecimal(text.replace(/[-−]/, '')) === null
   const own = value != null
   return (
     <label className={compact ? 'forecast-field compact' : 'forecast-field'}>
@@ -31,8 +34,11 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           aria-label={label}
           placeholder={suggestion == null ? '–' : String(suggestion).replace('.', ',')}
           value={text}
+          aria-invalid={wrong ? true : undefined}
+          onBlur={() => setLeft(true)}
           onChange={(e) => {
             setText(e.target.value)
+            setLeft(false)
             const parsed = parseDecimal(e.target.value.replace(/[-−]/, ''))
             onChange(parsed === null ? null : /^\s*[-−]/.test(e.target.value) ? -parsed : parsed)
           }}
@@ -53,6 +59,7 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           </button>
         )}
       </span>
+      <ErrorMessage>{wrong && 'Bitte eine Zahl wie 1.250,50 eingeben.'}</ErrorMessage>
     </label>
   )
 }
