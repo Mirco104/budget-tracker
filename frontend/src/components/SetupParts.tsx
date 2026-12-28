@@ -51,11 +51,13 @@ export function SetupStepper({ steps, step, maxJump, onGo }: {
 }
 
 /** Decision 88: with an icon the lead is one line; the explanation folds behind "Mehr dazu". */
-export function SetupLead({ title, icon, optional = false, info, children }: {
+export function SetupLead({ title, icon, optional = false, info, terms, children }: {
   title: string
   icon?: ReactNode
   optional?: boolean
   info?: string
+  /** Words of the step that are easy to mix up, with one line each (decision 141). */
+  terms?: { term: string; text: string }[]
   children?: ReactNode
 }) {
   if (icon !== undefined) {
@@ -67,12 +69,22 @@ export function SetupLead({ title, icon, optional = false, info, children }: {
         <div>
           <h1 tabIndex={-1}>{title}</h1>
           {optional && <p className="hint">Optional</p>}
-          {(info || children) && (
+          {(info || terms || children) && (
             <details className="setup-more">
               <summary>
                 <Icon name="info" size={16} /> Mehr dazu
               </summary>
               {info && <p>{info}</p>}
+              {terms && (
+                <dl>
+                  {terms.map(({ term, text }) => (
+                    <div key={term}>
+                      <dt>{term}</dt>
+                      <dd>{text}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               {children && <p className="tx-meta">{children}</p>}
             </details>
           )}

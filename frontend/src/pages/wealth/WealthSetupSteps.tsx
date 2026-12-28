@@ -106,7 +106,9 @@ export function DepotsStep({ depots, totals }: { depots: DepotState[]; totals: S
 }
 
 export function AssetsStep({ depots, wealth }: { depots: DepotState[]; wealth: Wealth }) {
-  const [entering, setEntering] = useState<number | null>(null)
+  const [entering, setEntering] = useState<DepotState | null>(null)
+  // With a holding the dialog changes it
+  const action = (depot: DepotState) => (depot.holdings.length > 0 ? 'Bestand ändern' : STATE_ACTIONS.HOLDINGS)
   if (depots.length === 0) {
     return <NoDepot />
   }
@@ -140,13 +142,15 @@ export function AssetsStep({ depots, wealth }: { depots: DepotState[]; wealth: W
                 })}
               </ul>
             )}
-            <button type="button" aria-label={`${STATE_ACTIONS.HOLDINGS}: ${depot.name}`} onClick={() => setEntering(depot.accountId)}>
-              {STATE_ACTIONS.HOLDINGS}
+            <button type="button" aria-label={`${action(depot)}: ${depot.name}`} onClick={() => setEntering(depot)}>
+              {action(depot)}
             </button>
           </section>
         )
       })}
-      {entering !== null && <HoldingsDialog accountId={entering} onClose={() => setEntering(null)} onDone={() => setEntering(null)} />}
+      {entering !== null && (
+        <HoldingsDialog accountId={entering.accountId} title={action(entering)} onClose={() => setEntering(null)} onDone={() => setEntering(null)} />
+      )}
     </>
   )
 }
@@ -304,7 +308,7 @@ export function TaxStep({ data, input }: { data: TaxData; input: SetupTax }) {
           <b>{over > 0 ? `${formatEuro(over)} zu viel verteilt` : `${formatEuro(input.ordered)} von ${formatEuro(input.allowance)} verteilt`}</b>
         </div>
       )}
-      {editing !== null && <AccountDialog account={editing} onClose={() => setEditing(null)} />}
+      {editing !== null && <AccountDialog account={editing} askBank onClose={() => setEditing(null)} />}
     </section>
   )
 }

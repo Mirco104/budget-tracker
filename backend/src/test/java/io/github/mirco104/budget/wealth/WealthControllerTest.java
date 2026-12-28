@@ -201,6 +201,30 @@ class WealthControllerTest {
                 .andExpect(jsonPath("$.position.sriSource").value("KID"));
     }
 
+    // Decision 141
+    @Test
+    void theRiskClassIsOptionalAndCanBeAddedAndTakenAway() throws Exception {
+        long id = createAsset("{\"name\": \"Fonds B\", \"assetClass\": \"FUND\"}");
+        mockMvc.perform(get("/api/assets/{id}", id))
+                .andExpect(jsonPath("$.position.sri").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.position.kidSri").value(org.hamcrest.Matchers.nullValue()));
+
+        String update = "{\"name\": \"Fonds B\", \"assetClass\": \"FUND\", \"sri\": %s, \"sriSource\": \"%s\", "
+                + "\"priceMode\": \"MANUAL\"}";
+        mockMvc.perform(put("/api/assets/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                        .content(update.formatted("null", "KID")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/assets/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                        .content(update.formatted("3", "KID")))
+                .andExpect(jsonPath("$.position.sri").value(3))
+                .andExpect(jsonPath("$.position.kidSri").value(3));
+        mockMvc.perform(put("/api/assets/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                        .content(update.formatted("null", "OWN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.position.sri").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.position.kidSri").value(3));
+    }
+
     @Test
     void theAssetGoesOnlyWithoutHolding() throws Exception {
         long id = createAsset(etf(", \"openingUnits\": 1, \"openingPrice\": 10"));

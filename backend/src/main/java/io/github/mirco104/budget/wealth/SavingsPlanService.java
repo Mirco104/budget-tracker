@@ -109,7 +109,7 @@ public class SavingsPlanService {
         this.clock = clock;
     }
 
-    public record ShareResponse(long assetId, String assetName, int sri, BigDecimal amount, BigDecimal aboutUnits) {
+    public record ShareResponse(long assetId, String assetName, Integer sri, BigDecimal amount, BigDecimal aboutUnits) {
     }
 
     /**

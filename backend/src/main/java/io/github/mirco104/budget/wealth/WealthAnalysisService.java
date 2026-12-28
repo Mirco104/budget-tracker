@@ -290,7 +290,10 @@ public class WealthAnalysisService {
                     case CLASS -> items.add(new Allocation.Item(key, p.name(), "C:" + p.assetClass(),
                             CLASS_LABELS.get(p.assetClass()), p.value()));
                     case ASSET -> items.add(new Allocation.Item(key, p.name(), key, p.name(), p.value()));
-                    case RISK -> items.add(new Allocation.Item(key, p.name(), "S:" + p.sri(), "SRI " + p.sri(), p.value()));
+                    // Decision 141: an asset without a risk class has its own group
+                    case RISK -> items.add(p.sri() == null
+                            ? new Allocation.Item(key, p.name(), "N", "Ohne Risikoklasse", p.value())
+                            : new Allocation.Item(key, p.name(), "S:" + p.sri(), "SRI " + p.sri(), p.value()));
                     case PLACE -> items.add(new Allocation.Item(key, p.name(), "D:" + depot.accountId(), depot.name(),
                             p.value()));
                 }

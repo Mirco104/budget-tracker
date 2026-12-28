@@ -302,7 +302,8 @@ function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => vo
                     <span className="main">
                       <span className="t">{p.name}</span>
                       <span className="m">
-                        SRI {p.sri} · {formatUnits(p.units)} Stück · {share(p.value)}
+                        {p.sri !== null && `SRI ${p.sri} · `}
+                        {formatUnits(p.units)} Stück · {share(p.value)}
                       </span>
                     </span>
                     <span className="r num">

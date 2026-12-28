@@ -37,6 +37,7 @@ class WealthAnalysisControllerTest {
 
     private MockMvc mockMvc;
     private LocalDate today;
+    private long depotId;
     private long etf;
     private long house;
 
@@ -48,7 +49,7 @@ class WealthAnalysisControllerTest {
         String depot = mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"Depot A\", \"role\": \"DEPOT\"}"))
                 .andReturn().getResponse().getContentAsString();
-        long depotId = ((Number) JsonPath.read(depot, "$.id")).longValue();
+        depotId = ((Number) JsonPath.read(depot, "$.id")).longValue();
         etf = asset("Welt-ETF", "IE00B4L5Y983", "ETF", 4, depotId, "60", today.minusMonths(2));
         asset("Anleihe-ETF", "IE00B3F81R35", "BOND", 2, depotId, "40", today.minusMonths(2));
         String created = mockMvc.perform(post("/api/wealth-items").contentType(MediaType.APPLICATION_JSON)
@@ -57,7 +58,7 @@ class WealthAnalysisControllerTest {
         house = ((Number) JsonPath.read(created, "$.id")).longValue();
     }
 
-    private long asset(String name, String isin, String assetClass, int sri, long depot, String price, LocalDate date)
+    private long asset(String name, String isin, String assetClass, Integer sri, long depot, String price, LocalDate date)
             throws Exception {
         String created = mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON)
                         .content(("{\"name\": \"%s\", \"isin\": \"%s\", \"assetClass\": \"%s\", \"sri\": %d, \"depotAccountId\": %d, "
@@ -78,6 +79,16 @@ class WealthAnalysisControllerTest {
                 .andExpect(jsonPath("$.groups[2].label").value("Immobilie"))
                 .andExpect(jsonPath("$.groups[2].selected").value(false))
                 .andExpect(jsonPath("$.excluded[0]").value("R:" + house));
+    }
+
+    // Decision 141
+    @Test
+    void anAssetWithoutARiskClassHasItsOwnGroup() throws Exception {
+        asset("Fonds B", "IE00BK5BQT80", "FUND", null, depotId, "20", today);
+        mockMvc.perform(get("/api/wealth/allocation").param("by", "RISK"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.groups[?(@.key == 'N')].label").value("Ohne Risikoklasse"))
+                .andExpect(jsonPath("$.groups[?(@.key == 'N')].value").value(200.00));
     }
 
     @Test

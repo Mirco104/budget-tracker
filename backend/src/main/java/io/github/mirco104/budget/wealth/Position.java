@@ -10,7 +10,7 @@ import java.time.LocalDate;
  * bookings that belong to the asset (R59).
  */
 public record Position(
-        long id, String name, String isin, String symbol, AssetClass assetClass, int sri, Integer kidSri,
+        long id, String name, String isin, String symbol, AssetClass assetClass, Integer sri, Integer kidSri,
         SriSource sriSource, PriceMode priceMode, Long depotAccountId, String depotName, BigDecimal units,
         BigDecimal cost, BigDecimal averagePrice, BigDecimal price, LocalDate priceDate, BigDecimal value,
         boolean priceMissing, BigDecimal performance, BigDecimal returnRate, BigDecimal realized, BigDecimal income,

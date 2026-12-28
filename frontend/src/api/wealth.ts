@@ -28,7 +28,8 @@ export interface Position {
   isin: string | null
   symbol: string | null
   assetClass: AssetClass
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   kidSri: number | null
   sriSource: SriSource
   priceMode: PriceMode
@@ -92,7 +93,8 @@ export interface CreateAssetInput {
   isin: string | null
   symbol: string | null
   assetClass: AssetClass
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   sriSource: SriSource
   priceMode: PriceMode
   /** Decision 127: only for a holding (openingUnits). */
@@ -110,7 +112,8 @@ export interface UpdateAssetInput {
   isin: string | null
   symbol: string | null
   assetClass: AssetClass
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   sriSource: SriSource
   priceMode: PriceMode
   sourceKey: string | null
@@ -653,7 +656,8 @@ export type RunState = 'OPEN' | 'DONE' | 'SKIPPED'
 export interface PlanShare {
   assetId: number
   assetName: string
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   amount: number
   aboutUnits: number | null
 }

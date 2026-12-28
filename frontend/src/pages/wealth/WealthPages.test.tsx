@@ -335,7 +335,7 @@ describe('DepotsPage', () => {
 
     await waitFor(() => expect(postedAsset(fetchMock)).not.toBeNull())
     expect(postedAsset(fetchMock)).toMatchObject({
-      isin: 'IE00B4L5Y983', symbol: null, assetClass: 'ETF', sri: 4, sriSource: 'KID', priceMode: 'MANUAL',
+      isin: 'IE00B4L5Y983', symbol: null, assetClass: 'ETF', sri: null, sriSource: 'OWN', priceMode: 'MANUAL',
       sourceKey: null, depotAccountId: 3, openingUnits: 12.5, openingPrice: 81.71,
     })
   })

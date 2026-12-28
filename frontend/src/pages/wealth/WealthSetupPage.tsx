@@ -29,6 +29,13 @@ const STEPS: { key: StepKey; label: string; icon: ReactNode; title: string; opti
   { key: 'fertig', label: 'Fertig', icon: <Icon name="check" size={18} />, title: 'Fertig' },
 ]
 
+/** Decision 141: the words of the step Sparpläne, behind "Mehr dazu". */
+const SAVING_TERMS = [
+  { term: 'Investieren', text: 'Das Geld geht in ein Depot und wird in Anlagen angelegt, mit einem Sparplan.' },
+  { term: 'Zur Seite legen', text: 'Das Geld bleibt auf einem Konto, z. B. Tagesgeld oder Spartopf.' },
+  { term: 'Sparen', text: 'Beides zusammen.' },
+]
+
 const iconOf = (key: StepKey) => STEPS.find((s) => s.key === key)?.icon
 
 const OUTLINE = [
@@ -165,7 +172,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
     <section className="setup">
       <SetupStepper steps={steps.map((s) => ({ ...s, href: hrefOf(s.key) }))} step={step} maxJump={maxJump} onGo={(to) => void go(to)} />
       {step > 0 && !last && <p className="setup-count">Schritt {step} von {steps.length - 2}</p>}
-      <SetupLead title={current.title} icon={step === 0 || last ? undefined : current.icon} optional={current.optional} />
+      <SetupLead title={current.title} icon={step === 0 || last ? undefined : current.icon} optional={current.optional} terms={current.key === 'sparplaene' ? SAVING_TERMS : undefined} />
       {body}
       <div className="setup-foot">
         <ErrorMessage>

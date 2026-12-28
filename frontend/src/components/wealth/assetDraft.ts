@@ -13,7 +13,8 @@ export interface AssetDraft {
   proposedFor: string | null
   /** Decision 131: the name the app filled in; while it is unchanged, a new code takes it back. */
   proposedName: string | null
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   /** F3: whether the user chose the SRI; the suggestion for the class changes it only when not. */
   sriChosen: boolean
   /** The search words for automatic prices and the hit chosen from the list. */
@@ -23,9 +24,9 @@ export interface AssetDraft {
 
 const DEFAULT_CLASS: AssetClass = 'ETF'
 
-/** F3: crypto has no key information document, suggestion 7; the others start in the middle. */
-function suggestedSri(assetClass: AssetClass): number {
-  return assetClass === 'CRYPTO' ? 7 : 4
+/** F3: crypto has no key information document, suggestion 7; the others start without one (decision 141). */
+function suggestedSri(assetClass: AssetClass): number | null {
+  return assetClass === 'CRYPTO' ? 7 : null
 }
 
 const ISIN = /^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/
@@ -98,7 +99,7 @@ export function draftFields(draft: AssetDraft): {
   isin: string | null
   symbol: string | null
   assetClass: AssetClass
-  sri: number
+  sri: number | null
   sriSource: SriSource
   priceMode: PriceMode
   sourceKey: string | null
@@ -112,7 +113,7 @@ export function draftFields(draft: AssetDraft): {
     assetClass: draft.assetClass,
     sri: draft.sri,
     // F3: without a key information document (e.g. crypto) the user chose the SRI
-    sriSource: draft.assetClass === 'CRYPTO' ? 'OWN' : 'KID',
+    sriSource: draft.assetClass === 'CRYPTO' || draft.sri === null ? 'OWN' : 'KID',
     priceMode: draft.mode,
     sourceKey: automatic ? (draft.hit?.key ?? null) : null,
   }

@@ -785,7 +785,8 @@ a.brand {
 .sri-7 .sri-bar .on { background: var(--sri-7); }
 
 .sri-picker button {
-  min-width: 36px;
+  min-width: 34px;
+  padding-inline: 9px;
 }
 .sri-picker button:nth-child(1)[aria-pressed="true"] { background: var(--sri-1); color: #fff; }
 .sri-picker button:nth-child(2)[aria-pressed="true"] { background: var(--sri-2); color: #fff; }
@@ -5084,6 +5085,24 @@ button.account-open:hover {
 }
 .setup-more p {
   margin: 0 0 4px;
+}
+.setup-more dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.setup-more dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.setup-more dd {
+  margin: 0;
+}
+/* Decision 141: the field a dialog was opened for */
+.field.asked {
+  padding: 10px 12px;
+  border: 2px solid var(--primary);
+  border-radius: 12px;
 }
 .plan-fill {
   display: grid;

@@ -96,8 +96,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
         <input value={draft.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} />
       </label>
       <div className="field">
-        <span>Risikoklasse (SRI){crypto ? ' · selbst gewählt' : ''}</span>
-        <SriPicker value={draft.sri} onChange={(sri) => set({ sri, sriChosen: true })} />
+        <SriPicker value={draft.sri} note={crypto ? ' · selbst gewählt' : ''} onChange={(sri) => set({ sri, sriChosen: true })} />
       </div>
     </>
   )
