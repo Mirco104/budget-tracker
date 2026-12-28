@@ -320,7 +320,7 @@ describe('from when a change counts (R80)', () => {
   it('shows what waits for the next month and changes that', async () => {
     renderPage({ plans: [{ ...plan, changesFrom: '2027-01', next: january }] })
 
-    expect(textOf(await screen.findByText(/^ab Januar 2027/))).toBe('ab Januar 2027 400,00 € monatlich · Girokonto → Depot A')
+    expect(textOf(await screen.findByText(/^ab Januar 2027/))).toBe('ab Januar 2027 400,00 € monatlich · am 15.')
     // From January on nothing is open
     expect(screen.queryByText(/keiner Anlage zugeteilt/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sparplan Welt ändern' }))

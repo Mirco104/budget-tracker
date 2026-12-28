@@ -7836,6 +7836,10 @@ a.w-btn:hover {
   font-size: 1.2rem;
 }
 
+.w-plan-head .hint {
+  display: block;
+}
+
 .w-plan-head button {
   flex: none;
 }
@@ -7929,6 +7933,10 @@ a.w-btn:hover {
 
 .w-units {
   width: 110px;
+}
+
+.w-table:has(.w-units) td:first-child {
+  overflow-wrap: anywhere;
 }
 
 .w-once {

@@ -3,7 +3,7 @@ import { useUndoSkip, type SavingsPlan } from '../../api/wealth'
 import { formatDate, formatEuro, formatMonth, formatPercent } from '../../format'
 import { rhythmLabel } from '../../labels'
 import { ErrorMessage } from '../ui/ErrorMessage'
-import { runLabel } from './savingLabels'
+import { nextLabel, runLabel } from './savingLabels'
 import { SriBadge } from './SriBadge'
 
 const RUNS_SHOWN = 4
@@ -29,9 +29,7 @@ export function SavingsPlanCard({ plan, colorOf, onEdit }: {
           {plan.until !== null && <span className="hint">bis {formatMonth(plan.until)}</span>}
           {plan.next !== null && (
             <span className="hint">
-              ab {formatMonth(plan.next.from)} {formatEuro(plan.next.rate)} {rhythmLabel(plan.next.rhythmUnit, plan.next.rhythmCount)} ·{' '}
-              {plan.next.accountName}
-              {plan.next.depotName ? ` → ${plan.next.depotName}` : ''}
+              ab {formatMonth(plan.next.from)} {nextLabel(plan, plan.next)}
             </span>
           )}
         </span>

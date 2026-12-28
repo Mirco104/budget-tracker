@@ -10,11 +10,11 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { NoDepot } from './AddWealthDialog'
 import { parseDecimal } from './labels'
+import { WEEKDAYS } from './savingLabels'
 import { SplitEditor } from './SplitEditor'
 import { useOneAtATime } from './useOneAtATime'
 import { useSplit } from './useSplit'
 
-const WEEKDAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 const NONE = 'NONE'
 const NEW = 'new'
 

@@ -498,6 +498,7 @@ class SavingsPlanFlowTest {
         String plans = ok(delete("/api/savings-plans/" + key), "");
 
         assertThat(JsonPath.<String>read(plans, "$[0].until")).isEqualTo("2026-12");
+        assertThat(JsonPath.<Object>read(plans, "$[0].nextDate")).isNull();
         assertThat(JsonPath.<Object>read(plans, "$[0].next")).isNull();
         assertThat(JsonPath.<List<Double>>read(plans, "$[0].split[*].amount")).containsExactly(250.0);
         assertThat(runs("2026-12-01")).containsExactly("2026-12-01 OPEN");

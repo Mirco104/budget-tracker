@@ -128,7 +128,7 @@ public class SavingsPlanService {
 
     /**
      * monthly is the monthly share of the rate (P2), for the forecast (R66); depotAccountId and depotName the depot of
-     * the saving item ("in Depot", R69), null without one; nextDate is the next term after today. changesFrom: the later
+     * the saving item ("in Depot", R69), null without one; nextDate is the next run after today. changesFrom: the later
      * month from which a change of amount, rhythm, day, account or depot counts (R80), null when it counts at once; next:
      * how the plan goes on from the next month, null when nothing changes; until: its last month, null while it goes on.
      */
@@ -269,7 +269,9 @@ public class SavingsPlanService {
                     SavingsPlan.open(current.getAmount(), split), runs,
                     current.getDepotAccount() == null ? null : current.getDepotAccount().getId(),
                     current.getDepotAccount() == null ? null : current.getDepotAccount().getName(),
-                    terms(entry.getValue(), today.plusDays(1), today.plusMonths(NEXT_MONTHS)).stream().findFirst().orElse(null),
+                    terms(entry.getValue(), today.plusDays(1), today.plusMonths(NEXT_MONTHS)).stream()
+                            // The Sparrate goes on after the last month of the savings plan, its purchases do not
+                            .filter(term -> goesOn || !YearMonth.from(term).isAfter(shown)).findFirst().orElse(null),
                     changesFrom(entry.getValue(), today), next, goesOn ? null : shown));
         }
         return plans;
