@@ -2,6 +2,12 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.10.1-alpha (unveröffentlicht)
+
+### Änderungen
+
+- **Posten ändern:** Neuer Tag oder Rhythmus bucht einen Monat mit erledigtem Termin nicht mehr doppelt.
+
 ## 0.10.0-alpha (15.12.2026)
 
 ### Neu
