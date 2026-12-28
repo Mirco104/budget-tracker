@@ -252,6 +252,11 @@ class DepotStateControllerTest {
             save("totals", totals(day, plain(JsonPath.read(read(url + day), "$.depots[0].total"))));
             assertThat(numbersOfToday()).as("saved %d days ago", days).isEqualTo(before);
         }
+        // The month is done, and a price after it still counts (R75)
+        mockMvc.perform(get("/api/depots/state")).andExpect(jsonPath("$.due").value(false))
+                .andExpect(jsonPath("$.depots[0].totalDate").value(today.minusDays(1).toString()));
+        ok(mockMvc, post("/api/assets/{id}/prices", etf), "{\"date\": \"%s\", \"price\": 90}".formatted(today));
+        assertThat(numbersOfToday()).isNotEqualTo(before);
         // A total that was changed counts
         save("totals", totals(today.minusDays(1), "1500"));
         mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.depotList[0].value").value(1500.00));
