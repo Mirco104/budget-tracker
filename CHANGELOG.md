@@ -6,7 +6,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 ### Änderungen
 
-- **Tag oder Rhythmus eines Postens ändern:** Ist in einem Monat schon ein Termin gebucht, bezahlt oder ausgesetzt, gilt ein neuer Tag oder Rhythmus erst ab dem nächsten Monat; das Postenfenster sagt das vor dem Speichern. Vorher buchte die App den Monat doppelt oder zeigte einen erledigten Termin wieder als offen.
+- **Posten ändern:** Neuer Tag oder Rhythmus bucht einen Monat mit erledigtem Termin nicht mehr doppelt.
 
 ## 0.10.0-alpha (15.12.2026)
 
