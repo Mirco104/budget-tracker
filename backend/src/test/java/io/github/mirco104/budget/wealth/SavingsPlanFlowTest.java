@@ -212,6 +212,39 @@ class SavingsPlanFlowTest {
                 .containsExactly("SKIPPED", "OPEN", "DONE");
     }
 
+    // --- R75 ---
+
+    /** What the user sees with Gesamtwert: value, paid in, performance and the history. */
+    private List<String> numbers() throws Exception {
+        return List.of(read("/api/wealth"), read("/api/wealth/history?period=MAX"), read("/api/wealth/history?period=M1"),
+                read("/api/wealth/allocation?by=PLACE"), JsonPath.read(read("/api/depots/state"), "$.depots[0].total").toString());
+    }
+
+    @Test
+    void confirmingTheTotalOfTodayChangesNoNumberTodayAndTomorrow() throws Exception {
+        String trade = "{\"assetId\": %d, \"kind\": \"%s\", \"date\": \"%s\", \"units\": %s, \"price\": %s, \"depotAccountId\": %d, \"accountId\": %d}";
+        String price = "{\"date\": \"%s\", \"price\": %s}";
+        ok(post("/api/security-trades"), trade.formatted(etf, "BUY", today.minusDays(60), "10", "81.37", depot, giro));
+        ok(post("/api/security-trades"), trade.formatted(etf, "SELL", today.minusDays(20), "3", "97.11", depot, depot));
+        ok(post("/api/assets/" + etf + "/prices"), price.formatted(today.minusDays(2), "104.5"));
+        level("TOTAL");
+        List<String> before = numbers();
+
+        ok(put("/api/depots/state/totals"), "{\"date\": \"%s\", \"depots\": [{\"accountId\": %d, \"total\": %s}]}"
+                .formatted(today, depot, before.getLast()));
+
+        assertThat(numbers()).isEqualTo(before);
+        assertThat(JsonPath.<Boolean>read(read("/api/depots/state"), "$.due")).isFalse();
+
+        setToday(today.plusDays(1));
+        ok(post("/api/assets/" + etf + "/prices"), price.formatted(today, "111"));
+        List<String> next = numbers();
+        // 7 x 111 and the cash of the sale
+        assertThat(new java.math.BigDecimal(next.getLast())).isEqualByComparingTo("1068.33");
+        jdbc.update("delete from depot_values where account_id = ?", depot);
+        assertThat(numbers()).isEqualTo(next);
+    }
+
     @Test
     void aRunWithoutAllUnitsBuysNothing() throws Exception {
         String key = JsonPath.read(send(201, post("/api/savings-plans"),

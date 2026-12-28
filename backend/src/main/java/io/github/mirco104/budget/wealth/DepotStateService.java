@@ -260,8 +260,9 @@ public class DepotStateService {
     }
 
     /**
-     * R75: a total value per depot, also an unchanged one; a second one on the same day replaces the first. For an earlier
-     * day on which the holdings count (R76), their own value only confirms them: as basis it would cut off later prices.
+     * R75: a total value per depot, also an unchanged one; a second one on the same day replaces the first. On a
+     * day on which the holdings count (R76), their own value only confirms them: as basis it would change what was paid in
+     * and cut off later prices.
      * What was entered on that day before does not matter for this.
      */
     @Transactional
@@ -269,8 +270,8 @@ public class DepotStateService {
         User owner = currentUser.get();
         checkDate(request.date());
         Set<Long> seen = new HashSet<>();
-        Map<Long, DepotDay> known = request.date().isBefore(LocalDate.now(clock))
-                ? depots(request.date(), depotTotals.load(owner, request.date())).stream().collect(Collectors.toMap(d -> d.line().accountId(), d -> d)) : Map.of();
+        Map<Long, DepotDay> known = depots(request.date(), depotTotals.load(owner, request.date())).stream()
+                .collect(Collectors.toMap(d -> d.line().accountId(), d -> d));
         for (DepotTotal input : request.depots()) {
             BankAccount depot = depot(input.accountId(), seen);
             BigDecimal total = input.total().setScale(2, RoundingMode.HALF_UP);

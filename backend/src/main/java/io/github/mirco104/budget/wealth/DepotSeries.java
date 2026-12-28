@@ -26,7 +26,7 @@ public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<As
     public record Booking(LocalDate date, BigDecimal amount, boolean transfer) {
     }
 
-    /** An entered total value; confirms says that it was the unchanged value of the holdings on an earlier day. */
+    /** An entered total value; confirms says that it was the unchanged value of the holdings on its day. */
     public record Entry(NetWorth.Value value, boolean confirms) {
     }
 
