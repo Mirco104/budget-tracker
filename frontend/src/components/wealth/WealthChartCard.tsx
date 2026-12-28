@@ -265,8 +265,9 @@ function Selection({
   // Only what is listed counts here; a saved key can belong to something that is not shown now
   const listed = selectionKeys(data, view)
   const off = listed.filter((k) => excluded.has(k))
+  const soldOff = view === 'history' ? 0 : data.sold.filter((x) => excluded.has(x.key)).length
   const realKeys = data.groups.flatMap((g) => g.items.map((i) => i.key)).filter((k) => k.startsWith('R:'))
-  const withoutReal = realKeys.length > 0 && off.length === realKeys.length && realKeys.every((k) => excluded.has(k))
+  const withoutReal = realKeys.length > 0 && soldOff === 0 && off.length === realKeys.length && realKeys.every((k) => excluded.has(k))
   const total = data.total
   const single = by === 'ASSET'
   const shown = groups.length > LIMIT && !all ? groups.slice(0, LIMIT) : groups
@@ -300,7 +301,7 @@ function Selection({
       >
         <Check label={i.label} keys={[i.key]} selected={i.selected ? 1 : 0} onToggle={toggle} />
         <span className="nm">{i.label}</span>
-        <Amount share={i.value <= 0 ? null : i.selected ? share(i.value) : '–'} value={i.value} />
+        <Amount share={i.selected && i.value > 0 ? share(i.value) : null} value={i.value} />
       </li>
     )
   }
@@ -324,7 +325,7 @@ function Selection({
               {p.label}
               <span className="w-badge">{p.items.length}</span>
             </FoldButton>
-            <Amount share={value <= 0 ? null : on.length > 0 ? share(value) : '–'} value={value} />
+            <Amount share={on.length > 0 && value > 0 ? share(value) : null} value={value} />
           </li>,
           ...(open.includes(key) ? p.items.map((i) => line(i, true)) : []),
         ]
@@ -337,7 +338,7 @@ function Selection({
       <div className="w-row">
         {onBy ? <Segmented label="Aufteilen nach" options={GROUPINGS} value={by} onChange={onBy} /> : <strong>Ort</strong>}
         <div className="w-chips">
-          <button type="button" className="w-chip" aria-pressed={off.length === 0} onClick={() => save(new Set())}>
+          <button type="button" className="w-chip" aria-pressed={off.length + soldOff === 0} onClick={() => save(new Set())}>
             Alles
           </button>
           {realKeys.length > 0 && (
@@ -349,7 +350,13 @@ function Selection({
       </div>
       <div className="w-row hint" style={{ marginTop: 8 }}>
         <span>Ausgewählt {formatEuroWhole(total)}</span>
-        <span>{off.length > 0 ? `${off.length} abgewählt · Prozente über die Auswahl` : 'alles ausgewählt'}</span>
+        <span>
+          {off.length > 0
+            ? `${off.length} abgewählt · Prozente über die Auswahl`
+            : soldOff > 0
+              ? `im Verlauf ${soldOff} abgewählt`
+              : 'alles ausgewählt'}
+        </span>
       </div>
       <ul className="w-alloc">
         {shown.map((g) => {
@@ -389,7 +396,7 @@ function Selection({
                   {name}
                 </span>
               )}
-              <Amount share={amount <= 0 ? null : g.selected ? share(g.value) : '–'} value={amount} />
+              <Amount share={g.selected && amount > 0 ? share(g.value) : null} value={amount} />
               <span className="pb">
                 <b style={{ width: `${g.selected ? share(g.value) : 0}%`, background: color }} />
               </span>
@@ -441,11 +448,11 @@ function FoldButton({ open, onClick, children }: { open: boolean; onClick: () =>
   )
 }
 
-/** Share and amount of a line; nothing is no share, and an account below zero stands out. */
-function Amount({ share, value }: { share: number | '–' | null; value: number }) {
+/** Share and amount of a line, an unselected one has no share; a dash there would read as a minus. */
+function Amount({ share, value }: { share: number | null; value: number }) {
   return (
     <span className="num">
-      {typeof share === 'number' ? formatPercent(share) : share}{' '}
+      {share !== null && formatPercent(share)}{' '}
       <span className={value < 0 ? 'neg' : 'hint'}>{formatEuroWhole(value)}</span>
     </span>
   )
@@ -470,7 +477,7 @@ function SoldAssets({ items, excluded, onToggle }: { items: AllocationData['sold
           <li key={i.key} className={excluded.has(i.key) ? 'sub off' : 'sub'}>
             <Check label={i.label} keys={[i.key]} selected={excluded.has(i.key) ? 0 : 1} onToggle={onToggle} />
             <span className="nm">{i.label}</span>
-            <span className="hint">{i.date && `verkauft ${formatMonthShort(i.date.slice(0, 7))}`}</span>
+            <span className="hint">{i.date ? `verkauft ${formatMonthShort(i.date.slice(0, 7))}` : 'ohne Bestand'}</span>
           </li>
         ))}
     </>

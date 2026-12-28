@@ -233,6 +233,16 @@ describe('WealthChartCard', () => {
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ excluded: ['R:3', 'K:1', 'K:4'] })
   })
 
+  it('says in the allocation that a sold asset is unselected', async () => {
+    const before = allocation
+    allocation = { ...before, excluded: ['A:9'] }
+    renderWith(<WealthOverviewPage />)
+
+    expect(await screen.findByText('im Verlauf 1 abgewählt')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Alles' })).toHaveAttribute('aria-pressed', 'false')
+    allocation = before
+  })
+
   // R86: sold assets only count in the history
   it('lists sold assets only with the history', async () => {
     const fetchMock = renderWith(<WealthOverviewPage />)

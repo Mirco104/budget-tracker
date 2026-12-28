@@ -46,7 +46,7 @@ const TERMS: Partial<Record<StepKey, { term: string; text: string }[]>> = {
   ],
   freistellungsauftrag: [
     { term: 'Freistellungsauftrag', text: 'Damit zieht die Bank von Zinsen und Gewinnen bis zu diesem Betrag keine Steuern ab. Du stellst ihn bei der Bank.' },
-    { term: 'Pauschbetrag', text: 'So viel ist im Jahr insgesamt steuerfrei. Du kannst ihn auf mehrere Banken verteilen.' },
+    { term: 'Pauschbetrag', text: 'So viel an Zinsen und Gewinnen ist im Jahr insgesamt steuerfrei. Du kannst ihn auf mehrere Banken verteilen.' },
   ],
 }
 

@@ -112,9 +112,12 @@ final class Positions {
                 return sold;
             }
             sold = date;
+            // Units moved on this day and none are left: the sale, also when they were bought on the same day
+            if (all.stream().anyMatch(t -> t.trade().date().equals(date) && t.trade().units().signum() > 0)) {
+                return sold;
+            }
         }
-        // Bought and sold on its first day
-        return all.stream().anyMatch(t -> t.trade().units().signum() > 0) ? sold : null;
+        return null;
     }
 
     /** The trades of an asset in one depot. */

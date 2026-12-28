@@ -267,6 +267,8 @@ public class AssetService {
         if (hasHolding(asset)) {
             throw new ConflictException("Eine Anlage mit Bestand lässt sich nicht entfernen.");
         }
+        // hasHolding loaded the trades, so Hibernate needs them removed before the asset
+        tradeRepository.deleteAll(tradeRepository.findByAssetOrderByDateAscIdAsc(asset));
         assetRepository.delete(asset);
     }
 

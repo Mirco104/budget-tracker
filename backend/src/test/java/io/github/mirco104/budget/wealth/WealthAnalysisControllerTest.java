@@ -233,15 +233,31 @@ class WealthAnalysisControllerTest {
 
     @Test
     void anAssetBoughtAndSoldOnOneDayHasThatDay() throws Exception {
-        long share = asset("Aktie C", "DE0007164600", "STOCK", 5, depotId, "20", today);
-        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON).content(
-                        "{\"assetId\": %d, \"kind\": \"SELL\", \"date\": \"%s\", \"units\": 10, \"price\": 20, \"depotAccountId\": %d}"
-                                .formatted(share, today, depotId)))
-                .andExpect(status().is2xxSuccessful());
+        // Sold before, then bought and sold again today
+        long share = asset("Aktie C", "DE0007164600", "STOCK", 5, depotId, "20", today.minusMonths(2));
+        trade(share, "SELL", today.minusMonths(1));
+        trade(share, "BUY", today);
+        trade(share, "SELL", today);
 
         mockMvc.perform(get("/api/wealth/allocation"))
                 .andExpect(jsonPath("$.sold[0].label").value("Aktie C"))
                 .andExpect(jsonPath("$.sold[0].date").value(today.toString()));
+    }
+
+    private void trade(long asset, String kind, LocalDate date) throws Exception {
+        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"assetId\": %d, \"kind\": \"%s\", \"date\": \"%s\", \"units\": 10, \"price\": 20, \"depotAccountId\": %d}"
+                                .formatted(asset, kind, date, depotId)))
+                .andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
+    void aSoldAssetCanBeDeletedWithItsTrades() throws Exception {
+        trade(etf, "SELL", today);
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/assets/{id}", etf))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/wealth/allocation")).andExpect(jsonPath("$.sold").isEmpty());
     }
 
     private static String json(java.util.List<String> keys) {
