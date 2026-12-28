@@ -130,6 +130,35 @@ describe('WealthSetupPage (R85, US50)', () => {
     expect(sent('/api/depots/state/totals').at(-1)).toMatchObject({ depots: [{ accountId: 3, total: 1400.5 }] })
   })
 
+  it('confirms the shown value of each depot once with Weiter, not with Zurück', async () => {
+    const shown = { ...depot, totalDate: null as string | null }
+    const { sent } = renderSetup('#/vermoegen/einrichtung/depots', {
+      level: 'TOTAL',
+      handler: (url, init) => {
+        if (!url.startsWith('/api/depots/state')) return undefined
+        if (init?.method === 'PUT') shown.totalDate = (JSON.parse(String(init.body)) as { date: string }).date
+        return [200, { due: shown.totalDate === null, lastDate: shown.totalDate, depots: [{ ...shown }, { ...depot, accountId: 4, name: 'Depot B', total: null }] }]
+      },
+    })
+    await screen.findByLabelText('Gesamtwert mit Guthaben Depot A')
+    next('Zurück')
+    await title('Wie genau willst du dein Vermögen verfolgen?')
+    expect(sent('/api/depots/state/totals')).toEqual([])
+
+    for (let round = 0; round < 2; round++) {
+      next()
+      await title('Wo liegen deine Anlagen?')
+      next()
+      await title('Sachwerte und Schulden')
+      next('Zurück')
+      await title('Wo liegen deine Anlagen?')
+      next('Zurück')
+      await title('Wie genau willst du dein Vermögen verfolgen?')
+    }
+    // Depot B has no value yet and stays without one
+    expect(sent('/api/depots/state/totals')).toEqual([expect.objectContaining({ depots: [{ accountId: 3, total: 1345 }] })])
+  })
+
   it('saves the orders and keeps what the broker said', async () => {
     const { sent } = renderSetup('#/vermoegen/einrichtung/freistellungsauftrag')
     type(await screen.findByLabelText('Auftrag Musterbank'), '1.100')

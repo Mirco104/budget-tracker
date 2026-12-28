@@ -101,7 +101,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
   /** What is typed on the page is saved before the step changes. */
   async function go(to: number) {
     await oneAtATime(async () => {
-      if ((current.key === 'depots' && !(await totals.save())) || (current.key === 'freistellungsauftrag' && !(await orders.save()))) {
+      if ((current.key === 'depots' && level === 'TOTAL' && !(await totals.save(to > step))) || (current.key === 'freistellungsauftrag' && !(await orders.save()))) {
         return
       }
       const furthest = Math.max(reached, place(step), place(to))

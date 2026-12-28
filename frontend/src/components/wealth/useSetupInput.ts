@@ -9,17 +9,20 @@ import { useStateInput } from './useStateInput'
 
 const shown = (amount: number | null) => (amount === null ? '' : formatAmount(amount))
 
-/** R85: the step Depots with Gesamtwert: one value per depot, as of today (R75); an empty field is not saved. */
+/**
+ * R85: the step Depots with Gesamtwert: one value per depot, as of today (R75); an empty field is not saved. Going on
+ * (confirm) also saves the shown values nobody touched, unless today has one already.
+ */
 export function useSetupTotals(depots: DepotState[]) {
   const totals = useSaveTotals()
   const input = useStateInput()
 
-  async function save(): Promise<boolean> {
+  async function save(confirm: boolean): Promise<boolean> {
     const changed: { accountId: number; total: number }[] = []
     for (const depot of depots) {
       const key = String(depot.accountId)
-      const text = input.text(key, '')
-      if (input.touched(key) && text.trim() !== '') {
+      const text = input.text(key, shown(depot.total))
+      if ((input.touched(key) || (confirm && depot.totalDate !== todayIso())) && text.trim() !== '') {
         const total = parseDecimal(text)
         if (total === null) {
           input.fail(key, `Bitte den Gesamtwert von ${depot.name} eintragen, z. B. 5.200,00.`)
