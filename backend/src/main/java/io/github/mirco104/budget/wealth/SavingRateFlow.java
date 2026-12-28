@@ -2,7 +2,6 @@ package io.github.mirco104.budget.wealth;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,19 +52,21 @@ public final class SavingRateFlow {
         return result;
     }
 
-    /** The split of a rate as monthly amounts: amount × monthly ÷ rate each, rounded down to the cent. */
+    /**
+     * R81: the split of a rate as monthly amounts. They add up to the monthly share as the amounts add up to the rate;
+     * the rounding goes to the largest part, never into the open rest.
+     */
     public static List<BigDecimal> monthlyParts(BigDecimal rate, BigDecimal monthly, List<BigDecimal> amounts) {
-        List<BigDecimal> parts = new ArrayList<>();
-        for (BigDecimal amount : amounts) {
-            parts.add(rate.signum() == 0 ? money(BigDecimal.ZERO)
-                    : amount.multiply(monthly).divide(rate, 2, RoundingMode.DOWN));
+        BigDecimal sum = amounts.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (rate.signum() == 0 || sum.compareTo(rate) >= 0) {
+            return SavingsPlan.scale(amounts, money(monthly));
         }
-        return parts;
+        return SavingsPlan.scale(amounts, sum.multiply(monthly).divide(rate, 2, RoundingMode.HALF_UP));
     }
 
     /** What of the monthly share has no part (at least 0). */
     public static BigDecimal open(BigDecimal monthly, List<BigDecimal> parts) {
-        BigDecimal rest = parts.stream().reduce(monthly, BigDecimal::subtract);
+        BigDecimal rest = parts.stream().reduce(money(monthly), BigDecimal::subtract);
         return money(rest.max(BigDecimal.ZERO));
     }
 

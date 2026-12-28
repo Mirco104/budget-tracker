@@ -50,11 +50,47 @@ public final class SavingsPlan {
 
     /** The rest of the rate without a share; throws when the shares add up to more than the rate. */
     public static BigDecimal open(BigDecimal rate, List<Share> shares) {
-        BigDecimal sum = shares.stream().map(Share::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal sum = sum(shares.stream().map(Share::amount).toList());
         if (sum.compareTo(rate.abs()) > 0) {
             throw new IllegalArgumentException("split above rate");
         }
         return rate.abs().subtract(sum).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** R81: the shares of a rate; when it is lower than their sum, they are cut in proportion and add up to it. */
+    public static List<Share> fit(BigDecimal rate, List<Share> shares) {
+        List<BigDecimal> amounts = shares.stream().map(Share::amount).toList();
+        if (sum(amounts).compareTo(rate.abs()) <= 0) {
+            return shares;
+        }
+        List<BigDecimal> cut = scale(amounts, rate.abs());
+        List<Share> result = new ArrayList<>();
+        for (int i = 0; i < shares.size(); i++) {
+            result.add(new Share(shares.get(i).assetId(), cut.get(i)));
+        }
+        return result;
+    }
+
+    /** R81: the amounts in proportion so that they add up to the total; the rounding goes to the largest one. */
+    static List<BigDecimal> scale(List<BigDecimal> amounts, BigDecimal total) {
+        BigDecimal sum = sum(amounts);
+        if (sum.signum() == 0) {
+            return amounts;
+        }
+        List<BigDecimal> scaled = new ArrayList<>();
+        int largest = 0;
+        for (int i = 0; i < amounts.size(); i++) {
+            scaled.add(amounts.get(i).multiply(total).divide(sum, 2, RoundingMode.DOWN));
+            if (amounts.get(i).compareTo(amounts.get(largest)) > 0) {
+                largest = i;
+            }
+        }
+        scaled.set(largest, scaled.get(largest).add(total.setScale(2, RoundingMode.HALF_UP).subtract(sum(scaled))));
+        return scaled;
+    }
+
+    private static BigDecimal sum(List<BigDecimal> amounts) {
+        return amounts.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** R79: the answer to a term, its own before the one of its month; null when there is none. */

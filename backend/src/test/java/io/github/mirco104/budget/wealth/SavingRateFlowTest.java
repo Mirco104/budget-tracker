@@ -55,16 +55,32 @@ class SavingRateFlowTest {
     }
 
     @Test
-    void theSplitOfARateIsScaledToTheMonthAndTheRoundingRestStaysOpen() {
-        // A quarterly rate of 300 is 100 a month; 100 + 100 + 100 of the rate become 33.33 each, 0.01 stays open
-        List<BigDecimal> parts = SavingRateFlow.monthlyParts(b("300"), b("100"), List.of(b("100"), b("100"), b("100")));
-
-        assertThat(parts).containsExactly(b("33.33"), b("33.33"), b("33.33"));
-        assertThat(SavingRateFlow.open(b("100"), parts)).isEqualByComparingTo("0.01");
-        // A monthly rate keeps its amounts; without a split everything is open
+    void theMonthlyPartsAddUpToTheMonthlyShare() {
+        // A quarterly rate of 300 is 100 a month; the cent goes to the largest part, the first of equal ones
+        assertThat(SavingRateFlow.monthlyParts(b("300"), b("100"), List.of(b("100"), b("100"), b("100"))))
+                .containsExactly(b("33.34"), b("33.33"), b("33.33"));
+        // 25 a week are 108.33 a month
+        List<BigDecimal> week = SavingRateFlow.monthlyParts(b("25"), b("108.3333"), List.of(b("12.33"), b("12.67")));
+        assertThat(week).containsExactly(b("53.42"), b("54.91"));
+        assertThat(SavingRateFlow.open(b("108.3333"), week)).isEqualByComparingTo("0");
+        // A monthly rate keeps its amounts
         assertThat(SavingRateFlow.monthlyParts(b("250"), b("250"), List.of(b("150"), b("50"))))
                 .containsExactly(b("150.00"), b("50.00"));
+    }
+
+    @Test
+    void onlyWhatHasNoAssetStaysOpen() {
         assertThat(SavingRateFlow.open(b("250"), List.of())).isEqualByComparingTo("250.00");
+        List<BigDecimal> parts = SavingRateFlow.monthlyParts(b("25"), b("108.3333"), List.of(b("10"), b("5")));
+        assertThat(parts).containsExactly(b("43.34"), b("21.66"));
+        assertThat(SavingRateFlow.open(b("108.3333"), parts)).isEqualByComparingTo("43.33");
+        assertThat(SavingRateFlow.monthlyParts(b("25"), b("108.3333"), List.of())).isEmpty();
+    }
+
+    @Test
+    void aRateBelowItsSplitCutsThePartsInProportion() {
+        assertThat(SavingRateFlow.monthlyParts(b("30"), b("30"), List.of(b("40"), b("20"))))
+                .containsExactly(b("20.00"), b("10.00"));
     }
 
     @Test

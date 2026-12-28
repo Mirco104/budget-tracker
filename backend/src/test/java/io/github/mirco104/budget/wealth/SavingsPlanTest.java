@@ -124,4 +124,17 @@ class SavingsPlanTest {
         assertThat(SavingsPlan.shortfall(Map.of(10L, new BigDecimal("10")), Map.of(10L, new BigDecimal("-5"))))
                 .isEqualByComparingTo("15.00");
     }
+
+    @Test
+    void aRateBelowTheSplitCutsTheSharesInProportion() {
+        List<Share> split = List.of(new Share(1, new BigDecimal("40")), new Share(2, new BigDecimal("20")));
+
+        assertThat(SavingsPlan.fit(new BigDecimal("-30"), split))
+                .containsExactly(new Share(1, new BigDecimal("20.00")), new Share(2, new BigDecimal("10.00")));
+        // The rounding goes to the largest part
+        assertThat(SavingsPlan.fit(new BigDecimal("50"), split))
+                .containsExactly(new Share(1, new BigDecimal("33.34")), new Share(2, new BigDecimal("16.66")));
+        assertThat(SavingsPlan.fit(new BigDecimal("60"), split)).isEqualTo(split);
+        assertThat(SavingsPlan.fit(new BigDecimal("100"), split)).isEqualTo(split);
+    }
 }
