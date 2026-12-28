@@ -8095,7 +8095,7 @@ a.w-btn:hover {
   overflow-wrap: anywhere;
 }
 
-.w-state input {
+.w-state input[inputmode='decimal'] {
   text-align: right;
 }
 

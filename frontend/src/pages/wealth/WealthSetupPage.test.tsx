@@ -19,7 +19,7 @@ function renderSetup(hash: string, { level = 'HOLDINGS', empty = false, handler 
   const me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: 4, setupDone: true, wealthLevel: level, wealthSetupDone: false }
   const wealth = {
     date: '2026-12-28', netWorth: 6345, accounts: 5000, depots: 1225, realAssets: 0, debts: 0, accountList: [], realAssetList: [], debtList: [],
-    depotList: empty ? [] : [{ accountId: 3, name: 'Depot A', cash: 120, value: 1225, positions: [{ position: { id: 7, value: 1225 }, share: 100 }] }],
+    depotList: empty ? [] : [{ accountId: 3, name: 'Depot A', cash: 120, value: 1225, positions: [{ position: { id: 7, value: 1225, sri: 4 }, share: 100 }] }],
   }
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const own = handler?.(url, init)
@@ -83,7 +83,7 @@ describe('WealthSetupPage (R85, US50)', () => {
     expect(screen.getByText(/Guthaben 120,00/)).toBeInTheDocument()
     next()
     await title('Was liegt heute im Depot?')
-    expect(screen.getByText('ETF · 12,5 Stück · Ø 80,00 €', { normalizer: (t) => t.replace(/\u00a0/g, ' ') })).toBeInTheDocument()
+    expect(screen.getByText('12,5 Stück · Ø 80,00 €', { normalizer: (t) => t.replace(/\u00a0/g, ' ') })).toBeInTheDocument()
     next()
     await title('Sachwerte und Schulden')
     next('Weiter ohne')

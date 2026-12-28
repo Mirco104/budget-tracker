@@ -10,8 +10,9 @@ import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Loading } from '../../components/ui/Loading'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { HoldingsDialog } from '../../components/wealth/HoldingsDialog'
-import { assetClassLabel, formatUnits, itemClassLabel } from '../../components/wealth/labels'
+import { formatUnits, itemClassLabel } from '../../components/wealth/labels'
 import { nextLabel } from '../../components/wealth/savingLabels'
+import { SriBadge } from '../../components/wealth/SriBadge'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
 import type { SetupTax, SetupTotals } from '../../components/wealth/useSetupInput'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
@@ -113,7 +114,7 @@ export function AssetsStep({ depots, wealth }: { depots: DepotState[]; wealth: W
     <>
       {depots.map((depot) => {
         const value = wealth.depotList.find((d) => d.accountId === depot.accountId)
-        const valueOf = (assetId: number) => value?.positions.find((p) => p.position.id === assetId)?.position.value
+        const positionOf = (assetId: number) => value?.positions.find((p) => p.position.id === assetId)?.position
         return (
           <section key={depot.accountId} className="card" aria-label={depot.name}>
             <div className="w-row">
@@ -123,13 +124,17 @@ export function AssetsStep({ depots, wealth }: { depots: DepotState[]; wealth: W
             {depot.holdings.length > 0 && (
               <ul className="w-saving-list">
                 {depot.holdings.map((h) => {
-                  const amount = valueOf(h.assetId)
+                  const position = positionOf(h.assetId)
                   return (
                     <Row
                       key={h.assetId}
-                      name={h.name}
-                      hint={`${assetClassLabel(h.assetClass)} · ${formatUnits(h.units)} Stück · Ø ${formatEuro(h.averagePrice)}`}
-                      amount={amount === undefined ? undefined : formatEuro(amount)}
+                      name={
+                        <>
+                          {h.name} {position && <SriBadge sri={position.sri} />}
+                        </>
+                      }
+                      hint={`${formatUnits(h.units)} Stück · Ø ${formatEuro(h.averagePrice)}`}
+                      amount={position && formatEuro(position.value)}
                     />
                   )
                 })}
@@ -335,7 +340,7 @@ export function DoneStep({ level, wealth, tax, onChange }: {
           {!total && line('Anlagen', String(wealth.depotList.reduce((sum, d) => sum + d.positions.length, 0)), formatEuro(wealth.depots), 'anlagen')}
           {line('Sachwerte', String(wealth.realAssetList.length), formatEuro(wealth.realAssets), 'sachwerte')}
           {line('Schulden', String(wealth.debtList.length), formatEuro(wealth.debts === 0 ? 0 : -wealth.debts), 'sachwerte')}
-          {flow && line('Sparpläne', String(flow.planList.length), `${formatEuro(flow.plans)} im Monat`, 'sparplaene')}
+          {flow && line('Sparpläne', `${flow.planList.length} · im Monat`, formatEuro(flow.plans), 'sparplaene')}
           {line('Freistellungsauftrag', `von ${formatEuro(tax.allowance)}`, formatEuro(tax.orders), 'freistellungsauftrag')}
         </ul>
       </section>
