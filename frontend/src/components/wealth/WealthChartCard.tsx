@@ -12,6 +12,7 @@ import {
 } from '../../api/wealth'
 import { formatDate, formatEuro, formatEuroWhole, formatMonthShort, formatPercent, formatSignedPercent, formatSigned, formatWholeNumber } from '../../format'
 import { TOOLTIP, valueAxis } from '../../pages/evaluation/chart'
+import { useWealthLevel } from '../../useWealthLevel'
 import { Dialog } from '../ui/Dialog'
 import { Loading } from '../ui/Loading'
 import { Segmented } from '../ui/Segmented'
@@ -63,7 +64,10 @@ const fullValue = (g: AllocationGroup) => g.items.reduce((sum, i) => sum + i.val
 /** Section 28 (R62 to R64): the card Aufteilung | Verlauf of the overview with the selection that holds for both. */
 export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
   const [view, setView] = useState<View>('allocation')
-  const [by, setBy] = useState<AllocationBy>('CLASS')
+  const [chosenBy, setBy] = useState<AllocationBy>('CLASS')
+  // R83: with Gesamtwert the assets are not known, only where they are
+  const onlyPlace = useWealthLevel() === 'TOTAL'
+  const by = onlyPlace ? 'PLACE' : chosenBy
   const [period, setPeriod] = useState<HistoryPeriod>('Y1')
   const [debts, setDebts] = useState(false)
   const [explain, setExplain] = useState(false)
@@ -162,7 +166,7 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
       {data && (
         <div className="w-combo-r">
           <h2>Auswahl · gilt für Verlauf und Aufteilung</h2>
-          <Selection data={data} groups={groups} by={by} onBy={setBy} onEdit={onEdit} />
+          <Selection data={data} groups={groups} by={by} onBy={onlyPlace ? null : setBy} onEdit={onEdit} />
         </div>
       )}
       {explain && (
@@ -238,7 +242,8 @@ function Selection({
   data: AllocationData
   groups: AllocationGroup[]
   by: AllocationBy
-  onBy: (by: AllocationBy) => void
+  /** Null when there is only one way to group. */
+  onBy: ((by: AllocationBy) => void) | null
   onEdit: (key: string) => void
 }) {
   const select = useSelectAllocation()
@@ -269,7 +274,7 @@ function Selection({
   return (
     <>
       <div className="w-row">
-        <Segmented label="Aufteilen nach" options={GROUPINGS} value={by} onChange={onBy} />
+        {onBy ? <Segmented label="Aufteilen nach" options={GROUPINGS} value={by} onChange={onBy} /> : <strong>Ort</strong>}
         <div className="w-chips">
           <button type="button" className="w-chip" aria-pressed={off.length === 0} onClick={() => save(new Set())}>
             Alles

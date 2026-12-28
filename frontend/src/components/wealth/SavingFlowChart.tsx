@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SavingsFlow } from '../../api/wealth'
+import type { SavingsFlow, SavingsPlan } from '../../api/wealth'
 import { formatEuro } from '../../format'
+import { useWealthLevel } from '../../useWealthLevel'
 import { flowLayout, NODE_WIDTH, type FlowBand, type FlowNode } from './savingFlowLayout'
 
 function bandPath({ from: [xa, ya], to: [xb, yb], height: h }: FlowBand): string {
@@ -22,8 +23,16 @@ function Label({ node }: { node: FlowNode }) {
   )
 }
 
-/** R81: Sparen → each savings plan and "Zur Seite legen" → assets, Sparraten and Spartöpfe. */
-export function SavingFlowChart({ flow, colorOf }: { flow: SavingsFlow; colorOf: (assetId: number) => string }) {
+/**
+ * R81: Sparen → each savings plan and "Zur Seite legen" → assets, Sparraten and Spartöpfe. With Gesamtwert a savings plan
+ * ends in its depot.
+ */
+export function SavingFlowChart({ flow, plans, colorOf }: {
+  flow: SavingsFlow
+  plans: SavingsPlan[]
+  colorOf: (assetId: number) => string
+}) {
+  const total = useWealthLevel() === 'TOTAL'
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
 
@@ -39,15 +48,22 @@ export function SavingFlowChart({ flow, colorOf }: { flow: SavingsFlow; colorOf:
     return () => observer.disconnect()
   }, [])
 
+  const depotOf = (itemKey: string) => {
+    const plan = plans.find((p) => p.itemKey === itemKey)
+    // A Sparrate on a depot account has no other depot
+    return plan?.depotName ?? plan?.accountName ?? 'Depot'
+  }
   const saving = 'var(--saving)'
   const groups = [
     ...flow.planList.map((plan) => ({
       name: plan.name,
       color: 'var(--primary)',
-      leaves: [
-        ...plan.parts.map((p) => ({ name: p.name, value: p.monthly, color: colorOf(p.assetId) })),
-        { name: 'offen', value: plan.open, color: 'var(--plan-rest)' },
-      ],
+      leaves: total
+        ? [{ name: depotOf(plan.itemKey), value: plan.monthly, color: 'var(--primary)' }]
+        : [
+            ...plan.parts.map((p) => ({ name: p.name, value: p.monthly, color: colorOf(p.assetId) })),
+            { name: 'offen', value: plan.open, color: 'var(--plan-rest)' },
+          ],
     })),
     {
       name: 'Zur Seite legen',

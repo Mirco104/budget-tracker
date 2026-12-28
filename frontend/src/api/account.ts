@@ -91,18 +91,28 @@ function useSetMe() {
   }
 }
 
-export function useChangeStage() {
+/** Changes the user and with it what every other answer of the server says. */
+function useChangeMeAndAll<T>(mutationFn: (input: T) => Promise<Me>) {
   const queryClient = useQueryClient()
   const setMe = useSetMe()
   return useMutation({
-    mutationFn: changeStage,
+    mutationFn,
     onMutate: setMe.cancel,
     onSuccess: async (me) => {
       await setMe.set(me)
-      // Decision 90: the switch may change how items are entered and enter bookings
       void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'me' })
     },
   })
+}
+
+/** Decision 90: the switch may change how items are entered and enter bookings. */
+export function useChangeStage() {
+  return useChangeMeAndAll(changeStage)
+}
+
+/** R71: the precision decides from what a depot counts and which terms are open. */
+export function useChangeWealthLevel() {
+  return useChangeMeAndAll(changeWealthLevel)
 }
 
 export function useChangeSetup() {

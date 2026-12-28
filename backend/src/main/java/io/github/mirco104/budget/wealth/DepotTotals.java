@@ -6,6 +6,7 @@ import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.WealthLevel;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,12 +20,14 @@ class DepotTotals {
     private final DepotValueRepository valueRepository;
     private final BankStatementRepository statementRepository;
     private final TransactionRepository transactionRepository;
+    private final SecurityTradeRepository tradeRepository;
 
     DepotTotals(DepotValueRepository valueRepository, BankStatementRepository statementRepository,
-            TransactionRepository transactionRepository) {
+            TransactionRepository transactionRepository, SecurityTradeRepository tradeRepository) {
         this.valueRepository = valueRepository;
         this.statementRepository = statementRepository;
         this.transactionRepository = transactionRepository;
+        this.tradeRepository = tradeRepository;
     }
 
     record Depot(long accountId, String name, List<NetWorth.Value> totals, List<AccountBalance.Statement> statements,
@@ -38,11 +41,20 @@ class DepotTotals {
     }
 
     Map<Long, Depot> load(User owner) {
+        return load(owner, null);
+    }
+
+    /** As if nothing was entered on the day without; null for all. */
+    Map<Long, Depot> load(User owner, LocalDate without) {
         Map<Long, List<DepotValue>> values = valueRepository.findAllOf(owner).stream()
+                .filter(v -> !v.getDate().equals(without))
                 .collect(Collectors.groupingBy(v -> v.getAccount().getId(), LinkedHashMap::new, Collectors.toList()));
         if (values.isEmpty()) {
             return Map.of();
         }
+        Map<Long, List<LocalDate>> trades = tradeRepository.findAllOf(owner).stream()
+                .collect(Collectors.groupingBy(t -> t.getDepot().getId(),
+                        Collectors.mapping(SecurityTrade::getDate, Collectors.toList())));
         Map<Long, List<AccountBalance.Statement>> statements = statementRepository.findByOwnerOrderByDateAsc(owner).stream()
                 .collect(Collectors.groupingBy(s -> s.getAccount().getId(),
                         Collectors.mapping(s -> s.statement(), Collectors.toList())));
@@ -51,9 +63,14 @@ class DepotTotals {
                 .collect(Collectors.groupingBy(t -> t.getAccount().getId(),
                         Collectors.mapping(DepotTotals::booking, Collectors.toList())));
         Map<Long, Depot> depots = new LinkedHashMap<>();
-        values.forEach((id, list) -> depots.put(id, new Depot(id, list.get(0).getAccount().getName(),
-                list.stream().map(DepotValue::toValue).toList(), statements.getOrDefault(id, List.of()),
-                bookings.getOrDefault(id, List.of()))));
+        values.forEach((id, list) -> {
+            List<NetWorth.Value> counting = DepotSeries.counting(list.stream().map(DepotValue::toEntry).toList(),
+                    trades.getOrDefault(id, List.of()));
+            if (!counting.isEmpty()) {
+                depots.put(id, new Depot(id, list.get(0).getAccount().getName(), counting,
+                        statements.getOrDefault(id, List.of()), bookings.getOrDefault(id, List.of())));
+            }
+        });
         return depots;
     }
 

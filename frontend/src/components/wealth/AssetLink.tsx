@@ -2,20 +2,23 @@ import { useState } from 'react'
 import { errorText } from '../../api/client'
 import type { Transaction } from '../../api/types'
 import { useAssets, useAssignIncome } from '../../api/wealth'
+import { useWealthLevel } from '../../useWealthLevel'
 import { formatUnits } from './labels'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { TradeDialog } from './TradeDialog'
 
 /**
  * Section 28 in the booking dialog: the asset a booking belongs to. An income gets "gehört zu Anlage" (R59), any other
- * booking can become the money side of a buy or sale (R57, R70). Only with assets.
+ * booking can become the money side of a buy or sale (R57, R70). Only with assets, and
+ * not with Gesamtwert (R83).
  */
 export function AssetLink({ entry }: { entry: Transaction }) {
   const assets = useAssets().data ?? []
+  const level = useWealthLevel()
   const assign = useAssignIncome()
   const [trading, setTrading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (assets.length === 0) {
+  if (assets.length === 0 || level === 'TOTAL') {
     return null
   }
   const income = entry.amount > 0 && !entry.transfer

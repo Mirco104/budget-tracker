@@ -2,13 +2,20 @@ import { useState, type CSSProperties } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { errorText } from '../../api/client'
 import { useProjection, type ProjectionData, type ProjectionInput } from '../../api/wealth'
-import { parseDecimal } from '../../components/wealth/labels'
+import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Tile } from '../../components/wealth/WealthUi'
 import { toneClass } from '../../components/wealth/wealthHelpers'
-import { formatEuro, formatEuroWhole, formatPercent, formatSignedWhole, formatWholeNumber } from '../../format'
+import { formatEuro, formatEuroWhole, formatPercent, formatSignedWhole, formatWholeNumber, parseDecimal } from '../../format'
+import { useWealthLevel } from '../../useWealthLevel'
 import { TOOLTIP, valueAxis } from '../evaluation/chart'
+
+/** With a leading minus, as for a return below 0; a minus elsewhere is an error. */
+function parseSigned(text: string): number | null {
+  const value = parseDecimal(text.replace(/^\s*[-−]/, ''))
+  return value !== null && /^\s*[-−]/.test(text) ? -value : value
+}
 
 /** A number field that sends null while empty, so the suggestion counts again. */
 function NumberField({ label, value, suggestion, suffix, compact = false, onChange }: {
@@ -20,6 +27,9 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
   onChange: (value: number | null) => void
 }) {
   const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
+  // Said when the user leaves the field, not while typing
+  const [left, setLeft] = useState(false)
+  const wrong = left && text.trim() !== '' && parseSigned(text) === null
   const own = value != null
   return (
     <label className={compact ? 'forecast-field compact' : 'forecast-field'}>
@@ -30,10 +40,12 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           aria-label={label}
           placeholder={suggestion == null ? '–' : String(suggestion).replace('.', ',')}
           value={text}
+          aria-invalid={wrong ? true : undefined}
+          onBlur={() => setLeft(true)}
           onChange={(e) => {
             setText(e.target.value)
-            const parsed = parseDecimal(e.target.value.replace(/[-−]/, ''))
-            onChange(parsed === null ? null : /^\s*[-−]/.test(e.target.value) ? -parsed : parsed)
+            setLeft(false)
+            onChange(parseSigned(e.target.value))
           }}
         />
         <span className="cell-note">{suffix}</span>
@@ -52,6 +64,7 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           </button>
         )}
       </span>
+      <ErrorMessage>{wrong && 'Bitte eine Zahl wie 1.250,50 eingeben.'}</ErrorMessage>
     </label>
   )
 }
@@ -83,6 +96,8 @@ function reached(year: number | null, span: number): string {
 
 /** Section 28, R66: the forecast as an example before tax with its assumptions and goals. */
 export function ForecastPage() {
+  // R83: with Gesamtwert a depot is one line, so no savings plan goes to an asset
+  const total = useWealthLevel() === 'TOTAL'
   const [input, setStoredInput] = useState<ProjectionInput>(loadInput)
 
   function setInput(next: ProjectionInput) {
@@ -238,9 +253,9 @@ export function ForecastPage() {
                       <thead>
                         <tr>
                           <th />
-                          <th>Anlage</th>
+                          <th>{total ? 'Depot oder Sachwert' : 'Anlage'}</th>
                           <th className="r w-hide-phone">Wert heute</th>
-                          <th className="r w-hide-phone">Sparplan im Monat</th>
+                          {!total && <th className="r w-hide-phone">Sparplan im Monat</th>}
                           <th className="r">Rendite im Jahr</th>
                         </tr>
                       </thead>
@@ -269,9 +284,11 @@ export function ForecastPage() {
                               )}
                             </td>
                             <td className="r num w-hide-phone">{formatEuro(item.value)}</td>
-                            <td className="r num w-hide-phone">
-                              {item.planMonthly !== null ? `+${formatEuro(item.planMonthly)}` : '–'}
-                            </td>
+                            {!total && (
+                              <td className="r num w-hide-phone">
+                                {item.planMonthly !== null ? `+${formatEuro(item.planMonthly)}` : '–'}
+                              </td>
+                            )}
                             <td className="r">
                               <NumberField
                                 label={`Rendite ${item.name}`}

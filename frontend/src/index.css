@@ -8007,3 +8007,124 @@ a.w-btn:hover {
     flex-basis: 110px;
   }
 }
+
+/* AP 40c: the three precisions of the wealth part (R71) */
+.w-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.w-levels > label {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.w-levels > label:has(:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.w-level-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.w-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.w-section-head > .w-section {
+  margin: 0;
+}
+
+/* The state of the depots, one block each (R74, R75, R77) */
+.w-state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.w-state h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.w-state-date,
+.w-state-cash {
+  max-width: 220px;
+}
+
+.w-state-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.w-state-name {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.w-state input {
+  text-align: right;
+}
+
+.w-state-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px;
+  gap: 10px;
+  align-items: center;
+}
+
+.w-state-line > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.w-state-line .hint {
+  display: block;
+}
+
+@media (max-width: 720px) {
+  .w-levels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .w-state {
+    padding: 12px;
+  }
+
+  .w-state-line {
+    grid-template-columns: minmax(0, 1fr) 110px;
+  }
+}

@@ -60,11 +60,18 @@ export function toInput(value: number): string {
   return inputNumber.format(value)
 }
 
-/** "1.234,567" -> 1234.567, also with "€" as in a copied amount; null for anything else. */
-export function parseDecimal(input: string): number | null {
-  const text = input.trim().replace(/\s*€$/, '').replace(/\./g, '').replace(',', '.')
-  if (text === '' || !/^\d+(\.\d+)?$/.test(text)) {
-    return null
+/** A price for an input field with 2 to 4 decimals, below 1 € up to 6, e.g. 81.5 → "81,50"; empty without one. */
+export function toPriceInput(value: number | null): string {
+  if (value === null) {
+    return ''
   }
-  return Number(text)
+  const decimals = Math.abs(value) < 1 ? 6 : 4
+  return value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: decimals, useGrouping: false })
+}
+
+/** R77: how far the real units are from the recorded ones, e.g. "+2 Stück"; null when they are the same or unreadable. */
+export function formatDeviation(real: number | null, recorded: number): string | null {
+  // Units have up to 8 decimals
+  const difference = real === null ? 0 : Math.round((real - recorded) * 1e8) / 1e8
+  return difference === 0 ? null : `${difference > 0 ? '+' : '−'}${formatUnits(Math.abs(difference))} Stück`
 }

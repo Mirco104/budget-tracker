@@ -12,12 +12,12 @@ import {
   type TradeKind,
   type TradeLine,
 } from '../../api/wealth'
-import { formatDate, formatEuro, todayIso } from '../../format'
+import { formatDate, formatEuro, todayIso, parseDecimal } from '../../format'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
 import { NoDepot } from './AddWealthDialog'
-import { formatUnits, parseDecimal, toInput } from './labels'
+import { formatUnits, toInput } from './labels'
 import { NewAsset } from './NewAsset'
 import { useNewAsset } from './useNewAsset'
 
@@ -163,7 +163,11 @@ export function TradeDialog({
       setError('Bitte ein Depot wählen.')
       return
     }
-    if (unitsValue === null || unitsValue <= 0 || priceValue === null || priceValue <= 0 || feeValue === null) {
+    if (feeValue === null) {
+      setError('Bitte die Gebühr eintragen, z. B. 1,50.')
+      return
+    }
+    if (unitsValue === null || unitsValue <= 0 || priceValue === null || priceValue <= 0) {
       setError(opening ? 'Bitte Stück und Ø Kaufkurs eintragen, z. B. 12,5 und 81,71.' : 'Bitte Stück und Kurs eintragen, z. B. 12,5 und 81,71.')
       return
     }

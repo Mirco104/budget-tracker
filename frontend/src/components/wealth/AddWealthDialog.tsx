@@ -2,14 +2,15 @@ import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../../api/bankAccounts'
 import { ApiError, errorText } from '../../api/client'
 import { useCreateAsset, useCreateTrade, useCreateWealthItem, useQuoteLookup, useQuoteSources, useWealth, type WealthItemClass } from '../../api/wealth'
-import { parseAmountInput, todayIso } from '../../format'
+import { parseAmountInput, todayIso, parseDecimal } from '../../format'
+import { useWealthLevel } from '../../useWealthLevel'
 import { AccountDialog } from '../AccountDialog'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
 import { draftError, draftFields, newDraft, type AssetDraft } from './assetDraft'
 import { AssetFields } from './AssetFields'
-import { DEBT_CLASSES, parseDecimal, REAL_CLASSES } from './labels'
+import { DEBT_CLASSES, REAL_CLASSES } from './labels'
 
 type Tab = 'holding' | 'real' | 'debt'
 
@@ -21,13 +22,15 @@ const TABS: { value: Tab; label: string }[] = [
 
 /**
  * Decision 126: "Bestehende Vermögenswerte": units already in a depot (Bestand, R57), a real asset or a debt (R68). A new
- * asset for a purchase comes from "Kauf oder Verkauf".
+ * asset for a purchase comes from "Kauf oder Verkauf". With Gesamtwert there is no holding (R83).
  */
 export function AddWealthDialog({ onClose, initial = 'holding' }: { onClose: () => void; initial?: Tab }) {
-  const [tab, setTab] = useState<Tab>(initial)
+  const tabs = useWealthLevel() === 'TOTAL' ? TABS.filter((t) => t.value !== 'holding') : TABS
+  const [chosen, setTab] = useState<Tab>(initial)
+  const tab = tabs.some((t) => t.value === chosen) ? chosen : tabs[0].value
   return (
     <Dialog title="Bestehende Vermögenswerte" onClose={onClose}>
-      <Segmented label="Art" className="wealth-add-tabs" options={TABS} value={tab} onChange={setTab} />
+      <Segmented label="Art" className="wealth-add-tabs" options={tabs} value={tab} onChange={setTab} />
       {tab === 'holding' ? <HoldingForm onClose={onClose} /> : <ItemForm key={tab} kind={tab} onClose={onClose} />}
     </Dialog>
   )
@@ -96,8 +99,12 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
     }
     const openingPrice = parseDecimal(average)
     const todayPrice = price.trim() === '' ? null : parseDecimal(price)
-    if (openingPrice === null || (price.trim() !== '' && todayPrice === null)) {
+    if (openingPrice === null) {
       setError('Bitte den Ø Kaufkurs eintragen, z. B. 81,71.')
+      return
+    }
+    if (draft.mode === 'MANUAL' && price.trim() !== '' && todayPrice === null) {
+      setError('Bitte den Kurs heute eintragen, z. B. 98,00.')
       return
     }
     setBusy(true)

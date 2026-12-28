@@ -70,6 +70,21 @@ describe('ForecastPage', () => {
     )
   })
 
+  it('takes only a minus in front of the number', async () => {
+    renderPage()
+    const field = await screen.findByLabelText('Sparrate im Monat')
+    const saved = () => (JSON.parse(localStorage.getItem('budget.forecast') ?? '{}') as { monthly?: number | null }).monthly
+    fireEvent.change(field, { target: { value: '5-3' } })
+    fireEvent.blur(field)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bitte eine Zahl wie 1.250,50 eingeben.')
+    expect(saved() ?? null).toBeNull()
+
+    fireEvent.change(field, { target: { value: '−5,5' } })
+    fireEvent.blur(field)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(saved()).toBe(-5.5)
+  })
+
   it('keeps its input in the browser and puts the way back next to the field', async () => {
     const first = renderPage()
     expect(await screen.findByText(/In 1 Jahr \(/)).toBeInTheDocument()

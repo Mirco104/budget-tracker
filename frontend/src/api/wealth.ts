@@ -1,4 +1,4 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
 import type { AccountRole, RhythmUnit, WealthLevel } from './types'
 
@@ -561,10 +561,11 @@ export interface DepotStateHolding {
   price: number | null
 }
 
-/** The last state of a depot that is not archived, to fill in the dialog. */
+/** The state of a depot that is not archived at the end of a day, to fill in the dialog. */
 export interface DepotState {
   accountId: number
   name: string
+  /** The value of the whole depot (R76); null before its first entry. */
   total: number | null
   totalDate: string | null
   cash: number
@@ -606,19 +607,26 @@ export interface ReconcileInput {
   }[]
 }
 
-export function useDepotStates() {
-  return useQuery({ queryKey: ['wealth', 'depot-states'], queryFn: () => request<DepotStates>('/depots/state') })
+/**
+ * R74, R75: the state at the end of a day, null for today. While another day loads, the one before is shown as a
+ * placeholder, so what the user has typed stays in its field.
+ */
+export function useDepotStates(date: string | null = null) {
+  return useQuery({
+    queryKey: ['wealth', 'depot-states', date],
+    queryFn: () => request<DepotStates>(date === null ? '/depots/state' : `/depots/state?date=${date}`),
+    placeholderData: keepPreviousData,
+  })
 }
 
 function useSaveDepotStates<T>(part: 'holdings' | 'totals' | 'reconcile') {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: T) => request<DepotStates>(`/depots/state/${part}`, { method: 'PUT', body: JSON.stringify(input) }),
-    onSuccess: () => {
-      // The holdings can switch the precision, which also decides the status of the terms (R79)
-      void queryClient.invalidateQueries({ queryKey: ['me'] })
-      void queryClient.invalidateQueries({ queryKey: ['terms'] })
-      return invalidateTrades(queryClient)
+    onSuccess: async () => {
+      // The holdings can switch the precision, which decides what the pages show and the status of the terms (R79)
+      await queryClient.invalidateQueries({ queryKey: ['me'] })
+      void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'me' })
     },
   })
 }
@@ -724,7 +732,8 @@ export interface SavingsPlanInput {
   anchorDate: string | null
   accountId: number | null
   depotAccountId: number | null
-  shares: { assetId: number; amount: number }[]
+  /** Null leaves the split as it is (R83). */
+  shares: { assetId: number; amount: number }[] | null
 }
 
 // R80, R81: what is saved in the month, invested or set aside; the backend splits it (SavingRateFlow)

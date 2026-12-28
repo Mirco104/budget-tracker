@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { parseDecimal } from '../../format'
 import { useBankAccounts } from '../../api/bankAccounts'
 import { errorText } from '../../api/client'
 import { useBuyDistribution, useDistribution, type DistributionPart } from '../../api/wealth'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { NoDepot } from './AddWealthDialog'
-import { parseDecimal } from './labels'
 import { OnceEvaluation } from './OnceEvaluation'
 import { boughtMessage, buyLabel } from './savingLabels'
 import { SplitEditor } from './SplitEditor'
+import { readUnits } from './readUnits'
 import { UnitsTable } from './UnitsTable'
 import { useOneAtATime } from './useOneAtATime'
 import { useSplit } from './useSplit'
@@ -38,7 +39,7 @@ export function OnceDialog({ onClose, onDone }: { onClose: () => void; onDone: (
     .map((r) => ({ assetId: r.assetId, euro: parseDecimal(r.amount), percent: null }))
     .filter((p) => p.euro !== null && p.euro > 0)
   const request =
-    total !== null && total > 0 && parts.length > 0 && split.rest(total) >= 0 ? JSON.stringify({ amount: total, parts }) : null
+    total !== null && total > 0 && parts.length > 0 && (split.rest(total) ?? -1) >= 0 ? JSON.stringify({ amount: total, parts }) : null
   useEffect(() => {
     if (request === null) {
       return
@@ -46,6 +47,7 @@ export function OnceDialog({ onClose, onDone }: { onClose: () => void; onDone: (
     const timer = window.setTimeout(() => mutate(JSON.parse(request) as { amount: number; parts: DistributionPart[] }), 250)
     return () => window.clearTimeout(timer)
   }, [request, mutate])
+  const nameOf = (assetId: number) => split.assets.find((a) => a.id === assetId)?.name ?? 'Anlage'
   const about = (assetId: number) => {
     const typed = parts.find((p) => p.assetId === assetId)?.euro
     // While typing the last answer belongs to another amount
@@ -78,11 +80,12 @@ export function OnceDialog({ onClose, onDone }: { onClose: () => void; onDone: (
 
   async function submit(event: FormEvent, list: { assetId: number; amount: number }[]) {
     event.preventDefault()
-    const input = list.map((b) => ({ ...b, units: parseDecimal(units[b.assetId] ?? '') ?? 0 }))
-    if (input.some((b) => b.units <= 0)) {
-      setError('Bitte für jede Anlage die Stück eintragen.')
+    const read = readUnits(list.map((b) => ({ ...b, assetName: nameOf(b.assetId) })), units)
+    if ('error' in read) {
+      setError(read.error)
       return
     }
+    const input = list.map((b, i) => ({ ...b, units: read.units[i] }))
     await oneAtATime(async () => {
       try {
         await buy.mutateAsync({ depotAccountId: Number(depot), buys: input })
@@ -101,7 +104,7 @@ export function OnceDialog({ onClose, onDone }: { onClose: () => void; onDone: (
           <UnitsTable
             lines={buys.map((b) => ({
               ...b,
-              assetName: split.assets.find((a) => a.id === b.assetId)?.name ?? 'Anlage',
+              assetName: nameOf(b.assetId),
               aboutUnits: about(b.assetId),
             }))}
             units={units}

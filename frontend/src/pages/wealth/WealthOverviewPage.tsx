@@ -12,6 +12,7 @@ import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { formatDate, formatEuro, formatEuroWhole, formatSigned, formatSignedPercent, formatSignedWhole } from '../../format'
 import { ROUTES } from '../../router'
+import { useWealthLevel } from '../../useWealthLevel'
 
 const ROLE_LABELS = { EVERYDAY: 'Alltag', SAVINGS: 'Sparen', DEPOT: 'Depot' } as const
 
@@ -28,13 +29,16 @@ interface TileDef {
   shown?: (w: Wealth) => boolean
 }
 
+const SINCE = ' seit Kauf'
+
 const TILES: Record<TileKey, TileDef> = {
   inv: {
     label: 'Depots',
     value: (w) => formatEuroWhole(w.depots),
     note: (w) => (
       <>
-        <span className={toneClass(w.depotsPerformance)}>{formatSignedWhole(w.depotsPerformance)}</span> seit Kauf
+        <span className={toneClass(w.depotsPerformance)}>{formatSignedWhole(w.depotsPerformance)}</span>
+        {!w.depotList.every((d) => d.whole) && SINCE}
       </>
     ),
   },
@@ -47,12 +51,17 @@ const TILES: Record<TileKey, TileDef> = {
     shown: (w) => w.debtList.length > 0,
   },
   gain: {
-    label: 'Wertentwicklung seit Kauf',
+    label: `Wertentwicklung${SINCE}`,
     value: (w) => <span className={toneClass(w.depotsPerformance)}>{formatSignedWhole(w.depotsPerformance)}</span>,
     note: (w) => `Rendite ${formatSignedPercent(w.depotsReturnRate)}, Depots`,
   },
   inc: { label: `Erträge ${YEAR}`, value: (w) => formatEuroWhole(w.depotsIncome), note: () => 'Dividenden und Zinsen' },
   allow: { label: 'Freibetrag übrig', value: (_w, left) => formatEuroWhole(left), note: () => `${YEAR}` },
+}
+
+/** With Gesamtwert no purchase is known (R83). */
+function labelOf(key: TileKey, total: boolean): string {
+  return total ? TILES[key].label.replace(SINCE, '') : TILES[key].label
 }
 
 function loadTiles(): TileKey[] {
@@ -67,6 +76,7 @@ function loadTiles(): TileKey[] {
 /** Section 28: the overview of the area Vermögen with net worth (R55), the card Aufteilung | Verlauf and the lists. */
 export function WealthOverviewPage() {
   const wealth = useWealth()
+  const level = useWealthLevel()
   const tax = useTax(YEAR)
   const [adding, setAdding] = useState(false)
   const [trading, setTrading] = useState(false)
@@ -97,9 +107,11 @@ export function WealthOverviewPage() {
           <button type="button" onClick={() => setAdding(true)}>
             + Bestehende Vermögenswerte
           </button>
-          <button type="button" className="primary" onClick={() => setTrading(true)}>
-            + Kauf oder Verkauf
-          </button>
+          {level !== 'TOTAL' && (
+            <button type="button" className="primary" onClick={() => setTrading(true)}>
+              + Kauf oder Verkauf
+            </button>
+          )}
         </div>
       </PageHeader>
       {wealth.isPending && <Loading text="Lade Vermögen …" />}
@@ -110,7 +122,7 @@ export function WealthOverviewPage() {
             {tiles
               .filter((k) => TILES[k].shown?.(data) ?? true)
               .map((k) => (
-                <Tile key={k} label={TILES[k].label} value={TILES[k].value(data, left)} note={TILES[k].note(data)} />
+                <Tile key={k} label={labelOf(k, level === 'TOTAL')} value={TILES[k].value(data, left)} note={TILES[k].note(data)} />
               ))}
           </div>
 
@@ -275,6 +287,7 @@ function TilesDialog({
   onClose: () => void
   onSave: (tiles: TileKey[]) => void
 }) {
+  const total = useWealthLevel() === 'TOTAL'
   const [sel, setSel] = useState<TileKey[]>(selected)
   const keys = [...sel, ...(Object.keys(TILES) as TileKey[]).filter((k) => !sel.includes(k))]
 
@@ -299,24 +312,24 @@ function TilesDialog({
                   type="checkbox"
                   checked={on}
                   disabled={!on && sel.length >= MAX_TILES}
-                  aria-label={`${TILES[k].label} zeigen`}
+                  aria-label={`${labelOf(k, total)} zeigen`}
                   onChange={(e) => setSel(e.target.checked ? [...sel, k] : sel.filter((x) => x !== k))}
                 />
                 <span className="w-tl-name">
-                  <strong>{TILES[k].label}</strong>
+                  <strong>{labelOf(k, total)}</strong>
                   <br />
-                  <span className="hint">{typeof note === 'string' ? note : TILES[k].label === 'Depots' ? 'seit Kauf' : ''}</span>
+                  <span className="hint">{typeof note === 'string' ? note : k === 'inv' && !total ? SINCE.trim() : ''}</span>
                 </span>
                 {on ? (
                   <>
-                    <button type="button" className="w-x" disabled={i === 0} aria-label={`${TILES[k].label} nach vorn`} onClick={() => move(k, -1)}>
+                    <button type="button" className="w-x" disabled={i === 0} aria-label={`${labelOf(k, total)} nach vorn`} onClick={() => move(k, -1)}>
                       ↑
                     </button>
                     <button
                       type="button"
                       className="w-x"
                       disabled={i === sel.length - 1}
-                      aria-label={`${TILES[k].label} nach hinten`}
+                      aria-label={`${labelOf(k, total)} nach hinten`}
                       onClick={() => move(k, 1)}
                     >
                       ↓

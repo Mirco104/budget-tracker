@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { errorText } from '../../api/client'
-import { useAssets, useSavingsFlow, useSavingsPlans, type PlanRun, type SavingRate, type SavingsPlan } from '../../api/wealth'
+import { useAssets, useDepotStates, useSavingsFlow, useSavingsPlans, type PlanRun, type SavingRate, type SavingsPlan } from '../../api/wealth'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Toast } from '../../components/ui/Toast'
 import { AsideCard } from '../../components/wealth/AsideCard'
+import { DepotStateDialog } from '../../components/wealth/DepotStateDialog'
 import { OnceDialog } from '../../components/wealth/OnceDialog'
 import { OpenTasks } from '../../components/wealth/OpenTasks'
 import { RunDialog } from '../../components/wealth/RunDialog'
@@ -14,6 +15,8 @@ import { SavingSummary, type SavingView } from '../../components/wealth/SavingSu
 import { seriesColor } from '../../components/wealth/wealthHelpers'
 import { formatEuro } from '../../format'
 import { FORMER_SAVING_ROUTE, ROUTES } from '../../router'
+import { useWealthLevel } from '../../useWealthLevel'
+import { STATE_ACTIONS } from '../../wealthLevels'
 
 const STORE = 'budget.saving'
 
@@ -41,12 +44,15 @@ type Open =
   | { dialog: 'plan'; plan?: SavingsPlan; rate?: SavingRate }
   | { dialog: 'run'; plan: SavingsPlan; run: PlanRun }
   | { dialog: 'once' }
+  | { dialog: 'state' }
 
 /** Section 29 (R78 to R82): what is saved in the month, invested in savings plans or set aside. */
 export function SavingPage() {
   const plans = useSavingsPlans()
   const flow = useSavingsFlow()
   const assets = useAssets().data ?? []
+  const states = useDepotStates().data
+  const level = useWealthLevel()
   const [open, setOpen] = useState<Open | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [view, setView] = useState(loadView)
@@ -76,9 +82,11 @@ export function SavingPage() {
     <section className="w-saving">
       <PageHeader title="Sparen">
         <div className="w-head-actions">
-          <button type="button" onClick={() => setOpen({ dialog: 'once' })}>
-            Einmalanlage planen
-          </button>
+          {level !== 'TOTAL' && (
+            <button type="button" onClick={() => setOpen({ dialog: 'once' })}>
+              Einmalanlage planen
+            </button>
+          )}
           <button type="button" className="primary" onClick={() => setOpen({ dialog: 'plan' })}>
             + Sparplan
           </button>
@@ -89,22 +97,33 @@ export function SavingPage() {
         <p className="error">{errorText(plans.error ?? flow.error, 'Sparen konnte nicht geladen werden.')}</p>
       )}
       {flow.data && flow.data.rate > 0 && (
-        <SavingSummary flow={flow.data} colorOf={colorOf} view={view.summary} onView={(summary) => changeView({ summary })} />
+        <SavingSummary flow={flow.data} plans={list} colorOf={colorOf} view={view.summary} onView={(summary) => changeView({ summary })} />
       )}
       <OpenTasks
+        level={level}
         plans={list}
+        state={states?.due ? { lastDate: states.lastDate } : null}
         open={view.tasksOpen}
         onToggle={(tasksOpen) => tasksOpen !== view.tasksOpen && changeView({ tasksOpen })}
         onConfirm={(plan, run) => setOpen({ dialog: 'run', plan, run })}
+        onState={() => setOpen({ dialog: 'state' })}
         onSplit={(plan) => setOpen({ dialog: 'plan', plan })}
         onDone={setToast}
       />
       {plans.data && (
         <>
-          <h2 className="w-section">
-            Investieren{' '}
-            {flow.data && flow.data.plans > 0 && <span className="hint num">{formatEuro(flow.data.plans)} im Monat</span>}
-          </h2>
+          <div className="w-section-head">
+            <h2 className="w-section">
+              Investieren{' '}
+              {flow.data && flow.data.plans > 0 && <span className="hint num">{formatEuro(flow.data.plans)} im Monat</span>}
+            </h2>
+            {/* While it is due it stands in "Noch offen" */}
+            {states && states.depots.length > 0 && !states.due && (
+              <button type="button" className="mini" onClick={() => setOpen({ dialog: 'state' })}>
+                {STATE_ACTIONS[level]}
+              </button>
+            )}
+          </div>
           {list.length === 0 ? (
             <div className="card empty">
               <p>Noch kein Sparplan</p>
@@ -114,7 +133,7 @@ export function SavingPage() {
             </div>
           ) : (
             list.map((plan) => (
-              <SavingsPlanCard key={plan.itemKey} plan={plan} colorOf={colorOf} onEdit={() => setOpen({ dialog: 'plan', plan })} />
+              <SavingsPlanCard key={plan.itemKey} level={level} plan={plan} colorOf={colorOf} onEdit={() => setOpen({ dialog: 'plan', plan })} />
             ))
           )}
         </>
@@ -133,6 +152,7 @@ export function SavingPage() {
       )}
       {open?.dialog === 'run' && <RunDialog plan={open.plan} run={open.run} onClose={close} onDone={done} />}
       {open?.dialog === 'once' && <OnceDialog onClose={close} onDone={done} />}
+      {open?.dialog === 'state' && <DepotStateDialog level={level} onClose={close} onDone={done} />}
       {toast !== null && <Toast message={toast} onDone={() => setToast(null)} />}
     </section>
   )

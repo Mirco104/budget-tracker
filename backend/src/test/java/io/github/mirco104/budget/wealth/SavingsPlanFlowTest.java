@@ -212,6 +212,39 @@ class SavingsPlanFlowTest {
                 .containsExactly("SKIPPED", "OPEN", "DONE");
     }
 
+    // --- R75 ---
+
+    /** What the user sees with Gesamtwert: value, paid in, performance and the history. */
+    private List<String> numbers() throws Exception {
+        return List.of(read("/api/wealth"), read("/api/wealth/history?period=MAX"), read("/api/wealth/history?period=M1"),
+                read("/api/wealth/allocation?by=PLACE"), JsonPath.read(read("/api/depots/state"), "$.depots[0].total").toString());
+    }
+
+    @Test
+    void confirmingTheTotalOfTodayChangesNoNumberTodayAndTomorrow() throws Exception {
+        String trade = "{\"assetId\": %d, \"kind\": \"%s\", \"date\": \"%s\", \"units\": %s, \"price\": %s, \"depotAccountId\": %d, \"accountId\": %d}";
+        String price = "{\"date\": \"%s\", \"price\": %s}";
+        ok(post("/api/security-trades"), trade.formatted(etf, "BUY", today.minusDays(60), "10", "81.37", depot, giro));
+        ok(post("/api/security-trades"), trade.formatted(etf, "SELL", today.minusDays(20), "3", "97.11", depot, depot));
+        ok(post("/api/assets/" + etf + "/prices"), price.formatted(today.minusDays(2), "104.5"));
+        level("TOTAL");
+        List<String> before = numbers();
+
+        ok(put("/api/depots/state/totals"), "{\"date\": \"%s\", \"depots\": [{\"accountId\": %d, \"total\": %s}]}"
+                .formatted(today, depot, before.getLast()));
+
+        assertThat(numbers()).isEqualTo(before);
+        assertThat(JsonPath.<Boolean>read(read("/api/depots/state"), "$.due")).isFalse();
+
+        setToday(today.plusDays(1));
+        ok(post("/api/assets/" + etf + "/prices"), price.formatted(today, "111"));
+        List<String> next = numbers();
+        // 7 x 111 and the cash of the sale
+        assertThat(new java.math.BigDecimal(next.getLast())).isEqualByComparingTo("1068.33");
+        jdbc.update("delete from depot_values where account_id = ?", depot);
+        assertThat(numbers()).isEqualTo(next);
+    }
+
     @Test
     void aRunWithoutAllUnitsBuysNothing() throws Exception {
         String key = JsonPath.read(send(201, post("/api/savings-plans"),
@@ -697,14 +730,37 @@ class SavingsPlanFlowTest {
 
         for (String level : List.of("HOLDINGS", "TOTAL")) {
             level(level);
-            // What was confirmed stays
-            assertThat(runs("2026-11-01")).containsExactly("2026-11-01 DONE");
+            // What was confirmed stays, and the transfer of December is shown
+            assertThat(runs("2026-11-01")).containsExactly("2026-12-01 OPEN", "2026-11-01 DONE");
+            assertThat(JsonPath.<Double>read(read("/api/savings-plans"), "$[0].runs[0].transferred")).isEqualTo(250);
             assertThat(JsonPath.<String>read(read(december), "$[0].status")).isEqualTo("FULFILLED");
             send(409, post("/api/savings-plans/" + key + "/runs"), run(FIRST, "DONE", buy(etf, "1")));
         }
 
         level("TRADES");
         assertThat(runs("2026-11-01")).containsExactly("2026-12-01 OPEN", "2026-11-01 DONE");
+    }
+
+    /** R83: the last terms stay on the card, also of a savings plan without a split. */
+    @Test
+    void belowTradesTheLastTermsAreShownAndASkippedOneCanBeUndone() throws Exception {
+        level("TOTAL");
+        String key = JsonPath.read(send(201, post("/api/savings-plans"), plan("\"validFrom\": \"2026-10\",", "Sparplan", 250,
+                "MONTH", LocalDate.of(2026, 10, 1), "")), "$[0].itemKey");
+        int id = jdbc.queryForObject("select id from planned_items where item_key = ?", Integer.class, UUID.fromString(key));
+        ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2026-11-01\"}".formatted(id));
+        ok(post("/api/terms/skip"), "{\"itemId\": %d, \"date\": \"2026-12-01\"}".formatted(id));
+
+        for (String level : List.of("HOLDINGS", "TOTAL")) {
+            level(level);
+            // October is neither booked nor skipped, nobody is asked for it
+            assertThat(runs("2026-10-01")).containsExactly("2026-12-01 SKIPPED", "2026-11-01 OPEN");
+        }
+
+        ok(delete("/api/savings-plans/" + key + "/runs/2026-12-01"), "");
+        assertThat(runs("2026-10-01")).containsExactly("2026-11-01 OPEN");
+        level("TRADES");
+        assertThat(runs("2026-10-01")).isEmpty();
     }
 
     @Test
@@ -735,6 +791,29 @@ class SavingsPlanFlowTest {
     }
 
     // --- R81 ---
+
+    @Test
+    void savedWithoutASplitTheStoredOneStays() throws Exception {
+        String created = ok(post("/api/savings-plans"), plan("", "Sparplan", 60, "MONTH", today.plusDays(1),
+                share(etf, 40) + "," + share(bond, 20)));
+        String key = JsonPath.read(created, "$[0].itemKey");
+        level("TOTAL");
+        String noShares = "\"shares\": null";
+
+        String lower = ok(put("/api/savings-plans/" + key),
+                plan("", "Sparplan", 30, "MONTH", today.plusDays(1), "").replace("\"shares\": []", noShares));
+        assertThat(JsonPath.<List<Double>>read(lower, "$[0].split[*].amount")).containsExactlyInAnyOrder(20.0, 10.0);
+
+        String higher = ok(put("/api/savings-plans/" + key),
+                plan("", "Sparplan", 100, "MONTH", today.plusDays(1), "").replace("\"shares\": []", noShares));
+        assertThat(JsonPath.<List<Double>>read(higher, "$[0].split[*].amount")).containsExactlyInAnyOrder(40.0, 20.0);
+        assertThat(JsonPath.<Double>read(higher, "$[0].open")).isEqualTo(40);
+
+        // A new one starts without a split
+        String fresh = ok(post("/api/savings-plans"),
+                plan("", "Neu", 50, "MONTH", today.plusDays(1), "").replace("\"shares\": []", noShares));
+        assertThat(JsonPath.<List<Double>>read(fresh, "$[?(@.name == 'Neu')].open")).containsExactly(50.0);
+    }
 
     @Test
     void aRateLoweredInThePlanCutsTheSplitInTheFlowAndInTheRun() throws Exception {

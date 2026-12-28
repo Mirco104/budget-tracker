@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { formatEuro, formatPercent } from '../../format'
+import { formatEuro, formatPercent, parseDecimal } from '../../format'
 import { Segmented } from '../ui/Segmented'
-import { assetClassLabel, parseDecimal } from './labels'
+import { assetClassLabel } from './labels'
 import type { Split } from './useSplit'
 import { Ring } from './WealthUi'
 import { CLASS_COLORS, limitSlices, seriesColor, type RingSlice } from './wealthHelpers'
@@ -33,7 +33,8 @@ export function OnceEvaluation({ split, total }: { split: Split; total: number |
     }
   }
   const slices = limitSlices([...groups.values()].sort((a, b) => b.value - a.value), 'Anlagen')
-  const open = total === null ? 0 : split.rest(total)
+  // An amount that is no number has its error next to the split
+  const open = total === null ? 0 : (split.rest(total) ?? 0)
   if (open > 0) {
     slices.push({ label: 'offen', color: 'var(--plan-rest)', value: open })
   }

@@ -1,6 +1,7 @@
 package io.github.mirco104.budget.wealth;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -78,6 +79,20 @@ class ProjectionControllerTest {
         mockMvc.perform(post("/api/projection").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"startWithWealth\": false, \"years\": 60}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void withATotalValuePerDepotASavingsPlanCountsWithoutASplit() throws Exception {
+        mockMvc.perform(put("/api/account/wealth-level").contentType(MediaType.APPLICATION_JSON).content("{\"level\": \"TOTAL\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/savings-plans").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name": "Sparplan Depot", "amount": 200, "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s",
+                         "depotAccountId": %d}""".formatted(java.time.YearMonth.now(clock).atDay(1), depot)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/projection").contentType(MediaType.APPLICATION_JSON).content("{\"years\": 1}"))
+                .andExpect(jsonPath("$.monthlySuggestion").value(200.00))
+                .andExpect(jsonPath("$.planRate").value(5.00));
     }
 
     @Test

@@ -113,7 +113,7 @@ public class SavingsPlanService {
     }
 
     /**
-     * The run of one term (R79). shortfall: what the depot cash lacks for an open run (R69), null when it is enough;
+     * The run of one term (R79). Below TRADES an open one is a term whose money is booked; nobody confirms it. shortfall: what the depot cash lacks for an open run (R69), null when it is enough;
      * transferred: the amount of the booking that moved the money, null without one; inDepot: that booking brought it
      * to a depot of the app; depotName: the depot of the saving item at the term, null without one.
      */
@@ -181,10 +181,11 @@ public class SavingsPlanService {
      * R80: a savings plan with everything in one. itemKey names the Sparrate to invest, null for a new one; validFrom
      * is the first month of a new one, null for the current one; from when a change counts is decided here. The fields of the saving item are checked by
      * PlannedItemRequest; category, saving goal and the way it is entered stay as they are.
+     * Without shares (null, R83) the split stays as it is; a lower rate cuts its parts when it is read (R81).
      */
     public record PlanRequest(UUID itemKey, String name, BigDecimal amount, RhythmUnit rhythmUnit, Integer rhythmCount,
             LocalDate anchorDate, Long accountId, Long depotAccountId, YearMonth validFrom,
-            @NotNull(message = "Die Aufteilung fehlt.") List<@Valid ShareRequest> shares) {
+            List<@Valid ShareRequest> shares) {
     }
 
     public record BuyRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
@@ -257,11 +258,22 @@ public class SavingsPlanService {
             if (!invests(current, split)) {
                 continue;
             }
-            List<RunResponse> runs = versions.isEmpty() ? List.of()
-                    : runs(asked(entry.getValue(), holdings, SavingsPlan.runs(terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions,
-                                    answers.getOrDefault(entry.getKey(), List.of()),
-                                    termService.skippedDates(entry.getKey()))),
-                            entry.getKey(), entry.getValue(), prices, cash, today);
+            List<SavingsPlan.Answer> given = answers.getOrDefault(entry.getKey(), List.of());
+            Set<LocalDate> skipped = termService.skippedDates(entry.getKey());
+            List<RunResponse> runs;
+            if (!confirms()) {
+                // R83: the last terms stay visible, also without a split
+                List<LocalDate> terms = terms(entry.getValue(), LocalDate.MIN, today).stream()
+                        .filter(term -> invests(versionAt(entry.getValue(), YearMonth.from(term)),
+                                SavingsPlan.splitAt(versions, YearMonth.from(term)))).toList();
+                runs = runs(SavingsPlan.terms(terms.subList(Math.max(0, terms.size() - RUNS_SHOWN), terms.size()), versions,
+                                given, skipped), entry.getKey(), entry.getValue(), prices, cash, today).stream()
+                        .filter(run -> run.state() != RunState.OPEN || run.transferred() != null).toList();
+            } else {
+                runs = versions.isEmpty() ? List.of() : runs(asked(entry.getValue(), holdings, SavingsPlan.runs(
+                                terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions, given, skipped)),
+                        entry.getKey(), entry.getValue(), prices, cash, today);
+            }
             NextState next = next(entry.getValue(), versions, shown, prices);
             boolean goesOn = covering(entry.getValue(), shown.plusMonths(1))
                     .map(v -> invests(v, SavingsPlan.splitAt(versions, shown.plusMonths(1)))).orElse(false);
@@ -280,14 +292,10 @@ public class SavingsPlanService {
         return plans;
     }
 
-    /**
-     * R79: the runs without the open ones nobody has to answer: below TRADES nothing is confirmed, and with TRADES the
-     * purchase of a term can already be in the holdings of its depot.
-     */
+    /** R79: the runs without the open ones nobody has to answer: their purchase is already in the holdings of the depot. */
     private List<SavingsPlan.Run> asked(List<PlannedItem> items, Map<Long, Map<Long, LocalDate>> holdings,
             List<SavingsPlan.Run> runs) {
-        return runs.stream().filter(run -> run.state() != RunState.OPEN || (confirms() && !held(items, holdings, run)))
-                .toList();
+        return runs.stream().filter(run -> run.state() != RunState.OPEN || !held(items, holdings, run)).toList();
     }
 
     private boolean confirms() {
@@ -416,7 +424,7 @@ public class SavingsPlanService {
             PlannedItem item = versionAt(items, YearMonth.from(run.date()));
             List<Share> shares = SavingsPlan.fit(item.getAmount(), run.shares());
             return new RunResponse(run.date(), run.state(), shares(shares, prices),
-                    run.state() == RunState.OPEN ? shortfall(shares, items, run.date(), cash) : null,
+                    run.state() == RunState.OPEN && confirms() ? shortfall(shares, items, run.date(), cash) : null,
                     term == null ? null : term.bookedAmount().abs(), term != null && term.inDepot(),
                     item.getDepotAccount() == null ? null : item.getDepotAccount().getName());
         }).toList();
@@ -529,7 +537,7 @@ public class SavingsPlanService {
                     request.accountId(), request.rhythmUnit(), request.rhythmCount(), request.anchorDate(),
                     currentUser.get().getIstStage() == 1 ? EntryMode.MANUAL : null, false, from, null,
                     request.depotAccountId()));
-            Map<Asset, BigDecimal> split = split(request.shares(), item.amount());
+            Map<Asset, BigDecimal> split = request.shares() == null ? Map.of() : split(request.shares(), item.amount());
             saveSplit(checkInvested(planService.create(item)).itemKey(), from, split);
             return list();
         }
@@ -546,7 +554,7 @@ public class SavingsPlanService {
                 request.depotAccountId());
         boolean coming = comes(versions, splits, first);
         YearMonth from = !coming && wanted.same(state(now), first) ? first : later;
-        Map<Asset, BigDecimal> split = split(request.shares(), request.amount());
+        Map<Asset, BigDecimal> split = request.shares() == null ? null : split(request.shares(), request.amount());
 
         PlannedItem at = versionAt(versions, from);
         if (!coming && at.getValidFrom().isAfter(first)) {
@@ -575,7 +583,9 @@ public class SavingsPlanService {
             checkInvested(planService.update(at.getId(), itemOf(at, request, from)));
             carryOver(versions, before, state, request, from);
         }
-        saveSplit(now.getItemKey(), from, split);
+        if (split != null) {
+            saveSplit(now.getItemKey(), from, split);
+        }
         return list();
     }
 
