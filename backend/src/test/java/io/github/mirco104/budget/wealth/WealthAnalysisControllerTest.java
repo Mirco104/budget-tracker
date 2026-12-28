@@ -76,8 +76,9 @@ class WealthAnalysisControllerTest {
                 .andExpect(jsonPath("$.total").value(1000.00))
                 .andExpect(jsonPath("$.groups[0].label").value("ETF"))
                 .andExpect(jsonPath("$.groups[0].share").value(60.00))
-                .andExpect(jsonPath("$.groups[2].label").value("Immobilie"))
-                .andExpect(jsonPath("$.groups[2].selected").value(false))
+                .andExpect(jsonPath("$.groups[2].label").value("Konten"))
+                .andExpect(jsonPath("$.groups[3].label").value("Immobilie"))
+                .andExpect(jsonPath("$.groups[3].selected").value(false))
                 .andExpect(jsonPath("$.excluded[0]").value("R:" + house));
     }
 
@@ -174,14 +175,17 @@ class WealthAnalysisControllerTest {
     }
 
     @Test
-    void whatIsWorthNothingTodayButCountsInTheHistoryCanBeUnselected() throws Exception {
-        // R86: the depot account and the everyday account have 0 €
+    void accountsWithoutMoneyAreListedByRoleAndCanBeUnselected() throws Exception {
+        // R86: the depot account and the everyday account have 0 €, each with its role
         String allocation = mockMvc.perform(get("/api/wealth/allocation"))
-                .andExpect(jsonPath("$.withoutValue.length()").value(2))
-                .andExpect(jsonPath("$.withoutValue[0].label").value("Depot A"))
+                .andExpect(jsonPath("$.sold").isEmpty())
+                .andExpect(jsonPath("$.groups[?(@.key == 'K')].items.length()").value(2))
+                .andExpect(jsonPath("$.groups[?(@.key == 'K')].items[?(@.role == 'DEPOT')].label").value("Depot A"))
+                .andExpect(jsonPath("$.groups[?(@.key == 'K')].items[?(@.role == 'EVERYDAY')].value").value(0.0))
                 .andReturn().getResponse().getContentAsString();
-        java.util.List<String> keys = new java.util.ArrayList<>(JsonPath.<java.util.List<String>>read(allocation, "$.withoutValue[*].key"));
-        keys.addAll(JsonPath.<java.util.List<String>>read(allocation, "$.groups[*].items[*].key"));
+        java.util.List<String> keys = new java.util.ArrayList<>(
+                JsonPath.<java.util.List<String>>read(allocation, "$.groups[?(@.key == 'K')].items[*].key"));
+        keys.addAll(JsonPath.<java.util.List<String>>read(allocation, "$.groups[?(@.key != 'K')].items[*].key"));
         mockMvc.perform(post("/api/wealth-items").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"kind\": \"DEBT\", \"name\": \"Kredit\", \"itemClass\": \"LOAN\", \"value\": 5000}"));
 
@@ -198,6 +202,46 @@ class WealthAnalysisControllerTest {
                 .andExpect(jsonPath("$.points").isEmpty())
                 .andExpect(jsonPath("$.performance").value(0.00))
                 .andExpect(jsonPath("$.returnRate").isEmpty());
+    }
+
+    @Test
+    void theCashOfADepotIsInItsDepotByPlace() throws Exception {
+        mockMvc.perform(post("/api/bank-accounts/{id}/balances", depotId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\": \"%s\", \"amount\": 200}".formatted(today))).andExpect(status().is2xxSuccessful());
+
+        // 10 × 60 + 10 × 40 + 200 € cash
+        mockMvc.perform(get("/api/wealth/allocation").param("by", "PLACE"))
+                .andExpect(jsonPath("$.groups[0].label").value("Depot A"))
+                .andExpect(jsonPath("$.groups[0].value").value(1200.00))
+                .andExpect(jsonPath("$.groups[0].items[2].label").value("Guthaben Depot A"))
+                .andExpect(jsonPath("$.groups[?(@.key == 'K:%d')]".formatted(depotId)).isEmpty());
+    }
+
+    @Test
+    void aSoldAssetIsListedWithTheDayOfItsSale() throws Exception {
+        LocalDate sale = today.minusMonths(1);
+        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"assetId\": %d, \"kind\": \"SELL\", \"date\": \"%s\", \"units\": 10, \"price\": 70, \"depotAccountId\": %d}"
+                                .formatted(etf, sale, depotId)))
+                .andExpect(status().is2xxSuccessful());
+
+        mockMvc.perform(get("/api/wealth/allocation"))
+                .andExpect(jsonPath("$.sold.length()").value(1))
+                .andExpect(jsonPath("$.sold[0].label").value("Welt-ETF"))
+                .andExpect(jsonPath("$.sold[0].date").value(sale.toString()));
+    }
+
+    @Test
+    void anAssetBoughtAndSoldOnOneDayHasThatDay() throws Exception {
+        long share = asset("Aktie C", "DE0007164600", "STOCK", 5, depotId, "20", today);
+        mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON).content(
+                        "{\"assetId\": %d, \"kind\": \"SELL\", \"date\": \"%s\", \"units\": 10, \"price\": 20, \"depotAccountId\": %d}"
+                                .formatted(share, today, depotId)))
+                .andExpect(status().is2xxSuccessful());
+
+        mockMvc.perform(get("/api/wealth/allocation"))
+                .andExpect(jsonPath("$.sold[0].label").value("Aktie C"))
+                .andExpect(jsonPath("$.sold[0].date").value(today.toString()));
     }
 
     private static String json(java.util.List<String> keys) {

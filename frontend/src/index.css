@@ -7121,6 +7121,16 @@ p.warning {
   font-size: 0.92rem;
 }
 
+.w-alloc .part {
+  font-weight: 600;
+}
+
+.w-alloc .deep {
+  padding-block: 4px;
+  padding-left: 56px;
+  border-top: 0;
+}
+
 .w-alloc .fold {
   justify-content: flex-start;
   min-height: 32px;

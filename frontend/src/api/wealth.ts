@@ -492,6 +492,8 @@ export interface AllocationLine {
   value: number
   share: number | null
   selected: boolean
+  /** Only for an account by class and risk: the part of the group it is listed in. */
+  role: AccountRole | null
 }
 
 export interface AllocationGroup {
@@ -509,8 +511,8 @@ export interface AllocationData {
   groups: AllocationGroup[]
   /** Decision 133: the selected accounts below zero, which are no slice. */
   notIncluded: { key: string; label: string; value: number }[]
-  /** R86: worth nothing today, but it counts in the history; selected unless in excluded. */
-  withoutValue: { key: string; label: string }[]
+  /** R86: assets without units, which only count in the history; date is the day of the sale. */
+  sold: { key: string; label: string; date: string | null }[]
   excluded: string[]
   hasDebts: boolean
 }

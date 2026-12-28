@@ -47,12 +47,18 @@ let allocation: AllocationData = {
   excluded: ['R:3'],
   hasDebts: true,
   notIncluded: [{ key: 'K:4', label: 'Konto B', value: -120.5 }],
-  withoutValue: [{ key: 'K:4', label: 'Konto B' }, { key: 'A:9', label: 'Verkaufte Aktie' }],
+  sold: [{ key: 'A:9', label: 'Verkaufte Aktie', date: '2026-04-15' }],
   groups: [
     { key: 'C:ETF', label: 'ETF', value: 1000, share: 100, selected: true,
-      items: [{ key: 'A:7', label: 'Welt-ETF', value: 1000, share: 100, selected: true }] },
+      items: [{ key: 'A:7', label: 'Welt-ETF', value: 1000, share: 100, selected: true, role: null }] },
+    { key: 'K', label: 'Konten', value: 0, share: 0, selected: true,
+      items: [
+        { key: 'K:1', label: 'Girokonto', value: 0, share: null, selected: true, role: 'EVERYDAY' },
+        { key: 'K:4', label: 'Konto B', value: -120.5, share: null, selected: true, role: 'EVERYDAY' },
+        { key: 'K:3', label: 'Depot A', value: 0, share: null, selected: true, role: 'DEPOT' },
+      ] },
     { key: 'I:PROPERTY', label: 'Immobilie', value: 200000, share: null, selected: false,
-      items: [{ key: 'R:3', label: 'Wohnung', value: 200000, share: null, selected: false }] },
+      items: [{ key: 'R:3', label: 'Wohnung', value: 200000, share: null, selected: false, role: null }] },
   ],
 }
 
@@ -209,12 +215,33 @@ describe('WealthChartCard', () => {
     expect(await screen.findByText(/^Nicht enthalten/)).toHaveTextContent('Nicht enthalten: Konto B −120,50 €')
   })
 
-  // R86: what counts in the history can always be unselected
-  it('lists accounts and assets without value today in their own group', async () => {
+  // R86: accounts by role, each part folded on its own, also without money
+  it('lists the accounts by role and unselects a whole part', async () => {
     const fetchMock = renderWith(<WealthOverviewPage />)
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Heute ohne Wert/ }))
-    expect(screen.getByRole('checkbox', { name: 'Konto B einbeziehen' })).toBeChecked()
+    fireEvent.click(await screen.findByRole('button', { name: /^Konten/ }))
+    expect(screen.getByRole('button', { name: /^Depotguthaben/ })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Konto B einbeziehen' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Alltag/ }))
+    expect(screen.getByRole('checkbox', { name: 'Konto B einbeziehen' }).closest('li')).toHaveTextContent('Konto B −121 €')
+    fireEvent.click(screen.getByRole('button', { name: /^Alltag/ }))
+    expect(screen.queryByRole('checkbox', { name: 'Konto B einbeziehen' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Alltag einbeziehen' }))
+
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/settings/allocation')).toBe(true))
+    const put = fetchMock.mock.calls.find(([url]) => url === '/api/settings/allocation')
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({ excluded: ['R:3', 'K:1', 'K:4'] })
+  })
+
+  // R86: sold assets only count in the history
+  it('lists sold assets only with the history', async () => {
+    const fetchMock = renderWith(<WealthOverviewPage />)
+
+    await screen.findByText('Auswahl · gilt für Verlauf und Aufteilung')
+    expect(screen.queryByRole('button', { name: /^Verkaufte Anlagen/ })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Verlauf' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Verkaufte Anlagen/ }))
+    expect(screen.getByText('verkauft Apr. 2026')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Verkaufte Aktie einbeziehen' }))
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/settings/allocation')).toBe(true))
@@ -224,7 +251,7 @@ describe('WealthChartCard', () => {
 
   it('shows neither ring nor line when nothing is selected', async () => {
     const before = allocation
-    allocation = { ...before, total: 0, excluded: ['A:7', 'R:3', 'K:4', 'A:9'], notIncluded: [],
+    allocation = { ...before, total: 0, excluded: ['A:7', 'R:3', 'K:1', 'K:3', 'K:4', 'A:9'], notIncluded: [],
       groups: before.groups.map((g) => ({ ...g, selected: false, items: g.items.map((i) => ({ ...i, selected: false })) })) }
     renderWith(<WealthOverviewPage />)
 

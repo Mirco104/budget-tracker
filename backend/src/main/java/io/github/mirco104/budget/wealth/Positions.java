@@ -99,6 +99,24 @@ final class Positions {
         return trades.containsKey(assetId) || income.containsKey(assetId);
     }
 
+    /** R86: the day the last units of the asset left its depots; null while there are units or without any before. */
+    LocalDate soldOn(long assetId, LocalDate day) {
+        List<DepotTrade> all = trades.getOrDefault(assetId, List.of());
+        List<Long> depots = all.stream().map(DepotTrade::depotId).distinct().toList();
+        LocalDate sold = null;
+        for (LocalDate date : all.stream().map(t -> t.trade().date()).filter(d -> !d.isAfter(day)).distinct()
+                .sorted(java.util.Comparator.reverseOrder()).toList()) {
+            boolean held = depots.stream()
+                    .anyMatch(id -> Holdings.of(trades(assetId, id), date).units().signum() > 0);
+            if (held) {
+                return sold;
+            }
+            sold = date;
+        }
+        // Bought and sold on its first day
+        return all.stream().anyMatch(t -> t.trade().units().signum() > 0) ? sold : null;
+    }
+
     /** The trades of an asset in one depot. */
     List<Holdings.Trade> trades(long assetId, long depotId) {
         return trades.getOrDefault(assetId, List.of()).stream().filter(t -> t.depotId() == depotId)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   useAllocation,
@@ -7,9 +7,11 @@ import {
   type AllocationBy,
   type AllocationData,
   type AllocationGroup,
+  type AllocationLine,
   type HistoryPeriod,
   type HistoryPoint,
 } from '../../api/wealth'
+import type { AccountRole } from '../../api/types'
 import { formatDate, formatEuro, formatEuroWhole, formatMonthShort, formatPercent, formatSignedPercent, formatSigned, formatWholeNumber } from '../../format'
 import { TOOLTIP, valueAxis } from '../../pages/evaluation/chart'
 import { useWealthLevel } from '../../useWealthLevel'
@@ -51,15 +53,23 @@ function groupColor(group: AllocationGroup, index: number): string {
   return CLASS_COLORS[group.key] ?? seriesColor(index)
 }
 
-/** R86: accounts with 0 € or less and sold assets; they count in the history. */
-const WITHOUT_VALUE = 'Heute ohne Wert'
+/** R86: the parts of the accounts in a group, in this order; for a depot account only its cash. */
+const ROLES: { role: AccountRole; label: string }[] = [
+  { role: 'EVERYDAY', label: 'Alltag' },
+  { role: 'SAVINGS', label: 'Sparen' },
+  { role: 'DEPOT', label: 'Depotguthaben' },
+]
 
-/** Every key of the selection list. */
-function selectionKeys(data: AllocationData): string[] {
-  return [...new Set([...data.groups.flatMap((g) => g.items.map((i) => i.key)), ...data.withoutValue.map((w) => w.key)])]
+/** Every key of the selection list; the sold assets are only listed with the history (R86). */
+function selectionKeys(data: AllocationData, view: View): string[] {
+  return [
+    ...new Set([...data.groups.flatMap((g) => g.items.map((i) => i.key)), ...(view === 'history' ? data.sold.map((x) => x.key) : [])]),
+  ]
 }
 
-const fullValue = (g: AllocationGroup) => g.items.reduce((sum, i) => sum + i.value, 0)
+/** An account below zero adds nothing (decision 133). */
+const sumOf = (items: AllocationLine[]) => items.reduce((sum, i) => sum + Math.max(0, i.value), 0)
+const fullValue = (g: AllocationGroup) => sumOf(g.items)
 
 /** Section 28 (R62 to R64): the card Aufteilung | Verlauf of the overview with the selection that holds for both. */
 export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
@@ -81,7 +91,7 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
     by === 'ASSET' ? 'Positionen' : 'Gruppen',
     LIMIT,
   )
-  const keys = data ? selectionKeys(data) : []
+  const keys = data ? selectionKeys(data, view) : []
   const excluded = keys.filter((k) => data?.excluded.includes(k)).length
   const nothing = data !== undefined && excluded === keys.length
   const h = history.data
@@ -166,7 +176,7 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
       {data && (
         <div className="w-combo-r">
           <h2>Auswahl · gilt für Verlauf und Aufteilung</h2>
-          <Selection data={data} groups={groups} by={by} onBy={onlyPlace ? null : setBy} onEdit={onEdit} />
+          <Selection data={data} view={view} groups={groups} by={by} onBy={onlyPlace ? null : setBy} onEdit={onEdit} />
         </div>
       )}
       {explain && (
@@ -234,12 +244,14 @@ function HistoryChart({ points }: { points: HistoryPoint[] }) {
 /** R64: every item and every group can be unselected; templates Alles and Ohne Sachwerte; the selection is saved. */
 function Selection({
   data,
+  view,
   groups,
   by,
   onBy,
   onEdit,
 }: {
   data: AllocationData
+  view: View
   groups: AllocationGroup[]
   by: AllocationBy
   /** Null when there is only one way to group. */
@@ -251,7 +263,7 @@ function Selection({
   const [all, setAll] = useState(false)
   const excluded = new Set(data.excluded)
   // Only what is listed counts here; a saved key can belong to something that is not shown now
-  const listed = selectionKeys(data)
+  const listed = selectionKeys(data, view)
   const off = listed.filter((k) => excluded.has(k))
   const realKeys = data.groups.flatMap((g) => g.items.map((i) => i.key)).filter((k) => k.startsWith('R:'))
   const withoutReal = realKeys.length > 0 && off.length === realKeys.length && realKeys.every((k) => excluded.has(k))
@@ -270,6 +282,55 @@ function Selection({
   }
 
   const share = (value: number) => (total > 0 ? (value / total) * 100 : 0)
+  const fold = (key: string) => setOpen(open.includes(key) ? open.filter((k) => k !== key) : [...open, key])
+
+  function line(i: AllocationLine, deep = false) {
+    const editable = !i.key.startsWith('K:')
+    return (
+      <li
+        key={i.key}
+        className={`sub${deep ? ' deep' : ''}${i.selected ? '' : ' off'}`}
+        data-edit={editable ? i.key : undefined}
+        title={editable ? 'Bearbeiten' : undefined}
+        onClick={(e) => {
+          if (editable && !(e.target as HTMLElement).closest('input,button')) {
+            onEdit(i.key)
+          }
+        }}
+      >
+        <Check label={i.label} keys={[i.key]} selected={i.selected ? 1 : 0} onToggle={toggle} />
+        <span className="nm">{i.label}</span>
+        <Amount share={i.value <= 0 ? null : i.selected ? share(i.value) : '–'} value={i.value} />
+      </li>
+    )
+  }
+
+  /** R86: accounts of more than one role are listed by role, each part folded on its own. */
+  function lines(g: AllocationGroup) {
+    const parts = ROLES.map((r) => ({ ...r, items: g.items.filter((i) => i.role === r.role) })).filter((p) => p.items.length > 0)
+    if (parts.length < 2) {
+      return g.items.map((i) => line(i))
+    }
+    return [
+      ...g.items.filter((i) => i.role === null).map((i) => line(i)),
+      ...parts.flatMap((p) => {
+        const key = `${g.key}/${p.role}`
+        const on = p.items.filter((i) => i.selected)
+        const value = sumOf(on.length > 0 ? on : p.items)
+        return [
+          <li key={key} className={`sub part${on.length > 0 ? '' : ' off'}`}>
+            <Check label={p.label} keys={p.items.map((i) => i.key)} selected={on.length} onToggle={toggle} />
+            <FoldButton open={open.includes(key)} onClick={() => fold(key)}>
+              {p.label}
+              <span className="w-badge">{p.items.length}</span>
+            </FoldButton>
+            <Amount share={value <= 0 ? null : on.length > 0 ? share(value) : '–'} value={value} />
+          </li>,
+          ...(open.includes(key) ? p.items.map((i) => line(i, true)) : []),
+        ]
+      }),
+    ]
+  }
 
   return (
     <>
@@ -294,7 +355,6 @@ function Selection({
         {shown.map((g) => {
           const color = groupColor(g, groups.indexOf(g))
           const keys = g.items.map((i) => i.key)
-          const every = g.items.every((i) => i.selected)
           const subs = !single && g.items.length > 1
           const unfolded = open.includes(g.key)
           const name = (
@@ -304,6 +364,7 @@ function Selection({
               {subs && <span className="w-badge">{g.items.length}</span>}
             </>
           )
+          const amount = g.items.length === 1 ? g.items[0].value : g.selected ? g.value : fullValue(g)
           const editKey = g.items.length === 1 ? g.items[0].key : null
           const row = (
             <li
@@ -317,38 +378,18 @@ function Selection({
                 }
               }}
             >
-              <input
-                type="checkbox"
-                aria-label={`${g.label} einbeziehen`}
-                checked={g.selected}
-                ref={(el) => {
-                  if (el) {
-                    el.indeterminate = g.selected && !every
-                  }
-                }}
-                onChange={(e) => toggle(keys, e.target.checked)}
-              />
+              <Check label={g.label} keys={keys} selected={g.items.filter((i) => i.selected).length} onToggle={toggle} />
               {subs ? (
-                <button
-                  type="button"
-                  className="nm fold"
-                  aria-expanded={unfolded}
-                  onClick={() => setOpen(unfolded ? open.filter((k) => k !== g.key) : [...open, g.key])}
-                >
-                  <span className="chev">
-                    <WealthIcon name="chevron" size={14} />
-                  </span>
+                <FoldButton open={unfolded} onClick={() => fold(g.key)}>
                   {name}
-                </button>
+                </FoldButton>
               ) : (
                 <span className="nm">
                   {!single && <span className="chev" />}
                   {name}
                 </span>
               )}
-              <span className="num">
-                {g.selected ? formatPercent(share(g.value)) : '–'} <span className="hint">{formatEuroWhole(g.selected ? g.value : fullValue(g))}</span>
-              </span>
+              <Amount share={amount <= 0 ? null : g.selected ? share(g.value) : '–'} value={amount} />
               <span className="pb">
                 <b style={{ width: `${g.selected ? share(g.value) : 0}%`, background: color }} />
               </span>
@@ -357,28 +398,9 @@ function Selection({
           if (!subs || !unfolded) {
             return row
           }
-          return [
-            row,
-            ...g.items.map((i) => (
-              <li
-                key={i.key}
-                className={i.selected ? 'sub' : 'sub off'}
-                data-edit={i.key.startsWith('K:') ? undefined : i.key}
-                title={i.key.startsWith('K:') ? undefined : 'Bearbeiten'}
-                onClick={(e) => {
-                  if (!i.key.startsWith('K:') && !(e.target as HTMLElement).closest('input,button')) {
-                    onEdit(i.key)
-                  }
-                }}
-              >
-                <input type="checkbox" aria-label={`${i.label} einbeziehen`} checked={i.selected} onChange={(e) => toggle([i.key], e.target.checked)} />
-                <span className="nm">{i.label}</span>
-                <span className="num">{i.selected ? formatPercent(share(i.value)) : '–'}</span>
-              </li>
-            )),
-          ]
+          return [row, ...lines(g)]
         })}
-        {data.withoutValue.length > 0 && <WithoutValue items={data.withoutValue} excluded={excluded} onToggle={toggle} />}
+        {view === 'history' && data.sold.length > 0 && <SoldAssets items={data.sold} excluded={excluded} onToggle={toggle} />}
       </ul>
       {groups.length > LIMIT && (
         <button type="button" className="mini" style={{ marginTop: 8 }} onClick={() => setAll(!all)}>
@@ -389,52 +411,66 @@ function Selection({
   )
 }
 
-/** R86: the group at the end of the list, folded; its lines have no value and no share. */
-function WithoutValue({
-  items,
-  excluded,
-  onToggle,
-}: {
-  items: AllocationData['withoutValue']
-  excluded: Set<string>
-  onToggle: (keys: string[], on: boolean) => void
-}) {
+type Toggle = (keys: string[], on: boolean) => void
+
+/** The checkbox of one or several keys; half set when only some of them are selected. */
+function Check({ label, keys, selected, onToggle }: { label: string; keys: string[]; selected: number; onToggle: Toggle }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={`${label} einbeziehen`}
+      checked={selected > 0}
+      ref={(el) => {
+        if (el) {
+          el.indeterminate = selected > 0 && selected < keys.length
+        }
+      }}
+      onChange={(e) => onToggle(keys, e.target.checked)}
+    />
+  )
+}
+
+function FoldButton({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" className="nm fold" aria-expanded={open} onClick={onClick}>
+      <span className="chev">
+        <WealthIcon name="chevron" size={14} />
+      </span>
+      {children}
+    </button>
+  )
+}
+
+/** Share and amount of a line; nothing is no share, and an account below zero stands out. */
+function Amount({ share, value }: { share: number | '–' | null; value: number }) {
+  return (
+    <span className="num">
+      {typeof share === 'number' ? formatPercent(share) : share}{' '}
+      <span className={value < 0 ? 'neg' : 'hint'}>{formatEuroWhole(value)}</span>
+    </span>
+  )
+}
+
+/** R86: the sold assets at the end of the list of the history, folded; they have no value and no share today. */
+function SoldAssets({ items, excluded, onToggle }: { items: AllocationData['sold']; excluded: Set<string>; onToggle: Toggle }) {
   const [open, setOpen] = useState(false)
   const selected = items.filter((i) => !excluded.has(i.key)).length
   return (
     <>
       <li className={selected > 0 ? undefined : 'off'}>
-        <input
-          type="checkbox"
-          aria-label={`${WITHOUT_VALUE} einbeziehen`}
-          checked={selected > 0}
-          ref={(el) => {
-            if (el) {
-              el.indeterminate = selected > 0 && selected < items.length
-            }
-          }}
-          onChange={(e) =>
-            onToggle(
-              items.map((i) => i.key),
-              e.target.checked,
-            )
-          }
-        />
-        <button type="button" className="nm fold" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="chev">
-            <WealthIcon name="chevron" size={14} />
-          </span>
-          {WITHOUT_VALUE}
+        <Check label="Verkaufte Anlagen" keys={items.map((i) => i.key)} selected={selected} onToggle={onToggle} />
+        <FoldButton open={open} onClick={() => setOpen(!open)}>
+          Verkaufte Anlagen
           <span className="w-badge">{items.length}</span>
-        </button>
-        <span className="num">–</span>
+        </FoldButton>
+        <span />
       </li>
       {open &&
         items.map((i) => (
           <li key={i.key} className={excluded.has(i.key) ? 'sub off' : 'sub'}>
-            <input type="checkbox" aria-label={`${i.label} einbeziehen`} checked={!excluded.has(i.key)} onChange={(e) => onToggle([i.key], e.target.checked)} />
+            <Check label={i.label} keys={[i.key]} selected={excluded.has(i.key) ? 0 : 1} onToggle={onToggle} />
             <span className="nm">{i.label}</span>
-            <span className="num">–</span>
+            <span className="hint">{i.date && `verkauft ${formatMonthShort(i.date.slice(0, 7))}`}</span>
           </li>
         ))}
     </>
