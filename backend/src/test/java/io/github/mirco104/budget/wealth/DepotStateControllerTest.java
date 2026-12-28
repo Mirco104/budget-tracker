@@ -136,6 +136,20 @@ class DepotStateControllerTest {
         mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.depotList[0].cost").value(1000.00));
     }
 
+    /** Many units of a very cheap asset, bought by a savings plan with 12 decimals. */
+    @Test
+    void savingAPrefilledHoldingUnchangedKeepsTheCostOfATinyPrice() throws Exception {
+        ok(mockMvc, post("/api/security-trades"), ("{\"assetId\": %d, \"kind\": \"BUY\", \"date\": \"%s\", \"units\": 37037037.037037, "
+                + "\"price\": 0.0000027, \"depotAccountId\": %d}").formatted(etf, today.minusDays(1), depot));
+        String state = read("/api/depots/state");
+        String units = new java.math.BigDecimal(JsonPath.read(state, "$.depots[0].holdings[0].units").toString()).toPlainString();
+        String average = new java.math.BigDecimal(JsonPath.read(state, "$.depots[0].holdings[0].averagePrice").toString()).toPlainString();
+
+        save("holdings", holdings(today, "null", line(etf, units, average, "null")));
+
+        mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.depotList[0].cost").value(100.00));
+    }
+
     @Test
     void aSecondSaveOnTheSameDayReplacesTheFirst() throws Exception {
         long bond = asset(mockMvc, "Anleihe-ETF");

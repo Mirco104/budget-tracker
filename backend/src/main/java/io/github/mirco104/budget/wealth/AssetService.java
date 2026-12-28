@@ -90,7 +90,7 @@ public class AssetService {
             @Digits(integer = 11, fraction = 8, message = "Die Stückzahl hat höchstens 8 Nachkommastellen.")
             BigDecimal openingUnits,
             @PositiveOrZero(message = "Der Kurs darf nicht negativ sein.")
-            @Digits(integer = 13, fraction = 6, message = "Der Kurs hat höchstens 6 Nachkommastellen.")
+            @Digits(integer = 13, fraction = SecurityTrade.PRICE_SCALE, message = "Der Kurs hat höchstens 12 Nachkommastellen.")
             BigDecimal openingPrice,
             LocalDate openingDate,
             @Positive(message = "Der Kurs muss größer als 0 sein.")

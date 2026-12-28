@@ -24,7 +24,7 @@ public record Holdings(BigDecimal units, BigDecimal cost, BigDecimal averagePric
 
     private static final int UNIT_SCALE = 8;
     private static final int WORK_SCALE = 10;
-    private static final int PRICE_SCALE = 6;
+    private static final int PRICE_SCALE = SecurityTrade.PRICE_SCALE;
 
     /** Units, cost and realized result while the trades are applied one after the other. */
     private static final class Running {

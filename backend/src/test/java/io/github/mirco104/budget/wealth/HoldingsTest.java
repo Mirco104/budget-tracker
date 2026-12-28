@@ -170,8 +170,8 @@ class HoldingsTest {
                 new Holdings.Trade(LocalDate.parse("2026-03-01"), Holdings.TradeKind.BUY, new BigDecimal("1"), new BigDecimal("99"), null));
 
         assertThat(Holdings.lastAverage(trades, LocalDate.parse("2025-12-31"))).isNull();
-        assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-01-01"))).isEqualByComparingTo("10.333333");
-        assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-02-01"))).isEqualByComparingTo("10.333333");
+        assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-01-01"))).isEqualByComparingTo("10.333333333333");
+        assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-02-01"))).isEqualByComparingTo("10.333333333333");
         assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-03-01"))).isEqualByComparingTo("99");
     }
 

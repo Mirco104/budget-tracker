@@ -556,7 +556,7 @@ export interface DepotStateHolding {
   assetClass: AssetClass
   priceMode: PriceMode
   units: number
-  /** Exact to 6 decimals, so saving it unchanged keeps the cost. */
+  /** Exact to 12 decimals, so saving it unchanged keeps the cost. */
   averagePrice: number
   price: number | null
 }
