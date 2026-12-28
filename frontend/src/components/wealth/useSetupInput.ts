@@ -1,7 +1,6 @@
 import { errorText } from '../../api/client'
 import { useSaveTax, useSaveTotals, type DepotState, type TaxData } from '../../api/wealth'
-import { formatAmount, todayIso } from '../../format'
-import { parseDecimal } from './labels'
+import { formatAmount, parseDecimal, todayIso } from '../../format'
 import { taxInput } from './taxInput'
 import { useStateInput } from './useStateInput'
 
@@ -33,7 +32,10 @@ export function useSetupTotals(depots: DepotState[]) {
       try {
         await totals.mutateAsync({ date: todayIso(), depots: changed })
       } catch (e) {
-        input.setError(errorText(e, 'Der Gesamtwert konnte nicht gespeichert werden.'))
+        input.refuse(e, 'Der Gesamtwert konnte nicht gespeichert werden.', (i) => ({
+          key: String(changed[i].accountId),
+          names: depots.filter((d) => d.accountId === changed[i].accountId).map((d) => d.name),
+        }))
         return false
       }
     }
@@ -83,7 +85,10 @@ export function useSetupTax(year: number, data: TaxData | undefined) {
     allowance,
     allowanceField: input.field(ALLOWANCE, String(data?.allowance ?? 0)),
     field: (bank: { bankId: number; order: number | null }) => input.field(String(bank.bankId), shown(bank.order)),
-    ordered: Math.round(banks.reduce((sum, bank) => sum + (parseDecimal(text(bank)) ?? 0), 0) * 100) / 100,
+    /** Null while an order is no number. */
+    ordered: banks.some((bank) => text(bank).trim() !== '' && parseDecimal(text(bank)) === null)
+      ? null
+      : Math.round(banks.reduce((sum, bank) => sum + (parseDecimal(text(bank)) ?? 0), 0) * 100) / 100,
     save,
   }
 }

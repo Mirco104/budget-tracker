@@ -150,6 +150,147 @@ class DepotStateControllerTest {
         mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.depotList[0].cost").value(100.00));
     }
 
+    // --- R74, R75: the state of the chosen day ---
+
+    private void trade(long asset, String kind, LocalDate date, String units, String price, boolean paid) throws Exception {
+        ok(mockMvc, post("/api/security-trades"), ("{\"assetId\": %d, \"kind\": \"%s\", \"date\": \"%s\", \"units\": %s, "
+                + "\"price\": %s, \"depotAccountId\": %d, \"accountId\": %s}")
+                .formatted(asset, kind, date, units, price, depot, paid ? depot : "null"));
+    }
+
+    private void transfer(LocalDate date, String amount) throws Exception {
+        long giro = ((Number) JsonPath.read(ok(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Konto %s\"}".formatted(date)),
+                "$.id")).longValue();
+        ok(mockMvc, post("/api/transactions"), """
+                {"amount": -%s, "description": "Sparen", "date": "%s", "accountId": %d, "targetAccountId": %d,
+                 "transfer": true, "saving": true, "withdrawal": false}""".formatted(amount, date, giro, depot));
+    }
+
+    private static String plain(Object number) {
+        return number == null ? "null" : new java.math.BigDecimal(number.toString()).toPlainString();
+    }
+
+    /** Sends the holdings of the day back as the dialog does when nobody changes a field. */
+    private void saveHoldingsUnchanged(LocalDate day) throws Exception {
+        String state = read("/api/depots/state?date=" + day);
+        List<java.util.Map<String, Object>> held = JsonPath.read(state, "$.depots[0].holdings");
+        save("holdings", holdings(day, plain(JsonPath.read(state, "$.depots[0].cash")), held.stream()
+                .map(h -> line(((Number) h.get("assetId")).longValue(), plain(h.get("units")), plain(h.get("averagePrice")),
+                        plain(h.get("price")))).toArray(String[]::new)));
+    }
+
+    /** What the user sees today. */
+    private List<String> numbersOfToday() throws Exception {
+        return List.of(read("/api/wealth").replaceAll("\"priceDate\":\"[^\"]*\"", ""),
+                JsonPath.read(read("/api/assets/" + etf), "$.position.units").toString(),
+                JsonPath.read(read("/api/assets/" + etf), "$.position.cost").toString(),
+                JsonPath.read(read("/api/assets/" + etf), "$.position.realized").toString(),
+                JsonPath.read(read("/api/depots/state"), "$.depots[0]['total', 'cash']").toString());
+    }
+
+    @Test
+    void savingTheHoldingsOfAnEarlierDayUnchangedChangesNoNumberOfToday() throws Exception {
+        save("holdings", holdings(today.minusDays(40), "5000", line(etf, "3", "33.333333", "90")));
+        trade(etf, "BUY", today.minusDays(20), "7", "101.37", true);
+        transfer(today.minusDays(15), "200");
+        trade(etf, "SELL", today.minusDays(10), "4", "110.11", true);
+        ok(mockMvc, post("/api/assets/{id}/prices", etf), "{\"date\": \"%s\", \"price\": 120}".formatted(today.minusDays(5)));
+
+        mockMvc.perform(get("/api/depots/state").param("date", today.minusDays(30).toString()))
+                .andExpect(jsonPath("$.depots[0].cash").value(5000.00))
+                .andExpect(jsonPath("$.depots[0].stateDate").value(today.minusDays(40).toString()))
+                .andExpect(jsonPath("$.depots[0].holdings[0].units").value(3))
+                .andExpect(jsonPath("$.depots[0].holdings[0].averagePrice").value(33.333333))
+                .andExpect(jsonPath("$.depots[0].holdings[0].price").value(90));
+        // Before the first entry there is nothing
+        mockMvc.perform(get("/api/depots/state").param("date", today.minusDays(50).toString()))
+                .andExpect(jsonPath("$.depots[0].cash").value(0.00))
+                .andExpect(jsonPath("$.depots[0].total").isEmpty())
+                .andExpect(jsonPath("$.depots[0].holdings").isEmpty());
+
+        List<String> before = numbersOfToday();
+        for (int days : List.of(50, 40, 30, 20, 17, 15, 12, 10, 7, 5, 1, 0)) {
+            saveHoldingsUnchanged(today.minusDays(days));
+            assertThat(numbersOfToday()).as("saved %d days ago", days).isEqualTo(before);
+        }
+    }
+
+    @Test
+    void savingTheTotalOfAnEarlierDayUnchangedChangesNoNumberOfToday() throws Exception {
+        level("TOTAL");
+        save("totals", totals(today.minusDays(40), "1000"));
+        transfer(today.minusDays(30), "200");
+        save("totals", totals(today.minusDays(20), "1300"));
+        transfer(today.minusDays(10), "150");
+
+        String url = "/api/depots/state?date=";
+        assertThat(JsonPath.<Object>read(read(url + today.minusDays(50)), "$.depots[0].total")).isNull();
+        assertThat(JsonPath.<Double>read(read(url + today.minusDays(25)), "$.depots[0].total")).isEqualTo(1200);
+        assertThat(JsonPath.<Double>read(read(url + today), "$.depots[0].total")).isEqualTo(1450);
+
+        List<String> before = numbersOfToday();
+        for (int days : List.of(40, 35, 30, 25, 20, 15, 10, 5, 0)) {
+            LocalDate day = today.minusDays(days);
+            save("totals", totals(day, plain(JsonPath.read(read(url + day), "$.depots[0].total"))));
+            assertThat(numbersOfToday()).as("saved %d days ago", days).isEqualTo(before);
+        }
+    }
+
+    /** R76: with Gesamtwert the younger entry counts, so the holdings fill in the total. */
+    @Test
+    void theTotalOfADepotWithHoldingsIsTheirValueAndStaysOpenToLaterPrices() throws Exception {
+        save("holdings", holdings(today.minusDays(40), "100", line(etf, "10", "50", "60")));
+        trade(etf, "BUY", today.minusDays(20), "2", "70", true);
+        ok(mockMvc, post("/api/assets/{id}/prices", etf), "{\"date\": \"%s\", \"price\": 80}".formatted(today.minusDays(5)));
+        level("TOTAL");
+        String url = "/api/depots/state?date=";
+        assertThat(JsonPath.<Double>read(read(url + today.minusDays(30)), "$.depots[0].total")).isEqualTo(700);
+
+        List<String> before = numbersOfToday();
+        for (int days : List.of(30, 15, 5, 1)) {
+            LocalDate day = today.minusDays(days);
+            save("totals", totals(day, plain(JsonPath.read(read(url + day), "$.depots[0].total"))));
+            assertThat(numbersOfToday()).as("saved %d days ago", days).isEqualTo(before);
+        }
+        // A total that was changed counts
+        save("totals", totals(today.minusDays(1), "1500"));
+        mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.depotList[0].value").value(1500.00));
+    }
+
+    @Test
+    void whatIsDueDoesNotDependOnTheDay() throws Exception {
+        save("holdings", holdings(today, "10", line(etf, "1", "1", "1")));
+        mockMvc.perform(get("/api/depots/state").param("date", today.minusMonths(3).toString()))
+                .andExpect(jsonPath("$.due").value(false))
+                .andExpect(jsonPath("$.lastDate").value(today.toString()))
+                .andExpect(jsonPath("$.depots[0].stateDate").isEmpty());
+        mockMvc.perform(get("/api/depots/state").param("date", today.plusDays(1).toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("date"));
+    }
+
+    @Test
+    void anAssetInTwoDepotsHasOnePrice() throws Exception {
+        long other = account(mockMvc, "Depot B");
+        String body = "{\"date\": \"%s\", \"depots\": [{\"accountId\": %d, \"holdings\": [%s]}, {\"accountId\": %d, \"holdings\": [%s]}]}";
+
+        send("holdings", body.formatted(today, depot, line(etf, "1", "90", "110"), other, line(etf, "2", "90", "98")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("depots[1].holdings[0].price"))
+                .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.containsString("Welt-ETF")));
+        save("holdings", body.formatted(today, depot, line(etf, "1", "90", "110"), other, line(etf, "2", "90", "110.00")));
+
+        mockMvc.perform(get("/api/assets/{id}", etf)).andExpect(jsonPath("$.position.value").value(330.00));
+    }
+
+    @Test
+    void anErrorNamesTheAssetTheDepotAndTheField() throws Exception {
+        long bond = asset(mockMvc, "Anleihe-ETF");
+        send("holdings", holdings(today, "1", line(bond, "1", "1", "null"), line(etf, "2", "null", "null")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("depots[0].holdings[1].averagePrice"))
+                .andExpect(jsonPath("$.errors[0].message").value(org.hamcrest.Matchers.stringContainsInOrder("Welt-ETF", "Depot A")));
+    }
+
     @Test
     void aSecondSaveOnTheSameDayReplacesTheFirst() throws Exception {
         long bond = asset(mockMvc, "Anleihe-ETF");
@@ -380,7 +521,7 @@ class DepotStateControllerTest {
     @Test
     void amountsBeyondWhatCanBeStoredAreRefused() throws Exception {
         send("holdings", holdings(today, "null", line(etf, "10000000000", "10000000", "null"))).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("depots"));
+                .andExpect(jsonPath("$.errors[0].field").value("depots[0].holdings[0].units"));
         String trade = "{\"assetId\": %d, \"kind\": \"%s\", \"date\": \"%s\", \"units\": %s, \"price\": %s, \"depotAccountId\": %d, \"accountId\": %s}";
         for (String kind : List.of("BUY", "HOLDING")) {
             mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON)

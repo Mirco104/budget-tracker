@@ -1,6 +1,8 @@
 package io.github.mirco104.budget.wealth;
 
+import io.github.mirco104.budget.bankaccount.AccountBalance;
 import io.github.mirco104.budget.bankaccount.AccountOverviewService;
+import io.github.mirco104.budget.bankaccount.AccountOverviewService.AccountHistory;
 import io.github.mirco104.budget.bankaccount.AccountOverviewService.AccountLine;
 import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
@@ -22,7 +24,9 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +47,7 @@ public class DepotStateService {
     private final AssetPriceRepository priceRepository;
     private final SecurityTradeRepository tradeRepository;
     private final DepotValueRepository valueRepository;
+    private final DepotTotals depotTotals;
     private final TransactionRepository transactionRepository;
     private final QuoteRepository quoteRepository;
     private final CurrentUser currentUser;
@@ -52,7 +57,8 @@ public class DepotStateService {
             AssetRepository assetRepository, AssetPriceRepository priceRepository,
             SecurityTradeRepository tradeRepository, DepotValueRepository valueRepository,
             TransactionRepository transactionRepository, QuoteRepository quoteRepository, CurrentUser currentUser,
-            Clock clock) {
+            Clock clock, DepotTotals depotTotals) {
+        this.depotTotals = depotTotals;
         this.accountRepository = accountRepository;
         this.accountOverviewService = accountOverviewService;
         this.assetRepository = assetRepository;
@@ -71,14 +77,19 @@ public class DepotStateService {
     }
 
     /**
-     * total is the last total value with its day, cash the balance of the account today (P11), stateDate the day of the
-     * last holding; a depot without assets has the day of its last balance from the bank instead.
+     * The depot at the end of a day: total is its value with Gesamtwert (R76), null before its first entry, totalDate the
+     * day of the last total value, cash the balance of the account (P11), stateDate the day of the last holding; a depot
+     * without assets has the day of its last balance from the bank instead.
      */
     public record DepotLine(long accountId, String name, BigDecimal total, LocalDate totalDate, BigDecimal cash,
             LocalDate stateDate, List<HoldingLine> holdings) {
     }
 
-    /** due and lastDate as in R78 for the precision of the user. */
+    /** fromHoldings: the total is the value of the holdings, since a trade is younger than the last total value (R76). */
+    private record DepotDay(DepotLine line, boolean fromHoldings) {
+    }
+
+    /** due and lastDate as in R78 for the precision of the user, always as of today. */
     public record StateResponse(List<DepotLine> depots, boolean due, LocalDate lastDate) {
     }
 
@@ -133,38 +144,62 @@ public class DepotStateService {
     public record ReconcileRequest(@NotNull(message = "Die Depots fehlen.") List<@NotNull @Valid DepotUnits> depots) {
     }
 
+    /** R74, R75: the state at the end of the day, null is today; no booking, trade or price after it counts. */
     @Transactional(readOnly = true)
-    public StateResponse state() {
-        User owner = currentUser.get();
+    public StateResponse state(LocalDate date) {
         LocalDate today = LocalDate.now(clock);
+        LocalDate day = date == null ? today : date;
+        checkDate(day);
+        List<DepotLine> depots = depots(day).stream().map(DepotDay::line).toList();
+        WealthLevel level = currentUser.get().getWealthLevel();
+        DepotStates states = DepotStates.of(level, (day.equals(today) ? depots
+                        : depots(today).stream().map(DepotDay::line).toList()).stream()
+                .map(d -> level == WealthLevel.TOTAL ? d.totalDate() : d.stateDate()).toList(), today);
+        return new StateResponse(depots, states.due(), states.lastDate());
+    }
+
+    private List<DepotDay> depots(LocalDate day) {
+        User owner = currentUser.get();
         Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository,
                 assetRepository, quoteRepository);
         List<Asset> assets = assetRepository.findByOwnerOrderByNameAsc(owner);
         Map<Long, LocalDate> holdingDates = tradeRepository.findAllOf(owner).stream()
-                .filter(t -> t.getKind() == TradeKind.HOLDING)
+                .filter(t -> t.getKind() == TradeKind.HOLDING && !t.getDate().isAfter(day))
                 .collect(Collectors.toMap(t -> t.getDepot().getId(), SecurityTrade::getDate, DepotStateService::later));
-        Map<Long, NetWorth.Value> totals = valueRepository.findAllOf(owner).stream()
-                .collect(Collectors.toMap(v -> v.getAccount().getId(), DepotValue::toValue, (a, b) -> b));
-        List<DepotLine> depots = new ArrayList<>();
+        Map<Long, DepotTotals.Depot> totals = depotTotals.load(owner);
+        Map<Long, AccountHistory> histories = accountOverviewService.histories().stream()
+                .collect(Collectors.toMap(AccountHistory::id, h -> h));
+        List<DepotDay> depots = new ArrayList<>();
         for (AccountLine line : accountOverviewService.groups().stream().flatMap(g -> g.accounts().stream()).toList()) {
             if (line.role() != AccountRole.DEPOT || line.archived()) {
                 continue;
             }
-            List<HoldingLine> holdings = assets.stream().map(a -> positions.of(a, line.id(), today))
-                    .filter(p -> p.units().signum() > 0)
+            List<Position> held = assets.stream().map(a -> positions.of(a, line.id(), day))
+                    .filter(p -> p.units().signum() > 0).toList();
+            // The average from the cost that is not rounded, so a later sale leaves the same cost
+            List<HoldingLine> holdings = held.stream()
                     .map(p -> new HoldingLine(p.id(), p.name(), p.assetClass(), p.priceMode(), p.units(),
-                            Holdings.exactAverage(p.cost(), p.units()), p.price()))
+                            Holdings.lastAverage(positions.trades(p.id(), line.id()), day), p.price()))
                     .toList();
+            AccountHistory history = histories.get(line.id());
+            BigDecimal cash = AccountBalance.balanceOn(history.statements(), history.entries(), day);
+            LocalDate statement = last(history.statements().stream().map(AccountBalance.Statement::date).toList(), day);
             LocalDate state = holdingDates.get(line.id());
-            NetWorth.Value total = totals.get(line.id());
-            depots.add(new DepotLine(line.id(), line.name(), total == null ? null : total.amount(),
-                    total == null ? null : total.date(), line.balance(),
-                    holdings.isEmpty() ? later(state, line.statementDate()) : state, holdings));
+            DepotTotals.Depot total = totals.get(line.id());
+            LocalDate totalDate = total == null ? null : last(total.totals().stream().map(NetWorth.Value::date).toList(), day);
+            DepotSeries series = total == null ? null : total.series(WealthLevel.TOTAL, positions, assets, true);
+            boolean byTotal = series != null && series.totalCounts(day);
+            boolean fromHoldings = !byTotal && last(positions.tradeDates(line.id()), day) != null;
+            BigDecimal value = byTotal ? series.valueOn(day)
+                    : fromHoldings ? held.stream().map(Position::value).reduce(cash, BigDecimal::add) : null;
+            depots.add(new DepotDay(new DepotLine(line.id(), line.name(), value, totalDate, cash,
+                    holdings.isEmpty() ? later(state, statement) : state, holdings), fromHoldings));
         }
-        WealthLevel level = owner.getWealthLevel();
-        DepotStates states = DepotStates.of(level, depots.stream()
-                .map(d -> level == WealthLevel.TOTAL ? d.totalDate() : d.stateDate()).toList(), today);
-        return new StateResponse(depots, states.due(), states.lastDate());
+        return depots;
+    }
+
+    private static LocalDate last(List<LocalDate> dates, LocalDate day) {
+        return dates.stream().filter(d -> !d.isAfter(day)).max(LocalDate::compareTo).orElse(null);
     }
 
     /**
@@ -179,18 +214,29 @@ public class DepotStateService {
             throw new InvalidFieldException("level", "Bitte „Bestand“ oder „Käufe“ wählen.");
         }
         Set<Long> seen = new HashSet<>();
-        for (DepotHoldings input : request.depots()) {
+        Map<Long, BigDecimal> prices = new HashMap<>();
+        for (int i = 0; i < request.depots().size(); i++) {
+            DepotHoldings input = request.depots().get(i);
             BankAccount depot = depot(input.accountId(), seen);
             Set<Long> assets = new HashSet<>();
-            Set<Asset> changed = new HashSet<>();
-            for (HoldingInput holding : input.holdings()) {
+            Map<String, Asset> changed = new LinkedHashMap<>();
+            for (int j = 0; j < input.holdings().size(); j++) {
+                HoldingInput holding = input.holdings().get(j);
+                String field = field(i, j);
                 Asset asset = asset(holding.assetId(), assets);
                 if (holding.averagePrice() == null && holding.units().signum() > 0) {
-                    throw new InvalidFieldException("depots", "Bitte den Ø Kaufkurs von " + asset.getName() + " eintragen.");
+                    throw new InvalidFieldException(field + "averagePrice",
+                            "Bitte den Ø Kaufkurs von " + in(asset, depot) + " eintragen.");
+                }
+                // One price per asset, whatever depot it stands at
+                BigDecimal named = holding.price() == null ? null : prices.putIfAbsent(asset.getId(), holding.price());
+                if (named != null && named.compareTo(holding.price()) != 0) {
+                    throw new InvalidFieldException(field + "price",
+                            in(asset, depot) + " hat einen anderen Kurs als im Depot davor.");
                 }
                 saveHolding(asset, depot, request.date(), holding.units(),
-                        holding.averagePrice() == null ? BigDecimal.ZERO : holding.averagePrice());
-                changed.add(asset);
+                        holding.averagePrice() == null ? BigDecimal.ZERO : holding.averagePrice(), field + "units");
+                changed.put(field + "units", asset);
                 // R74: an automatic price is only shown
                 if (holding.price() != null && asset.getPriceMode() == PriceMode.MANUAL) {
                     priceRepository.findByAssetAndDate(asset, request.date()).ifPresentOrElse(
@@ -198,7 +244,7 @@ public class DepotStateService {
                             () -> priceRepository.save(new AssetPrice(owner, asset, request.date(), holding.price())));
                 }
             }
-            changed.forEach(asset -> checkSales(asset, depot));
+            changed.forEach((field, asset) -> checkSales(asset, depot, field));
             if (input.cash() != null) {
                 accountOverviewService.reconcile(depot.getId(), request.date(), input.cash());
             }
@@ -206,23 +252,32 @@ public class DepotStateService {
         if (request.level() != null) {
             owner.changeWealthLevel(request.level());
         }
-        return state();
+        return state(null);
     }
 
-    /** R75: a total value per depot; a second one on the same day replaces the first. */
+    /**
+     * R75: a total value per depot; a second one on the same day replaces the first. For an earlier day on which the
+     * holdings count (R76), their own value is no new entry: it would cut off the prices after that day.
+     */
     @Transactional
     public StateResponse saveTotals(TotalsRequest request) {
         User owner = currentUser.get();
         checkDate(request.date());
         Set<Long> seen = new HashSet<>();
+        Map<Long, DepotDay> known = request.date().isBefore(LocalDate.now(clock))
+                ? depots(request.date()).stream().collect(Collectors.toMap(d -> d.line().accountId(), d -> d)) : Map.of();
         for (DepotTotal input : request.depots()) {
             BankAccount depot = depot(input.accountId(), seen);
             BigDecimal total = input.total().setScale(2, RoundingMode.HALF_UP);
+            DepotDay day = known.get(depot.getId());
+            if (day != null && day.fromHoldings() && day.line().total().compareTo(total) == 0) {
+                continue;
+            }
             valueRepository.findByAccountAndDate(depot, request.date()).ifPresentOrElse(
                     value -> value.setAmount(total),
                     () -> valueRepository.save(new DepotValue(owner, depot, request.date(), total)));
         }
-        return state();
+        return state(null);
     }
 
     /** R77: only for units that deviate a holding of today, with the last known average price, and only for deviating cash a balance. */
@@ -232,10 +287,12 @@ public class DepotStateService {
         Map<Long, BigDecimal> balances = accountOverviewService.groups().stream().flatMap(g -> g.accounts().stream())
                 .collect(Collectors.toMap(AccountLine::id, AccountLine::balance));
         Set<Long> seen = new HashSet<>();
-        for (DepotUnits input : request.depots()) {
+        for (int i = 0; i < request.depots().size(); i++) {
+            DepotUnits input = request.depots().get(i);
             BankAccount depot = depot(input.accountId(), seen);
             Set<Long> assets = new HashSet<>();
-            for (UnitsInput line : input.holdings()) {
+            for (int j = 0; j < input.holdings().size(); j++) {
+                UnitsInput line = input.holdings().get(j);
                 Asset asset = asset(line.assetId(), assets);
                 List<Holdings.Trade> trades = trades(asset, depot);
                 if (Holdings.of(trades, today).units().compareTo(line.units()) == 0) {
@@ -243,22 +300,32 @@ public class DepotStateService {
                 }
                 BigDecimal average = Holdings.lastAverage(trades, today);
                 if (average == null) {
-                    throw new InvalidFieldException("depots",
-                            asset.getName() + " hat noch keinen Kaufkurs. Bitte den fehlenden Kauf nachtragen.");
+                    throw new InvalidFieldException(field(i, j) + "units",
+                            in(asset, depot) + " hat noch keinen Kaufkurs. Bitte den fehlenden Kauf nachtragen.");
                 }
-                saveHolding(asset, depot, today, line.units(), average);
+                saveHolding(asset, depot, today, line.units(), average, field(i, j) + "units");
             }
             if (input.cash() != null && input.cash().compareTo(balances.get(depot.getId())) != 0) {
                 accountOverviewService.reconcile(depot.getId(), today, input.cash());
             }
         }
-        return state();
+        return state(null);
+    }
+
+    /** The place of a holding in the request, as the validation names it, so the dialog finds the field. */
+    private static String field(int depot, int holding) {
+        return "depots[" + depot + "].holdings[" + holding + "].";
+    }
+
+    private static String in(Asset asset, BankAccount depot) {
+        return asset.getName() + " in " + depot.getName();
     }
 
     /** Replaces the holding of the asset in the depot on this day. */
-    private void saveHolding(Asset asset, BankAccount depot, LocalDate date, BigDecimal units, BigDecimal average) {
+    private void saveHolding(Asset asset, BankAccount depot, LocalDate date, BigDecimal units, BigDecimal average,
+            String field) {
         if (!SecurityTrade.amountFits(units, average) || !SecurityTrade.priceFits(average)) {
-            throw new InvalidFieldException("depots", "Stück × Ø Kaufkurs von " + asset.getName() + " ist zu groß.");
+            throw new InvalidFieldException(field, "Stück × Ø Kaufkurs von " + in(asset, depot) + " ist zu groß.");
         }
         tradeRepository.findHoldings(depot, date).stream().filter(t -> t.getAsset().getId().equals(asset.getId()))
                 .forEach(tradeRepository::delete);
@@ -266,10 +333,10 @@ public class DepotStateService {
                 BigDecimal.ZERO));
     }
 
-    private void checkSales(Asset asset, BankAccount depot) {
+    private void checkSales(Asset asset, BankAccount depot, String field) {
         if (Holdings.negative(trades(asset, depot))) {
-            throw new InvalidFieldException("depots",
-                    "Später sind mehr Stück von " + asset.getName() + " verkauft, als an dem Tag im Bestand wären.");
+            throw new InvalidFieldException(field,
+                    "Später sind mehr Stück von " + in(asset, depot) + " verkauft, als an dem Tag im Bestand wären.");
         }
     }
 

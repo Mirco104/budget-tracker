@@ -262,10 +262,18 @@ describe('SettingsPage', () => {
     expect(writeCalls(fetchMock).map(([url, init]) => [url, init?.body])).toEqual([['/api/account/wealth-level', '{"level":"TRADES"}']])
   })
 
+  it('starts the setup of the wealth part again', async () => {
+    const fetchMock = renderSettings(user, () => json({ ...user, wealthSetupDone: false }), '#/einstellungen/einrichtung')
+    fireEvent.click(screen.getByRole('button', { name: 'Vermögen einrichten' }))
+
+    await waitFor(() => expect(window.location.hash).toBe('#/vermoegen/einrichtung'))
+    expect(writeCalls(fetchMock).map(([url, init]) => [url, init?.body])).toEqual([['/api/account/wealth-setup', JSON.stringify({ done: false })]])
+  })
+
   it('goes from Gesamtwert to Bestand only by entering the holdings, both in one request', async () => {
     const fetchMock = renderSettings({ ...user, wealthLevel: 'TOTAL' }, () => json({}), '#/einstellungen/einrichtung')
     fetchMock.mockImplementation((url: string, init?: RequestInit) =>
-      json(url === '/api/depots/state' && !init?.method
+      json(url.startsWith('/api/depots/state') && !init?.method
         ? { due: true, lastDate: null, depots: [{ accountId: 3, name: 'Depot A', cash: 20, stateDate: null, total: 5000, totalDate: '2026-12-01', holdings: [] }] }
         : []),
     )
@@ -278,6 +286,7 @@ describe('SettingsPage', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: 'Bestand' }))
     await screen.findByLabelText('Guthaben Depot A')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Speichern' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(writeCalls(fetchMock)).toHaveLength(1))
     expect(writeCalls(fetchMock)[0][0]).toBe('/api/depots/state/holdings')

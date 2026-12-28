@@ -1,6 +1,7 @@
 import type { PlanShare } from '../../api/wealth'
 import { formatEuro } from '../../format'
 import { formatUnits } from './labels'
+import { unitsField } from './readUnits'
 
 export type UnitsLine = Pick<PlanShare, 'assetId' | 'assetName' | 'amount' | 'aboutUnits'>
 
@@ -35,6 +36,7 @@ export function UnitsTable({ lines, units, onChange }: {
             <td className="r">
               <input
                 className="w-units"
+                name={unitsField(line.assetId)}
                 inputMode="decimal"
                 aria-label={`Stück ${line.assetName}`}
                 value={units[line.assetId] ?? ''}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatAmount, formatEuro } from '../../format'
+import { formatAmount, formatEuro, parseDecimal } from '../../format'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { formatUnits } from './labels'
 import { NewAsset } from './NewAsset'
@@ -67,6 +67,7 @@ export function SplitEditor({ split, total, about, onAdded }: {
               // The amount of the asset just added is next to type
               autoFocus={row.assetId === added}
               aria-label={`Betrag ${name}`}
+              aria-invalid={row.amount.trim() !== '' && parseDecimal(row.amount) === null ? true : undefined}
               placeholder="0,00"
               value={row.amount}
               onChange={(e) => setRows(rows.map((r, i) => (i === index ? { ...r, amount: e.target.value } : r)))}
@@ -112,6 +113,11 @@ export function SplitEditor({ split, total, about, onAdded }: {
         </select>
       )}
       <ErrorMessage>{error}</ErrorMessage>
+      {split.wrong !== null && (
+        <div className="w-effect out" role="status">
+          <b>{split.wrong}</b>
+        </div>
+      )}
       {rest !== null && (
         <div className={rest < 0 ? 'w-effect out' : rest === 0 ? 'w-effect save' : 'w-effect neutral'} role="status">
           <b>{rest < 0 ? `${formatEuro(-rest)} zu viel verteilt` : rest === 0 ? 'Ganz verteilt' : `Offen: ${formatEuro(rest)}`}</b>

@@ -108,18 +108,17 @@ public final class SavingsPlan {
      */
     public static List<Run> runs(List<LocalDate> terms, List<Version> versions, List<Answer> answers,
             Set<LocalDate> skipped) {
-        List<Run> runs = new ArrayList<>();
-        for (LocalDate term : terms) {
-            List<Share> shares = splitAt(versions, YearMonth.from(term));
-            if (shares.isEmpty()) {
-                continue;
-            }
+        return terms(terms, versions, answers, skipped).stream().filter(run -> !run.shares().isEmpty()).toList();
+    }
+
+    /** As runs, but also the terms without a split: where nothing is confirmed, only the transfer counts (R83). */
+    public static List<Run> terms(List<LocalDate> terms, List<Version> versions, List<Answer> answers,
+            Set<LocalDate> skipped) {
+        return terms.stream().sorted(Comparator.reverseOrder()).map(term -> {
             RunState answer = answer(answers, term);
-            runs.add(new Run(term, answer != null ? answer : skipped.contains(term) ? RunState.SKIPPED : RunState.OPEN,
-                    shares));
-        }
-        runs.sort(Comparator.comparing(Run::date).reversed());
-        return runs;
+            return new Run(term, answer != null ? answer : skipped.contains(term) ? RunState.SKIPPED : RunState.OPEN,
+                    splitAt(versions, YearMonth.from(term)));
+        }).toList();
     }
 
     /**

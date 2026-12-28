@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import { errorText } from '../../api/client'
 import type { WealthLevel } from '../../api/types'
 import { useAssets, useSaveHoldings, type DepotState, type HoldingsInput, type PriceMode } from '../../api/wealth'
-import { formatAmount, parseAmountInput, todayIso } from '../../format'
+import { formatAmount, parseAmountInput, todayIso, parseDecimal } from '../../format'
 import { STATE_ACTIONS } from '../../wealthLevels'
 import { ErrorMessage } from '../ui/ErrorMessage'
-import { parseDecimal, toInput, toPriceInput } from './labels'
+import { toInput, toPriceInput } from './labels'
 import { NewAsset } from './NewAsset'
 import { StateDialog } from './StateDialog'
 import { useNewAsset } from './useNewAsset'
@@ -18,7 +17,7 @@ interface Row {
   assetId: number
   name: string
   priceMode: PriceMode
-  /** The last state; null for an asset added here. */
+  /** The state of the day; null for an asset added here. */
   units: number | null
   average: number | null
   price: number | null
@@ -47,7 +46,13 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
   const [adding, setAdding] = useState<number | null>(null)
   const [addError, setAddError] = useState<string | null>(null)
 
-  function rowsOf(depot: DepotState): Row[] {
+  /** One price per asset: the one of the day in any depot, else the last one unless it is from a later day. */
+  function priceOf(asset: (typeof assets)[number], depots: DepotState[]): number | null {
+    const held = depots.flatMap((d) => d.holdings).find((h) => h.assetId === asset.id)
+    return held ? held.price : asset.priceDate && asset.priceDate > date ? null : asset.price
+  }
+
+  function rowsOf(depot: DepotState, depots: DepotState[]): Row[] {
     const held = depot.holdings.map((h) => ({
       assetId: h.assetId,
       name: h.name,
@@ -57,28 +62,31 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
       price: h.price,
       added: false,
     }))
-    const extra = added
-      .filter((a) => a.accountId === depot.accountId && !depot.holdings.some((h) => h.assetId === a.assetId))
-      .flatMap((a) => assets.filter((asset) => asset.id === a.assetId))
+    // Also an asset the user has typed something for and which was not in the depot on the day chosen since
+    const extra = assets
+      .filter((asset) => !depot.holdings.some((h) => h.assetId === asset.id))
+      .filter((asset) => isAdded(depot, asset.id) || input.touchedAny(keyOf(depot, asset.id)))
       .map((asset) => ({
         assetId: asset.id,
         name: asset.name,
         priceMode: asset.priceMode,
         units: null,
         average: null,
-        price: asset.price,
+        price: priceOf(asset, depots),
         added: true,
       }))
     return [...held, ...extra]
   }
 
-  const keyOf = (depot: DepotState, row: Row) => `${depot.accountId}.${row.assetId}.`
+  const keyOf = (depot: DepotState, assetId: number) => `${depot.accountId}.${assetId}.`
+  const priceKey = (assetId: number) => `price.${assetId}`
+  const isAdded = (depot: DepotState, assetId: number) => added.some((a) => a.accountId === depot.accountId && a.assetId === assetId)
 
   function add(depot: DepotState, assetId: number) {
     setAdding(null)
     setAddError(null)
     input.setError(null)
-    if (!rowsOf(depot).some((r) => r.assetId === assetId)) {
+    if (!isAdded(depot, assetId)) {
       setAdded([...added, { accountId: depot.accountId, assetId }])
     }
   }
@@ -104,24 +112,23 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
         return null
       }
       const holdings: HoldingsInput['depots'][number]['holdings'] = []
-      for (const row of rowsOf(depot)) {
-        const key = keyOf(depot, row)
+      for (const row of rowsOf(depot, depots)) {
+        const key = keyOf(depot, row.assetId)
         // The field may show a rounded price; what nobody touched is saved as it was
-        const value = (field: string, known: number | null) =>
-          input.touched(key + field) ? parseDecimal(input.text(key + field, '')) : known
-        const units = value('units', row.units)
-        const averagePrice = value('average', row.average)
-        const price = row.priceMode === 'AUTO' ? null : value('price', row.price)
+        const value = (field: string, known: number | null) => (input.touched(field) ? parseDecimal(input.text(field, '')) : known)
+        const units = value(`${key}units`, row.units)
+        const averagePrice = value(`${key}average`, row.average)
+        const price = row.priceMode === 'AUTO' ? null : value(priceKey(row.assetId), row.price)
         if (units === null) {
-          input.fail(`${key}units`, `Bitte die Stück von ${row.name} eintragen, z. B. 12,5.`)
+          input.fail(`${key}units`, `Bitte die Stück von ${row.name} in ${depot.name} eintragen, z. B. 12,5.`)
           return null
         }
-        if (averagePrice === null && units > 0) {
-          input.fail(`${key}average`, `Bitte den Ø Kaufkurs von ${row.name} eintragen, z. B. 81,71.`)
+        if (averagePrice === null && (units > 0 || input.text(`${key}average`, '').trim() !== '')) {
+          input.fail(`${key}average`, `Bitte den Ø Kaufkurs von ${row.name} in ${depot.name} eintragen, z. B. 81,71.`)
           return null
         }
-        if (price === null && row.priceMode !== 'AUTO' && input.text(`${key}price`, '').trim() !== '') {
-          input.fail(`${key}price`, `Bitte den Kurs von ${row.name} eintragen, z. B. 98,00.`)
+        if (price === null && row.priceMode !== 'AUTO' && input.text(priceKey(row.assetId), '').trim() !== '') {
+          input.fail(priceKey(row.assetId), `Bitte den Kurs von ${row.name} in ${depot.name} eintragen, z. B. 98,00.`)
           return null
         }
         holdings.push({ assetId: row.assetId, units, averagePrice, price })
@@ -149,7 +156,18 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
         await save.mutateAsync({ date, depots, level: level === 'TOTAL' ? undefined : level })
         onDone('Bestand gespeichert.')
       } catch (e) {
-        input.setError(errorText(e, 'Der Bestand konnte nicht gespeichert werden.'))
+        input.refuse(e, 'Der Bestand konnte nicht gespeichert werden.', (i, j, field) => {
+          const depot = states[i]
+          const assetId = depots[i].holdings.at(j)?.assetId
+          if (j < 0 || assetId === undefined) {
+            return { key: `${depot.accountId}.cash`, names: [depot.name] }
+          }
+          const name = rowsOf(depot, states).find((r) => r.assetId === assetId)?.name
+          return {
+            key: field === 'price' ? priceKey(assetId) : keyOf(depot, assetId) + (field === 'averagePrice' ? 'average' : 'units'),
+            names: [depot.name, ...(name ? [name] : [])],
+          }
+        })
       }
     })
   }
@@ -164,8 +182,8 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
       busy={save.isPending}
       onSubmit={(depots) => void submit(depots)}
       onClose={onClose}
-      depot={(depot) => {
-        const rows = rowsOf(depot)
+      depot={(depot, depots) => {
+        const rows = rowsOf(depot, depots)
         return (
           <>
             <label className="field w-state-cash">
@@ -173,7 +191,7 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
               <input inputMode="decimal" placeholder="0,00" aria-label={`Guthaben ${depot.name}`} {...input.field(`${depot.accountId}.cash`, formatAmount(depot.cash))} />
             </label>
             {rows.map((row) => {
-              const key = keyOf(depot, row)
+              const key = keyOf(depot, row.assetId)
               return (
                 <div key={row.assetId} className="w-state-row" role="group" aria-label={row.name}>
                   <span className="w-state-name">
@@ -195,7 +213,7 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
                   <label className="field">
                     Stück
                     {/* The units of the asset just added are next to type */}
-                    <input inputMode="decimal" placeholder="0" autoFocus={row.added} aria-label={`Stück ${row.name}`} {...input.field(`${key}units`, row.units === null ? '' : toInput(row.units))} />
+                    <input inputMode="decimal" placeholder="0" autoFocus={isAdded(depot, row.assetId)} aria-label={`Stück ${row.name}`} {...input.field(`${key}units`, row.units === null ? '' : toInput(row.units))} />
                   </label>
                   <label className="field">
                     Ø Kaufkurs
@@ -208,7 +226,7 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
                       placeholder={row.priceMode === 'AUTO' ? '–' : '0,00'}
                       aria-label={`Kurs ${row.name}`}
                       disabled={row.priceMode === 'AUTO'}
-                      {...input.field(`${key}price`, toPriceInput(row.price))}
+                      {...input.field(priceKey(row.assetId), toPriceInput(row.price))}
                     />
                   </label>
                 </div>

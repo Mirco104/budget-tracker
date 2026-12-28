@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { errorText } from '../../api/client'
 import { useReconcileHoldings, type DepotState, type ReconcileInput } from '../../api/wealth'
-import { formatAmount, formatEuro, formatSigned, parseAmountInput } from '../../format'
+import { formatAmount, formatEuro, formatSigned, parseAmountInput, parseDecimal } from '../../format'
 import { STATE_ACTIONS } from '../../wealthLevels'
-import { formatDeviation, formatUnits, parseDecimal, toInput } from './labels'
+import { formatDeviation, formatUnits, toInput } from './labels'
 import { StateDialog } from './StateDialog'
 import { TradeDialog } from './TradeDialog'
 import { useOneAtATime } from './useOneAtATime'
@@ -29,9 +28,10 @@ export function ReconcileDialog({ onClose, onDone }: { onClose: () => void; onDo
       }
       const holdings: { assetId: number; units: number }[] = []
       for (const h of depot.holdings) {
-        const units = parseDecimal(input.text(unitsKey(depot, h.assetId), toInput(h.units)))
+        const key = unitsKey(depot, h.assetId)
+        const units = input.touched(key) ? parseDecimal(input.text(key, '')) : h.units
         if (units === null) {
-          input.fail(unitsKey(depot, h.assetId), `Bitte die Stück von ${h.name} eintragen, z. B. 12,5.`)
+          input.fail(unitsKey(depot, h.assetId), `Bitte die Stück von ${h.name} in ${depot.name} eintragen, z. B. 12,5.`)
           return
         }
         holdings.push({ assetId: h.assetId, units })
@@ -43,7 +43,13 @@ export function ReconcileDialog({ onClose, onDone }: { onClose: () => void; onDo
         await save.mutateAsync({ depots })
         onDone('Bestand übernommen.')
       } catch (e) {
-        input.setError(errorText(e, 'Der Bestand konnte nicht gespeichert werden.'))
+        // The request has every depot and asset in the order of the dialog
+        input.refuse(e, 'Der Bestand konnte nicht gespeichert werden.', (i, j) => {
+          const holding = states[i].holdings.at(j)
+          return j < 0 || !holding
+            ? { key: cashKey(states[i]), names: [states[i].name] }
+            : { key: unitsKey(states[i], holding.assetId), names: [states[i].name, holding.name] }
+        })
       }
     })
   }

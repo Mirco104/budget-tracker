@@ -1,4 +1,4 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
 import type { AccountRole, RhythmUnit, WealthLevel } from './types'
 
@@ -561,10 +561,11 @@ export interface DepotStateHolding {
   price: number | null
 }
 
-/** The last state of a depot that is not archived, to fill in the dialog. */
+/** The state of a depot that is not archived at the end of a day, to fill in the dialog. */
 export interface DepotState {
   accountId: number
   name: string
+  /** The value of the whole depot (R76); null before its first entry. */
   total: number | null
   totalDate: string | null
   cash: number
@@ -606,8 +607,16 @@ export interface ReconcileInput {
   }[]
 }
 
-export function useDepotStates() {
-  return useQuery({ queryKey: ['wealth', 'depot-states'], queryFn: () => request<DepotStates>('/depots/state') })
+/**
+ * R74, R75: the state at the end of a day, null for today. While another day loads, the one before is shown as a
+ * placeholder, so what the user has typed stays in its field.
+ */
+export function useDepotStates(date: string | null = null) {
+  return useQuery({
+    queryKey: ['wealth', 'depot-states', date],
+    queryFn: () => request<DepotStates>(date === null ? '/depots/state' : `/depots/state?date=${date}`),
+    placeholderData: keepPreviousData,
+  })
 }
 
 function useSaveDepotStates<T>(part: 'holdings' | 'totals' | 'reconcile') {

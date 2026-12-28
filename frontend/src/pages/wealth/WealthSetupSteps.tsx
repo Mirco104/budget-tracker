@@ -266,7 +266,7 @@ export function TaxStep({ data, input }: { data: TaxData; input: SetupTax }) {
   const [editing, setEditing] = useState<AccountLine | null>(null)
   // Decision 130: an order belongs to a bank, so a depot without one asks for it
   const without = accounts.filter((a) => a.role === 'DEPOT' && !a.archived && known.some((k) => k.id === a.id && k.bankId == null))
-  const over = input.ordered - input.allowance
+  const over = input.ordered === null ? 0 : input.ordered - input.allowance
   return (
     <section className="card w-setup-tax">
       <label className="field">
@@ -294,9 +294,11 @@ export function TaxStep({ data, input }: { data: TaxData; input: SetupTax }) {
           ))}
         </ul>
       )}
-      <div className={over > 0 ? 'w-effect out' : 'w-effect neutral'} role="status">
-        <b>{over > 0 ? `${formatEuro(over)} zu viel verteilt` : `${formatEuro(input.ordered)} von ${formatEuro(input.allowance)} verteilt`}</b>
-      </div>
+      {input.ordered !== null && (
+        <div className={over > 0 ? 'w-effect out' : 'w-effect neutral'} role="status">
+          <b>{over > 0 ? `${formatEuro(over)} zu viel verteilt` : `${formatEuro(input.ordered)} von ${formatEuro(input.allowance)} verteilt`}</b>
+        </div>
+      )}
       {editing !== null && <AccountDialog account={editing} onClose={() => setEditing(null)} />}
     </section>
   )

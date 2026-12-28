@@ -4,7 +4,7 @@ import { useSaveRun, type PlanRun, type SavingsPlan } from '../../api/wealth'
 import { formatDate, formatEuro } from '../../format'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
-import { parseDecimal } from './labels'
+import { readUnits } from './readUnits'
 import { UnitsTable } from './UnitsTable'
 import { useOneAtATime } from './useOneAtATime'
 import { boughtMessage, buyLabel } from './savingLabels'
@@ -23,11 +23,12 @@ export function RunDialog({ plan, run, onClose, onDone }: {
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const buys = run.shares.map((s) => ({ assetId: s.assetId, units: parseDecimal(units[s.assetId] ?? '') ?? 0 }))
-    if (buys.some((b) => b.units <= 0)) {
-      setError('Bitte für jede Anlage die Stück eintragen.')
+    const read = readUnits(run.shares, units)
+    if ('error' in read) {
+      setError(read.error)
       return
     }
+    const buys = run.shares.map((s, i) => ({ assetId: s.assetId, units: read.units[i] }))
     await oneAtATime(async () => {
       try {
         await save.mutateAsync({ itemKey: plan.itemKey, date: run.date, state: 'DONE', buys })
