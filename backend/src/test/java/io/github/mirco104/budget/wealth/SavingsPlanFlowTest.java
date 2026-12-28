@@ -93,10 +93,16 @@ class SavingsPlanFlowTest {
         user = TestUsers.create(userService, "person-" + ++users + "@example.test");
         mockMvc = TestUsers.mockMvcFor(context, user);
         setToday(TODAY);
+        // Runs are confirmed only with TRADES (R79)
+        level("TRADES");
         giro = number(ok(post("/api/bank-accounts"), "{\"name\": \"Giro\"}"), "$.id");
         depot = number(ok(post("/api/bank-accounts"), "{\"name\": \"Depot A\", \"role\": \"DEPOT\"}"), "$.id");
         etf = asset("Welt-ETF");
         bond = asset("Anleihe-ETF");
+    }
+
+    private void level(String level) {
+        jdbc.update("update users set wealth_level = ? where id = ?", level, user.getId());
     }
 
     private void setToday(LocalDate date) {
@@ -571,6 +577,56 @@ class SavingsPlanFlowTest {
         assertThat(JsonPath.<Boolean>read(plans, "$[0].runs[0].inDepot")).isFalse();
     }
 
+    // --- R79: who is asked ---
+
+    @Test
+    void belowTradesTheTransferFulfilsTheTermAndNothingIsAsked() throws Exception {
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 250);
+        confirm(key, LocalDate.of(2026, 11, 1));
+        int id = jdbc.queryForObject("select id from planned_items where item_key = ?", Integer.class, UUID.fromString(key));
+        ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2026-12-01\"}".formatted(id));
+        String december = "/api/terms?from=2026-12-01&to=2026-12-31";
+        assertThat(JsonPath.<String>read(read(december), "$[0].status")).isEqualTo("TRANSFERRED");
+
+        for (String level : List.of("HOLDINGS", "TOTAL")) {
+            level(level);
+            // What was confirmed stays
+            assertThat(runs("2026-11-01")).containsExactly("2026-11-01 DONE");
+            assertThat(JsonPath.<String>read(read(december), "$[0].status")).isEqualTo("FULFILLED");
+            send(409, post("/api/savings-plans/" + key + "/runs"), run(FIRST, "DONE", buy(etf, "1")));
+        }
+
+        level("TRADES");
+        assertThat(runs("2026-11-01")).containsExactly("2026-12-01 OPEN", "2026-11-01 DONE");
+    }
+
+    @Test
+    void aTermWhosePurchaseIsInAHoldingIsNotAsked() throws Exception {
+        String key = JsonPath.read(send(201, post("/api/savings-plans"), plan("\"validFrom\": \"2026-11\",", "Sparplan", 250,
+                "MONTH", LocalDate.of(2026, 11, 1), share(etf, 200) + "," + share(bond, 50))), "$[0].itemKey");
+        long other = number(ok(post("/api/bank-accounts"), "{\"name\": \"Depot B\", \"role\": \"DEPOT\"}"), "$.id");
+        holding(etf, depot, FIRST);
+        // One asset is missing, and another depot does not count
+        holding(bond, other, FIRST);
+        assertThat(runs("2026-11-01")).containsExactly("2026-12-01 OPEN", "2026-11-01 OPEN");
+
+        holding(bond, depot, LocalDate.of(2026, 11, 15));
+
+        assertThat(runs("2026-11-01")).containsExactly("2026-12-01 OPEN");
+        String november = read("/api/terms?from=2026-11-01&to=2026-11-30");
+        assertThat(JsonPath.<Object>read(november, "$[0].run")).isNull();
+        send(409, post("/api/savings-plans/" + key + "/runs"), run(LocalDate.of(2026, 11, 1), "SKIPPED", ""));
+
+        holding(bond, depot, FIRST);
+        assertThat(runs("2026-11-01")).isEmpty();
+    }
+
+    private void holding(long asset, long account, LocalDate date) throws Exception {
+        ok(post("/api/security-trades"), """
+                {"assetId": %d, "kind": "HOLDING", "date": "%s", "units": 2, "price": 100, "depotAccountId": %d}"""
+                .formatted(asset, date, account));
+    }
+
     // --- R81 ---
 
     @Test
@@ -589,6 +645,16 @@ class SavingsPlanFlowTest {
         ok(post("/api/savings-plans/" + key + "/runs"), run(FIRST, "DONE", buy(etf, "2") + "," + buy(bond, "1")));
         assertThat(jdbc.queryForObject("select sum(amount) from security_trades where owner_id = ?", Double.class, user.getId()))
                 .isEqualTo(30.0);
+    }
+
+    @Test
+    void aTinyPriceKeepsThePaidAmount() throws Exception {
+        send(204, post("/api/distribution/buys"),
+                "{\"depotAccountId\": %d, \"buys\": [{\"assetId\": %d, \"amount\": 100, \"units\": 12048192.77}]}".formatted(depot, etf));
+
+        assertThat(jdbc.queryForObject("select amount from security_trades where owner_id = ?", String.class, user.getId()))
+                .isEqualTo("100.00");
+        assertThat(JsonPath.<Double>read(read("/api/wealth"), "$.depotList[0].cash")).isEqualTo(-100);
     }
 
     // --- Checks ---

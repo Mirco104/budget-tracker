@@ -126,6 +126,17 @@ class SavingsPlanTest {
     }
 
     @Test
+    void aTermIsHeldWhenEveryAssetHasAHoldingOnOrAfterIt() {
+        List<Share> split = List.of(new Share(1, BigDecimal.TEN), new Share(2, BigDecimal.TEN));
+        LocalDate term = LocalDate.of(2026, 12, 1);
+
+        assertThat(SavingsPlan.held(split, Map.of(1L, term, 2L, term.plusDays(9)), term)).isTrue();
+        assertThat(SavingsPlan.held(split, Map.of(1L, term, 2L, term.minusDays(1)), term)).isFalse();
+        assertThat(SavingsPlan.held(split, Map.of(1L, term), term)).isFalse();
+        assertThat(SavingsPlan.held(List.of(), Map.of(1L, term), term)).isFalse();
+    }
+
+    @Test
     void aRateBelowTheSplitCutsTheSharesInProportion() {
         List<Share> split = List.of(new Share(1, new BigDecimal("40")), new Share(2, new BigDecimal("20")));
 

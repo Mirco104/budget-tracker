@@ -13,6 +13,29 @@ public interface SecurityTradeRepository extends JpaRepository<SecurityTrade, Lo
 
     List<SecurityTrade> findByAssetOrderByDateAscIdAsc(Asset asset);
 
+    /** R74: the holdings of a depot on a day, which a second save replaces. */
+    @Query("""
+            select t from SecurityTrade t
+            where t.depot = :depot and t.date = :date
+              and t.kind = io.github.mirco104.budget.wealth.Holdings.TradeKind.HOLDING
+            """)
+    List<SecurityTrade> findHoldings(io.github.mirco104.budget.bankaccount.BankAccount depot, java.time.LocalDate date);
+
+    /** R79: the holdings of a user, for the day of the latest one per depot and asset. */
+    @Query("""
+            select t from SecurityTrade t
+            where t.owner = :owner and t.kind = io.github.mirco104.budget.wealth.Holdings.TradeKind.HOLDING
+            """)
+    List<SecurityTrade> findHoldingsOf(User owner);
+
+    /** The day of the latest holding by depot and asset. */
+    default java.util.Map<Long, java.util.Map<Long, java.time.LocalDate>> lastHoldings(User owner) {
+        java.util.Map<Long, java.util.Map<Long, java.time.LocalDate>> days = new java.util.HashMap<>();
+        findHoldingsOf(owner).forEach(t -> days.computeIfAbsent(t.getDepot().getId(), d -> new java.util.HashMap<>())
+                .merge(t.getAsset().getId(), t.getDate(), (a, b) -> a.isAfter(b) ? a : b));
+        return days;
+    }
+
     java.util.Optional<SecurityTrade> findByIdAndOwner(Long id, User owner);
 
     @Query("select t.transaction.id from SecurityTrade t where t.owner = :owner and t.transaction is not null")

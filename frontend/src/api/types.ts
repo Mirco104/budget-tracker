@@ -622,7 +622,14 @@ export interface Me {
   istStage: IstStage
   /** US40: the setup wizard was finished or put off */
   setupDone: boolean
+  /** R71: how precisely the user follows the wealth */
+  wealthLevel: WealthLevel
+  /** R85: the setup of the wealth part was finished or put off */
+  wealthSetupDone: boolean
 }
+
+/** R71: one value per depot, units and average price per asset, or every buy and sale. */
+export type WealthLevel = 'TOTAL' | 'HOLDINGS' | 'TRADES'
 
 export type IstStage = 1 | 2 | 3 | 4
 

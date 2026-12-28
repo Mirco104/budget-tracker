@@ -122,6 +122,15 @@ public final class SavingsPlan {
         return runs;
     }
 
+    /**
+     * R79: the purchase of a term is already in the holdings when every asset of its split has one on or after that day.
+     * lastHolding is the day of the latest holding per asset in the depot of the term.
+     */
+    public static boolean held(List<Share> shares, Map<Long, LocalDate> lastHolding, LocalDate term) {
+        return !shares.isEmpty() && shares.stream().map(s -> lastHolding.get(s.assetId()))
+                .allMatch(day -> day != null && !day.isBefore(term));
+    }
+
     /** R65: "ca. … Stück" at the day price, a hint only; never stored. */
     public static BigDecimal aboutUnits(BigDecimal amount, BigDecimal price) {
         if (price == null || price.signum() <= 0) {

@@ -1,0 +1,44 @@
+package io.github.mirco104.budget.wealth;
+
+import io.github.mirco104.budget.wealth.DepotStateService.HoldingsRequest;
+import io.github.mirco104.budget.wealth.DepotStateService.ReconcileRequest;
+import io.github.mirco104.budget.wealth.DepotStateService.StateResponse;
+import io.github.mirco104.budget.wealth.DepotStateService.TotalsRequest;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The state of all depots on a day: holdings, total values and the reconciliation (section 29, R74, R75, R77). */
+@RestController
+@RequestMapping("/api/depots/state")
+public class DepotStateController {
+
+    private final DepotStateService stateService;
+
+    public DepotStateController(DepotStateService stateService) {
+        this.stateService = stateService;
+    }
+
+    @GetMapping
+    public StateResponse state() {
+        return stateService.state();
+    }
+
+    @PutMapping("/holdings")
+    public StateResponse holdings(@Valid @RequestBody HoldingsRequest request) {
+        return stateService.saveHoldings(request);
+    }
+
+    @PutMapping("/totals")
+    public StateResponse totals(@Valid @RequestBody TotalsRequest request) {
+        return stateService.saveTotals(request);
+    }
+
+    @PutMapping("/reconcile")
+    public StateResponse reconcile(@Valid @RequestBody ReconcileRequest request) {
+        return stateService.reconcile(request);
+    }
+}

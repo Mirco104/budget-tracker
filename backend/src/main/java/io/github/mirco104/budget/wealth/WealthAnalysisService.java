@@ -9,7 +9,7 @@ import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserRepository;
-import io.github.mirco104.budget.wealth.Holdings.TradeKind;
+import io.github.mirco104.budget.user.WealthLevel;
 import io.github.mirco104.budget.wealth.WealthItemService.ItemResponse;
 import io.github.mirco104.budget.wealth.WealthService.WealthResponse;
 import io.github.mirco104.budget.wealth.quote.QuoteRepository;
@@ -50,12 +50,14 @@ public class WealthAnalysisService {
     private final UserRepository userRepository;
     private final CurrentUser currentUser;
     private final Clock clock;
+    private final DepotTotals depotTotals;
 
     public WealthAnalysisService(WealthService wealthService, AccountOverviewService accountOverviewService,
             AssetRepository assetRepository, AssetPriceRepository priceRepository,
             SecurityTradeRepository tradeRepository, TransactionRepository transactionRepository,
             QuoteRepository quoteRepository, WealthValueRepository valueRepository, UserRepository userRepository,
-            CurrentUser currentUser, Clock clock) {
+            CurrentUser currentUser, Clock clock, DepotTotals depotTotals) {
+        this.depotTotals = depotTotals;
         this.wealthService = wealthService;
         this.accountOverviewService = accountOverviewService;
         this.assetRepository = assetRepository;
@@ -71,10 +73,16 @@ public class WealthAnalysisService {
 
     /**
      * R64: the groups with their items; excluded are the unselected keys, hasDebts tells whether debts exist,
-     * notIncluded are the selected accounts below zero (decision 133).
+     * notIncluded are the selected accounts below zero (decision 133), withoutValue is what is worth nothing today but
+     * counts in the history (R86), selected or not.
      */
     public record AllocationResponse(AllocationBy by, BigDecimal total, List<Allocation.Group> groups,
-            List<Allocation.NotIncluded> notIncluded, List<String> excluded, boolean hasDebts) {
+            List<Allocation.NotIncluded> notIncluded, List<WithoutValue> withoutValue, List<String> excluded,
+            boolean hasDebts) {
+    }
+
+    /** R86: an account with 0 € or less, or an asset without holding. */
+    public record WithoutValue(String key, String label) {
     }
 
     public record SelectionRequest(List<String> excluded) {
@@ -90,13 +98,15 @@ public class WealthAnalysisService {
         WealthResponse wealth = wealthService.today();
         Set<String> excluded = excluded(wealth);
         List<Allocation.Item> items = items(wealth, by);
-        List<Allocation.Item> accounts = wealth.accountList().stream()
-                .map(a -> new Allocation.Item("K:" + a.id(), a.name(), "K", "Konten", a.balance()))
-                .toList();
+        // A depot as one value has its account as key, like the cash it includes (R83)
+        List<Allocation.Item> accounts = java.util.stream.Stream.concat(wealth.accountList().stream()
+                        .map(a -> new Allocation.Item("K:" + a.id(), a.name(), "K", "Konten", a.balance())),
+                wealth.depotList().stream().filter(WealthService.Depot::whole)
+                        .map(d -> new Allocation.Item("K:" + d.accountId(), d.name(), "K", "Konten", d.value()))).toList();
         BigDecimal total = items.stream().filter(i -> !excluded.contains(i.key())).map(Allocation.Item::value)
                 .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, java.math.RoundingMode.HALF_UP);
         return new AllocationResponse(by, total, Allocation.of(items, excluded),
-                Allocation.notIncluded(accounts, excluded), List.copyOf(excluded),
+                Allocation.notIncluded(accounts, excluded), withoutValue(wealth), List.copyOf(excluded),
                 !wealth.debtList().isEmpty());
     }
 
@@ -118,14 +128,35 @@ public class WealthAnalysisService {
         LocalDate today = LocalDate.now(clock);
         WealthResponse wealth = wealthService.today();
         Set<String> excluded = excluded(wealth);
+        // R86: nothing selected is no history, and debts do not count then
+        if (java.util.stream.Stream.concat(items(wealth, AllocationBy.ASSET).stream().map(Allocation.Item::key),
+                withoutValue(wealth).stream().map(WithoutValue::key)).allMatch(excluded::contains)) {
+            return new HistoryResponse(period, subtractDebts, List.of(), BigDecimal.ZERO.setScale(2), null, null);
+        }
         Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository,
                 assetRepository, quoteRepository);
 
-        List<Asset> assets = assetRepository.findByOwnerOrderByNameAsc(owner).stream()
-                .filter(a -> !excluded.contains("A:" + a.getId()))
-                .toList();
+        // R83: with TOTAL a depot is selected as a whole, by its account
+        boolean wholeDepots = owner.getWealthLevel() == WealthLevel.TOTAL;
+        List<Asset> all = assetRepository.findByOwnerOrderByNameAsc(owner);
+        List<Asset> assets = all.stream().filter(a -> !excluded.contains("A:" + a.getId())).toList();
+        Map<Long, DepotTotals.Depot> totals = depotTotals.load(owner);
+        Set<Long> depotIds = new java.util.TreeSet<>(positions.tradeDepots());
+        depotIds.addAll(totals.keySet());
+        List<WealthHistory.Series> series = new ArrayList<>();
+        Map<Long, DepotSeries> byTotals = new HashMap<>();
+        for (long depotId : depotIds) {
+            boolean account = !excluded.contains("K:" + depotId);
+            List<Asset> selected = !wholeDepots ? assets : account ? all : List.of();
+            if (totals.containsKey(depotId)) {
+                byTotals.put(depotId, totals.get(depotId).series(owner.getWealthLevel(), positions, selected, account));
+            } else {
+                series.addAll(positions.series(depotId, selected));
+            }
+        }
+        series.addAll(byTotals.values());
         List<AccountHistory> accounts = accountOverviewService.histories().stream()
-                .filter(a -> !excluded.contains("K:" + a.id()))
+                .filter(a -> !excluded.contains("K:" + a.id()) && !totals.containsKey(a.id()))
                 .toList();
         Map<Long, List<NetWorth.Value>> values = valueRepository.findAllOf(owner).stream()
                 .collect(Collectors.groupingBy(v -> v.getItem().getId(),
@@ -140,23 +171,24 @@ public class WealthAnalysisService {
                 .map(d -> values.getOrDefault(d.id(), List.of()))
                 .toList();
 
-        LocalDate first = firstEntry(assets, positions, accounts, realAssets, subtractDebts ? debts : List.of());
+        LocalDate first = firstEntry(series, accounts, realAssets, subtractDebts ? debts : List.of());
         LocalDate from = period.from(today, first);
         List<LocalDate> days = WealthHistory.days(from, today);
         Map<LocalDate, BigDecimal> cash = new HashMap<>();
         for (LocalDate day : days) {
             BigDecimal sum = BigDecimal.ZERO;
             for (AccountHistory account : accounts) {
-                sum = sum.add(AccountBalance.balance(lastStatement(account.statements(), day), account.entries(), day));
+                sum = sum.add(AccountBalance.balanceOn(account.statements(), account.entries(), day));
             }
             cash.put(day, sum);
         }
-        List<WealthHistory.AssetSeries> series = assets.stream()
-                .map(a -> new WealthHistory.AssetSeries(positions.trades(a.getId()), positions.prices(a.getId())))
-                .toList();
         List<WealthHistory.Point> points = WealthHistory.points(days, series, realAssets, debts, cash, subtractDebts);
 
-        PeriodReturn returns = selectionReturn(owner, assets, series, points, from, today);
+        List<PeriodReturn.Flow> income = transactionRepository.findAssetIncomeBetween(owner, from.plusDays(1), today).stream()
+                .filter(t -> incomeCounts(t, excluded, wholeDepots, positions, byTotals))
+                .map(t -> new PeriodReturn.Flow(t.getDate(), t.getAmount().negate()))
+                .toList();
+        PeriodReturn returns = selectionReturn(income, series, points, from, today);
         return new HistoryResponse(period, subtractDebts, points, returns.performance(), returns.returnRate(),
                 returns.perYear());
     }
@@ -166,44 +198,21 @@ public class WealthAnalysisService {
      * history; buys of the selected assets are paid in and sales and paid income taken out at their day; what accounts,
      * real assets and debts paid in counts at the month end (WealthHistory.otherFlows).
      */
-    private PeriodReturn selectionReturn(User owner, List<Asset> assets, List<WealthHistory.AssetSeries> series,
+    private static PeriodReturn selectionReturn(List<PeriodReturn.Flow> income, List<? extends WealthHistory.Series> series,
             List<WealthHistory.Point> points, LocalDate from, LocalDate to) {
         BigDecimal start = points.isEmpty() ? BigDecimal.ZERO : points.get(0).value();
         BigDecimal end = points.isEmpty() ? BigDecimal.ZERO : points.get(points.size() - 1).value();
         List<PeriodReturn.Flow> flows = new ArrayList<>(WealthHistory.otherFlows(points, series));
-        for (WealthHistory.AssetSeries s : series) {
-            for (Holdings.Trade t : s.trades()) {
-                if (t.date().isAfter(from) && !t.date().isAfter(to)) {
-                    BigDecimal amount = t.units().multiply(t.price());
-                    BigDecimal fee = t.fee() == null ? BigDecimal.ZERO : t.fee();
-                    flows.add(new PeriodReturn.Flow(t.date(),
-                            t.kind() == TradeKind.SELL ? amount.subtract(fee).negate() : amount.add(fee)));
-                }
-            }
-        }
-        Set<Long> ids = assets.stream().map(Asset::getId).collect(Collectors.toSet());
-        for (Transaction income : transactionRepository.findAssetIncomeBetween(owner, from.plusDays(1), to)) {
-            if (ids.contains(income.getAsset().getId())) {
-                flows.add(new PeriodReturn.Flow(income.getDate(), income.getAmount().negate()));
-            }
-        }
+        series.forEach(s -> s.payments().stream()
+                .filter(f -> f.date().isAfter(from) && !f.date().isAfter(to)).forEach(flows::add));
+        flows.addAll(income);
         return PeriodReturn.of(start, end, flows, from, to);
     }
 
-    private static AccountBalance.Statement lastStatement(List<AccountBalance.Statement> statements, LocalDate day) {
-        AccountBalance.Statement last = null;
-        for (AccountBalance.Statement s : statements) {
-            if (!s.date().isAfter(day) && (last == null || s.date().isAfter(last.date()))) {
-                last = s;
-            }
-        }
-        return last;
-    }
-
-    private static LocalDate firstEntry(List<Asset> assets, Positions positions, List<AccountHistory> accounts,
+    private static LocalDate firstEntry(List<WealthHistory.Series> series, List<AccountHistory> accounts,
             List<List<NetWorth.Value>> realAssets, List<List<NetWorth.Value>> debts) {
         List<LocalDate> dates = new ArrayList<>();
-        assets.forEach(a -> positions.trades(a.getId()).forEach(t -> dates.add(t.date())));
+        series.forEach(s -> s.payments().forEach(f -> dates.add(f.date())));
         accounts.forEach(a -> {
             a.entries().forEach(e -> dates.add(e.date()));
             a.statements().forEach(s -> dates.add(s.date()));
@@ -222,9 +231,58 @@ public class WealthAnalysisService {
         return new LinkedHashSet<>(JSON.readValue(user.getAllocationExcluded(), new TypeReference<List<String>>() { }));
     }
 
+    /**
+     * R62: whether income of an asset is performance of the selection. While the total value of a depot counts (R76), income
+     * on its account is part of the value already.
+     */
+    private static boolean incomeCounts(Transaction income, Set<String> excluded, boolean wholeDepots, Positions positions,
+            Map<Long, DepotSeries> byTotals) {
+        long account = income.getAccount().getId();
+        long asset = income.getAsset().getId();
+        DepotSeries depot = byTotals.get(account);
+        if (depot != null && depot.totalCounts(income.getDate().minusDays(1))) {
+            return false;
+        }
+        if (!wholeDepots) {
+            return !excluded.contains("A:" + asset);
+        }
+        List<Long> depots = positions.depotsOf(asset);
+        long owner = depots.contains(account) || depots.isEmpty() ? account : depots.get(0);
+        return !excluded.contains("K:" + owner);
+    }
+
+    /** R86: what counts in the history but is worth nothing today, so it can be unselected too; by name. */
+    private List<WithoutValue> withoutValue(WealthResponse wealth) {
+        User owner = currentUser.get();
+        Set<String> shown = items(wealth, AllocationBy.ASSET).stream().map(Allocation.Item::key).collect(Collectors.toSet());
+        Map<String, String> found = new java.util.LinkedHashMap<>();
+        wealth.accountList().forEach(a -> found.put("K:" + a.id(), a.name()));
+        wealth.depotList().stream().filter(WealthService.Depot::whole).forEach(d -> found.put("K:" + d.accountId(), d.name()));
+        depotTotals.load(owner).values().forEach(d -> found.put("K:" + d.accountId(), d.name()));
+        if (owner.getWealthLevel() != WealthLevel.TOTAL) {
+            Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository,
+                    assetRepository, quoteRepository);
+            assetRepository.findByOwnerOrderByNameAsc(owner).stream().filter(a -> positions.counts(a.getId()))
+                    .forEach(a -> found.put("A:" + a.getId(), a.getName()));
+        }
+        return found.entrySet().stream().filter(e -> !shown.contains(e.getKey()))
+                .map(e -> new WithoutValue(e.getKey(), e.getValue()))
+                .sorted(java.util.Comparator.comparing(w -> w.label().toLowerCase(java.util.Locale.ROOT)))
+                .toList();
+    }
+
     private static List<Allocation.Item> items(WealthResponse wealth, AllocationBy by) {
         List<Allocation.Item> items = new ArrayList<>();
         for (WealthService.Depot depot : wealth.depotList()) {
+            if (depot.whole() && depot.value().signum() > 0) {
+                String account = "K:" + depot.accountId();
+                items.add(switch (by) {
+                    // Its assets are not known here, so neither are class and risk (R83)
+                    case CLASS, RISK -> new Allocation.Item(account, depot.name(), "T", "Depots", depot.value());
+                    case ASSET -> new Allocation.Item(account, depot.name(), account, depot.name(), depot.value());
+                    case PLACE -> new Allocation.Item(account, depot.name(), "D:" + depot.accountId(), depot.name(), depot.value());
+                });
+            }
             for (WealthService.DepotPosition dp : depot.positions()) {
                 Position p = dp.position();
                 String key = "A:" + p.id();

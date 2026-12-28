@@ -115,7 +115,7 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
         if (e instanceof ApiError && e.problem.status === 409 && e.problem.existingId != null) {
           return trade.mutateAsync({
             assetId: e.problem.existingId,
-            kind: 'OPENING',
+            kind: 'HOLDING',
             date,
             units: openingUnits,
             price: openingPrice,

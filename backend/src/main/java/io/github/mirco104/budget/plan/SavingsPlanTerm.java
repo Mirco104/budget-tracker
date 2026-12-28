@@ -13,6 +13,15 @@ import io.github.mirco104.budget.wealth.SavingsPlan.RunState;
 public record SavingsPlanTerm(Status status, boolean open, RunState run) {
 
     /**
+     * R79 below the precision TRADES: nothing is confirmed there, so the transfer fulfils the term of an open run, as
+     * without a split. Confirmed and skipped runs stay as they are.
+     */
+    public SavingsPlanTerm withoutConfirming() {
+        return run != RunState.OPEN ? this
+                : new SavingsPlanTerm(status == Status.TRANSFERRED ? Status.FULFILLED : status, open, null);
+    }
+
+    /**
      * byTransfer is the status by P5, FULFILLED exactly when the money is booked; split says whether the item has a
      * split in the month of the term; answer is the one to its run (R79, null when not answered).
      */

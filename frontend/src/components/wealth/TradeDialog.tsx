@@ -29,7 +29,7 @@ const KINDS: { value: TradeKind; label: string }[] = [
 ]
 
 /** Decision 127: an edited trade can also become a holding (Bestand) or one again. */
-const EDIT_KINDS: { value: TradeKind; label: string }[] = [...KINDS, { value: 'OPENING', label: 'Bestand' }]
+const EDIT_KINDS: { value: TradeKind; label: string }[] = [...KINDS, { value: 'HOLDING', label: 'Bestand' }]
 
 /** The money side: the depot cash, another own account or "nicht in der App" (R57). */
 const DEPOT = 'depot'
@@ -109,7 +109,7 @@ export function TradeDialog({
   const [mismatch, setMismatch] = useState(false)
 
   const selected = assets.find((a) => String(a.id) === asset) ?? null
-  const opening = kind === 'OPENING'
+  const opening = kind === 'HOLDING'
   const depot = depotId !== '' ? depotId : proposedDepot(selected, depots)
   const depotName = depots.find((d) => String(d.id) === depot)?.name ?? null
   const unitsValue = parseDecimal(units)

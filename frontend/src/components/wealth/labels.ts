@@ -36,7 +36,7 @@ export const PRICE_MODES: { value: PriceMode; label: string }[] = [
 ]
 
 export function tradeKindLabel(kind: TradeKind): string {
-  return kind === 'OPENING' ? 'Bestand übernommen' : kind === 'BUY' ? 'Kauf' : 'Verkauf'
+  return kind === 'HOLDING' ? 'Bestand übernommen' : kind === 'BUY' ? 'Kauf' : 'Verkauf'
 }
 
 const units = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 8 })
@@ -53,7 +53,7 @@ export function formatPrice(value: number | null): string {
   return value === null ? '–' : price.format(value)
 }
 
-const inputNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 8, useGrouping: false })
+const inputNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 12, useGrouping: false })
 
 /** A number for an input field, e.g. 12.5 → "12,5" (decision 127: an edited trade shows its values). */
 export function toInput(value: number): string {

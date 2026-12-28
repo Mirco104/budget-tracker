@@ -49,4 +49,19 @@ class SavingsPlanTermTest {
 
         assertThat(term).isEqualTo(new SavingsPlanTerm(byTransfer, open, null));
     }
+    @ParameterizedTest
+    @CsvSource({
+            "FULFILLED, OPEN,    FULFILLED,   false, ",
+            "EXPECTED,  OPEN,    EXPECTED,    true, ",
+            "MISSED,    OPEN,    MISSED,      true, ",
+            "EXPECTED,  DONE,    FULFILLED,   true,  DONE",
+            "FULFILLED, DONE,    FULFILLED,   false, DONE",
+            "MISSED,    SKIPPED, SKIPPED,     false, SKIPPED",
+            "FULFILLED, SKIPPED, TRANSFERRED, false, SKIPPED"})
+    void withoutConfirmingOnlyTheOpenRunIsFulfilledByTheTransfer(
+            Status byTransfer, RunState run, Status status, boolean open, RunState shown) {
+        // R79 below TRADES: answered runs stay as they are
+        assertThat(SavingsPlanTerm.of(byTransfer, true, run).withoutConfirming())
+                .isEqualTo(new SavingsPlanTerm(status, open, shown));
+    }
 }

@@ -74,9 +74,29 @@ final class Positions {
         return new Positions(prices, trades, income, depotNames, incomeDepots);
     }
 
-    /** All trades of an asset over its depots. */
-    List<Holdings.Trade> trades(long assetId) {
-        return trades.getOrDefault(assetId, List.of()).stream().map(DepotTrade::trade).toList();
+    /** R76: the days with a trade of any asset in the depot. */
+    List<LocalDate> tradeDates(long depotId) {
+        return trades.values().stream().flatMap(List::stream).filter(t -> t.depotId() == depotId)
+                .map(t -> t.trade().date()).toList();
+    }
+
+    /** All depots with a trade. */
+    java.util.Set<Long> tradeDepots() {
+        return trades.values().stream().flatMap(List::stream).map(DepotTrade::depotId)
+                .collect(Collectors.toCollection(java.util.TreeSet::new));
+    }
+
+    /** The given assets as far as they have trades in the depot, for the history. */
+    List<WealthHistory.AssetSeries> series(long depotId, List<Asset> assets) {
+        return assets.stream()
+                .map(a -> new WealthHistory.AssetSeries(trades(a.getId(), depotId), prices(a.getId())))
+                .filter(s -> !s.trades().isEmpty())
+                .toList();
+    }
+
+    /** R86: whether the asset counts in the history, by a trade or by income (R59, R62). */
+    boolean counts(long assetId) {
+        return trades.containsKey(assetId) || income.containsKey(assetId);
     }
 
     /** The trades of an asset in one depot. */
@@ -104,7 +124,11 @@ final class Positions {
     Position of(Asset asset, LocalDate day) {
         BigDecimal assetIncome = income.getOrDefault(asset.getId(), Map.of()).values().stream()
                 .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-        return position(asset, null, trades(asset.getId()), assetIncome, day);
+        // R72: a holding sets the units of its depot, so every depot is counted on its own
+        Holdings holdings = Holdings.sum(trades.getOrDefault(asset.getId(), List.of()).stream()
+                .map(DepotTrade::depotId).distinct()
+                .map(id -> Holdings.of(trades(asset.getId(), id), day)).toList());
+        return position(asset, null, holdings, assetIncome, day);
     }
 
     /**
@@ -121,12 +145,11 @@ final class Positions {
                 positionIncome = positionIncome.add(entry.getValue());
             }
         }
-        return position(asset, depotId, trades(asset.getId(), depotId), positionIncome, day);
+        return position(asset, depotId, Holdings.of(trades(asset.getId(), depotId), day), positionIncome, day);
     }
 
-    private Position position(Asset asset, Long depotId, List<Holdings.Trade> assetTrades, BigDecimal assetIncome,
+    private Position position(Asset asset, Long depotId, Holdings holdings, BigDecimal assetIncome,
             LocalDate day) {
-        Holdings holdings = Holdings.of(assetTrades, day);
         List<Valuation.Price> assetPrices = prices.getOrDefault(asset.getId(), List.of());
         Valuation.Price price = Valuation.priceOn(assetPrices, day);
         BigDecimal value = Valuation.value(holdings.units(), assetPrices, day);

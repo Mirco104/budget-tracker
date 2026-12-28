@@ -24,6 +24,9 @@ import java.time.LocalDate;
 @Table(name = "security_trades")
 public class SecurityTrade {
 
+    /** So many decimals that units × price is the paid amount, also for a coin of far less than a cent. */
+    static final int PRICE_SCALE = 12;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -46,7 +49,7 @@ public class SecurityTrade {
     @Column(nullable = false, precision = 19, scale = 8)
     private BigDecimal units;
 
-    @Column(nullable = false, precision = 19, scale = 6)
+    @Column(nullable = false, precision = 25, scale = PRICE_SCALE)
     private BigDecimal price;
 
     @Column(nullable = false, precision = 19, scale = 2)
@@ -82,6 +85,11 @@ public class SecurityTrade {
         this.asset = asset;
         this.depot = depot;
         set(date, kind, units, price, fee);
+    }
+
+    /** Whether units × price fits into the column of the amount. */
+    static boolean amountFits(BigDecimal units, BigDecimal price) {
+        return units.multiply(price).setScale(2, RoundingMode.HALF_UP).precision() <= 19;
     }
 
     /** Sets the values of the trade, also when it is edited. */

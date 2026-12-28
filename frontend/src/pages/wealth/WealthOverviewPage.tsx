@@ -183,7 +183,9 @@ function Lists({ data, onItem }: { data: Wealth; onItem: (item: WealthItem) => v
                   <span className="main">
                     <span className="t">{d.name}</span>
                     <span className="m">
-                      {d.positions.length} {d.positions.length === 1 ? 'Position' : 'Positionen'} · Guthaben {formatEuro(d.cash)} separat
+                      {d.whole
+                        ? 'Gesamtwert'
+                        : `${d.positions.length} ${d.positions.length === 1 ? 'Position' : 'Positionen'} · Guthaben ${formatEuro(d.cash)} separat`}
                     </span>
                   </span>
                   <span className="r num">

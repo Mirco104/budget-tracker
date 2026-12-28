@@ -17,6 +17,7 @@ import io.github.mirco104.budget.plan.TermService;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.user.User;
+import io.github.mirco104.budget.user.WealthLevel;
 import io.github.mirco104.budget.wealth.SavingsPlan.RunState;
 import io.github.mirco104.budget.wealth.SavingsPlan.Share;
 import io.github.mirco104.budget.wealth.SavingsPlan.Version;
@@ -236,6 +237,7 @@ public class SavingsPlanService {
         Map<UUID, List<SavingsPlan.Answer>> answers = runRepository.findAllOf(owner).stream()
                 .collect(Collectors.groupingBy(SavingsPlanRun::getItemKey,
                         Collectors.mapping(SavingsPlanRun::toAnswer, Collectors.toList())));
+        Map<Long, Map<Long, LocalDate>> holdings = tradeRepository.lastHoldings(owner);
         Prices prices = prices(today);
         Map<Long, BigDecimal> cash = new HashMap<>();
         accountOverviewService.groups().stream().flatMap(g -> g.accounts().stream())
@@ -254,9 +256,9 @@ public class SavingsPlanService {
                 continue;
             }
             List<RunResponse> runs = versions.isEmpty() ? List.of()
-                    : runs(SavingsPlan.runs(terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions,
+                    : runs(asked(entry.getValue(), holdings, SavingsPlan.runs(terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions,
                                     answers.getOrDefault(entry.getKey(), List.of()),
-                                    termService.skippedDates(entry.getKey())),
+                                    termService.skippedDates(entry.getKey()))),
                             entry.getKey(), entry.getValue(), prices, cash, today);
             NextState next = next(entry.getValue(), versions, shown, prices);
             boolean goesOn = covering(entry.getValue(), shown.plusMonths(1))
@@ -271,6 +273,25 @@ public class SavingsPlanService {
                     changesFrom(entry.getValue(), today), next, goesOn ? null : shown));
         }
         return plans;
+    }
+
+    /**
+     * R79: the runs without the open ones nobody has to answer: below TRADES nothing is confirmed, and with TRADES the
+     * purchase of a term can already be in the holdings of its depot.
+     */
+    private List<SavingsPlan.Run> asked(List<PlannedItem> items, Map<Long, Map<Long, LocalDate>> holdings,
+            List<SavingsPlan.Run> runs) {
+        return runs.stream().filter(run -> run.state() != RunState.OPEN || (confirms() && !held(items, holdings, run)))
+                .toList();
+    }
+
+    private boolean confirms() {
+        return currentUser.get().getWealthLevel() == WealthLevel.TRADES;
+    }
+
+    private static boolean held(List<PlannedItem> items, Map<Long, Map<Long, LocalDate>> holdings, SavingsPlan.Run run) {
+        BankAccount depot = versionAt(items, YearMonth.from(run.date())).planDepot();
+        return depot != null && SavingsPlan.held(run.shares(), holdings.getOrDefault(depot.getId(), Map.of()), run.date());
     }
 
     private Map<UUID, List<PlannedItem>> savingItemsByKey() {
@@ -361,17 +382,9 @@ public class SavingsPlanService {
             List<Share> shares = SavingsPlan.fit(item.getAmount(), run.shares());
             return new RunResponse(run.date(), run.state(), shares(shares, prices),
                     run.state() == RunState.OPEN ? shortfall(shares, items, run.date(), cash) : null,
-                    term == null ? null : term.bookedAmount().abs(), term != null && inDepot(term.transactionId()),
+                    term == null ? null : term.bookedAmount().abs(), term != null && term.inDepot(),
                     item.getDepotAccount() == null ? null : item.getDepotAccount().getName());
         }).toList();
-    }
-
-    /** R79: the booking of a term says whether its money is in a depot, not the saving item of today. */
-    private boolean inDepot(long transactionId) {
-        return transactionRepository.findByIdAndOwner(transactionId, currentUser.get())
-                .map(t -> onDepot(t.getAccount())
-                        || (t.getTransferPeer() != null && onDepot(t.getTransferPeer().getAccount())))
-                .orElse(false);
     }
 
     /** R80, R81: what is saved in the month, invested or set aside, with the Spartöpfe (R51). */
@@ -647,6 +660,12 @@ public class SavingsPlanService {
             throw new ConflictException(run.state() == RunState.DONE ? "Die Käufe sind schon eingetragen."
                     : "Diese Ausführung ist ausgesetzt.");
         }
+        if (!confirms()) {
+            throw new ConflictException("Käufe bestätigst du nur mit der Genauigkeit „Käufe“.");
+        }
+        if (held(items, tradeRepository.lastHoldings(owner), run)) {
+            throw new ConflictException("Der Kauf steckt schon im eingetragenen Bestand.");
+        }
         if (request.state() == RunState.OPEN) {
             throw new InvalidFieldException("state", "Bitte ausgeführt oder ausgesetzt wählen.");
         }
@@ -676,7 +695,7 @@ public class SavingsPlanService {
     /** R69: the budget moves the money to the depot account; a buy pays from the depot cash (neutral). */
     private long buy(long assetId, BigDecimal amount, BigDecimal units, LocalDate date, long depot) {
         return tradeService.create(new TradeRequest(assetId, Holdings.TradeKind.BUY, date, units,
-                amount.divide(units, 6, RoundingMode.HALF_UP), BigDecimal.ZERO, depot, depot, null)).id();
+                amount.divide(units, SecurityTrade.PRICE_SCALE, RoundingMode.HALF_UP), BigDecimal.ZERO, depot, depot, null)).id();
     }
 
     /** R82: the purchases of a one-time investment of today, all or none. */

@@ -292,9 +292,12 @@ function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => vo
         </div>
       )}
       <div className="w-dep-foot">
-        <span className="hint">
-          Guthaben {depot.name}: <strong style={{ color: 'var(--ink)' }}>{formatEuro(depot.cash)}</strong> · zählt zu Konten, nicht zum Depotwert
-        </span>
+        {/* R76: the total value includes the cash */}
+        {!depot.whole && (
+          <span className="hint">
+            Guthaben {depot.name}: <strong style={{ color: 'var(--ink)' }}>{formatEuro(depot.cash)}</strong> · zählt zu Konten, nicht zum Depotwert
+          </span>
+        )}
         <a className="w-btn" href={ROUTES.accounts}>
           Konto bearbeiten
         </a>

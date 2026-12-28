@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
-import type { ChangeEmailInput, ChangePasswordInput, IstStage, Me } from './types'
+import type { ChangeEmailInput, ChangePasswordInput, IstStage, Me, WealthLevel } from './types'
 
 /** US16 */
 export function changePassword(input: ChangePasswordInput): Promise<void> {
@@ -32,6 +32,16 @@ export function changeStage(input: ChangeStageInput): Promise<Me> {
 /** US40: the setup wizard is done (finished or put off) or starts again. */
 export function changeSetup(done: boolean): Promise<Me> {
   return request<Me>('/account/setup', { method: 'PUT', body: JSON.stringify({ done }) })
+}
+
+/** R71: the precision of the wealth; it only changes what the app asks for, shows and counts from, never data. */
+export function changeWealthLevel(level: WealthLevel): Promise<Me> {
+  return request<Me>('/account/wealth-level', { method: 'PUT', body: JSON.stringify({ level }) })
+}
+
+/** R85: the setup of the wealth part is done (finished or put off) or starts again. */
+export function changeWealthSetup(done: boolean): Promise<Me> {
+  return request<Me>('/account/wealth-setup', { method: 'PUT', body: JSON.stringify({ done }) })
 }
 
 /** All own data; the frontend only saves it as a file. */

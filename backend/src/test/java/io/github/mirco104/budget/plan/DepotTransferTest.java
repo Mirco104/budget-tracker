@@ -73,6 +73,8 @@ class DepotTransferTest {
     @BeforeEach
     void setUp() throws Exception {
         user = TestUsers.create(userService, "person-t@example.test");
+        // Runs of a savings plan are confirmed only with TRADES (R79)
+        user.changeWealthLevel(io.github.mirco104.budget.user.WealthLevel.TRADES);
         mockMvc = TestUsers.mockMvcFor(context, user);
         today = LocalDate.now(clock);
         giro = id(json(post("/api/bank-accounts"), "{\"name\": \"N26 Hauptkonto\"}"));
@@ -172,9 +174,10 @@ class DepotTransferTest {
     private String[] plan(String mode, Long depotAccount) throws Exception {
         String created = item(mode, giro, depotAccount);
         String key = JsonPath.read(created, "$.itemKey");
+        // Before the term: a holding on or after it would already have its purchase (R79)
         asset = ((Number) JsonPath.read(json(post("/api/assets"), """
                 {"name": "Welt-ETF", "assetClass": "ETF", "sri": 4, "depotAccountId": %d, "openingUnits": 1,
-                 "openingPrice": 100}""".formatted(depot)), "$.position.id")).longValue();
+                 "openingPrice": 100, "openingDate": "%s"}""".formatted(depot, today.minusDays(1))), "$.position.id")).longValue();
         split(key, asset, 100);
         return new String[] {String.valueOf(id(created)), key};
     }
@@ -305,7 +308,7 @@ class DepotTransferTest {
         String created = item("TICK", giro, depot);
         long etf = ((Number) JsonPath.read(json(post("/api/assets"), """
                 {"name": "Welt-ETF", "assetClass": "ETF", "sri": 4, "depotAccountId": %d, "openingUnits": 1,
-                 "openingPrice": 100}""".formatted(depot)), "$.position.id")).longValue();
+                 "openingPrice": 100, "openingDate": "%s"}""".formatted(depot, today.minusDays(1))), "$.position.id")).longValue();
         split(JsonPath.read(created, "$.itemKey"), etf, 250);
         String before = read(get("/api/savings-plans"));
         assertThat(JsonPath.<Double>read(before, "$[0].runs[0].shortfall")).isEqualTo(250);
@@ -607,5 +610,37 @@ class DepotTransferTest {
         read(run(plan[1], "DONE"));
         assertThat(bookings()).noneMatch(b -> ((Number) b.get("accountId")).longValue() == other);
         assertThat(cash()).isEqualTo(-100);
+    }
+
+    @Test
+    void withHoldingsOrTotalsTheTransferFulfilsTheTermOfASplitPlan() throws Exception {
+        // R79: nothing is confirmed there; the level only decides, the split stays
+        String[] plan = plan("TICK", depot);
+        pay(Long.parseLong(plan[0]), "");
+        assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
+        for (String level : List.of("HOLDINGS", "TOTAL")) {
+            json(put("/api/account/wealth-level"), "{\"level\": \"%s\"}".formatted(level));
+            assertThat(term()).isEqualTo("FULFILLED false null");
+        }
+        json(put("/api/account/wealth-level"), "{\"level\": \"TRADES\"}");
+        assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
+    }
+
+    /** R71: the precision never books or reopens anything, also not for a run that was answered before. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"AUTO, SKIPPED", "TICK, SKIPPED", "AUTO, DONE", "TICK, DONE"})
+    void anAnsweredRunStaysAnsweredAtEveryPrecision(String mode, String state) throws Exception {
+        String[] plan = plan(mode, depot);
+        read(run(plan[1], state));
+        String term = term();
+        List<Map<String, Object>> bookings = bookings();
+        String accounts = read(get("/api/accounts"));
+
+        for (String level : List.of("HOLDINGS", "TOTAL", "HOLDINGS", "TRADES", "TOTAL", "TRADES")) {
+            json(put("/api/account/wealth-level"), "{\"level\": \"%s\"}".formatted(level));
+            assertThat(term()).as(level).isEqualTo(term);
+            assertThat(bookings()).as(level).isEqualTo(bookings);
+            assertThat(read(get("/api/accounts"))).as(level).isEqualTo(accounts);
+        }
     }
 }
