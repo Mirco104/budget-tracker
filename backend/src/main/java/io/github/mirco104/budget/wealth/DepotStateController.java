@@ -5,10 +5,12 @@ import io.github.mirco104.budget.wealth.DepotStateService.ReconcileRequest;
 import io.github.mirco104.budget.wealth.DepotStateService.StateResponse;
 import io.github.mirco104.budget.wealth.DepotStateService.TotalsRequest;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** The state of all depots on a day: holdings, total values and the reconciliation (section 29, R74, R75, R77). */
@@ -23,8 +25,8 @@ public class DepotStateController {
     }
 
     @GetMapping
-    public StateResponse state() {
-        return stateService.state();
+    public StateResponse state(@RequestParam(required = false) LocalDate date) {
+        return stateService.state(date);
     }
 
     @PutMapping("/holdings")
