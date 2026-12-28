@@ -21,6 +21,11 @@ public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> 
 
     List<PlannedItem> findByItemKeyAndOwner(UUID itemKey, User owner);
 
+    /** Locks all versions of an item, always in the same order. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from PlannedItem i where i.itemKey = :itemKey and i.owner = :owner order by i.id")
+    List<PlannedItem> lockVersions(UUID itemKey, User owner);
+
     boolean existsByCategoryId(Long categoryId);
 
     /** R24: the smallest amount per category, as rows [category id, min(amount)]. */

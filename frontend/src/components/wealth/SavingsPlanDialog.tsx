@@ -100,7 +100,8 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
       day !== dayOf(source) ||
       (account !== undefined && account.id !== source.accountId) ||
       (!onDepot && depot !== '' && depot !== String(starts?.depotAccountId ?? '')) ||
-      starts?.next != null)
+      starts?.next != null ||
+      plan?.until != null)
 
   function choose(next: SavingRate | null) {
     setError(null)

@@ -87,6 +87,11 @@ public class SecurityTrade {
         set(date, kind, units, price, fee);
     }
 
+    /** Whether the price fits into its column: 13 digits before the comma. */
+    static boolean priceFits(BigDecimal price) {
+        return price.precision() - price.scale() <= 13;
+    }
+
     /** Whether units × price fits into the column of the amount. */
     static boolean amountFits(BigDecimal units, BigDecimal price) {
         return units.multiply(price).setScale(2, RoundingMode.HALF_UP).precision() <= 19;

@@ -7,10 +7,12 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * R80: from when a change of a savings plan counts. Past terms never change and no month gets a second term, so a change
- * of amount, rhythm, day, account or depot waits for the next month once the current one has a term up to today.
+ * of amount, rhythm, day, account or depot waits for the next month once the current one has a term up to today or one
+ * that is answered already.
  */
 public final class SavingsPlanChange {
 
@@ -41,10 +43,11 @@ public final class SavingsPlanChange {
     private SavingsPlanChange() {
     }
 
-    /** The month from which such a change counts, by the terms so far. */
-    public static YearMonth month(List<LocalDate> terms, LocalDate today) {
+    /** The month from which such a change counts, by the terms so far; answered are those paid, bought or skipped. */
+    public static YearMonth month(List<LocalDate> terms, Set<LocalDate> answered, LocalDate today) {
         YearMonth month = YearMonth.from(today);
-        boolean past = terms.stream().anyMatch(t -> YearMonth.from(t).equals(month) && !t.isAfter(today));
+        boolean past = terms.stream().anyMatch(t -> YearMonth.from(t).equals(month) 
+                && (!t.isAfter(today) || answered.contains(t)));
         return past ? month.plusMonths(1) : month;
     }
 }

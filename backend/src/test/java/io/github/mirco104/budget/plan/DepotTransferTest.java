@@ -606,10 +606,11 @@ class DepotTransferTest {
         assertThat(termField("depotAccountId")).isNull();
         assertThat(termField("inDepot")).isEqualTo(false);
 
-        // The purchase goes to the depot of the last trade instead
-        read(run(plan[1], "DONE"));
+        // R79: the depot of the term counts, so there is no purchase in another one
+        mockMvc.perform(run(plan[1], "DONE")).andExpect(status().isConflict());
+        entityManager.clear();
         assertThat(bookings()).noneMatch(b -> ((Number) b.get("accountId")).longValue() == other);
-        assertThat(cash()).isEqualTo(-100);
+        assertThat(cash()).isZero();
     }
 
     @Test

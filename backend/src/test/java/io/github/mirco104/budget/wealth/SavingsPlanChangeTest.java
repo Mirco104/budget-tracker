@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** R80: from when a change of a savings plan counts. */
@@ -23,11 +24,21 @@ class SavingsPlanChangeTest {
 
     @Test
     void aTermOfTheMonthUpToTodayMovesAChangeToTheNextMonth() {
-        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2026, 12, 1)), TODAY)).isEqualTo(JANUARY);
-        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2026, 12, 28)), TODAY)).isEqualTo(JANUARY);
-        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2026, 12, 29)), TODAY)).isEqualTo(DECEMBER);
-        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2026, 11, 28)), TODAY)).isEqualTo(DECEMBER);
-        assertThat(SavingsPlanChange.month(List.of(), TODAY)).isEqualTo(DECEMBER);
+        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2026, 12, 1)), Set.of(), TODAY)).isEqualTo(JANUARY);
+        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2026, 12, 28)), Set.of(), TODAY)).isEqualTo(JANUARY);
+        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2026, 12, 29)), Set.of(), TODAY)).isEqualTo(DECEMBER);
+        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2026, 11, 28)), Set.of(), TODAY)).isEqualTo(DECEMBER);
+        assertThat(SavingsPlanChange.month(List.of(), Set.of(), TODAY)).isEqualTo(DECEMBER);
+    }
+
+    @Test
+    void aTermAheadThatIsAnsweredAlreadyCountsLikeAPastOne() {
+        LocalDate ahead = LocalDate.of(2026, 12, 30);
+        assertThat(SavingsPlanChange.month(List.of(ahead), Set.of(ahead), TODAY)).isEqualTo(JANUARY);
+        assertThat(SavingsPlanChange.month(List.of(ahead), Set.of(LocalDate.of(2027, 1, 1)), TODAY)).isEqualTo(DECEMBER);
+        // Another month, or a day that is no term any more
+        assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2027, 1, 1)), Set.of(LocalDate.of(2027, 1, 1)), TODAY))
+                .isEqualTo(DECEMBER);
     }
 
     @Test
