@@ -80,6 +80,8 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
   const oneAtATime = useOneAtATime()
   const [reached, setReached] = useState(readReached)
   const [closing, setClosing] = useState(false)
+  // The step the setup was to end on, its error belongs there
+  const [endedOn, setEndedOn] = useState<StepKey | null>(null)
 
   // Only once the app knows that the setup is done; before that the address of the overview would lead back here
   const leave = closing && me.wealthSetupDone
@@ -113,6 +115,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
 
   async function finish(message: string) {
     await oneAtATime(async () => {
+      setEndedOn(current.key)
       try {
         await changeSetup.mutateAsync(true)
         writeReached(0)
@@ -154,7 +157,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
       case 'freistellungsauftrag':
         return <TaxStep data={tax.data} input={orders} />
       default:
-        return <DoneStep level={level} wealth={wealth.data} tax={tax.data} onChange={goTo} />
+        return <DoneStep level={level} depots={states.data.depots} wealth={wealth.data} tax={tax.data} onChange={goTo} />
     }
   })()
 
@@ -168,7 +171,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
         <ErrorMessage>
           {(current.key === 'depots' && totals.error) ||
             (current.key === 'freistellungsauftrag' && orders.error) ||
-            (changeSetup.isError && errorText(changeSetup.error, 'Die Einrichtung konnte nicht abgeschlossen werden.'))}
+            (endedOn === current.key && changeSetup.isError && errorText(changeSetup.error, 'Die Einrichtung konnte nicht abgeschlossen werden.'))}
         </ErrorMessage>
         {step > 0 ? (
           <button type="button" onClick={() => void go(step - 1)}>

@@ -159,6 +159,51 @@ describe('WealthSetupPage (R85, US50)', () => {
     expect(sent('/api/depots/state/totals')).toEqual([expect.objectContaining({ depots: [{ accountId: 3, total: 1345 }] })])
   })
 
+  it('names the cash of the depots once and leaves out archived depots on the last page', async () => {
+    const giro = { id: 1, name: 'Girokonto', role: 'EVERYDAY', balance: 5000 }
+    const old = { accountId: 9, name: 'Altes Depot', cash: 0, value: 0, positions: [] }
+    renderSetup('#/vermoegen/einrichtung/fertig', {
+      handler: (url) =>
+        url === '/api/wealth'
+          ? [200, {
+              date: '2026-12-28', netWorth: 6345, accounts: 5120, depots: 1225, realAssets: 0, debts: 0, realAssetList: [], debtList: [],
+              accountList: [giro, { id: 3, name: 'Depot A', role: 'DEPOT', balance: 120 }, { id: 9, name: 'Altes Depot', role: 'DEPOT', balance: 0 }],
+              depotList: [{ accountId: 3, name: 'Depot A', cash: 120, value: 1225, positions: [{ position: { id: 7, value: 1225, sri: 4 }, share: 100 }] }, old],
+            }]
+          : undefined,
+    })
+    await title('Fertig')
+    const text = document.body.textContent.replace(/\u00a0/g, ' ')
+    expect(text).toContain('mit 5.000,00 € auf deinen Konten')
+    expect(text).toContain('Depots1 · Guthaben120,00 €')
+  })
+
+  it('shows the average price of a cheap coin', async () => {
+    const coin = { ...depot, holdings: [{ ...holding, averagePrice: 0.0000123 }] }
+    renderSetup('#/vermoegen/einrichtung/anlagen', {
+      handler: (url) => (url.startsWith('/api/depots/state') ? [200, { due: true, lastDate: null, depots: [coin] }] : undefined),
+    })
+    expect(await screen.findByText(/Ø 0,000012/)).toBeInTheDocument()
+  })
+
+  it('shows a failed end only where it was tried', async () => {
+    renderSetup('#/vermoegen/einrichtung/fertig', { handler: (url) => (url === '/api/account/wealth-setup' ? [500, { status: 500 }] : undefined) })
+    await title('Fertig')
+    next('Einrichtung abschließen')
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    next('Zurück')
+    await title(`Freistellungsaufträge ${new Date().getFullYear()}`)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('leads the focus to the heading of the new step', async () => {
+    renderSetup('#/vermoegen/einrichtung')
+    expect(await title('Dein Vermögen einrichten')).not.toHaveFocus()
+    next()
+    const heading = await title('Wie genau willst du dein Vermögen verfolgen?')
+    await waitFor(() => expect(heading).toHaveFocus())
+  })
+
   it('saves the orders and keeps what the broker said', async () => {
     const { sent } = renderSetup('#/vermoegen/einrichtung/freistellungsauftrag')
     type(await screen.findByLabelText('Auftrag Musterbank'), '1.100')

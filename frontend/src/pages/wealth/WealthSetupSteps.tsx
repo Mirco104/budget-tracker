@@ -10,7 +10,7 @@ import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Loading } from '../../components/ui/Loading'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { HoldingsDialog } from '../../components/wealth/HoldingsDialog'
-import { formatUnits, itemClassLabel } from '../../components/wealth/labels'
+import { formatPrice, formatUnits, itemClassLabel } from '../../components/wealth/labels'
 import { nextLabel } from '../../components/wealth/savingLabels'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
@@ -133,7 +133,7 @@ export function AssetsStep({ depots, wealth }: { depots: DepotState[]; wealth: W
                           {h.name} {position && <SriBadge sri={position.sri} />}
                         </>
                       }
-                      hint={`${formatUnits(h.units)} Stück · Ø ${formatEuro(h.averagePrice)}`}
+                      hint={`${formatUnits(h.units)} Stück · Ø ${formatPrice(h.averagePrice)}`}
                       amount={position && formatEuro(position.value)}
                     />
                   )
@@ -311,14 +311,19 @@ export function TaxStep({ data, input }: { data: TaxData; input: SetupTax }) {
 
 type DoneTarget = 'genauigkeit' | 'depots' | 'anlagen' | 'sachwerte' | 'sparplaene' | 'freistellungsauftrag'
 
-export function DoneStep({ level, wealth, tax, onChange }: {
+export function DoneStep({ level, depots, wealth, tax, onChange }: {
   level: WealthLevel
+  depots: DepotState[]
   wealth: Wealth
   tax: TaxData
   onChange: (step: DoneTarget) => void
 }) {
   const flow = useSavingsFlow().data
   const total = level === 'TOTAL'
+  // The depots of the step Depots, without archived ones
+  const shown = wealth.depotList.filter((d) => depots.some((s) => s.accountId === d.accountId))
+  // The cash of the depots has its own line
+  const accounts = wealth.accountList.filter((a) => a.role !== 'DEPOT').reduce((sum, a) => sum + a.balance, 0)
   const line = (name: string, hint: string, amount: string, step: DoneTarget) => (
     <Row name={name} hint={hint} amount={amount}>
       <ChangeButton name={name} onClick={() => onChange(step)} />
@@ -329,15 +334,15 @@ export function DoneStep({ level, wealth, tax, onChange }: {
       <section className="card w-setup-sum">
         <span className="hint">Nettovermögen heute</span>
         <strong className="num">{formatEuro(wealth.netWorth)}</strong>
-        <span className="hint">mit {formatEuro(wealth.accounts)} auf deinen Konten</span>
+        <span className="hint">mit {formatEuro(accounts)} auf deinen Konten</span>
       </section>
       <section className="card">
         <ul className="w-saving-list">
           {line('Genauigkeit', WEALTH_LEVELS.find((l) => l.level === level)?.text ?? '', wealthLevelName(level), 'genauigkeit')}
           {total
-            ? line('Depots', String(wealth.depotList.length), formatEuro(wealth.depots), 'depots')
-            : line('Depots', `${wealth.depotList.length} · Guthaben`, formatEuro(wealth.depotList.reduce((sum, d) => sum + d.cash, 0)), 'depots')}
-          {!total && line('Anlagen', String(wealth.depotList.reduce((sum, d) => sum + d.positions.length, 0)), formatEuro(wealth.depots), 'anlagen')}
+            ? line('Depots', String(shown.length), formatEuro(wealth.depots), 'depots')
+            : line('Depots', `${shown.length} · Guthaben`, formatEuro(shown.reduce((sum, d) => sum + d.cash, 0)), 'depots')}
+          {!total && line('Anlagen', String(shown.reduce((sum, d) => sum + d.positions.length, 0)), formatEuro(wealth.depots), 'anlagen')}
           {line('Sachwerte', String(wealth.realAssetList.length), formatEuro(wealth.realAssets), 'sachwerte')}
           {line('Schulden', String(wealth.debtList.length), formatEuro(wealth.debts === 0 ? 0 : -wealth.debts), 'sachwerte')}
           {flow && line('Sparpläne', `${flow.planList.length} · im Monat`, formatEuro(flow.plans), 'sparplaene')}
