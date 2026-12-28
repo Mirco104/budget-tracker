@@ -195,7 +195,13 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
     if (unit === 'WEEK') {
       return firstDate
     }
-    return anchorFromDay(validFrom, Number(day), rare ? dueMonth : null)
+    // The same day and rhythm keep their terms; only an earlier "Gilt ab" needs an earlier first term
+    const sameTerms =
+      anchor !== null && rhythm === initialRhythm && Number(day) === anchor.day && (!rare || dueMonth === anchor.month)
+    if (item && sameTerms && validFrom >= item.validFrom) {
+      return item.anchorDate
+    }
+    return anchorFromDay(validFrom, Number(day), rare ? dueMonth : null, rhythmCount ?? 1)
   }
 
   function validate(): Errors {

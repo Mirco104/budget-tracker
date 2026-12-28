@@ -2,10 +2,12 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
-## 0.10.1-alpha (unveröffentlicht)
+## 0.10.1-alpha (28.12.2026)
 
 ### Änderungen
 
+- **Zahltag 29., 30. oder 31.:** Bleibt nach einer Änderung erhalten; einen schon verrutschten Tag neu eintragen.
+- **Seltene Posten ändern:** Ein neuer Betrag oder Name lässt keine Termine mehr wegfallen.
 - **Posten ändern:** Neuer Tag oder Rhythmus bucht einen Monat mit erledigtem Termin nicht mehr doppelt.
 
 ## 0.10.0-alpha (15.12.2026)
