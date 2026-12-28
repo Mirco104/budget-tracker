@@ -623,6 +623,32 @@ class SavingsPlanFlowTest {
     }
 
     @Test
+    void anAmountTypedWhenInvestingWinsOverThePlannedOneOfTheNextMonth() throws Exception {
+        for (int typed : List.of(300, 250)) {
+            String key = rate("Rate " + typed, 250, YearMonth.of(2026, 11));
+            int id = jdbc.queryForObject("select id from planned_items where item_key = ?", Integer.class, UUID.fromString(key));
+            for (String planned : List.of("400;2027-01", "450;2027-03")) {
+                String[] change = planned.split(";");
+                ok(put("/api/planned-items/" + id), """
+                        {"name": "Rate %d", "amount": %s, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                         "anchorDate": "2026-11-01", "validFrom": "%s", "entryMode": "MANUAL"}"""
+                        .formatted(typed, change[0], giro, change[1]));
+                id = jdbc.queryForObject("select max(id) from planned_items where item_key = ?", Integer.class, UUID.fromString(key));
+            }
+
+            send(201, post("/api/savings-plans"), plan("\"itemKey\": \"%s\",".formatted(key), "Rate " + typed, typed, "MONTH",
+                    LocalDate.of(2026, 11, 1), share(etf, typed)));
+
+            assertThat(item(DECEMBER, key, "amount")).contains("250");
+            // Only an amount that was not changed in the dialog leaves the planned one
+            assertThat(item(JANUARY, key, "amount")).contains(typed == 300 ? "300" : "400");
+            assertThat(item(YearMonth.of(2027, 3), key, "amount")).contains("450");
+            assertThat(item(JANUARY, key, "depotAccountId")).isEqualTo(String.valueOf(depot));
+            assertThat(item(YearMonth.of(2027, 3), key, "depotAccountId")).isEqualTo(String.valueOf(depot));
+        }
+    }
+
+    @Test
     void aPlanThatStartsLaterShowsAndKeepsItsSplit() throws Exception {
         String created = send(201, post("/api/savings-plans"), plan("\"validFrom\": \"2027-02\",", "Später", 100, "MONTH",
                 LocalDate.of(2027, 2, 1), share(etf, 100)));
