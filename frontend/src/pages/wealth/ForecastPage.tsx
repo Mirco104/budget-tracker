@@ -11,6 +11,12 @@ import { formatEuro, formatEuroWhole, formatPercent, formatSignedWhole, formatWh
 import { useWealthLevel } from '../../useWealthLevel'
 import { TOOLTIP, valueAxis } from '../evaluation/chart'
 
+/** With a leading minus, as for a return below 0; a minus elsewhere is an error. */
+function parseSigned(text: string): number | null {
+  const value = parseDecimal(text.replace(/^\s*[-−]/, ''))
+  return value !== null && /^\s*[-−]/.test(text) ? -value : value
+}
+
 /** A number field that sends null while empty, so the suggestion counts again. */
 function NumberField({ label, value, suggestion, suffix, compact = false, onChange }: {
   label: string
@@ -23,7 +29,7 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
   const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
   // Said when the user leaves the field, not while typing
   const [left, setLeft] = useState(false)
-  const wrong = left && text.trim() !== '' && parseDecimal(text.replace(/[-−]/, '')) === null
+  const wrong = left && text.trim() !== '' && parseSigned(text) === null
   const own = value != null
   return (
     <label className={compact ? 'forecast-field compact' : 'forecast-field'}>
@@ -39,8 +45,7 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           onChange={(e) => {
             setText(e.target.value)
             setLeft(false)
-            const parsed = parseDecimal(e.target.value.replace(/[-−]/, ''))
-            onChange(parsed === null ? null : /^\s*[-−]/.test(e.target.value) ? -parsed : parsed)
+            onChange(parseSigned(e.target.value))
           }}
         />
         <span className="cell-note">{suffix}</span>

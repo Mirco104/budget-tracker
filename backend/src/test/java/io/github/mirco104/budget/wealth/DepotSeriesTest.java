@@ -113,6 +113,25 @@ class DepotSeriesTest {
         assertThat(performance(depot, "2026-02-10")).isEqualByComparingTo("100");
     }
 
+    /** R75, R76: a confirmed value is passive only while the holdings give the value of its day. */
+    @Test
+    void aConfirmedValueCountsWhereTheHoldingsDoNot() {
+        DepotSeries.Entry confirmed = new DepotSeries.Entry(new Value(d("2026-12-01"), b("900")), true);
+        DepotSeries.Entry older = new DepotSeries.Entry(new Value(d("2026-11-25"), b("700")), false);
+        DepotSeries.Entry later = new DepotSeries.Entry(new Value(d("2026-12-05"), b("900")), true);
+        List<LocalDate> bought = List.of(d("2026-11-01"));
+
+        assertThat(DepotSeries.counting(List.of(confirmed), bought)).isEmpty();
+        assertThat(DepotSeries.counting(List.of(later, confirmed, older), bought))
+                .containsExactly(older.value(), confirmed.value(), later.value());
+        // A trade after the older total: the holdings give the value again
+        assertThat(DepotSeries.counting(List.of(older, confirmed), List.of(d("2026-11-01"), d("2026-11-28"))))
+                .containsExactly(older.value());
+        // No trade up to its day
+        assertThat(DepotSeries.counting(List.of(confirmed), List.of())).containsExactly(confirmed.value());
+        assertThat(DepotSeries.counting(List.of(confirmed), List.of(d("2026-12-02")))).containsExactly(confirmed.value());
+    }
+
     @Test
     void anUnselectedAccountLeavesOnlyTheSelectedAssets() {
         DepotSeries depot = new DepotSeries(WealthLevel.HOLDINGS, List.of(d("2026-02-10")),

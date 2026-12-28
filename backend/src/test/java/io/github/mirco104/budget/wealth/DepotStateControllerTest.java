@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -260,6 +262,62 @@ class DepotStateControllerTest {
         // A total that was changed counts
         save("totals", totals(today.minusDays(1), "1500"));
         mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.depotList[0].value").value(1500.00));
+    }
+
+    /** 10 units, worth 900 ten days ago and 1200 today. */
+    private void tenUnits() throws Exception {
+        trade(etf, "BUY", today.minusDays(40), "10", "80", false);
+        for (String price : List.of("10:90", "0:120")) {
+            ok(mockMvc, post("/api/assets/{id}/prices", etf), "{\"date\": \"%s\", \"price\": %s}"
+                    .formatted(today.minusDays(Integer.parseInt(price.split(":")[0])), price.split(":")[1]));
+        }
+        level("TOTAL");
+    }
+
+    private double totalOn(LocalDate day) throws Exception {
+        return JsonPath.<Double>read(read("/api/depots/state?date=" + day), "$.depots[0].total");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theOrderInWhichTotalsAreEnteredDoesNotMatter(boolean confirmedFirst) throws Exception {
+        tenUnits();
+        LocalDate confirmed = today.minusDays(10);
+        LocalDate older = today.minusDays(16);
+        save("totals", confirmedFirst ? totals(confirmed, "900") : totals(older, "700"));
+        save("totals", confirmedFirst ? totals(older, "700") : totals(confirmed, "900"));
+
+        assertThat(totalOn(older)).isEqualTo(700);
+        assertThat(totalOn(confirmed)).isEqualTo(900);
+        assertThat(totalOn(today)).isEqualTo(900);
+        mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.depotList[0].value").value(900.00));
+    }
+
+    @Test
+    void aConfirmedTotalStaysWhenItsPurchaseIsDeleted() throws Exception {
+        tenUnits();
+        save("totals", totals(today.minusDays(10), "900"));
+        assertThat(totalOn(today)).isEqualTo(1200);
+        long purchase = entityManager.createQuery("select t.id from SecurityTrade t where t.asset.id = :id", Long.class)
+                .setParameter("id", etf).getSingleResult();
+
+        mockMvc.perform(delete("/api/security-trades/{id}", purchase)).andExpect(status().is2xxSuccessful());
+
+        assertThat(totalOn(today.minusDays(10))).isEqualTo(900);
+        assertThat(totalOn(today)).isEqualTo(900);
+        mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.depotList[0].value").value(900.00));
+    }
+
+    @Test
+    void correctingATotalBackToTheValueOfTheHoldingsConfirmsThemAgain() throws Exception {
+        tenUnits();
+        save("totals", totals(today.minusDays(10), "950"));
+        assertThat(totalOn(today)).isEqualTo(950);
+
+        save("totals", totals(today.minusDays(10), "900"));
+
+        assertThat(totalOn(today.minusDays(10))).isEqualTo(900);
+        assertThat(totalOn(today)).isEqualTo(1200);
     }
 
     @Test

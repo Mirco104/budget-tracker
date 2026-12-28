@@ -159,6 +159,10 @@ public class DepotStateService {
     }
 
     private List<DepotDay> depots(LocalDate day) {
+        return depots(day, depotTotals.load(currentUser.get()));
+    }
+
+    private List<DepotDay> depots(LocalDate day, Map<Long, DepotTotals.Depot> totals) {
         User owner = currentUser.get();
         Positions positions = Positions.load(owner, priceRepository, tradeRepository, transactionRepository,
                 assetRepository, quoteRepository);
@@ -166,7 +170,6 @@ public class DepotStateService {
         Map<Long, LocalDate> holdingDates = tradeRepository.findAllOf(owner).stream()
                 .filter(t -> t.getKind() == TradeKind.HOLDING && !t.getDate().isAfter(day))
                 .collect(Collectors.toMap(t -> t.getDepot().getId(), SecurityTrade::getDate, DepotStateService::later));
-        Map<Long, DepotTotals.Depot> totals = depotTotals.load(owner);
         Map<Long, LocalDate> totalDates = valueRepository.findAllOf(owner).stream().filter(v -> !v.getDate().isAfter(day))
                 .collect(Collectors.toMap(v -> v.getAccount().getId(), DepotValue::getDate, DepotStateService::later));
         Map<Long, AccountHistory> histories = accountOverviewService.histories().stream()
@@ -259,6 +262,7 @@ public class DepotStateService {
     /**
      * R75: a total value per depot, also an unchanged one; a second one on the same day replaces the first. For an earlier
      * day on which the holdings count (R76), their own value only confirms them: as basis it would cut off later prices.
+     * What was entered on that day before does not matter for this.
      */
     @Transactional
     public StateResponse saveTotals(TotalsRequest request) {
@@ -266,7 +270,7 @@ public class DepotStateService {
         checkDate(request.date());
         Set<Long> seen = new HashSet<>();
         Map<Long, DepotDay> known = request.date().isBefore(LocalDate.now(clock))
-                ? depots(request.date()).stream().collect(Collectors.toMap(d -> d.line().accountId(), d -> d)) : Map.of();
+                ? depots(request.date(), depotTotals.load(owner, request.date())).stream().collect(Collectors.toMap(d -> d.line().accountId(), d -> d)) : Map.of();
         for (DepotTotal input : request.depots()) {
             BankAccount depot = depot(input.accountId(), seen);
             BigDecimal total = input.total().setScale(2, RoundingMode.HALF_UP);
