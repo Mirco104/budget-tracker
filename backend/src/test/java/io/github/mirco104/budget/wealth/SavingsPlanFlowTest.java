@@ -697,14 +697,37 @@ class SavingsPlanFlowTest {
 
         for (String level : List.of("HOLDINGS", "TOTAL")) {
             level(level);
-            // What was confirmed stays
-            assertThat(runs("2026-11-01")).containsExactly("2026-11-01 DONE");
+            // What was confirmed stays, and the transfer of December is shown
+            assertThat(runs("2026-11-01")).containsExactly("2026-12-01 OPEN", "2026-11-01 DONE");
+            assertThat(JsonPath.<Double>read(read("/api/savings-plans"), "$[0].runs[0].transferred")).isEqualTo(250);
             assertThat(JsonPath.<String>read(read(december), "$[0].status")).isEqualTo("FULFILLED");
             send(409, post("/api/savings-plans/" + key + "/runs"), run(FIRST, "DONE", buy(etf, "1")));
         }
 
         level("TRADES");
         assertThat(runs("2026-11-01")).containsExactly("2026-12-01 OPEN", "2026-11-01 DONE");
+    }
+
+    /** R83: the last terms stay on the card, also of a savings plan without a split. */
+    @Test
+    void belowTradesTheLastTermsAreShownAndASkippedOneCanBeUndone() throws Exception {
+        level("TOTAL");
+        String key = JsonPath.read(send(201, post("/api/savings-plans"), plan("\"validFrom\": \"2026-10\",", "Sparplan", 250,
+                "MONTH", LocalDate.of(2026, 10, 1), "")), "$[0].itemKey");
+        int id = jdbc.queryForObject("select id from planned_items where item_key = ?", Integer.class, UUID.fromString(key));
+        ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2026-11-01\"}".formatted(id));
+        ok(post("/api/terms/skip"), "{\"itemId\": %d, \"date\": \"2026-12-01\"}".formatted(id));
+
+        for (String level : List.of("HOLDINGS", "TOTAL")) {
+            level(level);
+            // October is neither booked nor skipped, nobody is asked for it
+            assertThat(runs("2026-10-01")).containsExactly("2026-12-01 SKIPPED", "2026-11-01 OPEN");
+        }
+
+        ok(delete("/api/savings-plans/" + key + "/runs/2026-12-01"), "");
+        assertThat(runs("2026-10-01")).containsExactly("2026-11-01 OPEN");
+        level("TRADES");
+        assertThat(runs("2026-10-01")).isEmpty();
     }
 
     @Test

@@ -10,8 +10,8 @@ import { SriBadge } from './SriBadge'
 const RUNS_SHOWN = 4
 
 /**
- * One savings plan with its split and, where runs are confirmed (Käufe, R79), its last runs. With Gesamtwert it ends in
- * its depot (R81, R83).
+ * One savings plan with its split and its last terms: with Käufe the purchases (R79), else the transfers. With Gesamtwert
+ * it ends in its depot (R81, R83).
  */
 export function SavingsPlanCard({ level, plan, colorOf, onEdit }: {
   level: WealthLevel
@@ -20,7 +20,7 @@ export function SavingsPlanCard({ level, plan, colorOf, onEdit }: {
   onEdit: () => void
 }) {
   const undo = useUndoSkip()
-  const runs = level !== 'TRADES' ? [] : [...plan.runs].sort((a, b) => a.date.localeCompare(b.date)).slice(-RUNS_SHOWN)
+  const runs = [...plan.runs].sort((a, b) => a.date.localeCompare(b.date)).slice(-RUNS_SHOWN)
   const next = plan.next === null ? null : nextLabel(plan, plan.next, level !== 'TOTAL')
   const share = (amount: number) => (plan.rate > 0 ? (amount / plan.rate) * 100 : 0)
   return (
@@ -75,8 +75,8 @@ export function SavingsPlanCard({ level, plan, colorOf, onEdit }: {
         <div className="w-runs">
           {plan.nextDate !== null && <span className="hint">Nächste Ausführung {formatDate(plan.nextDate)}</span>}
           {runs.map((run) => (
-            <span key={run.date} className={`w-badge${run.state === 'DONE' ? ' green' : run.state === 'OPEN' ? ' blue' : ''}`}>
-              {formatDate(run.date).slice(0, 6)} {runLabel(run)}
+            <span key={run.date} className={`w-badge${run.state === 'SKIPPED' ? '' : run.state === 'DONE' || level !== 'TRADES' ? ' green' : ' blue'}`}>
+              {formatDate(run.date).slice(0, 6)} {runLabel(run, level)}
               {run.state === 'SKIPPED' && (
                 <button
                   type="button"

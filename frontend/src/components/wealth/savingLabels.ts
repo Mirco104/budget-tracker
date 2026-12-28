@@ -1,3 +1,4 @@
+import type { WealthLevel } from '../../api/types'
 import type { NextState, PlanRun, SavingsPlan } from '../../api/wealth'
 import { formatEuro } from '../../format'
 import { rhythmLabel } from '../../labels'
@@ -15,13 +16,16 @@ export function boughtMessage(count: number): string {
   return count === 1 ? 'Kauf eingetragen.' : `${count} Käufe eingetragen.`
 }
 
-/** The state of a run (R79); an open one says whether its money is in the depot already. */
-export function runLabel(run: PlanRun): string {
-  if (run.state === 'DONE') {
-    return 'gekauft'
-  }
+/** The state of a run (R79); an open one says whether its money is in the depot already. Below Käufe only the transfer counts. */
+export function runLabel(run: PlanRun, level: WealthLevel): string {
   if (run.state === 'SKIPPED') {
     return 'ausgesetzt'
+  }
+  if (level !== 'TRADES' && run.transferred !== null) {
+    return 'umgebucht'
+  }
+  if (run.state === 'DONE') {
+    return 'gekauft'
   }
   return run.inDepot ? 'im Depot' : 'zu bestätigen'
 }
