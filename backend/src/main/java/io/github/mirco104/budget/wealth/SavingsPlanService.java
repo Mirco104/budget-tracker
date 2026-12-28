@@ -550,8 +550,25 @@ public class SavingsPlanService {
 
         PlannedItem at = versionAt(versions, from);
         if (!coming && at.getValidFrom().isAfter(first)) {
-            // The dialog showed the current month, so what the plan changes from then on stays
-            carryOver(versions, itemOf(now, first), state(now), request, first);
+            // The dialog showed the current month: what the user changed there counts, the rest of the coming month stays
+            PlannedItemRequest shown = itemOf(now, first);
+            PlannedItemRequest old = itemOf(at, at.getValidFrom());
+            SavingsPlanChange.State before = state(at);
+            boolean newTerms = !wanted.sameTerms(state(now), first);
+            PlannedItemRequest mixed = checked(new PlannedItemRequest(
+                    request.name().equals(shown.name()) ? old.name() : request.name(),
+                    request.amount().compareTo(shown.amount().abs()) == 0 ? old.amount() : request.amount(), true,
+                    old.categoryId(), wanted.accountId() == shown.accountId() ? old.accountId() : request.accountId(),
+                    newTerms ? request.rhythmUnit() : old.rhythmUnit(),
+                    newTerms ? request.rhythmCount() : old.rhythmCount(),
+                    newTerms ? request.anchorDate() : old.anchorDate(), old.entryMode(), old.workdaysOnly(),
+                    old.validFrom(), old.savingGoalId(),
+                    Objects.equals(request.depotAccountId(), shown.depotAccountId()) ? old.depotAccountId()
+                            : request.depotAccountId()));
+            checkInvested(planService.update(at.getId(), mixed));
+            carryOver(versions, old, before, new PlanRequest(null, mixed.name(), mixed.amount(), mixed.rhythmUnit(),
+                    mixed.rhythmCount(), mixed.anchorDate(), mixed.accountId(), mixed.depotAccountId(), null, List.of()),
+                    at.getValidFrom());
         } else {
             PlannedItemRequest before = itemOf(at, from);
             SavingsPlanChange.State state = state(at);
