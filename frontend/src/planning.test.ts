@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorFromDay, dayOfAnchor } from './planning'
+import { anchorFromDay, dayOfAnchor, nextTerm, weekdayOf } from './planning'
 
 describe('anchorFromDay', () => {
   it('puts a monthly term into the month "Gilt ab"', () => {
@@ -22,5 +22,25 @@ describe('anchorFromDay', () => {
 describe('dayOfAnchor', () => {
   it('reads day and month of the first term', () => {
     expect(dayOfAnchor('2026-03-15')).toEqual({ day: 15, month: 3 })
+  })
+})
+
+describe('nextTerm', () => {
+  it('takes the next such day from today on', () => {
+    expect(nextTerm('MONTH', 1, 2, '2026-12-28', '2026-12-28')).toBe('2027-01-02')
+    expect(nextTerm('MONTH', 1, 28, '2026-12-28', '2026-12-28')).toBe('2026-12-28')
+    expect(nextTerm('MONTH', 1, 31, '2027-02-10', '2027-02-10')).toBe('2027-02-28')
+    expect(nextTerm('WEEK', 1, 3, '2026-12-28', '2026-12-28')).toBe('2026-12-30')
+    expect(nextTerm('WEEK', 1, 1, '2026-12-29', '2026-12-29')).toBe('2027-01-04')
+  })
+
+  it('keeps the step of a rhythm over several months or weeks', () => {
+    expect(nextTerm('MONTH', 3, 15, '2026-08-01', '2026-12-28')).toBe('2027-02-15')
+    expect(nextTerm('WEEK', 2, 5, '2026-12-09', '2026-12-28')).toBe('2027-01-08')
+  })
+
+  it('counts the week from Monday to Sunday', () => {
+    expect(weekdayOf('2026-12-28')).toBe(1)
+    expect(weekdayOf('2026-12-27')).toBe(7)
   })
 })

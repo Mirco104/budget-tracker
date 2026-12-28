@@ -125,7 +125,7 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Depots' })).toBeInTheDocument()
     expect(within(area).getByRole('link', { name: 'Vermögen' })).toHaveAttribute('aria-current', 'true')
     const tabs = within(screen.getByRole('navigation', { name: 'Hauptnavigation' })).getAllByRole('link')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Übersicht', 'Depots', 'Sparpläne', 'Prognose', 'Steuern'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Übersicht', 'Depots', 'Sparen', 'Prognose', 'Steuern'])
     expect(screen.getByRole('link', { name: 'Depots' })).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('link', { name: 'Planung' })).not.toBeInTheDocument()
 

@@ -45,11 +45,19 @@ class WealthLevelMigrationTest {
                     (values ('OPENING'), ('BUY')) as k(kind)
                 where u.display_name = 'Person A' or (u.display_name = 'Person B' and k.kind = 'OPENING')""");
 
+        jdbc.update("insert into savings_plan_runs (owner_id, item_key, run_month, state) "
+                + "select id, '7d9f0f0e-0000-4000-8000-000000000001', date '2026-11-01', 'DONE' from users where display_name = 'Person A'");
+
         Flyway.configure().dataSource(dataSource).load().migrate();
 
         assertThat(jdbc.queryForList("select display_name || ':' || wealth_level || ':' || wealth_setup_done from users order by id",
                 String.class)).map(s -> s.toLowerCase(java.util.Locale.ROOT))
                 .containsExactly("person a:trades:false", "person b:holdings:false", "person c:holdings:false");
+        // Version 47: an answer to a month stays one, and a price keeps its value with room for more decimals
+        assertThat(jdbc.queryForMap("select state, term_date from savings_plan_runs"))
+                .containsEntry("state", "DONE").containsEntry("term_date", null);
+        assertThat(jdbc.queryForList("select distinct price from security_trades", java.math.BigDecimal.class))
+                .containsExactly(new java.math.BigDecimal("100.000000000000"));
         List<String> kinds = jdbc.queryForList("select kind from security_trades order by owner_id, kind", String.class);
         assertThat(kinds).containsExactly("BUY", "HOLDING", "HOLDING");
         // 0 units only for a holding

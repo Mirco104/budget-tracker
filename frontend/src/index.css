@@ -1620,20 +1620,6 @@ a.brand {
 .recharts-cartesian-axis-tick-line {
   stroke: var(--line-strong);
 }
-/* The labels of the flow of the Sparrate (Sankey), drawn by the app itself */
-.w-flow-label {
-  display: grid;
-  align-content: center;
-  height: 100%;
-  color: var(--ink);
-  font-size: 12px;
-  line-height: 1.3;
-  white-space: nowrap;
-}
-.w-flow-label strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* A mouse click focuses a chart for keyboard use; the outline stays only for keyboard focus */
 .recharts-wrapper:focus:not(:focus-visible),
 .recharts-wrapper :focus:not(:focus-visible) {
@@ -2215,6 +2201,11 @@ button.budget-toggle {
 }
 
 /* Title and close button stay at the top of the scrolling dialog; the background covers the content below */
+/* Two columns, e.g. the one-time investment next to its evaluation */
+.dialog.wide {
+  width: min(900px, 100%);
+}
+
 .dialog-top {
   position: sticky;
   top: calc(-1 * var(--dialog-pad-top));
@@ -6907,7 +6898,7 @@ p.warning {
   align-items: start;
 }
 
-/* Sparpläne, Prognose and Steuern: the same distance between the cards as in .w-stack */
+/* Prognose and Steuern: the same distance between the cards as in .w-stack */
 .w-cards > .card + .card,
 .w-cards > .card + .w-grid2,
 .w-cards > .w-grid2 + .card {
@@ -7362,16 +7353,6 @@ button.w-item:hover {
   font-weight: 600;
 }
 
-/* Pots share one color, a gap parts them; the text is dark on the light green of the dark mode */
-.w-stackbar.pots {
-  gap: 2px;
-}
-
-.w-stackbar.pots span {
-  background: var(--saving);
-  color: var(--on-primary);
-}
-
 .w-stackbar span {
   display: flex;
   align-items: center;
@@ -7526,71 +7507,6 @@ button.w-item:hover {
   padding: 14px;
 }
 
-.w-sk {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-top: 12px;
-}
-
-.w-sk [data-k] {
-  outline: none;
-  cursor: pointer;
-}
-
-.w-sk .skb {
-  transition: opacity 0.15s;
-}
-
-.w-sk.has .skb {
-  opacity: 0.07;
-}
-
-.w-sk.has .skb.on {
-  opacity: 0.55;
-}
-
-.w-flow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  font-size: 0.92rem;
-}
-
-.w-flow .n {
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  color: inherit;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.w-flow .n.av {
-  border-color: var(--primary);
-}
-
-.w-flow .n.sv {
-  border-color: var(--saving);
-  color: var(--saving);
-}
-
-.w-flow .a {
-  display: grid;
-  justify-items: center;
-  color: var(--muted);
-  font-size: 0.87rem;
-  line-height: 1.2;
-}
-
-.w-flow .a::after {
-  content: '→';
-  color: var(--ink);
-  font-size: 1.2rem;
-}
-
 .w-tl-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -7678,17 +7594,6 @@ a.w-btn:hover {
   background: var(--surface-2);
 }
 
-.w-once-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px auto;
-  gap: 8px;
-  align-items: center;
-}
-
-.w-once-row input {
-  text-align: right;
-}
-
 .forecast-field.compact {
   justify-items: end;
 }
@@ -7743,4 +7648,362 @@ a.w-btn:hover {
 
 .home-spark {
   margin: 4px 0;
+}
+
+/* Section 29: the page Sparen */
+.w-saving {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.w-saving > * {
+  margin: 0;
+}
+
+.w-saving-sum {
+  display: block;
+  font-size: 1.7rem;
+  line-height: 1.3;
+}
+
+.w-saving-bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin: 12px 0 10px;
+  overflow: hidden;
+  border-radius: 7px;
+}
+
+.w-saving-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+
+.w-saving-flow {
+  margin-top: 14px;
+}
+
+.w-saving-flow svg {
+  display: block;
+}
+
+.w-flow-label {
+  display: grid;
+  align-content: center;
+  height: 100%;
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.w-flow-label strong {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A heading above cards */
+.w-section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+.w-saving > .w-section {
+  margin-top: 8px;
+}
+
+.w-section .hint {
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.w-todo {
+  border-color: var(--primary);
+}
+
+.w-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 12px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.85rem;
+}
+
+.w-fold summary {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.w-fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.w-fold summary::after {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.w-fold[open] summary::after {
+  transform: rotate(-135deg);
+}
+
+.w-fold summary h2 {
+  margin: 0;
+}
+
+.w-saving-list + .w-fold {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.w-todo ul,
+.w-saving-list,
+.w-parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.w-todo li,
+.w-saving-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.w-todo li:first-child,
+.w-saving-list li:first-child {
+  border-top: 0;
+}
+
+.w-todo .main,
+.w-saving-list .main,
+.w-rates .main {
+  display: grid;
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.w-todo .main {
+  flex-basis: 260px;
+}
+
+.w-done {
+  color: var(--saving);
+}
+
+.w-next {
+  color: var(--primary);
+}
+
+.w-plan-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.w-plan-head h3 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.w-plan-head .hint {
+  display: block;
+}
+
+.w-plan-head button {
+  flex: none;
+}
+
+.w-parts {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.w-parts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+}
+
+.w-parts .w-prog {
+  grid-column: 1 / 3;
+}
+
+.w-runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.field-row.w-plan-row {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 520px) {
+  .field-row.w-plan-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .w-plan-row > :first-child {
+    grid-column: 1 / 3;
+  }
+}
+
+.w-rates label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.w-rates label:has(:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.w-rates .hint {
+  font-weight: 400;
+}
+
+.w-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.w-split > strong {
+  font-size: 0.9rem;
+}
+
+/* A long name wraps instead of pushing the fields out of the dialog */
+.w-split-row > span,
+.w-rates .main,
+.w-saving .main,
+.w-plan-head > span,
+.w-parts li > span,
+.w-once-eval .nm {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.w-split-row input,
+.w-units {
+  text-align: right;
+}
+
+.w-units {
+  width: 110px;
+}
+
+.w-table:has(.w-units) td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.w-once {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 14px 28px;
+  align-items: start;
+}
+
+.w-once-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.w-once-eval {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.w-once-eval h3 {
+  margin: 0;
+}
+
+.w-once-eval .w-ring {
+  margin: 0 auto;
+}
+
+@media (max-width: 720px) {
+  .w-once {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .w-split-row {
+    grid-template-columns: minmax(0, 1fr) 100px 40px;
+  }
+
+  .w-units {
+    width: 90px;
+  }
+
+  .w-todo .dialog-buttons {
+    flex: 1;
+  }
+
+  .w-todo .dialog-buttons button {
+    flex: 1;
+  }
+
+  .w-saving .page-actions {
+    width: 100%;
+  }
+
+  .w-saving .w-head-actions,
+  .w-saving .w-head-actions button {
+    flex: 1;
+  }
+
+  .w-saving-list li {
+    gap: 6px 10px;
+  }
+
+  .w-saving-list .main {
+    flex-basis: 110px;
+  }
 }

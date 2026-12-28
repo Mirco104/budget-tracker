@@ -21,7 +21,7 @@ import { TransactionsRoute } from './pages/TransactionsPage'
 import { areaOf, IMPORT_ROUTE, ROUTES, useHash, usePage, useStartAtTop, type Page } from './router'
 import { HomePage } from './pages/HomePage'
 import { ForecastPage } from './pages/wealth/ForecastPage'
-import { SavingsPlansPage } from './pages/wealth/SavingsPlansPage'
+import { SavingPage } from './pages/wealth/SavingPage'
 import { TaxPage } from './pages/wealth/TaxPage'
 import { WealthOverviewPage } from './pages/wealth/WealthOverviewPage'
 import { DepotsPage } from './pages/wealth/DepotsPage'
@@ -51,7 +51,7 @@ const TABS: { page: Page; label: string; icon: IconName }[] = [
 const WEALTH_TABS: { page: Page; label: string; icon: IconName }[] = [
   { page: 'wealth', label: 'Übersicht', icon: 'overview' },
   { page: 'depots', label: 'Depots', icon: 'depot' },
-  { page: 'savingsPlans', label: 'Sparpläne', icon: 'planning' },
+  { page: 'saving', label: 'Sparen', icon: 'planning' },
   { page: 'forecast', label: 'Prognose', icon: 'forecast' },
   { page: 'tax', label: 'Steuern', icon: 'tax' },
 ]
@@ -246,7 +246,7 @@ function SignedIn({ me }: { me: Me }) {
         {page === 'home' && <HomePage />}
         {page === 'wealth' && <WealthOverviewPage />}
         {page === 'depots' && <DepotsPage />}
-        {page === 'savingsPlans' && <SavingsPlansPage />}
+        {page === 'saving' && <SavingPage />}
         {page === 'forecast' && <ForecastPage />}
         {page === 'tax' && <TaxPage />}
         {page === 'overview' && <DashboardPage month={month} onMonthChange={setMonth} />}

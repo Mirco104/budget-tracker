@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
-import type { AccountRole, WealthLevel } from './types'
+import type { AccountRole, RhythmUnit, WealthLevel } from './types'
 
 // Section 28: the wealth part (R55 to R57, R60, R61, R68)
 
@@ -437,6 +437,9 @@ function invalidateTrades(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
   void queryClient.invalidateQueries({ queryKey: ['accounts'] })
   void queryClient.invalidateQueries({ queryKey: ['trade-preview'] })
+  // R79: without its last purchase a run is open again
+  void queryClient.invalidateQueries({ queryKey: ['savings-plans'] })
+  void queryClient.invalidateQueries({ queryKey: ['terms'] })
   return invalidateWealth(queryClient)
 }
 
@@ -553,7 +556,7 @@ export interface DepotStateHolding {
   assetClass: AssetClass
   priceMode: PriceMode
   units: number
-  /** Exact to 6 decimals, so saving it unchanged keeps the cost. */
+  /** Exact to 12 decimals, so saving it unchanged keeps the cost. */
   averagePrice: number
   price: number | null
 }
@@ -647,32 +650,84 @@ export interface PlanShare {
   aboutUnits: number | null
 }
 
+/** The run of one term (R79). */
 export interface PlanRun {
-  month: string
   date: string
   state: RunState
   shares: PlanShare[]
   /** What the depot cash lacks for an open run (R69); null when it is enough. */
   shortfall: number | null
+  /** The amount of the booking that moved the money; null without one. */
+  transferred: number | null
+  /** The money is in a depot of the app. */
+  inDepot: boolean
+  /** The depot of the Sparrate at the term. */
+  depotName: string | null
 }
 
-export interface SavingsPlan {
+/** A Sparrate of the plan, invested or not (R80). */
+export interface SavingRate {
   itemKey: string
   name: string
+  accountId: number
   accountName: string
   rate: number
   /** Monthly share of the rate (P2). */
   monthly: number
-  splitFrom: string | null
+  rhythmUnit: RhythmUnit | null
+  rhythmCount: number | null
+  anchorDate: string | null
+  /** R80: the later month from which a change of amount, rhythm, day, account or depot counts; null at once. */
+  changesFrom: string | null
+  /** R80: how the savings plan goes on from the next month, null when nothing changes. */
+  next: NextState | null
+}
+
+/** R80: a savings plan as it is from a later month on. */
+export interface NextState {
+  from: string
+  name: string
+  accountId: number
+  accountName: string
+  rate: number
+  rhythmUnit: RhythmUnit | null
+  rhythmCount: number | null
+  anchorDate: string | null
+  depotAccountId: number | null
+  depotName: string | null
+  split: PlanShare[]
+  open: number
+}
+
+export interface SavingsPlan extends SavingRate {
   split: PlanShare[]
   open: number
   runs: PlanRun[]
   /** R69: the depot of the saving item ("in Depot"); null without one. */
   depotAccountId: number | null
   depotName: string | null
+  nextDate: string | null
+  /** R80: the last month of a savings plan that is only set aside after it. */
+  until: string | null
 }
 
-// R65, R69: where the Sparrate of the month flows; the backend splits it (SavingRateFlow)
+/** A Sparrate that is only set aside; goalName names the saving goal whose Spartopf it fills. */
+export interface AsideRate extends SavingRate {
+  goalName: string | null
+}
+
+export interface SavingsPlanInput {
+  name: string
+  amount: number
+  rhythmUnit: RhythmUnit | null
+  rhythmCount: number | null
+  anchorDate: string | null
+  accountId: number | null
+  depotAccountId: number | null
+  shares: { assetId: number; amount: number }[]
+}
+
+// R80, R81: what is saved in the month, invested or set aside; the backend splits it (SavingRateFlow)
 
 export interface FlowPart {
   assetId: number
@@ -701,9 +756,12 @@ export interface Pot {
 export interface SavingsFlow {
   rate: number
   plans: number
+  /** Set aside: the Sparraten that are no savings plan and the Spartöpfe. */
+  aside: number
+  /** The part of aside in the Spartöpfe. */
   pots: number
-  free: number
   planList: FlowPlan[]
+  rateList: AsideRate[]
   potList: Pot[]
 }
 
@@ -726,41 +784,42 @@ export function useSavingsFlow() {
   return useQuery({ queryKey: ['savings-plans', 'flow'], queryFn: () => request<SavingsFlow>('/savings-plans/flow') })
 }
 
-export function useSaveSplit() {
+/** Decision 132: the split and the runs decide the status of the terms; a savings plan is an item of the plan. */
+function savingsPlansChanged(queryClient: QueryClient, plans: SavingsPlan[]) {
+  queryClient.setQueryData(['savings-plans'], plans)
+  void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
+  for (const key of ['plan', 'terms', 'dashboard', 'evaluation', 'reserves', 'transactions', 'wealth', 'assets']) {
+    void queryClient.invalidateQueries({ queryKey: [key] })
+  }
+}
+
+/** R80: creates a savings plan (itemKey of the Sparrate to invest, null for a new one) or changes one. */
+export function useSaveSavingsPlan() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { itemKey: string; validFrom: string; shares: { assetId: number; amount: number }[] }) =>
-      request<SavingsPlan[]>(`/savings-plans/${input.itemKey}/split`, {
-        method: 'PUT',
-        body: JSON.stringify({ validFrom: input.validFrom, shares: input.shares }),
-      }),
-    onSuccess: (plans) => {
-      queryClient.setQueryData(['savings-plans'], plans)
-      void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
-      // Decision 132: the split and the run decide the status of the terms
-      void queryClient.invalidateQueries({ queryKey: ['terms'] })
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-    },
+    mutationFn: ({ change, itemKey, input }: { change: boolean; itemKey: string | null; input: SavingsPlanInput }) =>
+      change
+        ? request<SavingsPlan[]>(`/savings-plans/${itemKey}`, { method: 'PUT', body: JSON.stringify(input) })
+        : request<SavingsPlan[]>('/savings-plans', { method: 'POST', body: JSON.stringify({ ...input, itemKey }) }),
+    onSuccess: (plans) => savingsPlansChanged(queryClient, plans),
+  })
+}
+
+/** R80: "Nur zur Seite legen"; the Sparrate stays in the plan. */
+export function useRemoveSavingsPlan() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (itemKey: string) => request<SavingsPlan[]>(`/savings-plans/${itemKey}`, { method: 'DELETE' }),
+    onSuccess: (plans) => savingsPlansChanged(queryClient, plans),
   })
 }
 
 export function useSaveRun() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { itemKey: string; month: string; state: 'DONE' | 'SKIPPED'; buys: { assetId: number; units: number }[] }) =>
-      request<SavingsPlan[]>(`/savings-plans/${input.itemKey}/runs`, {
-        method: 'POST',
-        body: JSON.stringify({ month: input.month, state: input.state, buys: input.buys }),
-      }),
-    onSuccess: (plans) => {
-      queryClient.setQueryData(['savings-plans'], plans)
-      void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
-      // Decision 132: the split and the run decide the status of the terms
-      void queryClient.invalidateQueries({ queryKey: ['terms'] })
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      void queryClient.invalidateQueries({ queryKey: ['wealth'] })
-      void queryClient.invalidateQueries({ queryKey: ['assets'] })
-    },
+    mutationFn: ({ itemKey, ...body }: { itemKey: string; date: string; state: 'DONE' | 'SKIPPED'; buys: { assetId: number; units: number }[] }) =>
+      request<SavingsPlan[]>(`/savings-plans/${itemKey}/runs`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: (plans) => savingsPlansChanged(queryClient, plans),
   })
 }
 
@@ -770,11 +829,17 @@ export function useUndoSkip() {
   return useMutation({
     mutationFn: (input: { itemKey: string; date: string }) =>
       request<SavingsPlan[]>(`/savings-plans/${input.itemKey}/runs/${input.date}`, { method: 'DELETE' }),
-    onSuccess: (plans) => {
-      queryClient.setQueryData(['savings-plans'], plans)
-      void queryClient.invalidateQueries({ queryKey: ['terms'] })
-      void queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-    },
+    onSuccess: (plans) => savingsPlansChanged(queryClient, plans),
+  })
+}
+
+/** R82: the purchases of a one-time investment, all or none. */
+export function useBuyDistribution() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { depotAccountId: number; buys: { assetId: number; amount: number; units: number }[] }) =>
+      request<void>('/distribution/buys', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => invalidateTrades(queryClient),
   })
 }
 

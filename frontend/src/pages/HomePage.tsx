@@ -83,7 +83,7 @@ export function HomePage() {
               davon {formatEuro(saving.wealth)} Vermögensaufbau · {formatEuro(saving.pots)} in Rücklagen und Sparziele
             </span>
           )}
-          <a href={ROUTES.savingsPlans}>Sparpläne ansehen</a>
+          <a href={ROUTES.saving}>Sparen ansehen</a>
         </div>
       )}
     </section>

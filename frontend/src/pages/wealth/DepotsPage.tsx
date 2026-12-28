@@ -8,12 +8,12 @@ import { assetClassLabel } from '../../components/wealth/labels'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { TradeDialog } from '../../components/wealth/TradeDialog'
 import { Ring, Tile } from '../../components/wealth/WealthUi'
+import { OnceDialog } from '../../components/wealth/OnceDialog'
 import { limitSlices, seriesColor, toneClass, type RingSlice } from '../../components/wealth/wealthHelpers'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { formatDate, formatEuro, formatEuroWhole, formatPercent, formatSigned, formatSignedPercent, formatSignedWhole } from '../../format'
 import { ROUTES } from '../../router'
-import { OnceDialog } from './SavingsPlansPage'
 
 const LIMIT = 10
 const YEAR = new Date().getFullYear()
@@ -71,7 +71,7 @@ export function DepotsPage() {
       {adding && <AddWealthDialog onClose={() => setAdding(false)} />}
       {creatingDepot && <AccountDialog account={null} initialRole="DEPOT" onClose={() => setCreatingDepot(false)} />}
       {trading && <TradeDialog onClose={() => setTrading(false)} />}
-      {once && <OnceDialog onClose={() => setOnce(false)} />}
+      {once && <OnceDialog onClose={() => setOnce(false)} onDone={() => setOnce(false)} />}
       {openAsset !== null && <AssetDialog id={openAsset} onClose={() => setOpenAsset(null)} />}
     </section>
   )

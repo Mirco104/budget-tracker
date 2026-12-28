@@ -1,0 +1,457 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SavingPage } from './SavingPage'
+
+const share = { assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }
+const run = { shares: [share], shortfall: null, transferred: null, inDepot: false, depotName: 'Depot A' }
+
+const plan = {
+  itemKey: 'k-1',
+  name: 'Sparplan Welt',
+  accountId: 1,
+  accountName: 'Girokonto',
+  rate: 250,
+  monthly: 250,
+  rhythmUnit: 'MONTH',
+  rhythmCount: 1,
+  anchorDate: '2026-10-02',
+  split: [share],
+  open: 50,
+  depotAccountId: 3,
+  depotName: 'Depot A',
+  nextDate: '2027-01-02',
+  changesFrom: null,
+  next: null,
+  until: null,
+  runs: [
+    { ...run, date: '2026-12-02', state: 'OPEN', transferred: 250, inDepot: true },
+    { ...run, date: '2026-11-02', state: 'DONE' },
+    { ...run, date: '2026-10-02', state: 'SKIPPED' },
+    { ...run, date: '2026-09-02', state: 'OPEN', shortfall: 120 },
+  ],
+}
+
+const rate = {
+  itemKey: 'k-2',
+  name: 'Tagesgeld',
+  accountId: 1,
+  accountName: 'Girokonto',
+  rate: 150,
+  monthly: 150,
+  rhythmUnit: 'MONTH',
+  rhythmCount: 1,
+  anchorDate: '2026-10-05',
+  goalName: null,
+  changesFrom: null,
+  next: null,
+}
+
+/** How a savings plan of 400 goes on from January. */
+const january = {
+  from: '2027-01',
+  name: 'Sparplan Welt',
+  accountId: 1,
+  accountName: 'Girokonto',
+  rate: 400,
+  rhythmUnit: 'MONTH',
+  rhythmCount: 1,
+  anchorDate: '2027-01-15',
+  depotAccountId: 3,
+  depotName: 'Depot A',
+  split: [{ ...share, amount: 400 }],
+  open: 0,
+}
+
+const flow = {
+  rate: 460,
+  plans: 250,
+  aside: 210,
+  pots: 60,
+  planList: [{ itemKey: 'k-1', name: 'Sparplan Welt', monthly: 250, parts: [{ assetId: 7, name: 'Welt-ETF', monthly: 200 }], open: 50 }],
+  rateList: [rate, { ...rate, itemKey: 'k-3', name: 'Für Notgroschen', rate: 60, monthly: 60, goalName: 'Notgroschen' }],
+  potList: [
+    { key: 'G:1', name: 'Notgroschen', kind: 'GOAL', monthly: 60, balance: 1500, goal: 3000 },
+    { key: 'R:2', name: 'Auto-Rücklage', kind: 'RESERVE', monthly: 0, balance: 400, goal: null },
+  ],
+}
+
+const accounts = [
+  { id: 1, name: 'Girokonto', role: 'EVERYDAY', defaultAccount: true, archived: false },
+  { id: 3, name: 'Depot A', role: 'DEPOT', defaultAccount: false, archived: false },
+]
+
+const asset = { id: 7, name: 'Welt-ETF', assetClass: 'ETF', sri: 4, depots: [], price: 98 }
+const newAsset = { ...asset, id: 8, name: 'Anleihe-ETF', assetClass: 'BOND', sri: 2 }
+
+type Handler = (url: string, init?: RequestInit) => [number, unknown] | undefined
+
+function renderPage({ assets = [asset], plans = [plan], rates = flow.rateList, handler }: {
+  assets?: unknown[]
+  plans?: unknown[]
+  rates?: unknown[]
+  handler?: Handler
+} = {}) {
+  const known = [...assets]
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    const own = handler?.(url, init)
+    let [status, body]: [number, unknown] = own ?? [200, null]
+    if (!own) {
+      if (url === '/api/savings-plans/flow') body = { ...flow, rateList: rates }
+      else if (url.startsWith('/api/savings-plans')) body = plans
+      else if (url === '/api/bank-accounts') body = accounts
+      else if (url === '/api/quote-sources') body = { crypto: false, securities: false }
+      else if (url === '/api/assets' && init?.method === 'POST') {
+        known.push(newAsset)
+        ;[status, body] = [201, { position: newAsset }]
+      } else if (url === '/api/assets') body = known
+      else if (url === '/api/distribution') body = { amounts: [{ ...share, amount: 600, aboutUnits: 6.12 }], open: 400 }
+    }
+    return Promise.resolve(
+      new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
+    )
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <SavingPage />
+    </QueryClientProvider>,
+  )
+  const sent = (method: string, url: string) =>
+    fetchMock.mock.calls.filter(([u, init]) => u === url && init?.method === method).map(([, init]) => JSON.parse(String(init?.body ?? 'null')) as unknown)
+  return { sent }
+}
+
+/** Amounts and percents have a no-break space before the unit. */
+const textOf = (element: Element | null | undefined) => element?.textContent.replace(/\u00a0/g, ' ')
+
+const type = (element: HTMLElement, value: string) => fireEvent.change(element, { target: { value } })
+
+beforeEach(() => localStorage.clear())
+afterEach(() => vi.unstubAllGlobals())
+
+describe('SavingPage', () => {
+  it('shows what is invested and what is set aside, each amount once', async () => {
+    renderPage()
+
+    expect(await screen.findByText('460,00 €')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Investieren\s*250,00\s€ im Monat$/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Zur Seite legen\s*210,00\s€ im Monat$/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Sparplan Welt' })).toBeInTheDocument()
+    expect(screen.getByText('250,00 € monatlich · Girokonto → Depot A')).toBeInTheDocument()
+    expect(screen.getByText('offen')).toBeInTheDocument()
+    expect(screen.getByText('Nächste Ausführung 02.01.2027')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Tagesgeld investieren' })).toBeInTheDocument()
+    // A Sparrate with a saving goal stands with its Spartopf
+    expect(screen.queryByText('Für Notgroschen')).not.toBeInTheDocument()
+    expect(screen.getByText('Sparziel · 1.500,00 € von 3.000,00 €')).toBeInTheDocument()
+  })
+
+  it('lists what is open, oldest first, and remembers when it is folded', async () => {
+    renderPage()
+
+    const tasks = (await screen.findByRole('heading', { name: 'Noch offen 3' })).closest('details') as HTMLDetailsElement
+    const rows = within(tasks).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('Sparplan Welt vom 02.09.2026')
+    // R69: the depot cash is not enough
+    expect(rows[0]).toHaveTextContent('Im Depot fehlen 120,00 €')
+    expect(rows[1]).toHaveTextContent('Sparplan Welt vom 02.12.2026✓ 250,00 € umgebucht → Kauf bestätigen')
+    expect(rows[2]).toHaveTextContent('50,00 € sind keiner Anlage zugeteilt')
+    expect(tasks.open).toBe(true)
+
+    tasks.open = false
+    fireEvent(tasks, new Event('toggle'))
+    expect(JSON.parse(localStorage.getItem('budget.saving') ?? '{}')).toMatchObject({ tasksOpen: false })
+  })
+
+  it('confirms a run with the units of the statement', async () => {
+    const { sent } = renderPage()
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Kauf bestätigen' }))[1])
+    const dialog = screen.getByRole('dialog', { name: 'Sparplan Welt vom 02.12.2026' })
+    // R65: the estimate is a hint, never a value
+    expect(within(dialog).getByLabelText('Stück Welt-ETF')).toHaveValue('')
+    expect(within(dialog).getByText('ca. 2,04')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kauf eintragen' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte für jede Anlage die Stück eintragen.')
+    type(within(dialog).getByLabelText('Stück Welt-ETF'), '2,051')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kauf eintragen' }))
+
+    expect(await screen.findByText('Kauf eingetragen.')).toBeInTheDocument()
+    expect(sent('POST', '/api/savings-plans/k-1/runs')).toEqual([
+      { date: '2026-12-02', state: 'DONE', buys: [{ assetId: 7, units: 2.051 }] },
+    ])
+  })
+
+  it('skips a run and opens a skipped one again', async () => {
+    const { sent } = renderPage()
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Ausgesetzt' }))[1])
+    expect(await screen.findByText('Ausgesetzt. Das Geld bleibt als Guthaben im Depot.')).toBeInTheDocument()
+    expect(sent('POST', '/api/savings-plans/k-1/runs')).toEqual([{ date: '2026-12-02', state: 'SKIPPED', buys: [] }])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ausgesetzt am 02.10.2026 rückgängig machen' }))
+    await waitFor(() => expect(sent('DELETE', '/api/savings-plans/k-1/runs/2026-10-02')).toHaveLength(1))
+  })
+
+  it('remembers the view of the summary', async () => {
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Fluss' }))
+
+    expect(screen.getByRole('button', { name: 'Fluss' })).toHaveAttribute('aria-pressed', 'true')
+    expect(JSON.parse(localStorage.getItem('budget.saving') ?? '{}')).toMatchObject({ summary: 'flow' })
+  })
+
+  it('changes a savings plan and keeps its first term', async () => {
+    const { sent } = renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sparplan ändern' })
+    await within(dialog).findByLabelText('In Depot')
+    type(within(dialog).getByLabelText('Betrag Welt-ETF'), '250 Euro')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    // An unreadable amount does not take the asset out
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte Beträge wie 1.234,56 eingeben.')
+    type(within(dialog).getByLabelText('Betrag Welt-ETF'), '300')
+    expect(within(dialog).getByText('50,00 € zu viel verteilt')).toBeInTheDocument()
+    type(within(dialog).getByLabelText('Betrag Welt-ETF'), '250')
+    expect(within(dialog).getByText('Ganz verteilt')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByText('Sparplan gespeichert.')).toBeInTheDocument()
+    expect(sent('PUT', '/api/savings-plans/k-1')).toEqual([
+      {
+        name: 'Sparplan Welt',
+        amount: 250,
+        rhythmUnit: 'MONTH',
+        rhythmCount: 1,
+        anchorDate: '2026-10-02',
+        accountId: 1,
+        depotAccountId: 3,
+        shares: [{ assetId: 7, amount: 250 }],
+      },
+    ])
+  })
+
+  it('puts a savings plan back to setting aside', async () => {
+    const { sent } = renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Nur zur Seite legen' }))
+
+    expect(await screen.findByText('Die Sparrate bleibt im Plan.')).toBeInTheDocument()
+    expect(sent('DELETE', '/api/savings-plans/k-1')).toHaveLength(1)
+  })
+
+  it('offers the Sparraten of the plan first and then a new one', async () => {
+    const { sent } = renderPage()
+
+    await screen.findByRole('button', { name: 'Tagesgeld investieren' })
+    fireEvent.click(screen.getByRole('button', { name: '+ Sparplan' }))
+    const dialog = screen.getByRole('dialog', { name: 'Neuer Sparplan' })
+    expect(within(dialog).getAllByRole('radio').map((r) => textOf(r.closest('label')))).toEqual([
+      'Tagesgeldschon im Plan150,00 €',
+      'Für Notgroschenschon im Plan60,00 €',
+      'Neue Sparratekommt zum Plan dazu',
+    ])
+    // R80: with more than one Sparrate none is chosen, and the dialog starts at the choice
+    expect(within(dialog).getAllByRole('radio')[0]).toHaveFocus()
+    within(dialog).getAllByRole('radio').forEach((r) => expect(r).not.toBeChecked())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte eine Sparrate wählen.')
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Tagesgeld/ }))
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Tagesgeld')
+    await within(dialog).findByLabelText('In Depot')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent('POST', '/api/savings-plans')).toHaveLength(1))
+    expect(sent('POST', '/api/savings-plans')[0]).toMatchObject({
+      itemKey: 'k-2',
+      name: 'Tagesgeld',
+      anchorDate: '2026-10-05',
+      depotAccountId: 3,
+      shares: [],
+    })
+  })
+
+  it('creates an asset inside the savings plan when there is none', async () => {
+    const { sent } = renderPage({ assets: [], plans: [] })
+
+    await screen.findByRole('button', { name: 'Tagesgeld investieren' })
+    await screen.findByText('Noch kein Sparplan')
+    fireEvent.click(screen.getAllByRole('button', { name: '+ Sparplan' })[1])
+    const dialog = screen.getByRole('dialog', { name: 'Neuer Sparplan' })
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Tagesgeld/ }))
+    const form = await within(dialog).findByRole('group', { name: 'Neue Anlage' })
+    type(within(form).getByLabelText('Name'), 'Anleihe-ETF')
+    // What is typed into the form is not lost
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte zuerst die neue Anlage anlegen.')
+    fireEvent.click(within(form).getByRole('button', { name: 'Anlage anlegen' }))
+
+    // It takes the open rest of the rate
+    await waitFor(() => expect(within(dialog).getByLabelText('Betrag Anleihe-ETF')).toHaveValue('150,00'))
+    expect(sent('POST', '/api/assets')).toHaveLength(1)
+    expect(within(dialog).getByLabelText('Betrag Anleihe-ETF')).toHaveFocus()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('from when a change counts (R80)', () => {
+  it('says so once something else than the split or the name has changed', async () => {
+    renderPage({ plans: [{ ...plan, changesFrom: '2027-01' }] })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sparplan ändern' })
+    await within(dialog).findByLabelText('In Depot')
+    type(within(dialog).getByLabelText('Name'), 'Anders')
+    type(within(dialog).getByLabelText('Betrag Welt-ETF'), '250')
+    expect(within(dialog).queryByText(/^Gilt ab/)).not.toBeInTheDocument()
+    type(within(dialog).getByLabelText('Tag im Monat'), '28')
+    expect(within(dialog).getByText('Gilt ab Januar 2027')).toBeInTheDocument()
+    type(within(dialog).getByLabelText('Tag im Monat'), '2')
+    expect(within(dialog).queryByText(/^Gilt ab/)).not.toBeInTheDocument()
+    type(within(dialog).getByLabelText('Betrag'), '300')
+    expect(within(dialog).getByText('Gilt ab Januar 2027')).toBeInTheDocument()
+  })
+
+  it('shows what waits for the next month and changes that', async () => {
+    renderPage({ plans: [{ ...plan, changesFrom: '2027-01', next: january }] })
+
+    expect(textOf(await screen.findByText(/^ab Januar 2027/))).toBe('ab Januar 2027 400,00 € monatlich · am 15.')
+    // From January on nothing is open
+    expect(screen.queryByText(/keiner Anlage zugeteilt/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Sparplan Welt ändern' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sparplan ändern' })
+    await within(dialog).findByLabelText('In Depot')
+    expect(within(dialog).getByLabelText('Betrag')).toHaveValue('400,00')
+    expect(within(dialog).getByLabelText('Tag im Monat')).toHaveValue('15')
+    expect(within(dialog).getByLabelText('Betrag Welt-ETF')).toHaveValue('400,00')
+    expect(within(dialog).getByText('Gilt ab Januar 2027')).toBeInTheDocument()
+  })
+
+  it('keeps a Sparrate where it is until it is invested', async () => {
+    const waiting = { ...rate, changesFrom: '2027-01', next: { ...january, name: 'Tagesgeld', rate: 150 } }
+    const { sent } = renderPage({ rates: [waiting, { ...rate, itemKey: 'k-4', name: 'Urlaub', changesFrom: '2027-01' }] })
+
+    expect(await screen.findByText('ab Januar 2027 in Depot A')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tagesgeld ändern' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sparplan ändern' })).getByRole('button', { name: 'Nur zur Seite legen' }))
+    await waitFor(() => expect(sent('DELETE', '/api/savings-plans/k-2')).toHaveLength(1))
+
+    // The only other Sparrate is chosen already
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '+ Sparplan' }))
+    const dialog = screen.getByRole('dialog', { name: 'Neuer Sparplan' })
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(2)
+    expect(within(dialog).getByRole('radio', { name: /^Urlaub/ })).toBeChecked()
+    expect(await within(dialog).findByText('Gilt ab Januar 2027')).toBeInTheDocument()
+  })
+
+  it('names the last month of a savings plan that ends', async () => {
+    renderPage({ plans: [{ ...plan, changesFrom: '2027-01', until: '2026-12' }] })
+
+    expect(await screen.findByText('bis Dezember 2026')).toBeInTheDocument()
+    expect(screen.queryByText(/keiner Anlage zugeteilt/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Sparplan Welt ändern' }))
+    expect(screen.queryByRole('button', { name: 'Nur zur Seite legen' })).not.toBeInTheDocument()
+  })
+})
+
+describe('a double click', () => {
+  it('saves a purchase, a skip and a savings plan once', async () => {
+    const { sent } = renderPage()
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Kauf bestätigen' }))[1])
+    type(screen.getByLabelText('Stück Welt-ETF'), '2')
+    const buy = screen.getByRole('button', { name: 'Kauf eintragen' })
+    // Both before React has drawn anything
+    act(() => {
+      buy.click()
+      buy.click()
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('POST', '/api/savings-plans/k-1/runs')).toHaveLength(1)
+
+    const skip = screen.getAllByRole('button', { name: 'Ausgesetzt' })[0]
+    act(() => {
+      skip.click()
+      skip.click()
+    })
+    expect(await screen.findByText('Ausgesetzt.')).toBeInTheDocument()
+    expect(sent('POST', '/api/savings-plans/k-1/runs')).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sparplan Welt ändern' }))
+    await screen.findByLabelText('In Depot')
+    const save = screen.getByRole('button', { name: 'Speichern' })
+    act(() => {
+      save.click()
+      save.click()
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('PUT', '/api/savings-plans/k-1')).toHaveLength(1)
+  })
+})
+
+describe('Einmalanlage', () => {
+  async function plan600(sentBuys: Handler) {
+    const page = renderPage({ handler: sentBuys })
+    fireEvent.click(await screen.findByRole('button', { name: 'Einmalanlage planen' }))
+    const dialog = screen.getByRole('dialog', { name: 'Einmalanlage planen' })
+    await within(dialog).findByRole('option', { name: 'Welt-ETF' })
+    type(within(dialog).getByLabelText('Betrag'), '1000')
+    type(within(dialog).getByLabelText('Anlage hinzufügen'), '7')
+    type(within(dialog).getByLabelText('Betrag Welt-ETF'), '600')
+    return { ...page, dialog }
+  }
+
+  it('evaluates while typing and keeps the input on "Zurück" and after an error', async () => {
+    let fail = true
+    const { sent, dialog } = await plan600((url) => {
+      if (url !== '/api/distribution/buys') return undefined
+      return fail ? [400, { status: 400, detail: 'Das Depot ist archiviert.' }] : [204, null]
+    })
+    const evaluation = within(dialog).getByRole('region', { name: 'Auswertung' })
+    expect(within(evaluation).getAllByRole('listitem').map(textOf)).toEqual(['ETF60 % 600,00 €', 'offen40 % 400,00 €'])
+    fireEvent.click(within(evaluation).getByRole('button', { name: 'Risiko' }))
+    expect(within(evaluation).getAllByRole('listitem')[0]).toHaveTextContent('SRI 4')
+    expect(await within(dialog).findByText('ca. 6,12 Stück')).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter zum Kauf' }))
+    let units = screen.getByRole('dialog', { name: 'Einmalanlage eintragen' })
+    expect(within(units).getByText('Aus der Abrechnung · bezahlt aus Depot A')).toBeInTheDocument()
+    type(within(units).getByLabelText('Stück Welt-ETF'), '6,1')
+    fireEvent.click(within(units).getByRole('button', { name: 'Zurück' }))
+    const back = screen.getByRole('dialog', { name: 'Einmalanlage planen' })
+    expect(within(back).getByLabelText('Betrag')).toHaveValue('1000')
+    expect(within(back).getByLabelText('Betrag Welt-ETF')).toHaveValue('600')
+
+    fireEvent.click(within(back).getByRole('button', { name: 'Weiter zum Kauf' }))
+    units = screen.getByRole('dialog', { name: 'Einmalanlage eintragen' })
+    expect(within(units).getByLabelText('Stück Welt-ETF')).toHaveValue('6,1')
+    fireEvent.click(within(units).getByRole('button', { name: 'Kauf eintragen' }))
+    expect(await within(units).findByRole('alert')).toHaveTextContent('Das Depot ist archiviert.')
+    expect(within(units).getByLabelText('Stück Welt-ETF')).toHaveValue('6,1')
+
+    fail = false
+    const buy = within(units).getByRole('button', { name: 'Kauf eintragen' })
+    act(() => {
+      buy.click()
+      buy.click()
+    })
+    expect(await screen.findByText('Kauf eingetragen.')).toBeInTheDocument()
+    expect(sent('POST', '/api/distribution/buys')).toHaveLength(2)
+    expect(sent('POST', '/api/distribution/buys')[1]).toEqual({ depotAccountId: 3, buys: [{ assetId: 7, amount: 600, units: 6.1 }] })
+  })
+
+  it('does not go on with more than the amount', async () => {
+    const { dialog } = await plan600(() => undefined)
+
+    type(within(dialog).getByLabelText('Betrag Welt-ETF'), '1200')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter zum Kauf' }))
+
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Es ist mehr verteilt als der Betrag.')
+  })
+})

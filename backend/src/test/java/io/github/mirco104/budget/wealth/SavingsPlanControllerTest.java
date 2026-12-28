@@ -3,7 +3,6 @@ package io.github.mirco104.budget.wealth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,9 +10,11 @@ import com.jayway.jsonpath.JsonPath;
 import io.github.mirco104.budget.TestUsers;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserService;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,13 @@ class SavingsPlanControllerTest {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private SavingsPlanSplitRepository splitRepository;
+
+    @Autowired
+    private AssetRepository assetRepository;
+
+    private User user;
     private MockMvc mockMvc;
     private YearMonth month;
     private long etf;
@@ -57,7 +65,7 @@ class SavingsPlanControllerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        User user = TestUsers.create(userService, "person-u@example.test");
+        user = TestUsers.create(userService, "person-u@example.test");
         // Runs are confirmed only with TRADES (R79)
         user.changeWealthLevel(io.github.mirco104.budget.user.WealthLevel.TRADES);
         mockMvc = TestUsers.mockMvcFor(context, user);
@@ -76,15 +84,17 @@ class SavingsPlanControllerTest {
         itemKey = JsonPath.read(item, "$.itemKey");
     }
 
-    private String split(YearMonth from, String shares) {
-        return "{\"validFrom\": \"%s\", \"shares\": %s}".formatted(from, shares);
+    /** A split from a month on, as one saved before AP 40: also without a depot. */
+    private void split(String key, YearMonth from, long asset, int amount) {
+        splitRepository.saveAndFlush(new SavingsPlanSplit(user, UUID.fromString(key), from.atDay(1),
+                assetRepository.findById(asset).orElseThrow(), BigDecimal.valueOf(amount)));
     }
 
     @Test
     void aSplitLeavesTheRestOpenAndRunsAskToBeConfirmed() throws Exception {
-        mockMvc.perform(put("/api/savings-plans/{key}/split", itemKey).contentType(MediaType.APPLICATION_JSON)
-                        .content(split(month.minusMonths(2),
-                                "[{\"assetId\": %d, \"amount\": 150}, {\"assetId\": %d, \"amount\": 50}]".formatted(etf, bond))))
+        split(itemKey, month.minusMonths(2), etf, 150);
+        split(itemKey, month.minusMonths(2), bond, 50);
+        mockMvc.perform(get("/api/savings-plans"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Sparplan Welt"))
                 .andExpect(jsonPath("$[0].open").value(50.00))
@@ -96,8 +106,8 @@ class SavingsPlanControllerTest {
 
         // Confirm the oldest month with the units of the statement, skip the next
         mockMvc.perform(post("/api/savings-plans/{key}/runs", itemKey).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"month\": \"%s\", \"state\": \"DONE\", \"buys\": [{\"assetId\": %d, \"units\": 1.5}, {\"assetId\": %d, \"units\": 1}]}"
-                                .formatted(month.minusMonths(2), etf, bond)))
+                        .content("{\"date\": \"%s\", \"state\": \"DONE\", \"buys\": [{\"assetId\": %d, \"units\": 1.5}, {\"assetId\": %d, \"units\": 1}]}"
+                                .formatted(month.minusMonths(2).atDay(1), etf, bond)))
                 .andExpect(jsonPath("$[0].runs[2].state").value("DONE"))
                 .andExpect(jsonPath("$[0].runs[2].shortfall").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$[0].runs[0].shortfall").value(400.00));
@@ -107,22 +117,11 @@ class SavingsPlanControllerTest {
                 .andExpect(jsonPath("$.depotList[0].cost").value(350.0));
         mockMvc.perform(get("/api/assets/{id}", etf)).andExpect(jsonPath("$.position.units").value(2.5));
         mockMvc.perform(post("/api/savings-plans/{key}/runs", itemKey).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"month\": \"%s\", \"state\": \"SKIPPED\"}".formatted(month.minusMonths(1))))
+                        .content("{\"date\": \"%s\", \"state\": \"SKIPPED\"}".formatted(month.minusMonths(1).atDay(1))))
                 .andExpect(jsonPath("$[0].runs[1].state").value("SKIPPED"));
         mockMvc.perform(post("/api/savings-plans/{key}/runs", itemKey).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"month\": \"%s\", \"state\": \"SKIPPED\"}".formatted(month.minusMonths(1))))
+                        .content("{\"date\": \"%s\", \"state\": \"SKIPPED\"}".formatted(month.minusMonths(1).atDay(1))))
                 .andExpect(status().isConflict());
-    }
-
-    @Test
-    void aSplitAboveTheRateAndAForeignPlanAreRefused() throws Exception {
-        mockMvc.perform(put("/api/savings-plans/{key}/split", itemKey).contentType(MediaType.APPLICATION_JSON)
-                        .content(split(month, "[{\"assetId\": %d, \"amount\": 300}]".formatted(etf))))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("shares"));
-        mockMvc.perform(put("/api/savings-plans/{key}/split", java.util.UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
-                        .content(split(month, "[]")))
-                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -158,13 +157,11 @@ class SavingsPlanControllerTest {
                 .andExpect(jsonPath("$[0].depotName").value("Depot B"))
                 .andExpect(jsonPath("$[0].open").value(100.00));
 
-        mockMvc.perform(put("/api/savings-plans/{key}/split", keyB).contentType(MediaType.APPLICATION_JSON)
-                        .content(split(month.minusMonths(1), "[{\"assetId\": %d, \"amount\": 100}]".formatted(etf))))
-                .andExpect(status().isOk());
+        split(keyB, month.minusMonths(1), etf, 100);
         // The asset was bought into Depot A before; the run of a saving item in Depot B buys into Depot B
         mockMvc.perform(post("/api/savings-plans/{key}/runs", keyB).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"month\": \"%s\", \"state\": \"DONE\", \"buys\": [{\"assetId\": %d, \"units\": 1}]}"
-                                .formatted(month.minusMonths(1), etf)))
+                        .content("{\"date\": \"%s\", \"state\": \"DONE\", \"buys\": [{\"assetId\": %d, \"units\": 1}]}"
+                                .formatted(month.minusMonths(1).atDay(1), etf)))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/wealth"))
                 .andExpect(jsonPath("$.depotList[?(@.name == 'Depot B')].cost").value(org.hamcrest.Matchers.contains(100.0)))
@@ -183,22 +180,23 @@ class SavingsPlanControllerTest {
     }
 
     @Test
-    void theSparrateFlowsIntoSavingsPlansSpartoepfeAndWhatIsFree() throws Exception {
+    void whatIsSavedIsInvestedOrSetAside() throws Exception {
         long goal = id(body(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Notgroschen\", \"targetAmount\": 3000}")), "$.id");
         savingItem("Notgroschen monatlich", 60, ", \"savingGoalId\": " + goal);
         savingItem("Sparen frei", 80, "");
-        mockMvc.perform(put("/api/savings-plans/{key}/split", itemKey).contentType(MediaType.APPLICATION_JSON)
-                        .content(split(month.minusMonths(2),
-                                "[{\"assetId\": %d, \"amount\": 150}, {\"assetId\": %d, \"amount\": 50}]".formatted(etf, bond))))
-                .andExpect(status().isOk());
+        split(itemKey, month.minusMonths(2), etf, 150);
+        split(itemKey, month.minusMonths(2), bond, 50);
 
         mockMvc.perform(get("/api/savings-plans/flow"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rate").value(390.00))
                 .andExpect(jsonPath("$.plans").value(250.00))
                 .andExpect(jsonPath("$.pots").value(60.00))
-                .andExpect(jsonPath("$.free").value(80.00))
+                .andExpect(jsonPath("$.aside").value(140.00))
+                .andExpect(jsonPath("$.rateList[0].goalName").value("Notgroschen"))
+                .andExpect(jsonPath("$.rateList[1].name").value("Sparen frei"))
+                .andExpect(jsonPath("$.rateList[1].goalName").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.planList[0].name").value("Sparplan Welt"))
                 .andExpect(jsonPath("$.planList[0].parts[0].monthly").value(150.00))
                 .andExpect(jsonPath("$.planList[0].open").value(50.00))
@@ -208,16 +206,14 @@ class SavingsPlanControllerTest {
                 .andExpect(jsonPath("$.potList[0].goal").value(3000.00));
     }
 
-    private void splitFrom(YearMonth from, String key) throws Exception {
-        mockMvc.perform(put("/api/savings-plans/{key}/split", key).contentType(MediaType.APPLICATION_JSON)
-                        .content(split(from, "[{\"assetId\": %d, \"amount\": 200}]".formatted(etf))))
-                .andExpect(status().isOk());
+    private void splitFrom(YearMonth from, String key) {
+        split(key, from, etf, 200);
     }
 
     private void run(YearMonth of, String key, String state) throws Exception {
         mockMvc.perform(post("/api/savings-plans/{key}/runs", key).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"month\": \"%s\", \"state\": \"%s\", \"buys\": [{\"assetId\": %d, \"units\": 2}]}"
-                                .formatted(of, state, etf)))
+                        .content("{\"date\": \"%s\", \"state\": \"%s\", \"buys\": [{\"assetId\": %d, \"units\": 2}]}"
+                                .formatted(of.atDay(1), state, etf)))
                 .andExpect(status().isOk());
     }
 
@@ -303,21 +299,5 @@ class SavingsPlanControllerTest {
                 .doesNotContainNull().hasSize(1);
         assertThat(JsonPath.<java.util.List<Object>>read(terms(month), "$[?(@.name == 'Sparplan Auto')].transactionId"))
                 .containsOnlyNulls().hasSize(1);
-    }
-
-    /** Runs are kept per month: one answer counts for every term of a weekly item in it, the money per term. */
-    @Test
-    void severalTermsOfAMonthShareItsRun() throws Exception {
-        YearMonth last = month.minusMonths(1);
-        String key = JsonPath.read(body(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content(
-                "{\"name\": \"Sparplan Woche\", \"amount\": 200, \"saving\": true, \"rhythmUnit\": \"WEEK\", \"rhythmCount\": 1, \"anchorDate\": \"%s\", \"validFrom\": \"%s\"}"
-                        .formatted(last.atDay(1), last))), "$.itemKey");
-        splitFrom(last, key);
-        run(last, key, "DONE");
-
-        String json = terms(last);
-        assertThat(JsonPath.<java.util.List<String>>read(json, "$[?(@.name == 'Sparplan Woche')].status"))
-                .hasSizeGreaterThanOrEqualTo(4).containsOnly("FULFILLED");
-        assertThat(JsonPath.<java.util.List<Boolean>>read(json, "$[?(@.name == 'Sparplan Woche')].open")).containsOnly(true);
     }
 }

@@ -52,7 +52,7 @@ public record TermResponse(
                 e.open(),
                 e.bookedAmount(),
                 item.transferTarget() == null ? null : item.transferTarget().getId(),
-                e.transactionId() != null && item.endsInDepot(),
+                e.inDepot(),
                 e.run());
     }
 }

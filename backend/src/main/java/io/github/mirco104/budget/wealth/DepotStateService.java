@@ -65,7 +65,7 @@ public class DepotStateService {
         this.clock = clock;
     }
 
-    /** averagePrice is exact to 6 decimals, so saving it unchanged keeps the cost; price is null without one. */
+    /** averagePrice is exact to 12 decimals, so saving it unchanged keeps the cost; price is null without one. */
     public record HoldingLine(long assetId, String name, AssetClass assetClass, PriceMode priceMode, BigDecimal units,
             BigDecimal averagePrice, BigDecimal price) {
     }
@@ -88,7 +88,7 @@ public class DepotStateService {
             @Digits(integer = 11, fraction = 8, message = "Die Stückzahl hat höchstens 8 Nachkommastellen.")
             BigDecimal units,
             @PositiveOrZero(message = "Der Kaufkurs darf nicht negativ sein.")
-            @Digits(integer = 13, fraction = 6, message = "Der Kaufkurs hat höchstens 6 Nachkommastellen.")
+            @Digits(integer = 13, fraction = SecurityTrade.PRICE_SCALE, message = "Der Kaufkurs hat höchstens 12 Nachkommastellen.")
             BigDecimal averagePrice,
             @Positive(message = "Der Kurs muss größer als 0 sein.")
             @Digits(integer = 13, fraction = 6, message = "Der Kurs hat höchstens 6 Nachkommastellen.")
@@ -257,7 +257,7 @@ public class DepotStateService {
 
     /** Replaces the holding of the asset in the depot on this day. */
     private void saveHolding(Asset asset, BankAccount depot, LocalDate date, BigDecimal units, BigDecimal average) {
-        if (!SecurityTrade.amountFits(units, average) || average.precision() - average.scale() > 13) {
+        if (!SecurityTrade.amountFits(units, average) || !SecurityTrade.priceFits(average)) {
             throw new InvalidFieldException("depots", "Stück × Ø Kaufkurs von " + asset.getName() + " ist zu groß.");
         }
         tradeRepository.findHoldings(depot, date).stream().filter(t -> t.getAsset().getId().equals(asset.getId()))

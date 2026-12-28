@@ -111,10 +111,10 @@ describe('ExpectedSection', () => {
     // Bought before the transfer: the transfer can still be ticked off
     expect(within(section).getByRole('button', { name: 'Plan C abhaken' })).toBeInTheDocument()
 
-    // A month skipped on Sparpläne can be taken back here as well
+    // A run skipped on Sparen can be taken back here as well
     fireEvent.click(within(section).getByText('Plan E'))
     expect(screen.getByRole('button', { name: 'Rückgängig: wieder erwarten' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Zu den Sparplänen' })).toHaveAttribute('href', '#/vermoegen/sparplaene')
+    expect(screen.getByRole('link', { name: 'Sparen ansehen' })).toHaveAttribute('href', '#/vermoegen/sparen')
   })
 
   // R69: another amount or date is the same transfer into the depot, linked to the term

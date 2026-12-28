@@ -30,6 +30,7 @@ class ProjectionControllerTest {
 
     private MockMvc mockMvc;
     private long etf;
+    private long depot;
 
     @Autowired
     private java.time.Clock clock;
@@ -38,12 +39,13 @@ class ProjectionControllerTest {
     void setUp() throws Exception {
         User user = TestUsers.create(userService, "person-t@example.test");
         mockMvc = TestUsers.mockMvcFor(context, user);
-        String depot = mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+        String account = mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"Depot A\", \"role\": \"DEPOT\"}"))
                 .andReturn().getResponse().getContentAsString();
+        depot = ((Number) JsonPath.read(account, "$.id")).longValue();
         String asset = mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(
                         "{\"name\": \"Welt-ETF\", \"isin\": \"IE00B4L5Y983\", \"assetClass\": \"ETF\", \"sri\": 4, \"depotAccountId\": %d, \"openingUnits\": 100, \"openingPrice\": 100}"
-                                .formatted(((Number) JsonPath.read(depot, "$.id")).longValue())))
+                                .formatted(depot)))
                 .andReturn().getResponse().getContentAsString();
         etf = ((Number) JsonPath.read(asset, "$.position.id")).longValue();
         mockMvc.perform(post("/api/wealth-items").contentType(MediaType.APPLICATION_JSON)
@@ -82,15 +84,10 @@ class ProjectionControllerTest {
     void anAssetShowsWhatTheSavingsPlansPutIntoItPerMonth() throws Exception {
         // R66 (mockup): a quarterly rate of 300 with 150 into the ETF is 50 a month in the column "Sparplan im Monat"
         java.time.YearMonth month = java.time.YearMonth.now(clock);
-        String item = mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content(
-                        "{\"name\": \"Sparplan Welt\", \"amount\": 300, \"saving\": true, \"rhythmUnit\": \"MONTH\", \"rhythmCount\": 3, \"anchorDate\": \"%s\", \"validFrom\": \"%s\"}"
-                                .formatted(month.atDay(1), month)))
-                .andReturn().getResponse().getContentAsString();
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .put("/api/savings-plans/{key}/split", (String) JsonPath.read(item, "$.itemKey"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"validFrom\": \"%s\", \"shares\": [{\"assetId\": %d, \"amount\": 150}]}".formatted(month, etf)))
-                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/savings-plans").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name": "Sparplan Welt", "amount": 300, "rhythmUnit": "MONTH", "rhythmCount": 3, "anchorDate": "%s",
+                         "depotAccountId": %d, "shares": [{"assetId": %d, "amount": 150}]}""".formatted(month.atDay(1), depot, etf)))
+                .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/projection").contentType(MediaType.APPLICATION_JSON).content("{\"years\": 1}"))
                 .andExpect(jsonPath("$.items[0].planMonthly").value(50.00))

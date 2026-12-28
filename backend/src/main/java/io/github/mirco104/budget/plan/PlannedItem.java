@@ -274,6 +274,12 @@ public class PlannedItem {
                 || depotAccount.getId().equals(account.getId()) ? null : depotAccount;
     }
 
+    /** R79: the depot of a savings plan ("in Depot", else its own account when that is one), null without one. */
+    public BankAccount planDepot() {
+        return depotAccount != null ? depotAccount
+                : account.getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT ? account : null;
+    }
+
     /** R69: whether the money of a term is in a depot of the app once it is booked. */
     public boolean endsInDepot() {
         return transferTarget() != null
