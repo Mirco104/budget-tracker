@@ -6,6 +6,7 @@ import io.github.mirco104.budget.wealth.WealthHistory.AssetSeries;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.TreeSet;
 
@@ -23,6 +24,27 @@ public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<As
 
     /** A booking on the depot account; transfer also for the money side of a trade. */
     public record Booking(LocalDate date, BigDecimal amount, boolean transfer) {
+    }
+
+    /** An entered total value; confirms says that it was the unchanged value of the holdings on an earlier day. */
+    public record Entry(NetWorth.Value value, boolean confirms) {
+    }
+
+    /**
+     * R75, R76: the total values that can be a basis. A confirmed one stays out while the holdings give the value of its
+     * day, so later prices count; where an older total or nothing would count instead, it is a total like any other.
+     */
+    public static List<NetWorth.Value> counting(List<Entry> entries, List<LocalDate> tradeDates) {
+        List<NetWorth.Value> counting = new ArrayList<>();
+        entries.stream().sorted(Comparator.comparing(e -> e.value().date())).forEach(entry -> {
+            LocalDate trade = last(tradeDates, entry.value().date());
+            boolean holdings = trade != null
+                    && (counting.isEmpty() || trade.isAfter(counting.get(counting.size() - 1).date()));
+            if (!entry.confirms() || !holdings) {
+                counting.add(entry.value());
+            }
+        });
+        return counting;
     }
 
     /** R76: whether the total value is the basis on the day; else the trades and the cash. */

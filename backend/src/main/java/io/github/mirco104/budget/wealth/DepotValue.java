@@ -37,7 +37,7 @@ public class DepotValue {
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
-    /** An unchanged value of the holdings: the month is done, but the holdings stay the basis (R76). */
+    /** An unchanged value of the holdings: the month is done, but the holdings stay the basis while they give the value (R76). */
     @Column(name = "confirms_holdings", nullable = false)
     private boolean confirmsHoldings;
 
@@ -58,16 +58,12 @@ public class DepotValue {
         return date;
     }
 
-    public boolean isConfirmsHoldings() {
-        return confirmsHoldings;
-    }
-
     public void set(BigDecimal amount, boolean confirmsHoldings) {
         this.amount = amount;
         this.confirmsHoldings = confirmsHoldings;
     }
 
-    public NetWorth.Value toValue() {
-        return new NetWorth.Value(date, amount);
+    public DepotSeries.Entry toEntry() {
+        return new DepotSeries.Entry(new NetWorth.Value(date, amount), confirmsHoldings);
     }
 }
