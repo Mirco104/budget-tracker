@@ -7897,11 +7897,23 @@ a.w-btn:hover {
 
 .w-split {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
 .w-split > strong {
   font-size: 0.9rem;
+}
+
+/* A long name wraps instead of pushing the fields out of the dialog */
+.w-split-row > span,
+.w-rates .main,
+.w-saving .main,
+.w-plan-head > span,
+.w-parts li > span,
+.w-once-eval .nm {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .w-split-row input,
@@ -7922,11 +7934,13 @@ a.w-btn:hover {
 
 .w-once-in {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
 .w-once-eval {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   padding: 16px;
   border-radius: var(--radius-lg);

@@ -31,11 +31,11 @@ describe('flowLayout', () => {
     expect(layout.root.value).toBeCloseTo(613.33)
   })
 
-  it('leaves two lines for every name and stays inside the width on a phone', () => {
-    const layout = flowLayout(GROUPS, 300)
+  it.each([300, 700, 1100])('leaves two lines for every name and stays inside a width of %i', (width) => {
+    const layout = flowLayout(GROUPS, width)
     const middles = layout.leaves.map((l) => l.y + l.height / 2)
 
     middles.slice(1).forEach((y, i) => expect(y - middles[i]).toBeGreaterThanOrEqual(49.9))
-    layout.leaves.forEach((l) => expect(l.x + 18 + l.labelWidth).toBeLessThanOrEqual(300))
+    layout.leaves.forEach((l) => expect(l.x + 18 + l.labelWidth).toBeLessThanOrEqual(width))
   })
 })

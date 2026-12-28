@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { todayIso } from '../../format'
 import type { Position, Wealth } from '../../api/wealth'
 import { Ring } from '../../components/wealth/WealthUi'
-import { todayIso } from '../../format'
 import { DepotsPage } from './DepotsPage'
 import { WealthOverviewPage } from './WealthOverviewPage'
 

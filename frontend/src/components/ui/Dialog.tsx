@@ -35,9 +35,10 @@ export function Dialog({ title, onClose, wide = false, children }: Props) {
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
     // The first field, not the close button, so typing can start right away
-    const first = panel.current?.querySelector<HTMLElement>(
-      'input:not([type="radio"]):not([disabled]), select, textarea',
-    )
+    // A dialog that starts with a choice marks its first option
+    const first =
+      panel.current?.querySelector<HTMLElement>('[data-first-focus]') ??
+      panel.current?.querySelector<HTMLElement>('input:not([type="radio"]):not([disabled]), select, textarea')
     first?.focus()
     return () => opener?.focus?.()
   }, [])

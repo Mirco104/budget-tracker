@@ -1,6 +1,6 @@
 import { errorText } from '../../api/client'
 import { useUndoSkip, type SavingsPlan } from '../../api/wealth'
-import { formatDate, formatEuro, formatPercent } from '../../format'
+import { formatDate, formatEuro, formatMonth, formatPercent } from '../../format'
 import { rhythmLabel } from '../../labels'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { runLabel } from './savingLabels'
@@ -26,6 +26,14 @@ export function SavingsPlanCard({ plan, colorOf, onEdit }: {
             {formatEuro(plan.rate)} {rhythmLabel(plan.rhythmUnit, plan.rhythmCount)} · {plan.accountName}
             {plan.depotName ? ` → ${plan.depotName}` : ''}
           </span>
+          {plan.until !== null && <span className="hint">bis {formatMonth(plan.until)}</span>}
+          {plan.next !== null && (
+            <span className="hint">
+              ab {formatMonth(plan.next.from)} {formatEuro(plan.next.rate)} {rhythmLabel(plan.next.rhythmUnit, plan.next.rhythmCount)} ·{' '}
+              {plan.next.accountName}
+              {plan.next.depotName ? ` → ${plan.next.depotName}` : ''}
+            </span>
+          )}
         </span>
         <button type="button" aria-label={`${plan.name} ändern`} onClick={onEdit}>
           Ändern

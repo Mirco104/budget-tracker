@@ -2,6 +2,7 @@ import { errorText } from '../../api/client'
 import { useSaveRun, type PlanRun, type SavingsPlan } from '../../api/wealth'
 import { formatDate, formatEuro } from '../../format'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { useOneAtATime } from './useOneAtATime'
 
 /** R78: "Noch offen" with a line per run to confirm (R79) and per savings plan with an open rest. */
 export function OpenTasks({ plans, open, onToggle, onConfirm, onSplit, onDone }: {
@@ -13,20 +14,27 @@ export function OpenTasks({ plans, open, onToggle, onConfirm, onSplit, onDone }:
   onDone: (message: string) => void
 }) {
   const save = useSaveRun()
+  const oneAtATime = useOneAtATime()
   const due = plans
     .flatMap((plan) => plan.runs.filter((r) => r.state === 'OPEN').map((run) => ({ plan, run })))
     .sort((a, b) => a.run.date.localeCompare(b.run.date))
-  const unsplit = plans.filter((p) => p.open > 0)
+  // R80: a savings plan that ends asks no more, one that changes asks for what is open then
+  const openOf = (plan: SavingsPlan) => (plan.next ?? plan).open
+  const unsplit = plans.filter((p) => p.until === null && openOf(p) > 0)
   const count = due.length + unsplit.length
   if (count === 0) {
     return null
   }
 
   function skip(plan: SavingsPlan, run: PlanRun) {
-    save.mutate(
-      { itemKey: plan.itemKey, date: run.date, state: 'SKIPPED', buys: [] },
-      { onSuccess: () => onDone(run.inDepot ? 'Ausgesetzt. Das Geld bleibt als Guthaben im Depot.' : 'Ausgesetzt.') },
-    )
+    void oneAtATime(async () => {
+      try {
+        await save.mutateAsync({ itemKey: plan.itemKey, date: run.date, state: 'SKIPPED', buys: [] })
+        onDone(run.inDepot ? 'Ausgesetzt. Das Geld bleibt als Guthaben im Depot.' : 'Ausgesetzt.')
+      } catch {
+        // The error stands below the list
+      }
+    })
   }
 
   return (
@@ -68,7 +76,7 @@ export function OpenTasks({ plans, open, onToggle, onConfirm, onSplit, onDone }:
             <li key={plan.itemKey}>
               <span className="main">
                 <strong>{plan.name}</strong>
-                <span className="hint">{formatEuro(plan.open)} sind keiner Anlage zugeteilt</span>
+                <span className="hint">{formatEuro(openOf(plan))} sind keiner Anlage zugeteilt</span>
               </span>
               <span className="dialog-buttons">
                 <button type="button" onClick={() => onSplit(plan)}>

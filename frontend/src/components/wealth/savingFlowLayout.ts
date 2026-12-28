@@ -42,10 +42,8 @@ export interface FlowLayout {
 }
 
 export const NODE_WIDTH = 11
-/** A target is at least this high with its gap, so the names of thin bands do not overlap. */
-const SLOT = 38
-/** On a phone a name may take two lines. */
-const NARROW_SLOT = 50
+/** A target is at least this high with its gap: a name of two lines and its amount do not touch the next one. */
+const SLOT = 50
 const TOTAL_HEIGHT = 220
 const GROUP_GAP = 12
 const LABEL_GAP = 7
@@ -70,7 +68,7 @@ export function flowLayout(groups: FlowGroup[], width: number): FlowLayout {
     const start = y
     const leaves: FlowNode[] = group.leaves.map((leaf) => {
       const height = Math.max(2, leaf.value * scale)
-      const slot = Math.max(narrow ? NARROW_SLOT : SLOT, height + 8)
+      const slot = Math.max(SLOT, height + 8)
       const node = { ...leaf, x: x2, y: y + (slot - height) / 2, height, labelWidth: labels - LABEL_GAP }
       y += slot
       return node

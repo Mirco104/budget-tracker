@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SavingPage } from './SavingPage'
 
 const share = { assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }
-const run = { shares: [share], shortfall: null, transferred: null, inDepot: false }
+const run = { shares: [share], shortfall: null, transferred: null, inDepot: false, depotName: 'Depot A' }
 
 const plan = {
   itemKey: 'k-1',
@@ -21,6 +21,9 @@ const plan = {
   depotAccountId: 3,
   depotName: 'Depot A',
   nextDate: '2027-01-02',
+  changesFrom: null,
+  next: null,
+  until: null,
   runs: [
     { ...run, date: '2026-12-02', state: 'OPEN', transferred: 250, inDepot: true },
     { ...run, date: '2026-11-02', state: 'DONE' },
@@ -40,6 +43,24 @@ const rate = {
   rhythmCount: 1,
   anchorDate: '2026-10-05',
   goalName: null,
+  changesFrom: null,
+  next: null,
+}
+
+/** How a savings plan of 400 goes on from January. */
+const january = {
+  from: '2027-01',
+  name: 'Sparplan Welt',
+  accountId: 1,
+  accountName: 'Girokonto',
+  rate: 400,
+  rhythmUnit: 'MONTH',
+  rhythmCount: 1,
+  anchorDate: '2027-01-15',
+  depotAccountId: 3,
+  depotName: 'Depot A',
+  split: [{ ...share, amount: 400 }],
+  open: 0,
 }
 
 const flow = {
@@ -65,13 +86,18 @@ const newAsset = { ...asset, id: 8, name: 'Anleihe-ETF', assetClass: 'BOND', sri
 
 type Handler = (url: string, init?: RequestInit) => [number, unknown] | undefined
 
-function renderPage({ assets = [asset], plans = [plan], handler }: { assets?: unknown[]; plans?: unknown[]; handler?: Handler } = {}) {
+function renderPage({ assets = [asset], plans = [plan], rates = flow.rateList, handler }: {
+  assets?: unknown[]
+  plans?: unknown[]
+  rates?: unknown[]
+  handler?: Handler
+} = {}) {
   const known = [...assets]
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const own = handler?.(url, init)
     let [status, body]: [number, unknown] = own ?? [200, null]
     if (!own) {
-      if (url === '/api/savings-plans/flow') body = flow
+      if (url === '/api/savings-plans/flow') body = { ...flow, rateList: rates }
       else if (url.startsWith('/api/savings-plans')) body = plans
       else if (url === '/api/bank-accounts') body = accounts
       else if (url === '/api/quote-sources') body = { crypto: false, securities: false }
@@ -229,6 +255,13 @@ describe('SavingPage', () => {
       'Für Notgroschenschon im Plan60,00 €',
       'Neue Sparratekommt zum Plan dazu',
     ])
+    // R80: with more than one Sparrate none is chosen, and the dialog starts at the choice
+    expect(within(dialog).getAllByRole('radio')[0]).toHaveFocus()
+    within(dialog).getAllByRole('radio').forEach((r) => expect(r).not.toBeChecked())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Bitte eine Sparrate wählen.')
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Tagesgeld/ }))
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Tagesgeld')
     await within(dialog).findByLabelText('In Depot')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
@@ -250,6 +283,7 @@ describe('SavingPage', () => {
     await screen.findByText('Noch kein Sparplan')
     fireEvent.click(screen.getAllByRole('button', { name: '+ Sparplan' })[1])
     const dialog = screen.getByRole('dialog', { name: 'Neuer Sparplan' })
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Tagesgeld/ }))
     const form = await within(dialog).findByRole('group', { name: 'Neue Anlage' })
     type(within(form).getByLabelText('Name'), 'Anleihe-ETF')
     // What is typed into the form is not lost
@@ -260,6 +294,104 @@ describe('SavingPage', () => {
     // It takes the open rest of the rate
     await waitFor(() => expect(within(dialog).getByLabelText('Betrag Anleihe-ETF')).toHaveValue('150,00'))
     expect(sent('POST', '/api/assets')).toHaveLength(1)
+    expect(within(dialog).getByLabelText('Betrag Anleihe-ETF')).toHaveFocus()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('from when a change counts (R80)', () => {
+  it('says so once something else than the split or the name has changed', async () => {
+    renderPage({ plans: [{ ...plan, changesFrom: '2027-01' }] })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sparplan ändern' })
+    await within(dialog).findByLabelText('In Depot')
+    type(within(dialog).getByLabelText('Name'), 'Anders')
+    type(within(dialog).getByLabelText('Betrag Welt-ETF'), '250')
+    expect(within(dialog).queryByText(/^Gilt ab/)).not.toBeInTheDocument()
+    type(within(dialog).getByLabelText('Tag im Monat'), '28')
+    expect(within(dialog).getByText('Gilt ab Januar 2027')).toBeInTheDocument()
+    type(within(dialog).getByLabelText('Tag im Monat'), '2')
+    expect(within(dialog).queryByText(/^Gilt ab/)).not.toBeInTheDocument()
+    type(within(dialog).getByLabelText('Betrag'), '300')
+    expect(within(dialog).getByText('Gilt ab Januar 2027')).toBeInTheDocument()
+  })
+
+  it('shows what waits for the next month and changes that', async () => {
+    renderPage({ plans: [{ ...plan, changesFrom: '2027-01', next: january }] })
+
+    expect(textOf(await screen.findByText(/^ab Januar 2027/))).toBe('ab Januar 2027 400,00 € monatlich · Girokonto → Depot A')
+    // From January on nothing is open
+    expect(screen.queryByText(/keiner Anlage zugeteilt/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Sparplan Welt ändern' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sparplan ändern' })
+    await within(dialog).findByLabelText('In Depot')
+    expect(within(dialog).getByLabelText('Betrag')).toHaveValue('400,00')
+    expect(within(dialog).getByLabelText('Tag im Monat')).toHaveValue('15')
+    expect(within(dialog).getByLabelText('Betrag Welt-ETF')).toHaveValue('400,00')
+    expect(within(dialog).getByText('Gilt ab Januar 2027')).toBeInTheDocument()
+  })
+
+  it('keeps a Sparrate where it is until it is invested', async () => {
+    const waiting = { ...rate, changesFrom: '2027-01', next: { ...january, name: 'Tagesgeld', rate: 150 } }
+    const { sent } = renderPage({ rates: [waiting, { ...rate, itemKey: 'k-4', name: 'Urlaub', changesFrom: '2027-01' }] })
+
+    expect(await screen.findByText('ab Januar 2027 in Depot A')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tagesgeld ändern' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sparplan ändern' })).getByRole('button', { name: 'Nur zur Seite legen' }))
+    await waitFor(() => expect(sent('DELETE', '/api/savings-plans/k-2')).toHaveLength(1))
+
+    // The only other Sparrate is chosen already
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '+ Sparplan' }))
+    const dialog = screen.getByRole('dialog', { name: 'Neuer Sparplan' })
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(2)
+    expect(within(dialog).getByRole('radio', { name: /^Urlaub/ })).toBeChecked()
+    expect(await within(dialog).findByText('Gilt ab Januar 2027')).toBeInTheDocument()
+  })
+
+  it('names the last month of a savings plan that ends', async () => {
+    renderPage({ plans: [{ ...plan, changesFrom: '2027-01', until: '2026-12' }] })
+
+    expect(await screen.findByText('bis Dezember 2026')).toBeInTheDocument()
+    expect(screen.queryByText(/keiner Anlage zugeteilt/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Sparplan Welt ändern' }))
+    expect(screen.queryByRole('button', { name: 'Nur zur Seite legen' })).not.toBeInTheDocument()
+  })
+})
+
+describe('a double click', () => {
+  it('saves a purchase, a skip and a savings plan once', async () => {
+    const { sent } = renderPage()
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Kauf bestätigen' }))[1])
+    type(screen.getByLabelText('Stück Welt-ETF'), '2')
+    const buy = screen.getByRole('button', { name: 'Kauf eintragen' })
+    // Both before React has drawn anything
+    act(() => {
+      buy.click()
+      buy.click()
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('POST', '/api/savings-plans/k-1/runs')).toHaveLength(1)
+
+    const skip = screen.getAllByRole('button', { name: 'Ausgesetzt' })[0]
+    act(() => {
+      skip.click()
+      skip.click()
+    })
+    expect(await screen.findByText('Ausgesetzt.')).toBeInTheDocument()
+    expect(sent('POST', '/api/savings-plans/k-1/runs')).toHaveLength(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sparplan Welt ändern' }))
+    await screen.findByLabelText('In Depot')
+    const save = screen.getByRole('button', { name: 'Speichern' })
+    act(() => {
+      save.click()
+      save.click()
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(sent('PUT', '/api/savings-plans/k-1')).toHaveLength(1)
   })
 })
 
@@ -304,8 +436,13 @@ describe('Einmalanlage', () => {
     expect(within(units).getByLabelText('Stück Welt-ETF')).toHaveValue('6,1')
 
     fail = false
-    fireEvent.click(within(units).getByRole('button', { name: 'Kauf eintragen' }))
+    const buy = within(units).getByRole('button', { name: 'Kauf eintragen' })
+    act(() => {
+      buy.click()
+      buy.click()
+    })
     expect(await screen.findByText('Kauf eingetragen.')).toBeInTheDocument()
+    expect(sent('POST', '/api/distribution/buys')).toHaveLength(2)
     expect(sent('POST', '/api/distribution/buys')[1]).toEqual({ depotAccountId: 3, buys: [{ assetId: 7, amount: 600, units: 6.1 }] })
   })
 

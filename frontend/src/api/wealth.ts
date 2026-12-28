@@ -567,6 +567,8 @@ export interface PlanRun {
   transferred: number | null
   /** The money is in a depot of the app. */
   inDepot: boolean
+  /** The depot of the Sparrate at the term. */
+  depotName: string | null
 }
 
 /** A Sparrate of the plan, invested or not (R80). */
@@ -581,6 +583,26 @@ export interface SavingRate {
   rhythmUnit: RhythmUnit | null
   rhythmCount: number | null
   anchorDate: string | null
+  /** R80: the later month from which a change of amount, rhythm, day, account or depot counts; null at once. */
+  changesFrom: string | null
+  /** R80: how the savings plan goes on from the next month, null when nothing changes. */
+  next: NextState | null
+}
+
+/** R80: a savings plan as it is from a later month on. */
+export interface NextState {
+  from: string
+  name: string
+  accountId: number
+  accountName: string
+  rate: number
+  rhythmUnit: RhythmUnit | null
+  rhythmCount: number | null
+  anchorDate: string | null
+  depotAccountId: number | null
+  depotName: string | null
+  split: PlanShare[]
+  open: number
 }
 
 export interface SavingsPlan extends SavingRate {
@@ -591,6 +613,8 @@ export interface SavingsPlan extends SavingRate {
   depotAccountId: number | null
   depotName: string | null
   nextDate: string | null
+  /** R80: the last month of a savings plan that is only set aside after it. */
+  until: string | null
 }
 
 /** A Sparrate that is only set aside; goalName names the saving goal whose Spartopf it fills. */

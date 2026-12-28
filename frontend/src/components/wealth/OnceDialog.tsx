@@ -10,6 +10,7 @@ import { OnceEvaluation } from './OnceEvaluation'
 import { boughtMessage, buyLabel } from './savingLabels'
 import { SplitEditor } from './SplitEditor'
 import { UnitsTable } from './UnitsTable'
+import { useOneAtATime } from './useOneAtATime'
 import { useSplit } from './useSplit'
 
 /**
@@ -20,6 +21,7 @@ export function OnceDialog({ onClose, onDone }: { onClose: () => void; onDone: (
   const depots = (useBankAccounts().data ?? []).filter((a) => a.role === 'DEPOT' && !a.archived)
   const split = useSplit([])
   const buy = useBuyDistribution()
+  const oneAtATime = useOneAtATime()
   const { mutate, data: estimate } = useDistribution()
   const [amount, setAmount] = useState('')
   const [depotId, setDepotId] = useState('')
@@ -81,12 +83,14 @@ export function OnceDialog({ onClose, onDone }: { onClose: () => void; onDone: (
       setError('Bitte für jede Anlage die Stück eintragen.')
       return
     }
-    try {
-      await buy.mutateAsync({ depotAccountId: Number(depot), buys: input })
-      onDone(boughtMessage(input.length))
-    } catch (e) {
-      setError(errorText(e, 'Die Käufe konnten nicht gespeichert werden.'))
-    }
+    await oneAtATime(async () => {
+      try {
+        await buy.mutateAsync({ depotAccountId: Number(depot), buys: input })
+        onDone(boughtMessage(input.length))
+      } catch (e) {
+        setError(errorText(e, 'Die Käufe konnten nicht gespeichert werden.'))
+      }
+    })
   }
 
   if (buys !== null) {
@@ -155,7 +159,7 @@ export function OnceDialog({ onClose, onDone }: { onClose: () => void; onDone: (
                 </select>
               </label>
             )}
-            <SplitEditor split={split} total={total} about={about} />
+            <SplitEditor split={split} total={total} about={about} onAdded={() => setError(null)} />
           </div>
           <OnceEvaluation split={split} total={total} />
         </div>
