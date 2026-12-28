@@ -737,8 +737,12 @@ public class SavingsPlanService {
 
     /** R69: the budget moves the money to the depot account; a buy pays from the depot cash (neutral). */
     private long buy(long assetId, BigDecimal amount, BigDecimal units, LocalDate date, long depot) {
-        return tradeService.create(new TradeRequest(assetId, Holdings.TradeKind.BUY, date, units,
-                amount.divide(units, SecurityTrade.PRICE_SCALE, RoundingMode.HALF_UP), BigDecimal.ZERO, depot, depot, null)).id();
+        BigDecimal price = amount.divide(units, SecurityTrade.PRICE_SCALE, RoundingMode.HALF_UP);
+        if (!SecurityTrade.priceFits(price)) {
+            throw new InvalidFieldException("buys", "Die Stück passen nicht zum Betrag.");
+        }
+        return tradeService.create(new TradeRequest(assetId, Holdings.TradeKind.BUY, date, units, price, BigDecimal.ZERO,
+                depot, depot, null)).id();
     }
 
     /** R82: the purchases of a one-time investment of today, all or none. */
@@ -866,18 +870,21 @@ public class SavingsPlanService {
     }
 
     /**
-     * Decision 127, R69, R79: the depot a run buys into. The depot of the saving item at the term ("in Depot"), else its
-     * own account when that is a depot, else the same of today, else the depot of the last trade of the asset, else the
-     * first depot of the user; an archived depot is left out.
+     * Decision 127, R69, R79: the depot a run buys into, the one of the savings plan at the term. When that is archived
+     * the run buys nowhere. A savings plan without one takes the depot of today, else that of the last trade of the asset,
+     * else the first of the user, archived ones left out.
      */
     private long depotOf(Asset asset, List<PlannedItem> items, LocalDate term) {
-        for (YearMonth month : List.of(YearMonth.from(term), YearMonth.now(clock))) {
-            PlannedItem item = versionAt(items, month);
-            for (BankAccount account : java.util.Arrays.asList(item.getDepotAccount(), item.getAccount())) {
-                if (account != null && onDepot(account) && !account.isArchived()) {
-                    return account.getId();
-                }
+        BankAccount own = versionAt(items, YearMonth.from(term)).planDepot();
+        if (own != null) {
+            if (own.isArchived()) {
+                throw new ConflictException("Das Depot „" + own.getName() + "“ ist archiviert, dort geht kein Kauf mehr.");
             }
+            return own.getId();
+        }
+        BankAccount today = versionAt(items, YearMonth.now(clock)).planDepot();
+        if (today != null && !today.isArchived()) {
+            return today.getId();
         }
         List<SecurityTrade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
                 .filter(trade -> !trade.getDepot().isArchived()).toList();
@@ -903,7 +910,7 @@ public class SavingsPlanService {
             Long depot;
             try {
                 depot = depotOf(asset.get(), items, term);
-            } catch (InvalidFieldException e) {
+            } catch (InvalidFieldException | ConflictException e) {
                 continue;
             }
             need.merge(depot, share.amount(), BigDecimal::add);

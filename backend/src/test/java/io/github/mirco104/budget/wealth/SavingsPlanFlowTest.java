@@ -784,6 +784,30 @@ class SavingsPlanFlowTest {
     }
 
     @Test
+    void aPriceBeyondAllLimitsIsRefused() throws Exception {
+        send(400, post("/api/distribution/buys"),
+                "{\"depotAccountId\": %d, \"buys\": [{\"assetId\": %d, \"amount\": 99999999.99, \"units\": 0.00000001}]}".formatted(depot, etf));
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 99999999);
+        send(400, post("/api/savings-plans/" + key + "/runs"), run(FIRST, "DONE", buy(etf, "0.00000001")));
+        assertThat(trades()).isZero();
+        assertThat(runs("2026-12-01")).containsExactly("2026-12-01 OPEN");
+    }
+
+    @Test
+    void aRunOfAnArchivedDepotBuysNowhereElse() throws Exception {
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 250);
+        ok(post("/api/bank-accounts"), "{\"name\": \"Depot B\", \"role\": \"DEPOT\"}");
+        jdbc.update("update bank_accounts set archived = true where id = ?", depot);
+
+        String body = send(409, post("/api/savings-plans/" + key + "/runs"), run(FIRST, "DONE", buy(etf, "1")));
+
+        assertThat(body).contains("Das Depot „Depot A“ ist archiviert");
+        assertThat(trades()).isZero();
+        assertThat(JsonPath.<String>read(read("/api/savings-plans"), "$[0].runs[0].depotName")).isEqualTo("Depot A");
+        ok(post("/api/savings-plans/" + key + "/runs"), run(FIRST, "SKIPPED", ""));
+    }
+
+    @Test
     void aDepotHasToExistAndToBeInUse() throws Exception {
         long old = number(ok(post("/api/bank-accounts"), "{\"name\": \"Altes Depot\", \"role\": \"DEPOT\"}"), "$.id");
         jdbc.update("update bank_accounts set archived = true where id = ?", old);
