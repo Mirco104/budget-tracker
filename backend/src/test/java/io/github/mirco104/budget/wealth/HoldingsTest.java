@@ -174,4 +174,18 @@ class HoldingsTest {
         assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-02-01"))).isEqualByComparingTo("10.333333");
         assertThat(Holdings.lastAverage(trades, LocalDate.parse("2026-03-01"))).isEqualByComparingTo("99");
     }
+
+    /** R77: reconciling to 0 by mistake replaces the holding of the day; its row still knows the average price. */
+    @Test
+    void theLastAverageIsAlsoThatOfAHoldingWithoutUnits() {
+        LocalDate day = LocalDate.parse("2026-02-01");
+        Holdings.Trade older = new Holdings.Trade(LocalDate.parse("2026-01-01"), Holdings.TradeKind.HOLDING,
+                new BigDecimal("5"), new BigDecimal("10"), null);
+        Holdings.Trade gone = new Holdings.Trade(day, Holdings.TradeKind.HOLDING, BigDecimal.ZERO, new BigDecimal("11"), null);
+
+        assertThat(Holdings.lastAverage(List.of(gone), day)).isEqualByComparingTo("11");
+        assertThat(Holdings.lastAverage(List.of(older, gone), day)).isEqualByComparingTo("11");
+        Holdings.Trade unpriced = new Holdings.Trade(day, Holdings.TradeKind.HOLDING, BigDecimal.ZERO, BigDecimal.ZERO, null);
+        assertThat(Holdings.lastAverage(List.of(older, unpriced), day)).isEqualByComparingTo("10");
+    }
 }
