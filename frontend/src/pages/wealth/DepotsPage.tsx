@@ -3,6 +3,7 @@ import { useQuoteSources, useWealth, type Depot } from '../../api/wealth'
 import { AccountDialog } from '../../components/AccountDialog'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { AssetDialog } from '../../components/wealth/AssetDialog'
+import { DepotStateDialog } from '../../components/wealth/DepotStateDialog'
 import { formatPrice, formatUnits } from '../../components/wealth/labels'
 import { assetClassLabel } from '../../components/wealth/labels'
 import { SriBadge } from '../../components/wealth/SriBadge'
@@ -14,17 +15,21 @@ import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { formatDate, formatEuro, formatEuroWhole, formatPercent, formatSigned, formatSignedPercent, formatSignedWhole } from '../../format'
 import { ROUTES } from '../../router'
+import { useWealthLevel } from '../../useWealthLevel'
+import { STATE_ACTIONS } from '../../wealthLevels'
 
 const LIMIT = 10
 const YEAR = new Date().getFullYear()
 
-/** Section 28: the page Depots with value, cost and performance of all depots and one card per depot (R55, R60). */
+/** Section 28: the page Depots with value, cost and performance of all depots and one card per depot (R55, R60), as the precision has it (R83). */
 export function DepotsPage() {
   const wealth = useWealth()
+  const level = useWealthLevel()
   const [adding, setAdding] = useState(false)
   const [creatingDepot, setCreatingDepot] = useState(false)
   const [trading, setTrading] = useState(false)
   const [once, setOnce] = useState(false)
+  const [entering, setEntering] = useState(false)
   const [openAsset, setOpenAsset] = useState<number | null>(null)
   const data = wealth.data
   const sources = useQuoteSources().data?.sources ?? []
@@ -34,18 +39,28 @@ export function DepotsPage() {
     <section>
       <PageHeader title="Depots">
         <div className="w-head-actions">
-          <button type="button" onClick={() => setOnce(true)}>
-            Einmalanlage planen
-          </button>
+          {level !== 'TOTAL' && (
+            <button type="button" onClick={() => setOnce(true)}>
+              Einmalanlage planen
+            </button>
+          )}
           <button type="button" onClick={() => setCreatingDepot(true)}>
             + Depot anlegen
           </button>
           <button type="button" onClick={() => setAdding(true)}>
             + Bestehende Vermögenswerte
           </button>
-          <button type="button" className="primary" onClick={() => setTrading(true)}>
-            + Kauf oder Verkauf
-          </button>
+          {level === 'TRADES' ? (
+            <button type="button" className="primary" onClick={() => setTrading(true)}>
+              + Kauf oder Verkauf
+            </button>
+          ) : (
+            depots.length > 0 && (
+              <button type="button" className="primary" onClick={() => setEntering(true)}>
+                {STATE_ACTIONS[level]}
+              </button>
+            )
+          )}
         </div>
       </PageHeader>
       {wealth.isPending && <Loading text="Lade Depots …" />}
@@ -53,10 +68,18 @@ export function DepotsPage() {
       {data && depots.length > 0 && (
         <>
           <div className="w-tiles">
-            <Tile label="Wert" value={formatEuroWhole(data.depots)} note={sources.length > 0 ? `Kurse: ${sources.join(', ')}` : 'Kurse von heute'} />
-            <Tile label="Eingesetzt" value={formatEuroWhole(data.depotsCost)} note="Einstand, Ø-Kosten" />
             <Tile
-              label="Wertentwicklung seit Kauf"
+              label="Wert"
+              value={formatEuroWhole(data.depots)}
+              note={level === 'TOTAL' ? 'mit Guthaben' : sources.length > 0 ? `Kurse: ${sources.join(', ')}` : 'Kurse von heute'}
+            />
+            {level === 'TOTAL' ? (
+              <Tile label="Eingezahlt" value={formatEuroWhole(data.depotsCost)} />
+            ) : (
+              <Tile label="Eingesetzt" value={formatEuroWhole(data.depotsCost)} note="Einstand, Ø-Kosten" />
+            )}
+            <Tile
+              label={level === 'TOTAL' ? 'Wertentwicklung' : 'Wertentwicklung seit Kauf'}
               value={<span className={toneClass(data.depotsPerformance)}>{formatSignedWhole(data.depotsPerformance)}</span>}
               note={`Rendite ${formatSignedPercent(data.depotsReturnRate)}`}
             />
@@ -72,6 +95,7 @@ export function DepotsPage() {
       {creatingDepot && <AccountDialog account={null} initialRole="DEPOT" onClose={() => setCreatingDepot(false)} />}
       {trading && <TradeDialog onClose={() => setTrading(false)} />}
       {once && <OnceDialog onClose={() => setOnce(false)} onDone={() => setOnce(false)} />}
+      {entering && <DepotStateDialog level={level} onClose={() => setEntering(false)} onDone={() => setEntering(false)} />}
       {openAsset !== null && <AssetDialog id={openAsset} onClose={() => setOpenAsset(null)} />}
     </section>
   )
@@ -80,12 +104,15 @@ export function DepotsPage() {
 function AllDepots({ depots, total }: { depots: Depot[]; total: number }) {
   const [active, setActive] = useState<number | null>(null)
   const slices: RingSlice[] = depots.map((d, i) => ({ label: d.name, value: d.value, color: seriesColor(i) }))
+  // R76: a depot with a total value has no positions and its cash is inside
+  const wholes = depots.filter((d) => d.whole).length
+  const cash = wholes === 0 ? ' · ohne Guthaben der Verrechnungskonten' : wholes === depots.length ? ' · mit Guthaben' : ''
   const jump = (d: Depot) => document.getElementById(`depot-${d.accountId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   return (
     <section className="card w-dep">
       <div className="w-row">
         <h2>Alle Depots</h2>
-        <span className="hint">{depots.length} Depots · ohne Guthaben der Verrechnungskonten</span>
+        <span className="hint">{depots.length} Depots{cash}</span>
       </div>
       <div className="w-dep-g">
         <div className="w-dep-c">
@@ -96,7 +123,7 @@ function AllDepots({ depots, total }: { depots: Depot[]; total: number }) {
             <thead>
               <tr>
                 <th>Depot</th>
-                <th className="r">Positionen</th>
+                {wholes < depots.length && <th className="r">Positionen</th>}
                 <th className="r">Wert</th>
                 <th className="r">Wertentwicklung</th>
               </tr>
@@ -116,7 +143,7 @@ function AllDepots({ depots, total }: { depots: Depot[]; total: number }) {
                     <span className="w-pdot" style={{ background: slices[i].color }} />
                     <strong>{d.name}</strong>
                   </td>
-                  <td className="r num">{d.positions.length}</td>
+                  {wholes < depots.length && <td className="r num">{d.whole ? '–' : d.positions.length}</td>}
                   <td className="r num">
                     <strong>{formatEuro(d.value)}</strong>
                     <br />
@@ -139,7 +166,8 @@ function AllDepots({ depots, total }: { depots: Depot[]; total: number }) {
                   <span className="main">
                     <span className="t">{d.name}</span>
                     <span className="m">
-                      {d.positions.length} {d.positions.length === 1 ? 'Position' : 'Positionen'} · {formatPercent(total > 0 ? (d.value / total) * 100 : 0)}
+                      {d.whole ? '' : `${d.positions.length} ${d.positions.length === 1 ? 'Position' : 'Positionen'} · `}
+                      {formatPercent(total > 0 ? (d.value / total) * 100 : 0)}
                     </span>
                   </span>
                   <span className="r num">
@@ -186,7 +214,7 @@ function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => vo
           <span className="hint">Rendite</span> <span className={toneClass(depot.returnRate)}>{formatSignedPercent(depot.returnRate)}</span>
         </span>
       </div>
-      {positions.length === 0 ? (
+      {depot.whole ? null : positions.length === 0 ? (
         <p className="hint">Noch keine Anlage.</p>
       ) : (
         <div className={all ? 'w-dep-g stacked' : 'w-dep-g'}>

@@ -26,8 +26,11 @@ export function runLabel(run: PlanRun): string {
   return run.inDepot ? 'im Depot' : 'zu bestätigen'
 }
 
-/** R80: only what is different from the next month on, e.g. "400,00 € monatlich · am 28.". */
-export function nextLabel(plan: SavingsPlan, next: NextState): string {
+/**
+ * R80: only what is different from the next month on, e.g. "400,00 € monatlich · am 28."; null when that is only the
+ * split and the precision shows none (R83).
+ */
+export function nextLabel(plan: SavingsPlan, next: NextState, showsSplit: boolean): string | null {
   const rhythm = rhythmLabel(next.rhythmUnit, next.rhythmCount)
   const parts: string[] = []
   if (next.rate !== plan.rate || rhythm !== rhythmLabel(plan.rhythmUnit, plan.rhythmCount)) {
@@ -40,7 +43,7 @@ export function nextLabel(plan: SavingsPlan, next: NextState): string {
   if (next.accountId !== plan.accountId || next.depotAccountId !== plan.depotAccountId) {
     parts.push(next.depotName ? `${next.accountName} → ${next.depotName}` : next.accountName)
   }
-  return parts.length > 0 ? parts.join(' · ') : 'andere Aufteilung'
+  return parts.length > 0 ? parts.join(' · ') : showsSplit ? 'andere Aufteilung' : null
 }
 
 function dayLabel({ rhythmUnit, anchorDate }: Pick<NextState, 'rhythmUnit' | 'anchorDate'>): string {

@@ -7,8 +7,9 @@ import { ROUTES } from '../router'
 import { StageChoice } from './StageChoice'
 import { needsSwitchDialog } from '../stages'
 import { StageSwitchDialog } from './StageSwitchDialog'
+import { WealthLevelSettings } from './wealth/WealthLevelSettings'
 
-/** US42: Einstellungen › Einrichtung: run the setup wizard again (US40) and choose the tracking stage. */
+/** US42: Einstellungen › Einrichtung: run the setup wizard again (US40) and choose the tracking stage; the precision of the wealth part (R84). */
 export function StageSettings({ me }: { me: Me }) {
   const changeStage = useChangeStage()
   const changeSetup = useChangeSetup()
@@ -63,6 +64,7 @@ export function StageSettings({ me }: { me: Me }) {
           {error}
         </p>
       )}
+      <WealthLevelSettings level={me.wealthLevel} />
     </div>
   )
 }

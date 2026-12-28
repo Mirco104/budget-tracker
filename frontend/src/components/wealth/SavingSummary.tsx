@@ -1,4 +1,4 @@
-import type { SavingsFlow } from '../../api/wealth'
+import type { SavingsFlow, SavingsPlan } from '../../api/wealth'
 import { formatEuro } from '../../format'
 import { Segmented } from '../ui/Segmented'
 import { SavingFlowChart } from './SavingFlowChart'
@@ -11,8 +11,9 @@ const VIEWS: { value: SavingView; label: string }[] = [
 ]
 
 /** R81: what is saved in the month, as a bar (Investieren and Zur Seite legen) or as a flow. */
-export function SavingSummary({ flow, colorOf, view, onView }: {
+export function SavingSummary({ flow, plans, colorOf, view, onView }: {
   flow: SavingsFlow
+  plans: SavingsPlan[]
   colorOf: (assetId: number) => string
   view: SavingView
   onView: (view: SavingView) => void
@@ -31,7 +32,7 @@ export function SavingSummary({ flow, colorOf, view, onView }: {
         <Segmented label="Ansicht" options={VIEWS} value={view} onChange={onView} />
       </div>
       {view === 'flow' ? (
-        <SavingFlowChart flow={flow} colorOf={colorOf} />
+        <SavingFlowChart flow={flow} plans={plans} colorOf={colorOf} />
       ) : (
         <>
           <div className="w-saving-bar" aria-hidden="true">

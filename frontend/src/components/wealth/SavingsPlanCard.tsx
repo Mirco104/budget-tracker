@@ -1,4 +1,5 @@
 import { errorText } from '../../api/client'
+import type { WealthLevel } from '../../api/types'
 import { useUndoSkip, type SavingsPlan } from '../../api/wealth'
 import { formatDate, formatEuro, formatMonth, formatPercent } from '../../format'
 import { rhythmLabel } from '../../labels'
@@ -8,14 +9,19 @@ import { SriBadge } from './SriBadge'
 
 const RUNS_SHOWN = 4
 
-/** One savings plan with its split and its last runs. */
-export function SavingsPlanCard({ plan, colorOf, onEdit }: {
+/**
+ * One savings plan with its split and, where runs are confirmed (Käufe, R79), its last runs. With Gesamtwert it ends in
+ * its depot (R81, R83).
+ */
+export function SavingsPlanCard({ level, plan, colorOf, onEdit }: {
+  level: WealthLevel
   plan: SavingsPlan
   colorOf: (assetId: number) => string
   onEdit: () => void
 }) {
   const undo = useUndoSkip()
-  const runs = [...plan.runs].sort((a, b) => a.date.localeCompare(b.date)).slice(-RUNS_SHOWN)
+  const runs = level !== 'TRADES' ? [] : [...plan.runs].sort((a, b) => a.date.localeCompare(b.date)).slice(-RUNS_SHOWN)
+  const next = plan.next === null ? null : nextLabel(plan, plan.next, level !== 'TOTAL')
   const share = (amount: number) => (plan.rate > 0 ? (amount / plan.rate) * 100 : 0)
   return (
     <section className="card">
@@ -27,9 +33,9 @@ export function SavingsPlanCard({ plan, colorOf, onEdit }: {
             {plan.depotName ? ` → ${plan.depotName}` : ''}
           </span>
           {plan.until !== null && <span className="hint">bis {formatMonth(plan.until)}</span>}
-          {plan.next !== null && (
+          {plan.next !== null && next !== null && (
             <span className="hint">
-              ab {formatMonth(plan.next.from)} {nextLabel(plan, plan.next)}
+              ab {formatMonth(plan.next.from)} {next}
             </span>
           )}
         </span>
@@ -37,32 +43,34 @@ export function SavingsPlanCard({ plan, colorOf, onEdit }: {
           Ändern
         </button>
       </div>
-      <ul className="w-parts">
-        {plan.split.map((s) => (
-          <li key={s.assetId}>
-            <span>
-              {s.assetName} <SriBadge sri={s.sri} />
-            </span>
-            <span className="num">
-              <b>{formatEuro(s.amount)}</b> <span className="hint">{formatPercent(share(s.amount))}</span>
-            </span>
-            <span className="w-prog">
-              <b style={{ width: `${share(s.amount)}%`, background: colorOf(s.assetId) }} />
-            </span>
-          </li>
-        ))}
-        {plan.open > 0 && (
-          <li>
-            <span className="hint">offen</span>
-            <span className="num">
-              <b>{formatEuro(plan.open)}</b> <span className="hint">{formatPercent(share(plan.open))}</span>
-            </span>
-            <span className="w-prog">
-              <b style={{ width: `${share(plan.open)}%`, background: 'var(--plan-rest)' }} />
-            </span>
-          </li>
-        )}
-      </ul>
+      {level !== 'TOTAL' && (
+        <ul className="w-parts">
+          {plan.split.map((s) => (
+            <li key={s.assetId}>
+              <span>
+                {s.assetName} <SriBadge sri={s.sri} />
+              </span>
+              <span className="num">
+                <b>{formatEuro(s.amount)}</b> <span className="hint">{formatPercent(share(s.amount))}</span>
+              </span>
+              <span className="w-prog">
+                <b style={{ width: `${share(s.amount)}%`, background: colorOf(s.assetId) }} />
+              </span>
+            </li>
+          ))}
+          {plan.open > 0 && (
+            <li>
+              <span className="hint">offen</span>
+              <span className="num">
+                <b>{formatEuro(plan.open)}</b> <span className="hint">{formatPercent(share(plan.open))}</span>
+              </span>
+              <span className="w-prog">
+                <b style={{ width: `${share(plan.open)}%`, background: 'var(--plan-rest)' }} />
+              </span>
+            </li>
+          )}
+        </ul>
+      )}
       {(plan.nextDate !== null || runs.length > 0) && (
         <div className="w-runs">
           {plan.nextDate !== null && <span className="hint">Nächste Ausführung {formatDate(plan.nextDate)}</span>}

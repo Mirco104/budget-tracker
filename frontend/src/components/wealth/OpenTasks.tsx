@@ -1,27 +1,36 @@
 import { errorText } from '../../api/client'
+import type { WealthLevel } from '../../api/types'
 import { useSaveRun, type PlanRun, type SavingsPlan } from '../../api/wealth'
-import { formatDate, formatEuro } from '../../format'
+import { currentMonth, formatDate, formatEuro, formatMonthName } from '../../format'
+import { STATE_ACTIONS, wealthLevelName } from '../../wealthLevels'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useOneAtATime } from './useOneAtATime'
 
-/** R78: "Noch offen" with a line per run to confirm (R79) and per savings plan with an open rest. */
-export function OpenTasks({ plans, open, onToggle, onConfirm, onSplit, onDone }: {
+/**
+ * R78: "Noch offen" with a line for the state of the depots that is missing this month (below Käufe), per run to confirm
+ * (R79, only with Käufe) and per savings plan with an open rest (not with Gesamtwert).
+ */
+export function OpenTasks({ level, plans, state, open, onToggle, onState, onConfirm, onSplit, onDone }: {
+  level: WealthLevel
   plans: SavingsPlan[]
+  /** The state of the depots is due; lastDate is the last one. */
+  state: { lastDate: string | null } | null
   open: boolean
   onToggle: (open: boolean) => void
+  onState: () => void
   onConfirm: (plan: SavingsPlan, run: PlanRun) => void
   onSplit: (plan: SavingsPlan) => void
   onDone: (message: string) => void
 }) {
   const save = useSaveRun()
   const oneAtATime = useOneAtATime()
-  const due = plans
+  const due = (level === 'TRADES' ? plans : [])
     .flatMap((plan) => plan.runs.filter((r) => r.state === 'OPEN').map((run) => ({ plan, run })))
     .sort((a, b) => a.run.date.localeCompare(b.run.date))
   // R80: a savings plan that ends asks no more, one that changes asks for what is open then
   const openOf = (plan: SavingsPlan) => (plan.next ?? plan).open
-  const unsplit = plans.filter((p) => p.until === null && openOf(p) > 0)
-  const count = due.length + unsplit.length
+  const unsplit = plans.filter((p) => level !== 'TOTAL' && p.until === null && openOf(p) > 0)
+  const count = (state ? 1 : 0) + due.length + unsplit.length
   if (count === 0) {
     return null
   }
@@ -46,6 +55,21 @@ export function OpenTasks({ plans, open, onToggle, onConfirm, onSplit, onDone }:
           </h2>
         </summary>
         <ul>
+          {state && (
+            <li>
+              <span className="main">
+                <strong>
+                  {wealthLevelName(level)} im {formatMonthName(currentMonth())}
+                </strong>
+                {state.lastDate !== null && <span className="hint">zuletzt am {formatDate(state.lastDate)}</span>}
+              </span>
+              <span className="dialog-buttons">
+                <button type="button" className="primary" onClick={onState}>
+                  {STATE_ACTIONS[level]}
+                </button>
+              </span>
+            </li>
+          )}
           {due.map(({ plan, run }) => (
             <li key={`${plan.itemKey}-${run.date}`}>
               <span className="main">

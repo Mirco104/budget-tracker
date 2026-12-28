@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { Tile } from '../../components/wealth/WealthUi'
 import { toneClass } from '../../components/wealth/wealthHelpers'
 import { formatEuro, formatEuroWhole, formatPercent, formatSignedWhole, formatWholeNumber } from '../../format'
+import { useWealthLevel } from '../../useWealthLevel'
 import { TOOLTIP, valueAxis } from '../evaluation/chart'
 
 /** A number field that sends null while empty, so the suggestion counts again. */
@@ -83,6 +84,8 @@ function reached(year: number | null, span: number): string {
 
 /** Section 28, R66: the forecast as an example before tax with its assumptions and goals. */
 export function ForecastPage() {
+  // R83: with Gesamtwert a depot is one line, so no savings plan goes to an asset
+  const total = useWealthLevel() === 'TOTAL'
   const [input, setStoredInput] = useState<ProjectionInput>(loadInput)
 
   function setInput(next: ProjectionInput) {
@@ -238,9 +241,9 @@ export function ForecastPage() {
                       <thead>
                         <tr>
                           <th />
-                          <th>Anlage</th>
+                          <th>{total ? 'Depot oder Sachwert' : 'Anlage'}</th>
                           <th className="r w-hide-phone">Wert heute</th>
-                          <th className="r w-hide-phone">Sparplan im Monat</th>
+                          {!total && <th className="r w-hide-phone">Sparplan im Monat</th>}
                           <th className="r">Rendite im Jahr</th>
                         </tr>
                       </thead>
@@ -269,9 +272,11 @@ export function ForecastPage() {
                               )}
                             </td>
                             <td className="r num w-hide-phone">{formatEuro(item.value)}</td>
-                            <td className="r num w-hide-phone">
-                              {item.planMonthly !== null ? `+${formatEuro(item.planMonthly)}` : '–'}
-                            </td>
+                            {!total && (
+                              <td className="r num w-hide-phone">
+                                {item.planMonthly !== null ? `+${formatEuro(item.planMonthly)}` : '–'}
+                              </td>
+                            )}
                             <td className="r">
                               <NumberField
                                 label={`Rendite ${item.name}`}

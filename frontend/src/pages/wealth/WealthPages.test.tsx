@@ -72,10 +72,11 @@ const history = {
 let quoteSources: unknown = null
 let assetQuotes: unknown[] = [{ date: '2026-12-14', price: 120, history: null }]
 let lookupFound = true
+let level = 'TRADES'
 /** Set to hold back the answer for A0RPWH. */
 let slowLookup: Promise<void> | null = null
 
-function renderWith(ui: React.ReactElement) {
+function renderWith(ui: React.ReactElement, data: Wealth = wealth) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (url.startsWith('/api/quotes/lookup') && !lookupFound) {
@@ -98,8 +99,10 @@ function renderWith(ui: React.ReactElement) {
         ? [{ key: 'FAKE:coin-a', name: 'Coin A', symbol: 'COINA', price: 50 }]
         : url.startsWith('/api/quotes/lookup')
           ? { source: 'Testquelle', price: 50, date: todayIso() }
+          : url === '/api/auth/me'
+      ? { id: 1, displayName: 'Person A', wealthLevel: level, wealthSetupDone: true }
           : url === '/api/wealth'
-      ? wealth
+      ? data
       : url.startsWith('/api/wealth/allocation') || url === '/api/settings/allocation'
         ? allocation
         : url.startsWith('/api/wealth/history')
@@ -124,6 +127,7 @@ afterEach(() => {
   quoteSources = null
   assetQuotes = [{ date: '2026-12-14', price: 120, history: null }]
   lookupFound = true
+  level = 'TRADES'
   slowLookup = null
 })
 
@@ -136,6 +140,33 @@ async function openHolding() {
   fireEvent.click(await screen.findByRole('button', { name: '+ Bestehende Vermögenswerte' }))
   return screen.findByRole('dialog', { name: 'Bestehende Vermögenswerte' })
 }
+
+describe('with Gesamtwert (R83)', () => {
+  const whole: Wealth = { ...wealth, depotList: [{ ...wealth.depotList[0], whole: true, positions: [] }] }
+
+  it('groups the overview only by place and has no purchase', async () => {
+    level = 'TOTAL'
+    const fetchMock = renderWith(<WealthOverviewPage />, whole)
+
+    expect(await screen.findByText('Ort')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Klasse' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Kauf oder Verkauf' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/seit Kauf/)).not.toBeInTheDocument()
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/wealth/allocation') && url.includes('PLACE'))).toBe(true))
+  })
+
+  it('shows a depot as one value', async () => {
+    level = 'TOTAL'
+    renderWith(<DepotsPage />, whole)
+
+    expect(await screen.findByRole('button', { name: 'Gesamtwert eintragen' })).toBeInTheDocument()
+    expect(screen.getByText('Eingezahlt')).toBeInTheDocument()
+    expect(screen.queryByText(/Position/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Noch keine Anlage.')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Einmalanlage planen' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ Kauf oder Verkauf' })).not.toBeInTheDocument()
+  })
+})
 
 describe('WealthOverviewPage', () => {
   it('shows the net worth and its parts', async () => {

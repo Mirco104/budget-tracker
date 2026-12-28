@@ -6,6 +6,7 @@ import { useRemoveSavingsPlan, useSaveSavingsPlan, type AsideRate, type SavingRa
 import { formatAmount, formatEuro, formatMonth, todayIso } from '../../format'
 import { rhythmLabel } from '../../labels'
 import { dayOfAnchor, nextTerm, weekdayOf } from '../../planning'
+import { useWealthLevel } from '../../useWealthLevel'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { NoDepot } from './AddWealthDialog'
@@ -46,7 +47,8 @@ function dayOf(rate: SavingRate | null): string {
 
 /**
  * R80: name, amount, rhythm, day, account, depot and split of a savings plan in one dialog, saved together. With plan it
- * changes that one, with rate it invests a Sparrate, else it asks for a Sparrate of the plan (rates) or a new one.
+ * changes that one, with rate it invests a Sparrate, else it asks for a Sparrate of the plan (rates) or a new one. With
+ * Gesamtwert there is no split (R83); a stored one stays.
  */
 export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, onDone }: {
   plan?: SavingsPlan | null
@@ -59,6 +61,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
   const save = useSaveSavingsPlan()
   const remove = useRemoveSavingsPlan()
   const oneAtATime = useOneAtATime()
+  const showsSplit = useWealthLevel() !== 'TOTAL'
   const fresh = plan === null && rate === null
   const isPlan = plan !== null || (rate !== null && rate.next !== null)
   // One that is invested from the next month on is a savings plan already
@@ -151,7 +154,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
       setError('Bitte ein Depot wählen.')
       return
     }
-    const checked = split.check(total)
+    const checked = showsSplit ? split.check(total) : { shares: null }
     if ('error' in checked) {
       setError(checked.error)
       return
@@ -296,7 +299,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
               )}
             </div>
             {!onDepot && depots.length === 0 && <NoDepot />}
-            <SplitEditor split={split} total={total} onAdded={() => setError(null)} />
+            {showsSplit && <SplitEditor split={split} total={total} onAdded={() => setError(null)} />}
             {from !== null && changed && <span className="hint">Gilt ab {formatMonth(from)}</span>}
           </>
         )}

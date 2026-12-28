@@ -84,9 +84,18 @@ const accounts = [
 const asset = { id: 7, name: 'Welt-ETF', assetClass: 'ETF', sri: 4, depots: [], price: 98 }
 const newAsset = { ...asset, id: 8, name: 'Anleihe-ETF', assetClass: 'BOND', sri: 2 }
 
+const depotState = {
+  accountId: 3, name: 'Depot A', cash: 120.5, stateDate: '2026-11-30', total: 5200, totalDate: '2026-11-30',
+  holdings: [{ assetId: 7, name: 'Welt-ETF', assetClass: 'ETF', priceMode: 'MANUAL', units: 12.5, averagePrice: 81.712346, price: 98 }],
+}
+
 type Handler = (url: string, init?: RequestInit) => [number, unknown] | undefined
 
-function renderPage({ assets = [asset], plans = [plan], rates = flow.rateList, handler }: {
+const due = { due: true, lastDate: '2026-11-30' }
+
+function renderPage({ level = 'TRADES', states = { due: false, lastDate: null }, assets = [asset], plans = [plan], rates = flow.rateList, handler }: {
+  level?: 'TOTAL' | 'HOLDINGS' | 'TRADES'
+  states?: { due: boolean; lastDate: string | null }
   assets?: unknown[]
   plans?: unknown[]
   rates?: unknown[]
@@ -100,6 +109,8 @@ function renderPage({ assets = [asset], plans = [plan], rates = flow.rateList, h
       if (url === '/api/savings-plans/flow') body = { ...flow, rateList: rates }
       else if (url.startsWith('/api/savings-plans')) body = plans
       else if (url === '/api/bank-accounts') body = accounts
+      else if (url === '/api/auth/me') body = { id: 1, displayName: 'Person A', wealthLevel: level, wealthSetupDone: true }
+      else if (url.startsWith('/api/depots/state')) body = { ...states, depots: [depotState] }
       else if (url === '/api/quote-sources') body = { crypto: false, securities: false }
       else if (url === '/api/assets' && init?.method === 'POST') {
         known.push(newAsset)
@@ -357,6 +368,131 @@ describe('from when a change counts (R80)', () => {
     expect(screen.queryByText(/keiner Anlage zugeteilt/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sparplan Welt ändern' }))
     expect(screen.queryByRole('button', { name: 'Nur zur Seite legen' })).not.toBeInTheDocument()
+  })
+})
+
+describe('with Gesamtwert (R83)', () => {
+  it('has neither assets nor purchases, and a savings plan ends in its depot', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800)
+    renderPage({ level: 'TOTAL', states: due })
+
+    expect(await screen.findByText(/^Gesamtwert im /)).toBeInTheDocument()
+    expect(screen.getByText('zuletzt am 30.11.2026')).toBeInTheDocument()
+    expect(screen.getByText('Noch offen').parentElement).toHaveTextContent('1')
+    const card = (await screen.findByRole('heading', { name: 'Sparplan Welt' })).closest('article, section, .card') as HTMLElement
+    expect(card).not.toHaveTextContent('Welt-ETF')
+    expect(card).not.toHaveTextContent('offen')
+    expect(screen.queryByRole('button', { name: 'Einmalanlage planen' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Bestätigen' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fluss' }))
+    const chart = await screen.findByRole('img', { name: /^Fluss der Sparraten/ })
+    expect(textOf(chart)).toContain('Depot A250,00 €')
+    expect(chart).not.toHaveTextContent('Welt-ETF')
+    width.mockRestore()
+  })
+
+  it('saves one value per depot', async () => {
+    const { sent } = renderPage({ level: 'TOTAL', states: due })
+    fireEvent.click(await screen.findByRole('button', { name: 'Gesamtwert eintragen' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Gesamtwert eintragen' })
+    const value = await within(dialog).findByLabelText('Gesamtwert mit Guthaben Depot A')
+    expect(value).toHaveValue('5.200,00')
+
+    type(value, '')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Bitte den Gesamtwert von Depot A eintragen')
+    expect(value).toHaveFocus()
+    type(value, '5.300,5')
+    type(within(dialog).getByLabelText('Stand vom'), '2026-12-20')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent('PUT', '/api/depots/state/totals')).toEqual([{ date: '2026-12-20', depots: [{ accountId: 3, total: 5300.5 }] }]))
+    expect(await screen.findByText('Gesamtwert gespeichert.')).toBeInTheDocument()
+  })
+
+  it('changes a savings plan without touching its split', async () => {
+    const { sent } = renderPage({ level: 'TOTAL' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByText('Aufteilung')).not.toBeInTheDocument()
+    type(within(dialog).getByLabelText(/Betrag/), '300')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent('PUT', '/api/savings-plans/k-1')).toEqual([expect.objectContaining({ amount: 300, shares: null })]))
+  })
+})
+
+describe('with Bestand (R74, R78)', () => {
+  it('asks for the holdings of the month and the open rest, not for purchases', async () => {
+    renderPage({ level: 'HOLDINGS', states: due })
+
+    expect(await screen.findByText(/^Bestand im /)).toBeInTheDocument()
+    expect(await screen.findByText(/keiner Anlage zugeteilt/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Bestätigen' })).not.toBeInTheDocument()
+  })
+
+  it('saves units, prices and cash; what nobody touched stays exact', async () => {
+    const { sent } = renderPage({ level: 'HOLDINGS', assets: [asset, newAsset] })
+    // Not due, so the way in is next to the heading
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestand eintragen' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Bestand eintragen' })
+    const units = await within(dialog).findByLabelText('Stück Welt-ETF')
+    expect(units).toHaveValue('12,5')
+    expect(within(dialog).getByLabelText('Ø Kaufkurs Welt-ETF')).toHaveValue('81,7123')
+    expect(within(dialog).getByLabelText('Guthaben Depot A')).toHaveValue('120,50')
+
+    type(units, '14')
+    const add = within(dialog).getByLabelText('Anlage in Depot A hinzufügen')
+    await within(add).findByRole('option', { name: 'Anleihe-ETF' })
+    type(add, '8')
+    type(await within(dialog).findByLabelText('Stück Anleihe-ETF'), '3')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Bitte den Ø Kaufkurs von Anleihe-ETF eintragen')
+    type(within(dialog).getByLabelText('Ø Kaufkurs Anleihe-ETF'), '50')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent('PUT', '/api/depots/state/holdings')).toHaveLength(1))
+    expect(sent('PUT', '/api/depots/state/holdings')[0]).toMatchObject({
+      depots: [{
+        accountId: 3,
+        cash: 120.5,
+        holdings: [
+          { assetId: 7, units: 14, averagePrice: 81.712346, price: 98 },
+          { assetId: 8, units: 3, averagePrice: 50, price: 98 },
+        ],
+      }],
+    })
+    expect(sent('PUT', '/api/depots/state/holdings')[0]).not.toHaveProperty('level')
+  })
+
+  it('keeps the input after an error of the server', async () => {
+    renderPage({ level: 'HOLDINGS', handler: (url) => (url === '/api/depots/state/holdings' ? [400, { status: 400, detail: 'Der Tag liegt in der Zukunft.' }] : undefined) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestand eintragen' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Bestand eintragen' })
+    type(await within(dialog).findByLabelText('Stück Welt-ETF'), '20')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    expect(await within(dialog).findByText('Der Tag liegt in der Zukunft.')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Stück Welt-ETF')).toHaveValue('20')
+  })
+})
+
+describe('Bestand abgleichen (R77)', () => {
+  it('shows how far the units and the cash are from what is recorded', async () => {
+    const { sent } = renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestand abgleichen' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Bestand abgleichen' })
+    type(await within(dialog).findByLabelText('Stück Welt-ETF'), '14,5')
+    type(within(dialog).getByLabelText('Guthaben Depot A'), '100')
+
+    expect(within(dialog).getByText('+2 Stück')).toBeInTheDocument()
+    expect(within(dialog).getByText(/^−20,50/)).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Bestand übernehmen' }))
+
+    await waitFor(() =>
+      expect(sent('PUT', '/api/depots/state/reconcile')).toEqual([{ depots: [{ accountId: 3, cash: 100, holdings: [{ assetId: 7, units: 14.5 }] }] }]),
+    )
   })
 })
 
