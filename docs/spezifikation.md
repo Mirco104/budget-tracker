@@ -1786,7 +1786,7 @@ savings_plan_splits + valid_to (Ende einer Aufteilung, nullable)
 savings_plan_runs  + term_date (nullable; leer = gilt für den Monat, nur Altbestand), eindeutig je Termin
 security_trades    + savings_plan_run_id (nullable)
 V48 (40c)
-depot_values     + confirms_holdings (boolean, false): unveränderter Wert aus dem Bestand an einem früheren Tag; der Monat ist erledigt, Grundlage bleibt der Bestand, solange er den Wert dieses Tages gibt (R75, R76)
+depot_values     + confirms_holdings (boolean, false): unveränderter Wert aus dem Bestand; der Monat ist erledigt, Grundlage bleibt der Bestand, solange er den Wert dieses Tages gibt (R75, R76)
 ```
 
 ### 29.5 REST
