@@ -50,6 +50,16 @@ public class AccountController {
         return MeResponse.from(accountService.changeSetup(request));
     }
 
+    @PutMapping("/wealth-level")
+    public MeResponse changeWealthLevel(@Valid @RequestBody ChangeWealthLevelRequest request) {
+        return MeResponse.from(accountService.changeWealthLevel(request));
+    }
+
+    @PutMapping("/wealth-setup")
+    public MeResponse changeWealthSetup(@Valid @RequestBody ChangeSetupRequest request) {
+        return MeResponse.from(accountService.changeWealthSetup(request));
+    }
+
     @PutMapping("/email")
     public MeResponse changeEmail(@Valid @RequestBody ChangeEmailRequest request) {
         return MeResponse.from(accountService.changeEmail(request));

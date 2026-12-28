@@ -224,7 +224,10 @@ public class AssetService {
             if (date.isAfter(today)) {
                 throw new InvalidFieldException("openingDate", "Das Datum darf nicht in der Zukunft liegen.");
             }
-            tradeRepository.save(new SecurityTrade(owner, asset, openingDepot, date, TradeKind.OPENING,
+            if (!SecurityTrade.amountFits(request.openingUnits(), average)) {
+                throw new InvalidFieldException("openingUnits", "Stück × Ø Kaufkurs ist zu groß.");
+            }
+            tradeRepository.save(new SecurityTrade(owner, asset, openingDepot, date, TradeKind.HOLDING,
                     request.openingUnits(), average, BigDecimal.ZERO));
         }
         return find(asset.getId());
@@ -349,10 +352,11 @@ public class AssetService {
     }
 
     private boolean hasHolding(Asset asset) {
-        List<Holdings.Trade> trades = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
-                .map(SecurityTrade::toTrade)
-                .toList();
-        return Holdings.of(trades, LocalDate.MAX).units().signum() > 0;
+        // R72: per depot, since a holding sets only the units of its own
+        return tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
+                .collect(java.util.stream.Collectors.groupingBy(t -> t.getDepot().getId(),
+                        java.util.stream.Collectors.mapping(SecurityTrade::toTrade, java.util.stream.Collectors.toList())))
+                .values().stream().anyMatch(trades -> Holdings.of(trades, LocalDate.MAX).units().signum() > 0);
     }
 
     private Asset load(long id) {

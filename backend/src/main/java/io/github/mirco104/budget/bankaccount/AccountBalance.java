@@ -43,6 +43,12 @@ public final class AccountBalance {
         return sum.setScale(2, RoundingMode.HALF_UP);
     }
 
+    /** App balance at the end of the day from all balances from the bank. */
+    public static BigDecimal balanceOn(List<Statement> statements, List<Entry> entries, LocalDate day) {
+        return balance(statements.stream().filter(s -> !s.date().isAfter(day))
+                .max(Comparator.comparing(Statement::date)).orElse(null), entries, day);
+    }
+
     /**
      * R36 (stage 2): what was spent variably in a month, from the differences (P11) of the balances on its last day of
      * all everyday accounts: the negated sum. A positive sum means more was on the accounts than expected; then amount

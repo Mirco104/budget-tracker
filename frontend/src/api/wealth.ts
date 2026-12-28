@@ -1,13 +1,13 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
-import type { AccountRole } from './types'
+import type { AccountRole, WealthLevel } from './types'
 
 // Section 28: the wealth part (R55 to R57, R60, R61, R68)
 
 export type AssetClass = 'ETF' | 'STOCK' | 'FUND' | 'BOND' | 'CRYPTO' | 'COMMODITY'
 export type SriSource = 'KID' | 'OWN'
 export type PriceMode = 'AUTO' | 'MANUAL'
-export type TradeKind = 'OPENING' | 'BUY' | 'SELL'
+export type TradeKind = 'HOLDING' | 'BUY' | 'SELL'
 export type WealthItemKind = 'REAL' | 'DEBT'
 export type WealthItemClass = 'PROPERTY' | 'VEHICLE' | 'OTHER' | 'LOAN'
 
@@ -160,6 +160,8 @@ export interface Depot {
   priceMissing: boolean
   income: number
   positions: DepotPosition[]
+  /** R76, R83: the depot is one value, assets and cash together; then cash is 0 and there are no positions. */
+  whole: boolean
 }
 
 export interface WealthAccount {
@@ -395,7 +397,7 @@ export interface TradePreview {
 
 export interface TradeInput {
   assetId: number
-  /** OPENING only when a trade is edited into a holding (decision 127). */
+  /** HOLDING sets units and cost, without money (R72). */
   kind: TradeKind
   /** Decision 127: the depot of the trade. */
   depotAccountId: number
@@ -501,6 +503,8 @@ export interface AllocationData {
   groups: AllocationGroup[]
   /** Decision 133: the selected accounts below zero, which are no slice. */
   notIncluded: { key: string; label: string; value: number }[]
+  /** R86: worth nothing today, but it counts in the history; selected unless in excluded. */
+  withoutValue: { key: string; label: string }[]
   excluded: string[]
   hasDebts: boolean
 }
@@ -539,6 +543,96 @@ export function useSelectAllocation() {
       request<AllocationData>('/settings/allocation', { method: 'PUT', body: JSON.stringify({ excluded }) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['wealth'] }),
   })
+}
+
+// R72 to R78: the state of the depots on a day
+
+export interface DepotStateHolding {
+  assetId: number
+  name: string
+  assetClass: AssetClass
+  priceMode: PriceMode
+  units: number
+  /** Exact to 6 decimals, so saving it unchanged keeps the cost. */
+  averagePrice: number
+  price: number | null
+}
+
+/** The last state of a depot that is not archived, to fill in the dialog. */
+export interface DepotState {
+  accountId: number
+  name: string
+  total: number | null
+  totalDate: string | null
+  cash: number
+  stateDate: string | null
+  holdings: DepotStateHolding[]
+}
+
+/** R78: due while a depot has no state this month; lastDate for "zuletzt am …". */
+export interface DepotStates {
+  depots: DepotState[]
+  due: boolean
+  lastDate: string | null
+}
+
+export interface HoldingsInput {
+  date: string
+  depots: {
+    accountId: number
+    /** Null leaves the balance as it is. */
+    cash: number | null
+    /** 0 units: no longer in the depot; averagePrice may be null then. */
+    holdings: { assetId: number; units: number; averagePrice: number | null; price: number | null }[]
+  }[]
+  /** R84: switches the precision in the same step. */
+  level?: Exclude<WealthLevel, 'TOTAL'>
+}
+
+export interface TotalsInput {
+  date: string
+  depots: { accountId: number; total: number }[]
+}
+
+export interface ReconcileInput {
+  depots: {
+    accountId: number
+    /** Null leaves the balance as it is. */
+    cash: number | null
+    holdings: { assetId: number; units: number }[]
+  }[]
+}
+
+export function useDepotStates() {
+  return useQuery({ queryKey: ['wealth', 'depot-states'], queryFn: () => request<DepotStates>('/depots/state') })
+}
+
+function useSaveDepotStates<T>(part: 'holdings' | 'totals' | 'reconcile') {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: T) => request<DepotStates>(`/depots/state/${part}`, { method: 'PUT', body: JSON.stringify(input) }),
+    onSuccess: () => {
+      // The holdings can switch the precision, which also decides the status of the terms (R79)
+      void queryClient.invalidateQueries({ queryKey: ['me'] })
+      void queryClient.invalidateQueries({ queryKey: ['terms'] })
+      return invalidateTrades(queryClient)
+    },
+  })
+}
+
+/** R74: units, average price, price and cash of every depot, all or nothing; again on the same day it replaces. */
+export function useSaveHoldings() {
+  return useSaveDepotStates<HoldingsInput>('holdings')
+}
+
+/** R75: one value per depot, assets and cash together. */
+export function useSaveTotals() {
+  return useSaveDepotStates<TotalsInput>('totals')
+}
+
+/** R77: only what deviates is saved: units as a holding of today with the last average price, cash as a balance. */
+export function useReconcileHoldings() {
+  return useSaveDepotStates<ReconcileInput>('reconcile')
 }
 
 // R65: savings plans with their split and runs, and the one-time investment

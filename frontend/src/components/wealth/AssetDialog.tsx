@@ -177,14 +177,14 @@ function AssetView({
                   aria-label={`Buchung vom ${formatDate(t.date)} bearbeiten`}
                   onClick={() => setEditTrade(t)}
                 >
-                  <span className="t">{t.kind === 'OPENING' ? 'Bestand übernommen' : tradeKindLabel(t.kind)}</span>
+                  <span className="t">{t.kind === 'HOLDING' ? 'Bestand übernommen' : tradeKindLabel(t.kind)}</span>
                   <span className="m">
                     {[formatDate(t.date), `${formatUnits(t.units)} Stück`, position.depots.length > 1 ? t.depotName : null]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
                 </button>
-                <span className="r num">{t.kind === 'OPENING' ? `Einstand ${formatEuro(t.amount)}` : formatSigned(t.kind === 'SELL' ? t.amount : -t.amount)}</span>
+                <span className="r num">{t.kind === 'HOLDING' ? `Einstand ${formatEuro(t.amount)}` : formatSigned(t.kind === 'SELL' ? t.amount : -t.amount)}</span>
                 <button
                   type="button"
                   className="w-x"

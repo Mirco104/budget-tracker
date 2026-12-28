@@ -153,6 +153,22 @@ public class AccountService {
         return user;
     }
 
+    /** R71: the precision only changes what the app asks for, shows and counts from (R76), never data. */
+    @Transactional
+    public User changeWealthLevel(ChangeWealthLevelRequest request) {
+        User user = signedInUser();
+        user.changeWealthLevel(request.level());
+        return user;
+    }
+
+    /** R85: the setup of the wealth part is done or starts again. */
+    @Transactional
+    public User changeWealthSetup(ChangeSetupRequest request) {
+        User user = signedInUser();
+        user.changeWealthSetupDone(request.done());
+        return user;
+    }
+
     @Transactional
     public User changeDisplayName(ChangeDisplayNameRequest request) {
         User user = signedInUser();

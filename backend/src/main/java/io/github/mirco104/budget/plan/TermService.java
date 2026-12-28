@@ -5,6 +5,7 @@ import io.github.mirco104.budget.common.NotFoundException;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.user.WealthLevel;
 import io.github.mirco104.budget.wealth.SavingsPlan;
 import io.github.mirco104.budget.wealth.SavingsPlanRunRepository;
 import io.github.mirco104.budget.wealth.SavingsPlanSplitRepository;
@@ -164,12 +165,17 @@ public class TermService {
         Fulfillment.Result result = Fulfillment.of(terms, bookings, LocalDate.now(clock));
         bookings.forEach(booking -> amounts.put(booking.id(), booking.amount()));
         SavingsPlans plans = savingsPlans(itemOf.values());
+        // R79: only with TRADES the user confirms the open runs
+        boolean confirms = currentUser.get().getWealthLevel() == WealthLevel.TRADES;
         List<Evaluated> evaluated = terms.stream()
                 .map(term -> {
                     PlannedItem item = itemOf.get(term.key());
                     SavingsPlanTerm plan = SavingsPlanTerm.of(result.status(term), term.date(),
                             item.isSaving() ? plans.firstSplit().get(term.itemKey()) : null,
                             plans.runs().get(key(term.itemKey(), term.date().withDayOfMonth(1))));
+                    if (!confirms) {
+                        plan = plan.withoutConfirming();
+                    }
                     return new Evaluated(item, term, plan.status(), result.fulfilledBy(term),
                             result.fulfilledBy(term) == null ? null : amounts.get(result.fulfilledBy(term)),
                             plan.open(), plan.run());

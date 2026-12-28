@@ -85,7 +85,7 @@ class WealthControllerTest {
                 .andExpect(jsonPath("$.position.value").value(1100.00))
                 .andExpect(jsonPath("$.position.performance").value(100.00))
                 .andExpect(jsonPath("$.position.returnRate").value(10.00))
-                .andExpect(jsonPath("$.trades[0].kind").value("OPENING"))
+                .andExpect(jsonPath("$.trades[0].kind").value("HOLDING"))
                 .andExpect(jsonPath("$.prices[0].price").value(110));
     }
 

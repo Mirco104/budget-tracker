@@ -62,6 +62,8 @@ class DepotTransferTest {
     @BeforeEach
     void setUp() throws Exception {
         User user = TestUsers.create(userService, "person-t@example.test");
+        // Runs of a savings plan are confirmed only with TRADES (R79)
+        user.changeWealthLevel(io.github.mirco104.budget.user.WealthLevel.TRADES);
         mockMvc = TestUsers.mockMvcFor(context, user);
         today = LocalDate.now(clock);
         giro = id(json(post("/api/bank-accounts"), "{\"name\": \"N26 Hauptkonto\"}"));
@@ -587,5 +589,37 @@ class DepotTransferTest {
         read(run(plan[1], "DONE"));
         assertThat(bookings()).noneMatch(b -> ((Number) b.get("accountId")).longValue() == other);
         assertThat(cash()).isEqualTo(-100);
+    }
+
+    @Test
+    void withHoldingsOrTotalsTheTransferFulfilsTheTermOfASplitPlan() throws Exception {
+        // R79: nothing is confirmed there; the level only decides, the split stays
+        String[] plan = plan("TICK", depot);
+        pay(Long.parseLong(plan[0]), "");
+        assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
+        for (String level : List.of("HOLDINGS", "TOTAL")) {
+            json(put("/api/account/wealth-level"), "{\"level\": \"%s\"}".formatted(level));
+            assertThat(term()).isEqualTo("FULFILLED false null");
+        }
+        json(put("/api/account/wealth-level"), "{\"level\": \"TRADES\"}");
+        assertThat(term()).isEqualTo("TRANSFERRED false OPEN");
+    }
+
+    /** R71: the precision never books or reopens anything, also not for a run that was answered before. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"AUTO, SKIPPED", "TICK, SKIPPED", "AUTO, DONE", "TICK, DONE"})
+    void anAnsweredRunStaysAnsweredAtEveryPrecision(String mode, String state) throws Exception {
+        String[] plan = plan(mode, depot);
+        read(run(plan[1], state));
+        String term = term();
+        List<Map<String, Object>> bookings = bookings();
+        String accounts = read(get("/api/accounts"));
+
+        for (String level : List.of("HOLDINGS", "TOTAL", "HOLDINGS", "TRADES", "TOTAL", "TRADES")) {
+            json(put("/api/account/wealth-level"), "{\"level\": \"%s\"}".formatted(level));
+            assertThat(term()).as(level).isEqualTo(term);
+            assertThat(bookings()).as(level).isEqualTo(bookings);
+            assertThat(read(get("/api/accounts"))).as(level).isEqualTo(accounts);
+        }
     }
 }

@@ -112,6 +112,11 @@ public class ProjectionService {
         Map<Long, Position> held = new java.util.LinkedHashMap<>();
         Map<Long, BigDecimal> values = new HashMap<>();
         for (WealthService.Depot depot : wealth.depotList()) {
+            // R83: a depot as one value counts like a real asset, with 5 % suggested
+            if (depot.whole() && depot.value().signum() != 0) {
+                items.add(line("D:" + depot.accountId(), depot.name(), false, depot.value(), HistoricReturn.fallbackRate(),
+                        choices, true, null));
+            }
             for (WealthService.DepotPosition dp : depot.positions()) {
                 held.putIfAbsent(dp.position().id(), dp.position());
                 values.merge(dp.position().id(), dp.position().value(), BigDecimal::add);

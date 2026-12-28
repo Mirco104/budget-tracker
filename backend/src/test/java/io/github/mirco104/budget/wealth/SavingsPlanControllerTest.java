@@ -58,16 +58,18 @@ class SavingsPlanControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         User user = TestUsers.create(userService, "person-u@example.test");
+        // Runs are confirmed only with TRADES (R79)
+        user.changeWealthLevel(io.github.mirco104.budget.user.WealthLevel.TRADES);
         mockMvc = TestUsers.mockMvcFor(context, user);
         month = YearMonth.from(LocalDate.now(clock));
         depot = id(body(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Depot A\", \"role\": \"DEPOT\"}")), "$.id");
         etf = id(body(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(
-                "{\"name\": \"Welt-ETF\", \"isin\": \"IE00B4L5Y983\", \"assetClass\": \"ETF\", \"sri\": 4, \"depotAccountId\": %d, \"openingUnits\": 1, \"openingPrice\": 100}"
-                        .formatted(depot))), "$.position.id");
+                "{\"name\": \"Welt-ETF\", \"isin\": \"IE00B4L5Y983\", \"assetClass\": \"ETF\", \"sri\": 4, \"depotAccountId\": %d, \"openingUnits\": 1, \"openingPrice\": 100, \"openingDate\": \"%s\"}"
+                        .formatted(depot, month.minusMonths(3).atDay(1)))), "$.position.id");
         bond = id(body(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(
-                "{\"name\": \"Anleihe-ETF\", \"isin\": \"IE00B3F81R35\", \"assetClass\": \"BOND\", \"sri\": 2, \"depotAccountId\": %d, \"openingUnits\": 1, \"openingPrice\": 50}"
-                        .formatted(depot))), "$.position.id");
+                "{\"name\": \"Anleihe-ETF\", \"isin\": \"IE00B3F81R35\", \"assetClass\": \"BOND\", \"sri\": 2, \"depotAccountId\": %d, \"openingUnits\": 1, \"openingPrice\": 50, \"openingDate\": \"%s\"}"
+                        .formatted(depot, month.minusMonths(3).atDay(1)))), "$.position.id");
         String item = body(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content(
                 "{\"name\": \"Sparplan Welt\", \"amount\": 250, \"saving\": true, \"rhythmUnit\": \"MONTH\", \"rhythmCount\": 1, \"anchorDate\": \"%s\", \"validFrom\": \"%s\"}"
                         .formatted(month.minusMonths(2).atDay(1), month.minusMonths(2))));
