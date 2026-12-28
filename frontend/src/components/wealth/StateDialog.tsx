@@ -12,8 +12,10 @@ import type { StateInput } from './useStateInput'
  * R74, R75, R77: the frame of the dialogs that take the state of every depot: one block per depot, filled in with the
  * last state, saved all or nothing.
  */
-export function StateDialog({ title, input, date, submitLabel, busy, depot, children, onSubmit, onClose }: {
+export function StateDialog({ title, accountId, input, date, submitLabel, busy, depot, children, onSubmit, onClose }: {
   title: string
+  /** Only this depot; without it all of them. */
+  accountId?: number
   input: StateInput
   /** "Stand vom"; without it the state is the one of today. */
   date?: { value: string; onChange: (date: string) => void }
@@ -25,7 +27,7 @@ export function StateDialog({ title, input, date, submitLabel, busy, depot, chil
   onClose: () => void
 }) {
   const states = useDepotStates()
-  const depots = states.data?.depots
+  const depots = states.data?.depots.filter((d) => accountId === undefined || d.accountId === accountId)
 
   function submit(event: FormEvent) {
     event.preventDefault()

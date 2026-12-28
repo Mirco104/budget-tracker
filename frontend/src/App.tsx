@@ -25,6 +25,8 @@ import { SavingPage } from './pages/wealth/SavingPage'
 import { TaxPage } from './pages/wealth/TaxPage'
 import { WealthOverviewPage } from './pages/wealth/WealthOverviewPage'
 import { DepotsPage } from './pages/wealth/DepotsPage'
+import { WealthSetupPage } from './pages/wealth/WealthSetupPage'
+import { Toast } from './components/ui/Toast'
 import { useImportOpen } from './importSession'
 import { ImportPage } from './pages/ImportPage'
 import { hiddenPages } from './stages'
@@ -183,7 +185,11 @@ function SignedOut({ children }: { children: ReactNode }) {
 
 function SignedIn({ me }: { me: Me }) {
   const logout = useLogout()
-  const page = usePage()
+  const address = usePage()
+  // R85: until the setup of the wealth part is done every address of the area opens it; the budget stays reachable
+  const wealthSetupOpen = me.setupDone && !me.wealthSetupDone && areaOf(address) === 'wealth' && address !== 'wealthSetup'
+  const page = wealthSetupOpen ? 'wealthSetup' : address
+  const [toast, setToast] = useState<string | null>(null)
   // The month of overview and planning (27f2); it stays when switching pages. Transaktionen has its own period.
   const [month, setMonth] = useState(currentMonth)
   const hash = useHash()
@@ -203,8 +209,11 @@ function SignedIn({ me }: { me: Me }) {
       window.location.hash = ROUTES.setup
     } else if (pageHidden) {
       window.location.hash = ROUTES.overview
+    } else if (wealthSetupOpen) {
+      // In place of the address that led here, so "Zurück" of the browser does not come back to it
+      window.location.replace(ROUTES.wealthSetup)
     }
-  }, [setupOpen, pageHidden])
+  }, [setupOpen, pageHidden, wealthSetupOpen])
 
   return (
     <>
@@ -213,7 +222,7 @@ function SignedIn({ me }: { me: Me }) {
         <div className="app-header-inner">
           <Brand href={inSetup ? undefined : ROUTES.home} />
           {!inSetup && <AreaSwitch page={page} />}
-          {!inSetup && (
+          {!inSetup && page !== 'wealthSetup' && (
           <nav className="tabs" aria-label="Hauptnavigation">
             {(areaOf(page) === 'wealth' ? WEALTH_TABS : TABS).filter((tab) => !hidden.includes(tab.page)).map((tab) => (
               <a
@@ -245,6 +254,7 @@ function SignedIn({ me }: { me: Me }) {
       <main className="content">
         {page === 'home' && <HomePage />}
         {page === 'wealth' && <WealthOverviewPage />}
+        {page === 'wealthSetup' && <WealthSetupPage me={me} onClosed={setToast} />}
         {page === 'depots' && <DepotsPage />}
         {page === 'saving' && <SavingPage />}
         {page === 'forecast' && <ForecastPage />}
@@ -269,6 +279,7 @@ function SignedIn({ me }: { me: Me }) {
             <SetupPage me={me} />
           </Suspense>
         )}
+        {toast !== null && <Toast message={toast} onDone={() => setToast(null)} />}
         <LegalLinks signedIn />
       </main>
     </>

@@ -8128,3 +8128,40 @@ a.w-btn:hover {
     grid-template-columns: minmax(0, 1fr) 110px;
   }
 }
+
+/* AP 40d: the setup of the wealth part (R85) */
+.setup .card > button {
+  margin-top: 8px;
+}
+
+.w-setup-total {
+  width: 190px;
+}
+
+.w-setup-total input,
+.w-setup-tax li input {
+  text-align: right;
+}
+
+.w-setup-tax {
+  display: grid;
+  gap: 14px;
+}
+
+.w-setup-tax li input {
+  width: 140px;
+}
+
+.w-setup-sum {
+  display: grid;
+  border-color: transparent;
+  background: var(--primary-soft);
+}
+
+.w-setup-sum strong {
+  font-size: 2.1rem;
+}
+
+.setup-foot > .error {
+  flex: 1 0 100%;
+}

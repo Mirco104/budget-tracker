@@ -13,6 +13,7 @@ export const ROUTES = {
   setup: '#/einrichtung',
   // Section 28: the pages of the area Vermögen
   wealth: '#/vermoegen',
+  wealthSetup: '#/vermoegen/einrichtung',
   depots: '#/vermoegen/depots',
   saving: '#/vermoegen/sparen',
   forecast: '#/vermoegen/prognose',
@@ -25,7 +26,7 @@ export type Page = keyof typeof ROUTES
 export const FORMER_SAVING_ROUTE = '#/vermoegen/sparplaene'
 
 /** Section 28: the pages of the area Vermögen; all others belong to the area Budget. */
-export const WEALTH_PAGES: Page[] = ['wealth', 'depots', 'saving', 'forecast', 'tax']
+export const WEALTH_PAGES: Page[] = ['wealth', 'wealthSetup', 'depots', 'saving', 'forecast', 'tax']
 
 export type Area = 'budget' | 'wealth'
 

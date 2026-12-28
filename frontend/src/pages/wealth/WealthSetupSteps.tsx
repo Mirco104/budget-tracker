@@ -1,0 +1,342 @@
+import { useState, type ReactNode } from 'react'
+import { useChangeWealthLevel } from '../../api/account'
+import { useAccounts } from '../../api/accounts'
+import { useBankAccounts } from '../../api/bankAccounts'
+import { errorText } from '../../api/client'
+import type { AccountLine, WealthLevel } from '../../api/types'
+import { useSavingsFlow, useSavingsPlans, type DepotState, type SavingRate, type SavingsPlan, type TaxData, type Wealth, type WealthItem } from '../../api/wealth'
+import { AccountDialog } from '../../components/AccountDialog'
+import { ErrorMessage } from '../../components/ui/ErrorMessage'
+import { Loading } from '../../components/ui/Loading'
+import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
+import { HoldingsDialog } from '../../components/wealth/HoldingsDialog'
+import { assetClassLabel, formatUnits, itemClassLabel } from '../../components/wealth/labels'
+import { nextLabel } from '../../components/wealth/savingLabels'
+import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
+import type { SetupTax, SetupTotals } from '../../components/wealth/useSetupInput'
+import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
+import { WealthLevelChoice } from '../../components/wealth/WealthLevelChoice'
+import { formatEuro, formatMonth } from '../../format'
+import { rhythmLabel } from '../../labels'
+import { STATE_ACTIONS, WEALTH_LEVELS, wealthLevelName } from '../../wealthLevels'
+
+// The steps of the setup of the wealth part (R85). Each one shows and changes the real data with the parts of the pages.
+
+/** One line of a step: name, a hint below it, an amount and what can be done. */
+function Row({ name, hint, amount, children }: { name: ReactNode; hint?: ReactNode; amount?: ReactNode; children?: ReactNode }) {
+  return (
+    <li>
+      <span className="main">
+        <strong>{name}</strong>
+        {hint && <span className="hint">{hint}</span>}
+      </span>
+      {amount !== undefined && <b className="num">{amount}</b>}
+      {children}
+    </li>
+  )
+}
+
+function ChangeButton({ name, label = 'Ändern', onClick }: { name: string; label?: string; onClick: () => void }) {
+  return (
+    <button type="button" className="mini" aria-label={`${name} ${label.toLowerCase()}`} onClick={onClick}>
+      {label}
+    </button>
+  )
+}
+
+/** In the setup the choice switches at once, the next steps ask for the state (R84). */
+export function LevelStep({ level }: { level: WealthLevel }) {
+  const change = useChangeWealthLevel()
+  return (
+    <>
+      <WealthLevelChoice value={level} disabled={change.isPending} onChange={(to) => change.mutate(to)} />
+      <ErrorMessage>{change.isError && errorText(change.error, 'Die Genauigkeit konnte nicht gespeichert werden.')}</ErrorMessage>
+    </>
+  )
+}
+
+export function DepotsStep({ depots, totals }: { depots: DepotState[]; totals: SetupTotals | null }) {
+  const accounts = (useAccounts().data ?? []).flatMap((group) => group.accounts)
+  // Null is a new depot
+  const [editing, setEditing] = useState<AccountLine | null | undefined>()
+  return (
+    <section className="card">
+      {depots.length === 0 ? (
+        <p className="hint">Noch kein Depot.</p>
+      ) : (
+        <ul className="w-saving-list">
+          {depots.map((depot) => {
+            const account = accounts.find((a) => a.id === depot.accountId)
+            return (
+              <Row
+                key={depot.accountId}
+                name={depot.name}
+                hint={
+                  <>
+                    {account?.bank}
+                    {totals === null && (
+                      <>
+                        {account?.bank && ' · '}Guthaben {formatEuro(depot.cash)}
+                      </>
+                    )}
+                  </>
+                }
+              >
+                {totals && (
+                  <label className="field w-setup-total">
+                    Gesamtwert mit Guthaben
+                    <input inputMode="decimal" placeholder="0,00" aria-label={`Gesamtwert mit Guthaben ${depot.name}`} {...totals.field(depot)} />
+                  </label>
+                )}
+                {account && <ChangeButton name={depot.name} onClick={() => setEditing(account)} />}
+              </Row>
+            )
+          })}
+        </ul>
+      )}
+      <button type="button" onClick={() => setEditing(null)}>
+        + Depot anlegen
+      </button>
+      {editing !== undefined && (
+        <AccountDialog key={editing?.id ?? 'new'} account={editing} initialRole="DEPOT" onClose={() => setEditing(undefined)} />
+      )}
+    </section>
+  )
+}
+
+export function AssetsStep({ depots, wealth }: { depots: DepotState[]; wealth: Wealth }) {
+  const [entering, setEntering] = useState<number | null>(null)
+  if (depots.length === 0) {
+    return <NoDepot />
+  }
+  return (
+    <>
+      {depots.map((depot) => {
+        const value = wealth.depotList.find((d) => d.accountId === depot.accountId)
+        const valueOf = (assetId: number) => value?.positions.find((p) => p.position.id === assetId)?.position.value
+        return (
+          <section key={depot.accountId} className="card" aria-label={depot.name}>
+            <div className="w-row">
+              <h2>{depot.name}</h2>
+              {depot.holdings.length > 0 && value && <b className="num">{formatEuro(value.value)}</b>}
+            </div>
+            {depot.holdings.length > 0 && (
+              <ul className="w-saving-list">
+                {depot.holdings.map((h) => {
+                  const amount = valueOf(h.assetId)
+                  return (
+                    <Row
+                      key={h.assetId}
+                      name={h.name}
+                      hint={`${assetClassLabel(h.assetClass)} · ${formatUnits(h.units)} Stück · Ø ${formatEuro(h.averagePrice)}`}
+                      amount={amount === undefined ? undefined : formatEuro(amount)}
+                    />
+                  )
+                })}
+              </ul>
+            )}
+            <button type="button" aria-label={`${STATE_ACTIONS.HOLDINGS}: ${depot.name}`} onClick={() => setEntering(depot.accountId)}>
+              {STATE_ACTIONS.HOLDINGS}
+            </button>
+          </section>
+        )
+      })}
+      {entering !== null && <HoldingsDialog accountId={entering} onClose={() => setEntering(null)} onDone={() => setEntering(null)} />}
+    </>
+  )
+}
+
+export function ThingsStep({ wealth }: { wealth: Wealth }) {
+  const [adding, setAdding] = useState<'real' | 'debt' | null>(null)
+  const [editing, setEditing] = useState<WealthItem | null>(null)
+  const list = (title: string, items: WealthItem[], add: string, kind: 'real' | 'debt') => (
+    <section className="card">
+      <h2>{title}</h2>
+      {items.length > 0 && (
+        <ul className="w-saving-list">
+          {items.map((item) => (
+            <Row
+              key={item.id}
+              name={item.name}
+              hint={itemClassLabel(item.itemClass)}
+              amount={kind === 'debt' ? <span className="neg">{formatEuro(-item.value)}</span> : formatEuro(item.value)}
+            >
+              <ChangeButton name={item.name} onClick={() => setEditing(item)} />
+            </Row>
+          ))}
+        </ul>
+      )}
+      <button type="button" onClick={() => setAdding(kind)}>
+        {add}
+      </button>
+    </section>
+  )
+  return (
+    <>
+      {list('Sachwerte', wealth.realAssetList, '+ Sachwert', 'real')}
+      {list('Schulden', wealth.debtList, '+ Schuld', 'debt')}
+      {adding !== null && <AddWealthDialog initial={adding} onClose={() => setAdding(null)} />}
+      {editing !== null && <WealthItemDialog item={editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
+
+function planHint(plan: SavingsPlan, level: WealthLevel): string {
+  if (level === 'TOTAL') {
+    return `in ${plan.depotName ?? plan.accountName}`
+  }
+  return plan.split.map((s) => `${s.assetName} ${formatEuro(s.amount)}`).join(' · ') || 'noch keiner Anlage zugeteilt'
+}
+
+export function PlansStep({ level }: { level: WealthLevel }) {
+  const plans = useSavingsPlans()
+  const flow = useSavingsFlow()
+  const [open, setOpen] = useState<{ plan?: SavingsPlan; rate?: SavingRate } | null>(null)
+  const error = plans.error ?? flow.error
+  if (error) {
+    return <p className="error">{errorText(error, 'Die Sparpläne konnten nicht geladen werden.')}</p>
+  }
+  if (!plans.data || !flow.data) {
+    return <Loading text="Lade Sparpläne …" />
+  }
+  const rates = flow.data.rateList
+  return (
+    <section className="card">
+      {plans.data.length + rates.length === 0 ? (
+        <p className="hint">Noch keine Sparrate im Plan.</p>
+      ) : (
+        <ul className="w-saving-list">
+          {plans.data.map((plan) => {
+            const next = plan.next === null ? null : nextLabel(plan, plan.next, level !== 'TOTAL')
+            return (
+              <Row
+                key={plan.itemKey}
+                name={
+                  <>
+                    {plan.name} <span className="w-badge blue">Sparplan</span>
+                  </>
+                }
+                hint={
+                  <>
+                    {planHint(plan, level)}
+                    {plan.next !== null && next !== null && ` · ab ${formatMonth(plan.next.from)} ${next}`}
+                  </>
+                }
+                amount={formatEuro(plan.rate)}
+              >
+                <ChangeButton name={plan.name} onClick={() => setOpen({ plan })} />
+              </Row>
+            )
+          })}
+          {rates.map((rate) => (
+            <Row
+              key={rate.itemKey}
+              name={rate.name}
+              hint={
+                rate.next === null
+                  ? `${rhythmLabel(rate.rhythmUnit, rate.rhythmCount)} vom ${rate.accountName}`
+                  : `ab ${formatMonth(rate.next.from)} in ${rate.next.depotName ?? rate.next.accountName}`
+              }
+              amount={formatEuro(rate.rate)}
+            >
+              <ChangeButton name={rate.name} label={rate.next === null ? 'Investieren' : 'Ändern'} onClick={() => setOpen({ rate })} />
+            </Row>
+          ))}
+        </ul>
+      )}
+      <button type="button" onClick={() => setOpen({})}>
+        + Sparplan
+      </button>
+      {open !== null && (
+        <SavingsPlanDialog plan={open.plan} rate={open.rate} rates={rates} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />
+      )}
+    </section>
+  )
+}
+
+/** R67: the allowance of one person or of two assessed together; another one set on Steuern stays. */
+const ALLOWANCES = [
+  { value: 1000, label: '1.000 € · einzeln' },
+  { value: 2000, label: '2.000 € · gemeinsam veranlagt' },
+]
+
+export function TaxStep({ data, input }: { data: TaxData; input: SetupTax }) {
+  const accounts = (useAccounts().data ?? []).flatMap((group) => group.accounts)
+  const known = useBankAccounts().data ?? []
+  const [editing, setEditing] = useState<AccountLine | null>(null)
+  // Decision 130: an order belongs to a bank, so a depot without one asks for it
+  const without = accounts.filter((a) => a.role === 'DEPOT' && !a.archived && known.some((k) => k.id === a.id && k.bankId == null))
+  const over = input.ordered - input.allowance
+  return (
+    <section className="card w-setup-tax">
+      <label className="field">
+        Pauschbetrag
+        <select {...input.allowanceField}>
+          {ALLOWANCES.map((a) => (
+            <option key={a.value} value={a.value}>
+              {a.label}
+            </option>
+          ))}
+          {!ALLOWANCES.some((a) => a.value === data.allowance) && <option value={data.allowance}>{formatEuro(data.allowance)}</option>}
+        </select>
+      </label>
+      {data.banks.length + without.length > 0 && (
+        <ul className="w-saving-list">
+          {data.banks.map((bank) => (
+            <Row key={bank.bankId} name={bank.bank}>
+              <input inputMode="decimal" placeholder="0,00" aria-label={`Auftrag ${bank.bank}`} {...input.field(bank)} />
+            </Row>
+          ))}
+          {without.map((account) => (
+            <Row key={account.id} name={account.name}>
+              <ChangeButton name={account.name} label="Bank wählen" onClick={() => setEditing(account)} />
+            </Row>
+          ))}
+        </ul>
+      )}
+      <div className={over > 0 ? 'w-effect out' : 'w-effect neutral'} role="status">
+        <b>{over > 0 ? `${formatEuro(over)} zu viel verteilt` : `${formatEuro(input.ordered)} von ${formatEuro(input.allowance)} verteilt`}</b>
+      </div>
+      {editing !== null && <AccountDialog account={editing} onClose={() => setEditing(null)} />}
+    </section>
+  )
+}
+
+type DoneTarget = 'genauigkeit' | 'depots' | 'anlagen' | 'sachwerte' | 'sparplaene' | 'freistellungsauftrag'
+
+export function DoneStep({ level, wealth, tax, onChange }: {
+  level: WealthLevel
+  wealth: Wealth
+  tax: TaxData
+  onChange: (step: DoneTarget) => void
+}) {
+  const flow = useSavingsFlow().data
+  const total = level === 'TOTAL'
+  const line = (name: string, hint: string, amount: string, step: DoneTarget) => (
+    <Row name={name} hint={hint} amount={amount}>
+      <ChangeButton name={name} onClick={() => onChange(step)} />
+    </Row>
+  )
+  return (
+    <>
+      <section className="card w-setup-sum">
+        <span className="hint">Nettovermögen heute</span>
+        <strong className="num">{formatEuro(wealth.netWorth)}</strong>
+        <span className="hint">mit {formatEuro(wealth.accounts)} auf deinen Konten</span>
+      </section>
+      <section className="card">
+        <ul className="w-saving-list">
+          {line('Genauigkeit', WEALTH_LEVELS.find((l) => l.level === level)?.text ?? '', wealthLevelName(level), 'genauigkeit')}
+          {total
+            ? line('Depots', String(wealth.depotList.length), formatEuro(wealth.depots), 'depots')
+            : line('Depots', `${wealth.depotList.length} · Guthaben`, formatEuro(wealth.depotList.reduce((sum, d) => sum + d.cash, 0)), 'depots')}
+          {!total && line('Anlagen', String(wealth.depotList.reduce((sum, d) => sum + d.positions.length, 0)), formatEuro(wealth.depots), 'anlagen')}
+          {line('Sachwerte', String(wealth.realAssetList.length), formatEuro(wealth.realAssets), 'sachwerte')}
+          {line('Schulden', String(wealth.debtList.length), formatEuro(wealth.debts === 0 ? 0 : -wealth.debts), 'sachwerte')}
+          {flow && line('Sparpläne', String(flow.planList.length), `${formatEuro(flow.plans)} im Monat`, 'sparplaene')}
+          {line('Freistellungsauftrag', `von ${formatEuro(tax.allowance)}`, formatEuro(tax.orders), 'freistellungsauftrag')}
+        </ul>
+      </section>
+    </>
+  )
+}

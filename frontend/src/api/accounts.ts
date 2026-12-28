@@ -21,9 +21,9 @@ export function useReconcile() {
         method: 'POST',
         body: JSON.stringify({ date, amount }),
       }),
-    // E22: the Auswertung counts from the balances too
+    // E22: the Auswertung counts from the balances too, and the wealth part (R55)
     onSuccess: () =>
-      Promise.all(['accounts', 'evaluation'].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+      Promise.all(['accounts', 'evaluation', 'wealth'].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   })
 }
 
@@ -74,7 +74,7 @@ export function useDeleteBalance() {
       request<unknown>(`/bank-accounts/${accountId}/balances/${balanceId}`, { method: 'DELETE' }),
     onSuccess: () =>
       Promise.all(
-        ['accounts', 'bank-accounts', 'notifications', 'month-closing', 'evaluation'].map((key) =>
+        ['accounts', 'bank-accounts', 'notifications', 'month-closing', 'evaluation', 'wealth'].map((key) =>
           queryClient.invalidateQueries({ queryKey: [key] }),
         ),
       ),
