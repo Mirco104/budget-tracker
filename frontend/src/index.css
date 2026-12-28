@@ -4776,6 +4776,9 @@ button.account-open:hover {
 .setup-lead p {
   margin: 0;
 }
+.setup-lead h1:focus {
+  outline: none;
+}
 .setup-info {
   font-weight: 600;
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Icon } from './ui/Icon'
 
 // The parts both setups share: the one of the budget (US40) and the one of the wealth part (US50)
@@ -9,15 +9,30 @@ export interface SetupStep {
   href: string
 }
 
-/** The steps on top; every step up to maxJump can be opened. */
+/**
+ * The steps on top; every step up to maxJump can be opened. On a narrow screen the current one scrolls into view, and a
+ * change of the step leads the focus to the heading of the new one.
+ */
 export function SetupStepper({ steps, step, maxJump, onGo }: {
   steps: SetupStep[]
   step: number
   maxJump: number
   onGo: (step: number) => void
 }) {
+  const nav = useRef<HTMLElement>(null)
+  const before = useRef(step)
+  useEffect(() => {
+    const now = nav.current?.querySelector<HTMLElement>('[aria-current]')
+    if (nav.current && now) {
+      nav.current.scrollLeft = now.offsetLeft - nav.current.offsetLeft - (nav.current.clientWidth - now.offsetWidth) / 2
+    }
+    if (before.current !== step) {
+      before.current = step
+      nav.current?.parentElement?.querySelector<HTMLElement>('.setup-lead h1')?.focus({ preventScroll: true })
+    }
+  }, [step])
   return (
-    <nav className="setup-steps" aria-label="Schritte der Einrichtung">
+    <nav ref={nav} className="setup-steps" aria-label="Schritte der Einrichtung">
       {steps.map(({ label, icon, href }, i) =>
         i !== step && i <= maxJump ? (
           <a key={label} className="done" href={href} onClick={(e) => { e.preventDefault(); onGo(i) }}>
@@ -50,7 +65,7 @@ export function SetupLead({ title, icon, optional = false, info, children }: {
           {icon}
         </span>
         <div>
-          <h1>{title}</h1>
+          <h1 tabIndex={-1}>{title}</h1>
           {optional && <p className="hint">Optional</p>}
           {(info || children) && (
             <details className="setup-more">
@@ -67,7 +82,7 @@ export function SetupLead({ title, icon, optional = false, info, children }: {
   }
   return (
     <div className="setup-lead">
-      <h1>{title}</h1>
+      <h1 tabIndex={-1}>{title}</h1>
       {info && <p className="setup-info">{info}</p>}
       {children && <p className="tx-meta">{children}</p>}
     </div>
