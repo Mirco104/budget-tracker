@@ -39,6 +39,7 @@ class DepotTotals {
 
     Map<Long, Depot> load(User owner) {
         Map<Long, List<DepotValue>> values = valueRepository.findAllOf(owner).stream()
+                .filter(v -> !v.isConfirmsHoldings())
                 .collect(Collectors.groupingBy(v -> v.getAccount().getId(), LinkedHashMap::new, Collectors.toList()));
         if (values.isEmpty()) {
             return Map.of();

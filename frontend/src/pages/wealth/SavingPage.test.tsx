@@ -531,6 +531,21 @@ describe('the state of the chosen day (R74, R75)', () => {
     await waitFor(() => expect(sent('PUT', '/api/depots/state/totals')).toEqual([{ date: '2026-12-01', depots: [{ accountId: 3, total: 900 }] }]))
   })
 
+  it('confirms the shown value for today and leaves out a depot without one', async () => {
+    const other = { ...depotState, accountId: 4, name: 'Depot B', total: null, totalDate: null }
+    const { sent } = renderPage({
+      level: 'TOTAL',
+      states: due,
+      handler: (url, init) => (url.startsWith('/api/depots/state') && !init?.method ? answer([depotState, other]) : undefined),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Gesamtwert eintragen' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByLabelText('Gesamtwert mit Guthaben Depot B')).toHaveValue('')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => expect(sent('PUT', '/api/depots/state/totals')).toEqual([expect.objectContaining({ depots: [{ accountId: 3, total: 5200 }] })]))
+  })
+
   it('has one price for an asset in two depots', async () => {
     const { sent } = renderPage({
       level: 'HOLDINGS',

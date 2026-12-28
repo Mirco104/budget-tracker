@@ -167,6 +167,8 @@ public class DepotStateService {
                 .filter(t -> t.getKind() == TradeKind.HOLDING && !t.getDate().isAfter(day))
                 .collect(Collectors.toMap(t -> t.getDepot().getId(), SecurityTrade::getDate, DepotStateService::later));
         Map<Long, DepotTotals.Depot> totals = depotTotals.load(owner);
+        Map<Long, LocalDate> totalDates = valueRepository.findAllOf(owner).stream().filter(v -> !v.getDate().isAfter(day))
+                .collect(Collectors.toMap(v -> v.getAccount().getId(), DepotValue::getDate, DepotStateService::later));
         Map<Long, AccountHistory> histories = accountOverviewService.histories().stream()
                 .collect(Collectors.toMap(AccountHistory::id, h -> h));
         List<DepotDay> depots = new ArrayList<>();
@@ -186,13 +188,12 @@ public class DepotStateService {
             LocalDate statement = last(history.statements().stream().map(AccountBalance.Statement::date).toList(), day);
             LocalDate state = holdingDates.get(line.id());
             DepotTotals.Depot total = totals.get(line.id());
-            LocalDate totalDate = total == null ? null : last(total.totals().stream().map(NetWorth.Value::date).toList(), day);
             DepotSeries series = total == null ? null : total.series(WealthLevel.TOTAL, positions, assets, true);
             boolean byTotal = series != null && series.totalCounts(day);
             boolean fromHoldings = !byTotal && last(positions.tradeDates(line.id()), day) != null;
             BigDecimal value = byTotal ? series.valueOn(day)
                     : fromHoldings ? held.stream().map(Position::value).reduce(cash, BigDecimal::add) : null;
-            depots.add(new DepotDay(new DepotLine(line.id(), line.name(), value, totalDate, cash,
+            depots.add(new DepotDay(new DepotLine(line.id(), line.name(), value, totalDates.get(line.id()), cash,
                     holdings.isEmpty() ? later(state, statement) : state, holdings), fromHoldings));
         }
         return depots;
@@ -256,8 +257,8 @@ public class DepotStateService {
     }
 
     /**
-     * R75: a total value per depot; a second one on the same day replaces the first. For an earlier day on which the
-     * holdings count (R76), their own value is no new entry: it would cut off the prices after that day.
+     * R75: a total value per depot, also an unchanged one; a second one on the same day replaces the first. For an earlier
+     * day on which the holdings count (R76), their own value only confirms them: as basis it would cut off later prices.
      */
     @Transactional
     public StateResponse saveTotals(TotalsRequest request) {
@@ -270,12 +271,11 @@ public class DepotStateService {
             BankAccount depot = depot(input.accountId(), seen);
             BigDecimal total = input.total().setScale(2, RoundingMode.HALF_UP);
             DepotDay day = known.get(depot.getId());
-            if (day != null && day.fromHoldings() && day.line().total().compareTo(total) == 0) {
-                continue;
-            }
-            valueRepository.findByAccountAndDate(depot, request.date()).ifPresentOrElse(
-                    value -> value.setAmount(total),
-                    () -> valueRepository.save(new DepotValue(owner, depot, request.date(), total)));
+            boolean confirms = day != null && day.fromHoldings() && day.line().total().compareTo(total) == 0;
+            DepotValue value = valueRepository.findByAccountAndDate(depot, request.date())
+                    .orElseGet(() -> new DepotValue(owner, depot, request.date()));
+            value.set(total, confirms);
+            valueRepository.save(value);
         }
         return state(null);
     }

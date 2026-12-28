@@ -21,10 +21,11 @@ export function TotalsDialog({ onClose, onDone }: { onClose: () => void; onDone:
       input.setError('Bitte ein Datum wählen.')
       return
     }
+    const empty = (depot: DepotState) => depot.total === null && input.text(keyOf(depot), '').trim() === ''
     const totals: { accountId: number; total: number }[] = []
     for (const depot of depots) {
-      // Another depot may not have existed on an earlier day; at least one value is needed
-      if (depot.total === null && !input.touched(keyOf(depot)) && date < todayIso() && depots.some((d) => d.total !== null || input.touched(keyOf(d)))) {
+      // A depot without any value may stay empty; at least one value is needed
+      if (empty(depot) && depots.some((d) => !empty(d))) {
         continue
       }
       const total = input.touched(keyOf(depot)) ? parseDecimal(input.text(keyOf(depot), '')) : depot.total

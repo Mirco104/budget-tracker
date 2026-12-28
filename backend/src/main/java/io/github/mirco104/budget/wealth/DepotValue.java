@@ -37,14 +37,17 @@ public class DepotValue {
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
+    /** An unchanged value of the holdings: the month is done, but the holdings stay the basis (R76). */
+    @Column(name = "confirms_holdings", nullable = false)
+    private boolean confirmsHoldings;
+
     protected DepotValue() {
     }
 
-    public DepotValue(User owner, BankAccount account, LocalDate date, BigDecimal amount) {
+    public DepotValue(User owner, BankAccount account, LocalDate date) {
         this.owner = owner;
         this.account = account;
         this.date = date;
-        this.amount = amount;
     }
 
     public BankAccount getAccount() {
@@ -55,8 +58,13 @@ public class DepotValue {
         return date;
     }
 
-    public void setAmount(BigDecimal amount) {
+    public boolean isConfirmsHoldings() {
+        return confirmsHoldings;
+    }
+
+    public void set(BigDecimal amount, boolean confirmsHoldings) {
         this.amount = amount;
+        this.confirmsHoldings = confirmsHoldings;
     }
 
     public NetWorth.Value toValue() {
