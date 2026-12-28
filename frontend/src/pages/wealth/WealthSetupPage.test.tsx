@@ -194,11 +194,15 @@ describe('WealthSetupPage (R85, US50)', () => {
     expect(within(dialog).getByLabelText('Bank')).toHaveFocus()
   })
 
-  it('explains the words of the step Sparpläne', async () => {
-    renderSetup('#/vermoegen/einrichtung/sparplaene')
-    await title('Was davon investierst du?')
-    expect(screen.getByText('Mehr dazu')).toBeInTheDocument()
-    expect(screen.getByText('Zur Seite legen')).toBeInTheDocument()
+  it.each([
+    ['anlagen', 'Ø Kaufkurs'],
+    ['sachwerte', 'Sachwerte'],
+    ['sparplaene', 'Zur Seite legen'],
+    ['freistellungsauftrag', 'Pauschbetrag'],
+  ])('explains the words of the step %s', async (step, term) => {
+    renderSetup(`#/vermoegen/einrichtung/${step}`)
+    const more = (await screen.findByText('Mehr dazu')).closest('details')
+    expect(within(more as HTMLElement).getByText(term)).toBeInTheDocument()
   })
 
   it('shows the average price of a cheap coin', async () => {

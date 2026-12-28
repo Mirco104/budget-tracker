@@ -29,12 +29,26 @@ const STEPS: { key: StepKey; label: string; icon: ReactNode; title: string; opti
   { key: 'fertig', label: 'Fertig', icon: <Icon name="check" size={18} />, title: 'Fertig' },
 ]
 
-/** Decision 141: the words of the step Sparpläne, behind "Mehr dazu". */
-const SAVING_TERMS = [
-  { term: 'Investieren', text: 'Das Geld geht in ein Depot und wird in Anlagen angelegt, mit einem Sparplan.' },
-  { term: 'Zur Seite legen', text: 'Das Geld bleibt auf einem Konto, z. B. Tagesgeld oder Spartopf.' },
-  { term: 'Sparen', text: 'Beides zusammen.' },
-]
+/** Decision 141: the words of a step that need a line, behind "Mehr dazu"; the other steps explain themselves. */
+const TERMS: Partial<Record<StepKey, { term: string; text: string }[]>> = {
+  anlagen: [
+    { term: 'Stück', text: 'Wie viele Anteile du hast. Steht bei deinem Broker in der Depotübersicht.' },
+    { term: 'Ø Kaufkurs', text: 'Was du im Schnitt pro Stück bezahlt hast. Heißt beim Broker oft „Einstandskurs“ oder „Kaufkurs“.' },
+  ],
+  sachwerte: [
+    { term: 'Sachwerte', text: 'Was du verkaufen könntest, z. B. Immobilie oder Auto. Ein geschätzter Wert reicht.' },
+    { term: 'Schulden', text: 'Was du noch zurückzahlst, z. B. ein Kredit. Trag die Restschuld ein.' },
+  ],
+  sparplaene: [
+    { term: 'Investieren', text: 'Das Geld geht in ein Depot und wird in Anlagen angelegt, mit einem Sparplan.' },
+    { term: 'Zur Seite legen', text: 'Das Geld bleibt auf einem Konto, z. B. Tagesgeld oder Spartopf.' },
+    { term: 'Sparen', text: 'Beides zusammen.' },
+  ],
+  freistellungsauftrag: [
+    { term: 'Freistellungsauftrag', text: 'Damit zieht die Bank von Zinsen und Gewinnen bis zu diesem Betrag keine Steuern ab. Du stellst ihn bei der Bank.' },
+    { term: 'Pauschbetrag', text: 'So viel ist im Jahr insgesamt steuerfrei. Du kannst ihn auf mehrere Banken verteilen.' },
+  ],
+}
 
 const iconOf = (key: StepKey) => STEPS.find((s) => s.key === key)?.icon
 
@@ -172,7 +186,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
     <section className="setup">
       <SetupStepper steps={steps.map((s) => ({ ...s, href: hrefOf(s.key) }))} step={step} maxJump={maxJump} onGo={(to) => void go(to)} />
       {step > 0 && !last && <p className="setup-count">Schritt {step} von {steps.length - 2}</p>}
-      <SetupLead title={current.title} icon={step === 0 || last ? undefined : current.icon} optional={current.optional} terms={current.key === 'sparplaene' ? SAVING_TERMS : undefined} />
+      <SetupLead title={current.title} icon={step === 0 || last ? undefined : current.icon} optional={current.optional} terms={TERMS[current.key]} />
       {body}
       <div className="setup-foot">
         <ErrorMessage>
