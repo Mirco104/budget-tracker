@@ -631,6 +631,29 @@ class SavingsPlanFlowTest {
     // --- R81 ---
 
     @Test
+    void savedWithoutASplitTheStoredOneStays() throws Exception {
+        String created = ok(post("/api/savings-plans"), plan("", "Sparplan", 60, "MONTH", today.plusDays(1),
+                share(etf, 40) + "," + share(bond, 20)));
+        String key = JsonPath.read(created, "$[0].itemKey");
+        level("TOTAL");
+        String noShares = "\"shares\": null";
+
+        String lower = ok(put("/api/savings-plans/" + key),
+                plan("", "Sparplan", 30, "MONTH", today.plusDays(1), "").replace("\"shares\": []", noShares));
+        assertThat(JsonPath.<List<Double>>read(lower, "$[0].split[*].amount")).containsExactlyInAnyOrder(20.0, 10.0);
+
+        String higher = ok(put("/api/savings-plans/" + key),
+                plan("", "Sparplan", 100, "MONTH", today.plusDays(1), "").replace("\"shares\": []", noShares));
+        assertThat(JsonPath.<List<Double>>read(higher, "$[0].split[*].amount")).containsExactlyInAnyOrder(40.0, 20.0);
+        assertThat(JsonPath.<Double>read(higher, "$[0].open")).isEqualTo(40);
+
+        // A new one starts without a split
+        String fresh = ok(post("/api/savings-plans"),
+                plan("", "Neu", 50, "MONTH", today.plusDays(1), "").replace("\"shares\": []", noShares));
+        assertThat(JsonPath.<List<Double>>read(fresh, "$[?(@.name == 'Neu')].open")).containsExactly(50.0);
+    }
+
+    @Test
     void aRateLoweredInThePlanCutsTheSplitInTheFlowAndInTheRun() throws Exception {
         String key = JsonPath.read(send(201, post("/api/savings-plans"), plan("\"validFrom\": \"2026-12\",", "Sparplan", 60,
                 "MONTH", FIRST, share(etf, 40) + "," + share(bond, 20))), "$[0].itemKey");

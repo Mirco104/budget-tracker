@@ -2,6 +2,7 @@ package io.github.mirco104.budget.wealth;
 
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.user.User;
+import io.github.mirco104.budget.user.WealthLevel;
 import io.github.mirco104.budget.wealth.SavingsPlanService.PlanResponse;
 import io.github.mirco104.budget.wealth.SavingsPlanService.ShareResponse;
 import io.github.mirco104.budget.wealth.WealthItemService.ItemResponse;
@@ -95,7 +96,9 @@ public class ProjectionService {
             request.items().forEach(c -> choices.put(c.key(), c));
         }
 
-        List<PlanResponse> plans = savingsPlanService.list().stream().filter(p -> !p.split().isEmpty()).toList();
+        // R81: with Gesamtwert a savings plan ends in its depot, so it counts without a split
+        boolean total = owner.getWealthLevel() == WealthLevel.TOTAL;
+        List<PlanResponse> plans = savingsPlanService.list().stream().filter(p -> total || !p.split().isEmpty()).toList();
         // R66 (mockup): the column "Sparplan im Monat" per asset, the split of each plan as monthly amounts
         Map<Long, BigDecimal> planMonthly = new HashMap<>();
         for (PlanResponse plan : plans) {

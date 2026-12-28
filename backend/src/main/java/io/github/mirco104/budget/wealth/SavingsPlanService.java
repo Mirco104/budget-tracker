@@ -180,10 +180,11 @@ public class SavingsPlanService {
      * R80: a savings plan with everything in one. itemKey names the Sparrate to invest, null for a new one; validFrom
      * is the first month of a new one, null for the current one; from when a change counts is decided here. The fields of the saving item are checked by
      * PlannedItemRequest; category, saving goal and the way it is entered stay as they are.
+     * Without shares (null, R83) the split stays as it is; a lower rate cuts its parts when it is read (R81).
      */
     public record PlanRequest(UUID itemKey, String name, BigDecimal amount, RhythmUnit rhythmUnit, Integer rhythmCount,
             LocalDate anchorDate, Long accountId, Long depotAccountId, YearMonth validFrom,
-            @NotNull(message = "Die Aufteilung fehlt.") List<@Valid ShareRequest> shares) {
+            List<@Valid ShareRequest> shares) {
     }
 
     public record BuyRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
@@ -492,7 +493,7 @@ public class SavingsPlanService {
                     request.accountId(), request.rhythmUnit(), request.rhythmCount(), request.anchorDate(),
                     currentUser.get().getIstStage() == 1 ? EntryMode.MANUAL : null, false, from, null,
                     request.depotAccountId()));
-            Map<Asset, BigDecimal> split = split(request.shares(), item.amount());
+            Map<Asset, BigDecimal> split = request.shares() == null ? Map.of() : split(request.shares(), item.amount());
             saveSplit(checkInvested(planService.create(item)).itemKey(), from, split);
             return list();
         }
@@ -512,13 +513,15 @@ public class SavingsPlanService {
         // A Sparrate not invested yet, or with another amount until then, gets its split together with the change
         boolean splitAtOnce = onlySplit && now.getAmount().compareTo(shown.getAmount()) == 0
                 && invests(now, SavingsPlan.splitAt(splitVersions(now.getItemKey()), first));
-        Map<Asset, BigDecimal> split = split(request.shares(), request.amount());
+        Map<Asset, BigDecimal> split = request.shares() == null ? null : split(request.shares(), request.amount());
 
         PlannedItem at = versionAt(versions, from);
         PlannedItemRequest before = itemOf(at, from);
         PlannedItemResponse saved = checkInvested(planService.update(at.getId(), itemOf(at, request, from)));
         carryOver(versions, before, request, from);
-        saveSplit(saved.itemKey(), splitAtOnce ? first : from, split);
+        if (split != null) {
+            saveSplit(saved.itemKey(), splitAtOnce ? first : from, split);
+        }
         return list();
     }
 
