@@ -8215,6 +8215,7 @@ button.goal:hover {
 
 .goal-rate .chip {
   justify-self: start;
+  padding-inline: 14px;
 }
 
 .goal-rate-fixed {
@@ -8285,5 +8286,11 @@ a.set-aside {
   align-items: center;
   justify-content: flex-end;
   min-height: 44px;
+  margin-top: -8px;
+  border-bottom: 1px solid var(--line);
   font-size: 0.9rem;
+}
+
+li:has(> a.set-aside) > button.account-open {
+  border-bottom: 0;
 }
