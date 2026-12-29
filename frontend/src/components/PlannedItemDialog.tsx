@@ -368,11 +368,8 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
                 Fällig im
                 <select
                   value={dueMonth ?? ''}
-                  onChange={(e) => {
-                    setDueMonth(Number(e.target.value))
-                    setErrors((found) => ({ ...found, dueMonth: undefined }))
-                  }}
-                  aria-invalid={errors.dueMonth ? true : undefined}
+                  onChange={(e) => setDueMonth(Number(e.target.value))}
+                  aria-invalid={errors.dueMonth && dueMonth === null ? true : undefined}
                 >
                   {dueMonth === null && <option value="">Monat wählen …</option>}
                   {MONTH_NAMES.map((label, index) => (
@@ -381,7 +378,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
                     </option>
                   ))}
                 </select>
-                {errors.dueMonth && <span className="error">{errors.dueMonth}</span>}
+                {errors.dueMonth && dueMonth === null && <span className="error">{errors.dueMonth}</span>}
               </label>
             )}
             {/* Field test after 0.3.0: "Am Tag" alone was not understood; the field reads as a sentence now */}

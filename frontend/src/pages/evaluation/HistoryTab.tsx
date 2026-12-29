@@ -238,7 +238,7 @@ function PlanAndActual({ data, stage }: { data: EvaluationData; stage: IstStage 
               <div>
                 <strong>{label}</strong>
                 <span className="row-note">
-                  {area.ratedMonths === 0 ? 'nichts geplant' : `${area.monthsInPlan} von ${area.ratedMonths} Monaten ${text}`}
+                  {area.ratedMonths === 0 ? 'nichts geplant' : `${area.monthsInPlan} von ${area.ratedMonths} ${area.ratedMonths === 1 ? 'Monat' : 'Monaten'} ${text}`}
                 </span>
               </div>
               <div className="plan-actual-bars" aria-hidden="true">
