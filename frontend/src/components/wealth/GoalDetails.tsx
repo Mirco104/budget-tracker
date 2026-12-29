@@ -25,22 +25,26 @@ export function GoalStand({ goal }: { goal: SavingGoal }) {
 /** R88: a goal with its stand and history, and what can be done with it. */
 export function GoalDetailsDialog({ goal, onPay, onStand, onEdit, onClose }: {
   goal: SavingGoal
-  onPay: () => void
+  /** Without it (stage 1 has no bookings) the stand is only changed. */
+  onPay?: () => void
   onStand: () => void
   onEdit: () => void
   onClose: () => void
 }) {
   const history = useGoalHistory(goal.id)
+  const canPay = onPay !== undefined && goal.saved > 0
   return (
     <Dialog title={goal.name} onClose={onClose}>
       <div className="goal-details">
         <GoalStand goal={goal} />
         <span className="hint">{[goalHint(goal), rateLater(goal)].filter(Boolean).join(' · ')}</span>
         <div className="goal-actions">
-          <button type="button" className="primary" disabled={goal.saved <= 0} data-first-focus={goal.saved > 0 ? '' : undefined} onClick={onPay}>
-            Daraus bezahlen
-          </button>
-          <button type="button" data-first-focus={goal.saved > 0 ? undefined : ''} onClick={onStand}>
+          {onPay && (
+            <button type="button" className="primary" disabled={!canPay} data-first-focus={canPay ? '' : undefined} onClick={onPay}>
+              Daraus bezahlen
+            </button>
+          )}
+          <button type="button" data-first-focus={canPay ? undefined : ''} onClick={onStand}>
             Stand ändern
           </button>
           <button type="button" onClick={onEdit}>

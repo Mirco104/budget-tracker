@@ -23,6 +23,7 @@ const dashboard: DashboardData = {
     oneOff: 55,
     fromBudget: 895,
     fromSetAside: 0,
+    oneOffFromBudget: 55,
   },
   unplanned: 1040,
   unplannedLabel: 'Nicht verplant',
@@ -132,7 +133,7 @@ describe('DashboardPage', () => {
   it('requests the selected month and shows income, expenses, saving and expected payments', async () => {
     const fetchMock = renderPage()
 
-    expect(await screen.findByRole('button', { name: /^Gespart/ })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Gespart' })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/dashboard?month=2026-10', expect.anything())
     expect(tile('Einnahmen')).toHaveTextContent('2.000,00 €')
     expect(screen.getByText(/^Ø 2\.000,00 €/)).toHaveTextContent('Oktober 2025 – September 2026, 12 Monate')
@@ -160,6 +161,23 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('Ohne Ziel')).not.toBeInTheDocument()
   })
 
+  it('closes the previous month without a goal and takes it back', async () => {
+    renderPage({ ...dashboard, monthState: 'CURRENT' as const, openLeftover: { month: '2026-09', amount: 90 } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nicht zuordnen' }))
+    expect(await screen.findByText('September abgeschlossen')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }))
+    expect(await screen.findByText(/blieben/)).toBeInTheDocument()
+  })
+
+  it('folds Gespart only when it has lines', async () => {
+    const saving = { planned: 150, rate: 5, actual: 0, lines: [], reserves: 47 }
+    renderPage({ ...dashboard, saving })
+
+    expect(await screen.findByRole('region', { name: 'Gespart' })).toHaveTextContent('dazu für Rücklagen')
+    expect(screen.queryByRole('button', { name: /^Gespart/ })).not.toBeInTheDocument()
+  })
+
   // R93: the open leftover of the previous month goes to a goal and can be taken back
   it('assigns the leftover of the previous month and takes it back', async () => {
     const data = { ...dashboard, monthState: 'CURRENT' as const, openLeftover: { month: '2026-09', amount: 90 } }
@@ -181,7 +199,7 @@ describe('DashboardPage', () => {
   // US27: booking also starts on the overview, with the last used categories of the month
   it('opens the booking dialog with "+ Buchung" and the round button', async () => {
     renderPage()
-    await screen.findByRole('button', { name: /^Gespart/ })
+    await screen.findByRole('region', { name: 'Gespart' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Buchung' }))
 
@@ -202,7 +220,7 @@ describe('DashboardPage', () => {
   it('has no switch between euros and percent', async () => {
     renderPage()
 
-    expect(await screen.findByRole('button', { name: /^Gespart/ })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Gespart' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '%' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Anzeige' })).not.toBeInTheDocument()
   })
@@ -217,7 +235,7 @@ describe('DashboardPage', () => {
       averageIncomeTo: null,
     })
 
-    expect(await screen.findByRole('button', { name: /^Gespart/ })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Gespart' })).toBeInTheDocument()
     expect(screen.queryByText(/^Ø /)).not.toBeInTheDocument()
   })
 
@@ -359,7 +377,7 @@ describe('DashboardPage', () => {
   // 27f3: a booking in an open category opens the booking dialog
   it('edits a booking right from the open category', async () => {
     renderPage()
-    await screen.findByRole('button', { name: /^Gespart/ })
+    await screen.findByRole('region', { name: 'Gespart' })
     fireEvent.click(within(item('Wohnen')).getByRole('button'))
     fireEvent.click(await screen.findByRole('button', { name: /Miete/ }))
     expect(await screen.findByRole('dialog', { name: 'Buchung bearbeiten' })).toBeInTheDocument()
@@ -374,12 +392,12 @@ const stagePlan = {
   items: [],
 }
 
-function renderStage(stage: 1 | 2 | 3, variable: unknown = { amount: null, moreThanExpected: false, date: '2026-11-30', accounts: 0 }) {
+function renderStage(stage: 1 | 2 | 3, variable: unknown = { amount: null, moreThanExpected: false, date: '2026-11-30', accounts: 0 }, data = dashboard) {
   const me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: stage, setupDone: true }
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     if (url === '/api/auth/me') return json(me)
     if (url.startsWith('/api/accounts/variable')) return json(variable)
-    if (url.startsWith('/api/dashboard')) return json(dashboard)
+    if (url.startsWith('/api/dashboard')) return json(data)
     if (url.startsWith('/api/plan')) return json(stagePlan)
     if (url.startsWith('/api/categories')) return json(categories)
     return new Promise<Response>(() => {})
@@ -438,6 +456,12 @@ describe('DashboardPage per Ist stage', () => {
 
     expect(await screen.findByText('Alle Budgets zusammen')).toBeInTheDocument()
     expect(screen.getByText(/Einzelne Budgets siehst du in Stufe 4/)).toBeInTheDocument()
+  })
+
+  it('leaves out of the budgets in stage 3 what a saving goal paid', async () => {
+    renderStage(3, undefined, { ...dashboard, expenses: { ...dashboard.expenses, oneOff: 1140, oneOffFromBudget: 80 } })
+
+    expect((await screen.findByText('Alle Budgets zusammen')).closest('li')).toHaveTextContent('80,00 € von')
   })
 })
 

@@ -18,11 +18,11 @@ export function MoneyPlaces({ accounts, colorOf, onDone }: {
   const settle = useSettleRefund()
   const oneAtATime = useOneAtATime()
 
-  function answer(account: PotAccount, refund: NonNullable<PotAccount['refund']>, book: boolean) {
+  function answer(accountId: number, kind: 'REFUND' | 'LEFTOVER', amount: number, action: 'TRANSFER' | 'KEEP') {
     void oneAtATime(async () => {
       try {
-        await settle.mutateAsync({ fromAccountId: account.accountId, toAccountId: refund.toAccountId, book })
-        onDone(book ? `${formatEuro(refund.amount)} umgebucht.` : 'Erledigt.')
+        await settle.mutateAsync({ accountId, action, kind })
+        onDone(action === 'TRANSFER' ? `${formatEuro(amount)} umgebucht.` : 'Erledigt.')
       } catch {
         // The error stands below the accounts
       }
@@ -32,7 +32,11 @@ export function MoneyPlaces({ accounts, colorOf, onDone }: {
   return (
     <section className="card">
       {accounts.map((account) => {
-        const { refund, missing } = account
+        const { refund, toMove, missing } = account
+        const hints = [
+          ...(toMove === null ? [] : [{ kind: 'LEFTOVER' as const, amount: toMove.amount, text: `liegen noch auf dem ${toMove.fromAccountName}` }]),
+          ...(refund === null ? [] : [{ kind: 'REFUND' as const, amount: refund.amount, text: `sind schon vom ${refund.toName} bezahlt` }]),
+        ]
         const parts = account.parts
           .filter((p) => p.amount > 0)
           .map((p) => ({ ...p, color: p.kind === 'GOAL' && p.id !== null ? colorOf(p.id) : RESERVE_COLOR }))
@@ -64,21 +68,21 @@ export function MoneyPlaces({ accounts, colorOf, onDone }: {
                 </span>
               )}
             </div>
-            {refund !== null && (
-              <div className="money-refund">
+            {hints.map(({ kind, amount, text }) => (
+              <div key={kind} className="money-refund">
                 <span>
-                  {formatEuro(refund.amount)} sind schon vom {refund.toName} bezahlt
+                  {formatEuro(amount)} {text}
                 </span>
                 <span className="goal-actions">
-                  <button type="button" disabled={settle.isPending} onClick={() => answer(account, refund, false)}>
+                  <button type="button" disabled={settle.isPending} onClick={() => answer(account.accountId, kind, amount, 'KEEP')}>
                     Nicht nötig
                   </button>
-                  <button type="button" className="primary" disabled={settle.isPending} onClick={() => answer(account, refund, true)}>
+                  <button type="button" className="primary" disabled={settle.isPending} onClick={() => answer(account.accountId, kind, amount, 'TRANSFER')}>
                     Umbuchung eintragen
                   </button>
                 </span>
               </div>
-            )}
+            ))}
           </section>
         )
       })}

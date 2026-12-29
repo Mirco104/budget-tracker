@@ -14,8 +14,9 @@ export function HomePage() {
   const wealth = useWealth()
   const history = useWealthHistory('YTD', true).data
   const data = dashboard.data
-  const expenses = data?.expenses
-  const share = expenses && expenses.target > 0 ? expenses.actual / expenses.target : 0
+  // The same sum as "Gesamt" on the Übersicht: what the budget pays, without what saving goals and reserves paid (R92)
+  const budget = data ? (data.budget ?? data.expenses) : undefined
+  const over = budget !== undefined && budget.difference < 0
   const saving = data?.saving
 
   return (
@@ -30,15 +31,17 @@ export function HomePage() {
           {dashboard.isPending && <Loading text="Lade Budget …" />}
           {data && (
             <>
-              <span className="hint">{data.surplusLabel}</span>
-              <span className="home-big">{formatEuro(data.surplus)}</span>
-              {expenses && expenses.target > 0 && (
+              {budget && budget.target > 0 ? (
                 <>
-                  <ProgressBar value={share} over={share > 1} />
+                  <span className="hint">{over ? 'Über dem Budget' : 'Noch im Budget'}</span>
+                  <span className="home-big">{formatEuro(Math.abs(budget.difference))}</span>
+                  <ProgressBar value={budget.actual / budget.target} over={over} />
                   <span className="hint">
-                    {formatEuro(expenses.actual)} von {formatEuro(expenses.target)} ausgegeben
+                    {formatEuro(budget.actual)} von {formatEuro(budget.target)}
                   </span>
                 </>
+              ) : (
+                <span className="hint">Noch kein Budget geplant</span>
               )}
             </>
           )}

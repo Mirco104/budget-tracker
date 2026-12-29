@@ -16,8 +16,8 @@ export function OpenLeftoverCard({ leftover }: { leftover: Leftover | null }) {
   const close = useCloseMonth()
   const undo = useUndoClosing()
   const [goalId, setGoalId] = useState('')
-  // The assigned leftover: the overview no longer has it as open
-  const [assigned, setAssigned] = useState<(Leftover & { goalName: string }) | null>(null)
+  // The answered leftover, goalName null for "Nicht zuordnen": the overview no longer has it as open
+  const [assigned, setAssigned] = useState<(Leftover & { goalName: string | null }) | null>(null)
   const [error, setError] = useState<string | null>(null)
   const chosen = goalOrFirst(goalId, goals)
   const busy = close.isPending || undo.isPending
@@ -35,7 +35,13 @@ export function OpenLeftoverCard({ leftover }: { leftover: Leftover | null }) {
     return (
       <section className="card leftover-card" aria-label="Rest des Vormonats">
         <span role="status">
-          <b className="num">{formatEuro(assigned.amount)}</b> aus {formatMonthName(assigned.month)} für {assigned.goalName}
+          {assigned.goalName === null ? (
+            `${formatMonthName(assigned.month)} abgeschlossen`
+          ) : (
+            <>
+              <b className="num">{formatEuro(assigned.amount)}</b> aus {formatMonthName(assigned.month)} für {assigned.goalName}
+            </>
+          )}
         </span>
         <button
           type="button"
@@ -82,7 +88,12 @@ export function OpenLeftoverCard({ leftover }: { leftover: Leftover | null }) {
           type="button"
           className="link-button"
           disabled={busy}
-          onClick={() => void run(async () => void (await close.mutateAsync({ month: leftover.month, savingGoalId: null })))}
+          onClick={() =>
+            void run(async () => {
+              await close.mutateAsync({ month: leftover.month, savingGoalId: null })
+              setAssigned({ ...leftover, goalName: null })
+            })
+          }
         >
           Nicht zuordnen
         </button>

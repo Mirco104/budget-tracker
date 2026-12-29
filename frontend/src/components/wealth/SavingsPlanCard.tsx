@@ -32,6 +32,7 @@ export function SavingsPlanCard({ level, plan, colorOf, onEdit }: {
             {formatEuro(plan.rate)} {rhythmLabel(plan.rhythmUnit, plan.rhythmCount)} · {plan.accountName}
             {plan.depotName ? ` → ${plan.depotName}` : ''}
           </span>
+          {plan.startsFrom !== null && <span className="hint">ab {formatMonth(plan.startsFrom)}</span>}
           {plan.until !== null && <span className="hint">bis {formatMonth(plan.until)}</span>}
           {plan.next !== null && next !== null && (
             <span className="hint">

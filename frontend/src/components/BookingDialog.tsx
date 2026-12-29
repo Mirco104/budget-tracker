@@ -429,6 +429,27 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
 
   const title = entry ? 'Buchung bearbeiten' : term ? 'Als Buchung eintragen' : 'Neue Buchung'
 
+  // R90: the budget of the month, a planned payment, a reserve or a saving goal
+  const payField = !transfer && kind === 'expense' && termChoices.length + payReserves.length + payGoals.length > 0 && (
+    <label className="field">
+      Bezahlt aus
+      <select value={paid} onChange={(e) => setPay(e.target.value)}>
+        <option value="">Budget des Monats</option>
+        <PotOptions label="Geplante Zahlungen" choices={termChoices} />
+        <PotOptions label="Rücklagen" choices={payReserves} />
+        <PotOptions label="Sparziele" choices={payGoals} />
+      </select>
+    </label>
+  )
+  const payEffect = !transfer && kind === 'expense' && payer && effect && (
+    <div className={effect.budget > 0 ? 'w-effect out' : 'w-effect save'} role="status">
+      <span>
+        {effect.pays > 0 && `${payer.name} zahlt ${formatEuro(effect.pays)}, übrig ${formatEuro(effect.left)}`}
+        {effect.budget > 0 && <b>{formatEuro(effect.budget)} zählen im Budget</b>}
+      </span>
+    </div>
+  )
+
   return (
     <Dialog title={title} onClose={onClose}>
       <form ref={form} className="booking-form" noValidate onSubmit={handleSubmit}>
@@ -462,6 +483,9 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </span>
         </div>
         <ErrorMessage id="booking-amount-error">{errors.amount}</ErrorMessage>
+        {/* "Daraus bezahlen": what pays comes first, with what it does, so both are in sight on a phone */}
+        {payFrom !== undefined && payField}
+        {payFrom !== undefined && payEffect}
 
         <label className="field">
           Beschreibung
@@ -537,26 +561,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </div>
         )}
 
-        {/* R90: the budget of the month, a planned payment, a reserve or a saving goal, and what that does */}
-        {!transfer && kind === 'expense' && termChoices.length + payReserves.length + payGoals.length > 0 && (
-          <label className="field">
-            Bezahlt aus
-            <select value={paid} onChange={(e) => setPay(e.target.value)}>
-              <option value="">Budget des Monats</option>
-              <PotOptions label="Geplante Zahlungen" choices={termChoices} />
-              <PotOptions label="Rücklagen" choices={payReserves} />
-              <PotOptions label="Sparziele" choices={payGoals} />
-            </select>
-          </label>
-        )}
-        {!transfer && kind === 'expense' && payer && effect && (
-          <div className={effect.budget > 0 ? 'w-effect out' : 'w-effect save'} role="status">
-            <span>
-              {effect.pays > 0 && `${payer.name} zahlt ${formatEuro(effect.pays)}, übrig ${formatEuro(effect.left)}`}
-              {effect.budget > 0 && <b>{formatEuro(effect.budget)} zählen im Budget</b>}
-            </span>
-          </div>
-        )}
+        {payFrom === undefined && payField}
 
         {/* R48: a transfer names both sides; an edited one shows its own side */}
         {transfer && (
@@ -698,6 +703,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </div>
         ) : (
           <div className="dialog-actions">
+            {/* Above the buttons it is always in sight, however long the form is */}
+            {payFrom === undefined && payEffect}
             <ErrorMessage>{generalError}</ErrorMessage>
             <div>
               {entry && (

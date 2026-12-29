@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useChangeSetup, useChangeStage } from '../api/account'
 import { useAccounts } from '../api/accounts'
+import { useBankAccounts } from '../api/bankAccounts'
 import { useTransactionRange } from '../api/transactions'
 import { useCategories, useCreateCategory } from '../api/categories'
 import { errorText } from '../api/client'
@@ -12,6 +13,7 @@ import { AccountDialog } from '../components/AccountDialog'
 import { BufferDone } from '../components/BufferDone'
 import { useBufferToOther } from '../components/useBufferToOther'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
+import { defaultGoalAccount } from '../components/goalChoice'
 import { SavingGoalDialog } from '../components/SavingGoalDialog'
 import { SetupLead, SetupOutline, SetupStepper } from '../components/SetupParts'
 import { StageChoice } from '../components/StageChoice'
@@ -210,7 +212,7 @@ const CATEGORY_ICONS: Record<string, string> = { Handy: 'phone', Abos: 'repeat' 
 const GOAL_SUGGESTIONS: { name: string; target: number | null }[] = [
   { name: 'Notgroschen', target: 5000 },
   { name: 'Urlaub', target: 1500 },
-  { name: 'Neues Auto', target: null },
+  { name: 'Auto', target: null },
 ]
 
 const RHYTHM_LABEL: Record<string, string> = { 'MONTH:3': 'vierteljährlich', 'MONTH:12': 'jährlich' }
@@ -923,8 +925,10 @@ function PlanStep({
     }
   }
 
+  // Without a depot the money would not be invested but set aside for a goal of that name (R87)
+  const hasDepot = (useBankAccounts().data ?? []).some((a) => a.role === 'DEPOT' && !a.archived)
   const names = new Set(plan.items.map((item) => item.name.trim().toLowerCase()))
-  const typical = TYPICAL[group].filter((t) => !names.has(t.name.toLowerCase()))
+  const typical = TYPICAL[group].filter((t) => !names.has(t.name.toLowerCase()) && (!t.depot || hasDepot))
   // Decision 91: in the setup a file's series (R31) are the suggestions; a series of saving belongs to no group here
   const fileSuggestions: PlanSuggestion[] =
     fromFile === null
@@ -1205,6 +1209,9 @@ function PlanFillBar({ plan, step }: { plan: Plan; step: number }) {
 function GoalsStep() {
   const goals = useSavingGoals()
   const create = useCreateSavingGoal()
+  const accounts = useBankAccounts()
+  const own = accounts.data ?? []
+  const account = defaultGoalAccount(own, String(own.find((a) => a.defaultAccount)?.id ?? ''))
   // The goal in the window, 'new' for a new one
   const [open, setOpen] = useState<SavingGoal | 'new' | null>(null)
   const list = goals.data ?? []
@@ -1260,8 +1267,8 @@ function GoalsStep() {
                   <button
                     type="button"
                     className="link-button"
-                    disabled={create.isPending}
-                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target, targetDate: null, accountId: null, rate: null })}
+                    disabled={create.isPending || accounts.isPending}
+                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target, targetDate: null, accountId: account === '' ? null : Number(account), rate: null })}
                   >
                     Übernehmen
                   </button>

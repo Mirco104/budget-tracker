@@ -7,6 +7,7 @@ import { formatAmount, formatEuro, formatMonth, parseAmountInput, todayIso } fro
 import { useRemoveSavingsPlan } from '../api/wealth'
 import { neededMonthly } from '../goalRate'
 import { rhythmLabel } from '../labels'
+import { defaultGoalAccount } from './goalChoice'
 import { ROUTES } from '../router'
 import { AccountSelect } from './AccountSelect'
 import { Dialog } from './ui/Dialog'
@@ -58,7 +59,7 @@ export function SavingGoalDialog({ goal, initialName = '', onClose, onSaved, onD
 
   const source = fromId !== '' ? fromId : String(accounts.find((a) => a.defaultAccount)?.id ?? '')
   const rated = fixedRate || (parseAmountInput(monthly) ?? 0) > 0
-  const suggested = String(accounts.find((a) => a.role === 'SAVINGS' && !a.archived && String(a.id) !== source)?.id ?? '')
+  const suggested = defaultGoalAccount(accounts, source)
   // With a Sparrate the money never stays on the account it comes from (R69)
   const to = chosenTo === null || (rated && chosenTo === source) ? suggested : chosenTo
   const saved = goal?.saved ?? (parseAmountInput(opening) ?? 0)

@@ -5407,7 +5407,12 @@ button.account-open:hover {
   background: var(--warn-soft);
 }
 .budget-without .budget-name {
+  flex: none;
   color: var(--warn);
+}
+.budget-without .budget-amount {
+  min-width: 0;
+  margin-left: auto;
 }
 
 /* Field test after 0.3.0: the day of a planned item reads as a sentence, "am [15]. des Monats" */
@@ -8257,6 +8262,34 @@ button.goal:hover {
   justify-content: space-between;
   margin: 0;
   border-color: var(--primary);
+}
+
+/* A name of one long word wraps instead of pushing out its amount */
+.w-saving .w-saving-keys > span,
+.w-saving-list .main,
+.money-place .w-row > strong,
+.money-refund > span:first-child,
+.leftover-card > span:first-child,
+.item-main,
+.dialog-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.leftover-card select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 720px) {
+  .goal-actions button,
+  .leftover-card button,
+  .closing-actions button,
+  .money-refund button,
+  .goal-rate button,
+  .w-saving .w-section-head button {
+    min-height: 44px;
+  }
 }
 
 .summary-split {

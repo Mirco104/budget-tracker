@@ -206,6 +206,8 @@ export interface PotAccount {
   free: number
   /** What the balance lacks; 0 when it is enough. */
   missing: number
+  /** R93, R94: what is meant for a goal here but still lies on another account. */
+  toMove: { fromAccountId: number; fromAccountName: string; amount: number } | null
   /** R95: what the other account has paid from the parts here already. */
   refund: { toAccountId: number; toName: string; amount: number } | null
 }
@@ -402,8 +404,8 @@ export interface DashboardData {
   averageIncomeMonths: number
   averageIncomeFrom: string | null
   averageIncomeTo: string | null
-  /** R92: actual splits into what the budget pays and what saving goals and reserves pay. */
-  expenses: Totals & { fromBudget: number; fromSetAside: number }
+  /** R92: actual splits into what the budget pays and what saving goals and reserves pay; oneOffFromBudget is the first of oneOff. */
+  expenses: Totals & { fromBudget: number; fromSetAside: number; oneOffFromBudget: number }
   /** Ø income minus the target total (R4); negative when over-planned, null without Ø income. */
   unplanned: number | null
   /** "Nicht verplant" or "Überplant"; null without Ø income. */

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useMe } from '../../api/auth'
 import { useCategories } from '../../api/categories'
 import { errorText } from '../../api/client'
 import { useSavingGoals } from '../../api/goals'
@@ -24,6 +25,7 @@ import { useGoalRates } from '../../components/wealth/useGoalRates'
 import { useBookingDialog } from '../../components/useBookingDialog'
 import { currentMonth, formatEuro, todayIso } from '../../format'
 import { FORMER_SAVING_ROUTE, ROUTES } from '../../router'
+import { hiddenPages } from '../../stages'
 import { useWealthLevel } from '../../useWealthLevel'
 import { STATE_ACTIONS } from '../../wealthLevels'
 
@@ -69,6 +71,8 @@ export function SavingPage() {
   const newGoal = useRef<HTMLButtonElement>(null)
   const states = useDepotStates().data
   const level = useWealthLevel()
+  // Stage 1 has no page Transaktionen, so nothing is booked there
+  const bookings = !hiddenPages(useMe().data?.istStage ?? 4).includes('transactions')
   const [open, setOpen] = useState<Open | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [view, setView] = useState(loadView)
@@ -200,10 +204,14 @@ export function SavingPage() {
       {openGoal && open?.dialog === 'goal' && (
         <GoalDetailsDialog
           goal={openGoal}
-          onPay={() => {
-            close()
-            booking.openPayment(openGoal.id)
-          }}
+          onPay={
+            bookings
+              ? () => {
+                  close()
+                  booking.openPayment(openGoal.id)
+                }
+              : undefined
+          }
           onStand={() => setOpen({ dialog: 'goalStand', goalId: openGoal.id })}
           onEdit={() => setOpen({ dialog: 'goalEdit', goalId: openGoal.id })}
           onClose={close}

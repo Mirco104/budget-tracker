@@ -19,7 +19,7 @@ interface Props {
 }
 
 /**
- * The choice of a saving goal, the same everywhere (27h): the goals and "+ Neues Sparziel …", which opens the window
+ * The choice of a saving goal (27h): the goals and, without noneLabel, "+ Neues Sparziel …", which opens the window
  * "Neues Sparziel" (decision 66) and chooses the new goal. Without goals and without noneLabel it offers "Sparziel
  * erstellen" instead.
  */
@@ -68,7 +68,8 @@ export function SavingGoalSelect({ value, onChange, noneLabel, offers = () => tr
             {goal.name}
           </option>
         ))}
-        <option value={NEW_GOAL}>+ Neues Sparziel …</option>
+        {/* noneLabel is the new goal of the planned item already */}
+        {noneLabel === undefined && <option value={NEW_GOAL}>+ Neues Sparziel …</option>}
       </select>
       {dialog}
     </>

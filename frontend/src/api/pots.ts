@@ -34,11 +34,11 @@ export function usePotAccounts(enabled = true) {
   return useQuery({ enabled, queryKey: ['pots', 'accounts'], queryFn: () => request<PotAccount[]>('/pots/accounts') })
 }
 
-/** R95: "Umbuchung eintragen" (book) or "Nicht nötig". */
+/** R93, R95: "Umbuchung eintragen" (TRANSFER) or "Nicht nötig" (KEEP), for a refund or money that still has to move. */
 export function useSettleRefund() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { fromAccountId: number; toAccountId: number; book: boolean }) =>
+    mutationFn: (input: { accountId: number; action: 'TRANSFER' | 'KEEP'; kind: 'REFUND' | 'LEFTOVER' }) =>
       request<PotAccount[]>('/pots/refunds', { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: () =>
       Promise.all([

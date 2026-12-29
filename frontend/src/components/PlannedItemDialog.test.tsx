@@ -167,6 +167,7 @@ describe('PlannedItemDialog of a Sparrate', () => {
     const goal = await screen.findByLabelText('Sparziel')
     await waitFor(() => expect(goal).toHaveTextContent('Urlaub'))
     expect(goal).toHaveDisplayValue('Neues Sparziel „Notgroschen“')
+    expect(goal).not.toHaveTextContent('+ Neues Sparziel')
     // A goal has at most one Sparrate
     expect(goal).not.toHaveTextContent('Auto')
     fireEvent.change(goal, { target: { value: '7' } })

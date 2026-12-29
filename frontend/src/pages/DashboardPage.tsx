@@ -208,11 +208,11 @@ function DashboardContent({
                 <li className="budget-item budget-total">
                   <div className="budget-head">
                     <span className="budget-name">Alle Budgets zusammen</span>
-                    <BudgetNumbers line={allBudgets(data.expenses.oneOff, plan.data?.budgets ?? null)} />
+                    <BudgetNumbers line={allBudgets(data.expenses.oneOffFromBudget, plan.data?.budgets ?? null)} />
                   </div>
                   <ProgressBar
-                    value={plan.data?.budgets ? data.expenses.oneOff / plan.data.budgets : 0}
-                    over={plan.data !== undefined && data.expenses.oneOff > plan.data.budgets}
+                    value={plan.data?.budgets ? data.expenses.oneOffFromBudget / plan.data.budgets : 0}
+                    over={plan.data !== undefined && data.expenses.oneOffFromBudget > plan.data.budgets}
                   />
                 </li>
               </ul>
@@ -298,21 +298,33 @@ function DashboardContent({
 
 /** R92: what was saved in the month, per saving goal and savings plan, and what was set aside for reserves next to it. */
 function SavingCard({ saving }: { saving: NonNullable<DashboardData['saving']> }) {
-  const [open, setOpen] = useState(true)
+  const [unfolded, setOpen] = useState(true)
+  // Without a line there is nothing to fold
+  const folds = saving.lines.length > 0
+  const open = folds && unfolded
+  const head = (
+    <>
+      <span className="summary-label">Gespart</span>
+      <span className="summary-value saving">{formatEuro(saving.actual)}</span>
+      <span className="summary-note">
+        von {formatEuro(saving.planned)} geplant
+        {saving.rate !== null && ` · geplante Sparquote ${saving.rate.toLocaleString('de-DE')} %`}
+      </span>
+    </>
+  )
   return (
     <section className={open ? 'summary-row open' : 'summary-row'} aria-label="Gespart">
-      <button type="button" className="summary-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span className="summary-label">Gespart</span>
-        <span className="summary-value saving">{formatEuro(saving.actual)}</span>
-        <span className="summary-note">
-          von {formatEuro(saving.planned)} geplant
-          {saving.rate !== null && ` · geplante Sparquote ${saving.rate.toLocaleString('de-DE')} %`}
-        </span>
-        <span className="summary-chevron" aria-hidden="true">
-          {open ? '▴' : '▾'}
-        </span>
-      </button>
-      {open && saving.lines.length > 0 && (
+      {folds ? (
+        <button type="button" className="summary-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {head}
+          <span className="summary-chevron" aria-hidden="true">
+            {open ? '▴' : '▾'}
+          </span>
+        </button>
+      ) : (
+        <div className="summary-head">{head}</div>
+      )}
+      {open && (
         <dl className="summary-split">
           {saving.lines.map((line) => (
             <div key={line.name}>

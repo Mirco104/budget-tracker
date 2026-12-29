@@ -23,6 +23,7 @@ const plan = {
   nextDate: '2027-01-02',
   changesFrom: null,
   next: null,
+  startsFrom: null,
   until: null,
   runs: [
     { ...run, date: '2026-12-02', state: 'OPEN', transferred: 250, inDepot: true },
@@ -55,6 +56,7 @@ const place = {
     { kind: 'GOAL', id: 2, name: 'Urlaub', amount: 680 },
     { kind: 'RESERVES', id: null, name: 'Rücklagen', amount: 300 },
   ],
+  toMove: null as { fromAccountId: number; fromAccountName: string; amount: number } | null,
   refund: null as { toAccountId: number; toName: string; amount: number } | null,
 }
 
@@ -367,10 +369,35 @@ describe('SavingPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Nicht nötig' }))
     await waitFor(() =>
       expect(sent('POST', '/api/pots/refunds')).toEqual([
-        { fromAccountId: 4, toAccountId: 1, book: true },
-        { fromAccountId: 4, toAccountId: 1, book: false },
+        { accountId: 4, action: 'TRANSFER', kind: 'REFUND' },
+        { accountId: 4, action: 'KEEP', kind: 'REFUND' },
       ]),
     )
+  })
+
+  it('moves the leftover of a goal to its account', async () => {
+    const { sent } = renderPage({ places: [{ ...place, toMove: { fromAccountId: 1, fromAccountName: 'Girokonto', amount: 1896.64 } }] })
+
+    const row = await screen.findByRole('region', { name: 'Sparkonto A' })
+    expect(textOf(row)).toContain('1.896,64 € liegen noch auf dem Girokonto')
+    fireEvent.click(within(row).getByRole('button', { name: 'Umbuchung eintragen' }))
+    await waitFor(() => expect(sent('POST', '/api/pots/refunds')).toEqual([{ accountId: 4, action: 'TRANSFER', kind: 'LEFTOVER' }]))
+  })
+
+  it('shows a savings plan that starts later', async () => {
+    renderPage({ plans: [{ ...plan, startsFrom: '2027-01', runs: [] }] })
+
+    expect(await screen.findByText('ab Januar 2027')).toBeInTheDocument()
+    expect(screen.queryByText('Noch kein Sparplan')).not.toBeInTheDocument()
+  })
+
+  it('pays from no goal in stage 1, which has no bookings', async () => {
+    renderPage({ handler: (url) => (url === '/api/auth/me' ? [200, { id: 1, displayName: 'Person A', wealthLevel: 'TRADES', wealthSetupDone: true, istStage: 1 }] : undefined) })
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Urlaub/ }))
+    const details = screen.getByRole('dialog', { name: 'Urlaub' })
+    expect(within(details).getByRole('button', { name: 'Stand ändern' })).toHaveFocus()
+    expect(within(details).queryByRole('button', { name: 'Daraus bezahlen' })).not.toBeInTheDocument()
   })
 
   it('offers the Sparraten of the saving goals first and then a new one', async () => {

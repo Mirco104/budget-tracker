@@ -208,6 +208,8 @@ describe('BookingDialog', () => {
     fillValid()
     fireEvent.change(field, { target: { value: 'G:7' } })
     expect(textOf(screen.getByRole('status'))).toBe('Urlaub zahlt 240,00 €, übrig 440,00 €')
+    // It stands above the buttons, which stay in sight
+    expect(screen.getByRole('status').parentElement).toHaveClass('dialog-actions')
     fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '700' } })
     expect(textOf(screen.getByRole('status'))).toBe('Urlaub zahlt 680,00 €, übrig 0,00 €20,00 € zählen im Budget')
     save()
@@ -219,8 +221,13 @@ describe('BookingDialog', () => {
   it('starts at the goal it is opened for', async () => {
     choices = { ...noChoices, goals: [{ id: 7, name: 'Urlaub', available: 680, accountId: 4 }] }
     const { fetchMock } = renderDialog(null, () => json({}, 201), [], undefined, undefined, 'G:7')
-    expect(await screen.findByLabelText('Bezahlt aus')).toHaveValue('G:7')
+    const field = await screen.findByLabelText('Bezahlt aus')
+    expect(field).toHaveValue('G:7')
     fillValid()
+    // What pays and what that does stand right below the amount
+    const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+    expect(follows(field, screen.getByRole('status'))).toBe(true)
+    expect(follows(screen.getByRole('status'), screen.getByLabelText('Beschreibung'))).toBe(true)
     save()
     await waitFor(() => expect(sent(fetchMock, 'POST')?.body).toMatchObject({ savingGoalId: 7 }))
   })

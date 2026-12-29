@@ -722,6 +722,8 @@ export interface SavingsPlan extends SavingRate {
   depotAccountId: number | null
   depotName: string | null
   nextDate: string | null
+  /** R80: the month from which a savings plan runs that has not started yet. */
+  startsFrom: string | null
   /** R80: the last month of a savings plan that is only set aside after it. */
   until: string | null
 }
