@@ -734,6 +734,79 @@ class SavingsPlanFlowTest {
                 .containsExactly("2026-11-01", "2027-02-01");
     }
 
+    private String payJanuaryAhead(String key) throws Exception {
+        return ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2027-01-01\", \"bookingDate\": \"2026-12-28\"}"
+                .formatted(itemId(key)));
+    }
+
+    /** R80: the month is said before saving, and the waiting state is shown and changed, not lost. */
+    @Test
+    void aTermPaidAheadHoldsBackEveryChangeAndTheWaitingStateIsShown() throws Exception {
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 250);
+        payJanuaryAhead(key);
+        assertThat(JsonPath.<String>read(read("/api/savings-plans"), "$[0].changesFrom")).isEqualTo("2027-02");
+
+        String changed = ok(put("/api/savings-plans/" + key), plan("", "Sparplan", 300, "MONTH", TODAY, share(bond, 300)));
+        assertThat(JsonPath.<String>read(changed, "$[0].next.from")).isEqualTo("2027-02");
+        assertThat(JsonPath.<Double>read(changed, "$[0].next.rate")).isEqualTo(300);
+        assertThat(JsonPath.<Integer>read(changed, "$[0].next.split[0].assetId")).isEqualTo((int) bond);
+        assertThat(JsonPath.<Object>read(changed, "$[0].until")).isNull();
+
+        // "Ändern" sends the waiting state back with another name and day
+        String again = ok(put("/api/savings-plans/" + key),
+                plan("", "Neu", 300, "MONTH", LocalDate.of(2026, 12, 15), share(bond, 300)));
+        assertThat(JsonPath.<String>read(again, "$[0].next.from")).isEqualTo("2027-02");
+        assertThat(JsonPath.<String>read(again, "$[0].next.name")).isEqualTo("Neu");
+        assertThat(JsonPath.<Integer>read(again, "$[0].next.split[0].assetId")).isEqualTo((int) bond);
+        assertThat(terms(JANUARY)).containsExactly("2027-01-01");
+        assertThat(terms(YearMonth.of(2027, 2))).containsExactly("2027-02-15");
+        assertThat(versions(key)).isEqualTo(2);
+    }
+
+    /** R80: the term paid ahead counts too when the current month has none that is over or answered. */
+    @Test
+    void aTermPaidAheadHoldsBackAChangeAlsoWhenTheCurrentMonthIsOpen() throws Exception {
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 30), 250);
+        ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2027-01-30\", \"bookingDate\": \"2026-12-28\"}"
+                .formatted(itemId(key)));
+
+        assertThat(JsonPath.<String>read(read("/api/savings-plans"), "$[0].changesFrom")).isEqualTo("2027-02");
+    }
+
+    /** "Nur zur Seite legen" after a term paid ahead: the plan shows its last month. */
+    @Test
+    void onlySettingAsideWaitsForTheTermPaidAhead() throws Exception {
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 250);
+        payJanuaryAhead(key);
+
+        String plans = ok(delete("/api/savings-plans/" + key), "");
+
+        assertThat(JsonPath.<String>read(plans, "$[0].until")).isEqualTo("2027-01");
+        assertThat(JsonPath.<Object>read(plans, "$[0].next")).isNull();
+    }
+
+    /** A version of the next month that differs only in the way it is entered: item and split start together. */
+    @Test
+    void itemAndSplitStartTogetherWhenALaterVersionExists() throws Exception {
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 250);
+        ok(put("/api/planned-items/" + itemId(key)), """
+                {"name": "Sparplan", "amount": 250, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "2026-11-01", "validFrom": "2027-01", "entryMode": "MANUAL", "depotAccountId": %d}""".formatted(giro, depot));
+        int january = jdbc.queryForObject("select id from planned_items where item_key = ? order by valid_from desc limit 1",
+                Integer.class, UUID.fromString(key));
+        ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2027-01-01\", \"bookingDate\": \"2026-12-28\"}".formatted(january));
+
+        String changed = ok(put("/api/savings-plans/" + key),
+                plan("", "Sparplan", 300, "MONTH", TODAY, share(etf, 200) + "," + share(bond, 100)));
+
+        assertThat(item(JANUARY, key, "amount")).startsWith("-250");
+        assertThat(item(YearMonth.of(2027, 2), key, "amount")).startsWith("-300");
+        assertThat(jdbc.queryForList("select distinct valid_from from savings_plan_splits where item_key = ? order by valid_from",
+                java.sql.Date.class, UUID.fromString(key)).stream().map(d -> d.toLocalDate().toString()).toList())
+                .containsExactly("2026-11-01", "2027-02-01");
+        assertThat(JsonPath.<String>read(changed, "$[0].next.from")).isEqualTo("2027-02");
+    }
+
     // --- R79: the booking of the term decides ---
 
     @Test

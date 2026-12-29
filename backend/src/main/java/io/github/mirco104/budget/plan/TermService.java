@@ -299,21 +299,27 @@ public class TermService {
         if (item.schedule() == null) {
             return Set.of();
         }
+        return done(item.getValidFrom().atDay(1)).filter(e -> e.item().getId().equals(item.getId()))
+                .map(e -> e.term().date()).collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** The planned dates of the done terms from a day on, also ahead of time, per item key. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Set<LocalDate>> doneTermsFrom(LocalDate from) {
+        return done(from).collect(java.util.stream.Collectors.groupingBy(e -> e.item().getItemKey(),
+                java.util.stream.Collectors.mapping(e -> e.term().date(), java.util.stream.Collectors.toSet())));
+    }
+
+    private java.util.stream.Stream<Evaluated> done(LocalDate from) {
         // A booking up to today fulfils terms at most EARLY_INCOME_DAYS ahead; handled terms may lie further ahead
-        LocalDate last = termRepository.findByOwner(currentUser.get()).stream()
-                .filter(row -> row.getItemKey().equals(item.getItemKey()))
-                .map(ItemTerm::getTermDate)
-                .max(Comparator.naturalOrder()).orElse(LocalDate.MIN);
-        LocalDate near = LocalDate.now(clock).plusDays(MATCH_WINDOW_DAYS);
-        Set<LocalDate> done = new HashSet<>();
-        for (Evaluated e : evaluate(item.getValidFrom().atDay(1), last.isAfter(near) ? last : near).terms()) {
-            // Decision 132: money that is transferred but not bought with yet (TRANSFERRED) is done here as well
-            if (e.item().getId().equals(item.getId())
-                    && e.status() != Fulfillment.Status.EXPECTED && e.status() != Fulfillment.Status.MISSED) {
-                done.add(e.term().date());
-            }
-        }
-        return done;
+        LocalDate today = LocalDate.now(clock);
+        LocalDate last = java.util.stream.Stream.concat(
+                        java.util.stream.Stream.of(today.plusDays(MATCH_WINDOW_DAYS), YearMonth.from(today).atEndOfMonth()),
+                        termRepository.findByOwner(currentUser.get()).stream().map(ItemTerm::getTermDate))
+                .max(Comparator.naturalOrder()).orElseThrow();
+        // Decision 132: money that is transferred but not bought with yet (TRANSFERRED) is done here as well
+        return evaluate(from, last).terms().stream()
+                .filter(e -> e.status() != Fulfillment.Status.EXPECTED && e.status() != Fulfillment.Status.MISSED);
     }
 
     /** P7 "Ist bezahlt": books the term with the planned or the given amount and date and links it. */

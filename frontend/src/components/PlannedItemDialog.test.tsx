@@ -42,6 +42,26 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('PlannedItemDialog when a newer version exists already', () => {
+  it('says why the change is refused instead of a month', async () => {
+    const message = 'Ab Januar 2027 gilt schon ein neuer Stand. Ändere den Posten dort.'
+    vi.stubGlobal('fetch', vi.fn((url: string) =>
+      Promise.resolve(url.includes('past-terms')
+        ? new Response(JSON.stringify({ status: 400, errors: [{ field: 'validFrom', message }] }), { status: 400 })
+        : new Response(JSON.stringify(url === '/api/me' ? {} : []), { status: 200 })),
+    ))
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PlannedItemDialog categories={categories} item={item({ validFrom: '2026-11', validTo: '2026-12' })} month="2026-12" onClose={() => {}} onDone={() => {}} />
+      </QueryClientProvider>,
+    )
+    fireEvent.change(screen.getByLabelText('Tag im Monat'), { target: { value: '15' } })
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByText(/Die Änderung gilt ab/)).not.toBeInTheDocument()
+  })
+})
+
 // R12, P5: all terms follow from the first one, so a shorter month must not shorten its day
 describe('PlannedItemDialog in a month without the day', () => {
   it.each([29, 30, 31])('keeps day %i when only the amount changes from February on', async (day) => {
