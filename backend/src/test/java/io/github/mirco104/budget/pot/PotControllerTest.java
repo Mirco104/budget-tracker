@@ -346,6 +346,57 @@ class PotControllerTest {
                 .andExpect(jsonPath("$.expenses.oneOffFromBudget").value(120.0));
     }
 
+    // Decision 191, hand-calculated: Übersicht, "Meine Finanzen" and Auswertung compare the same amounts with the budgets
+    @Test
+    void everyComparisonWithABudgetLeavesOutWhatGoalsAndReservesPaid() throws Exception {
+        budget("Essen", 100, "Lebensmittel");
+        budget("Reisen", 50, "Urlaub");
+        book("-80", "Einkauf", "2026-11-02", "Lebensmittel", "");
+        reserve("2026-11-10");
+        // The reserve has eleven shares of 50, so 50 of the 600 are missing
+        book("-600", "Kfz-Versicherung", "2026-11-10", "Versicherungen", "");
+        pay(goal("Urlaub", "1060"), "1100");
+
+        // Übersicht; the card of "Meine Finanzen" shows budget.actual of budget.target
+        dashboard().andExpect(jsonPath("$.expenses.actual").value(1780.0))
+                .andExpect(jsonPath("$.expenses.oneOff").value(1180.0))
+                .andExpect(jsonPath("$.expenses.oneOffFromBudget").value(120.0))
+                .andExpect(jsonPath("$.budget.oneOff").value(120.0))
+                // The missing 50 and the share of 50
+                .andExpect(jsonPath("$.budget.recurring").value(100.0))
+                .andExpect(jsonPath("$.budget.actual").value(220.0))
+                .andExpect(jsonPath("$.budget.target").value(200.0))
+                .andExpect(jsonPath("$.categories[?(@.name == 'Urlaub')].actual").value(contains(40.0)));
+
+        String evaluation = "$.expenses[?(@.name == 'Urlaub')]";
+        mockMvc.perform(get("/api/evaluation").param("from", "2026-11").param("to", "2026-11"))
+                .andExpect(jsonPath("$.plan.variable.actual").value(120.0))
+                .andExpect(jsonPath("$.plan.variable.plan").value(150.0))
+                .andExpect(jsonPath("$.plan.variable.monthsInPlan").value(1))
+                .andExpect(jsonPath("$.plan.fixed.actual").value(100.0))
+                .andExpect(jsonPath("$.plan.fixed.plan").value(50.0))
+                .andExpect(jsonPath(evaluation + ".budgetMonths").value(contains(1)))
+                .andExpect(jsonPath(evaluation + ".months[0].variable").value(contains(40.0)))
+                // What was spent stays whole
+                .andExpect(jsonPath(evaluation + ".months[0].amount").value(contains(1100.0)))
+                .andExpect(jsonPath(evaluation + ".averageVariable").value(contains(1100.0)))
+                .andExpect(jsonPath("$.averages.variable").value(1180.0))
+                .andExpect(jsonPath("$.history[0].expenses").value(1780.0));
+
+        // The course stands beside the budgets, everything else on the page is spending
+        mockMvc.perform(get("/api/evaluation/spending").param("from", "2026-11").param("to", "2026-11"))
+                .andExpect(jsonPath("$.course.budgets").value(150.0))
+                .andExpect(jsonPath("$.course.days[14].average").value(120.0))
+                .andExpect(jsonPath("$.course.days[14].compare").value(120.0))
+                .andExpect(jsonPath("$.total").value(1180.0))
+                .andExpect(jsonPath("$.largest[0].amount").value(1100.0));
+    }
+
+    private void budget(String name, int amount, String category) throws Exception {
+        send("/api/planned-items", "{\"name\": \"%s\", \"amount\": -%d, \"categoryId\": %d, \"validFrom\": \"2026-01\"}"
+                .formatted(name, amount, category(category))).andExpect(status().isCreated());
+    }
+
     // R36: between two balances only what is not booked is variable, so a payment from a goal is no part of it
     @Test
     void theVariableCostsFromTheBalancesLeaveOutWhatAGoalPaid() throws Exception {

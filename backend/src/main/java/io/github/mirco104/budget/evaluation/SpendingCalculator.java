@@ -63,11 +63,12 @@ public final class SpendingCalculator {
 
     /**
      * R45 for the expenses of the counted months; compare is the compare month with its expenses (the current month
-     * until today when it is the month of today), budgets the sum of the budgets in its plan (P4).
+     * until today when it is the month of today), budgets the sum of the budgets in its plan (P4). The course stands
+     * beside the budgets, so fromBudget and compareExpenses are the expenses without what goals and reserves paid (R90).
      */
     public static Result of(
-            List<Expense> expenses, List<YearMonth> months, YearMonth compare, List<Expense> compareExpenses,
-            LocalDate today, BigDecimal budgets) {
+            List<Expense> expenses, List<Expense> fromBudget, List<YearMonth> months, YearMonth compare,
+            List<Expense> compareExpenses, LocalDate today, BigDecimal budgets) {
         int n = months.size();
         int count = expenses.size();
         BigDecimal total = expenses.stream().map(Expense::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -96,7 +97,7 @@ public final class SpendingCalculator {
         return new Result(n, count, perMonth, money(total), average, median(expenses), weekdays, topWeekday,
                 share(untilMid, total), counterparties(expenses, n), largest(expenses), small.size(),
                 money(small.stream().map(Expense::amount).reduce(BigDecimal.ZERO, BigDecimal::add)),
-                course(expenses, n, compare, compareExpenses, today, budgets));
+                course(fromBudget, n, compare, compareExpenses, today, budgets));
     }
 
     /** The counterparties by their sum (then by name), each with the category of the most money (R45). */

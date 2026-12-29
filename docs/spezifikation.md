@@ -1855,7 +1855,7 @@ depot_values     + confirms_holdings (boolean, false): unveränderter Wert aus d
 
 ### 30.1 Regeln
 
-R87 bis R97 ersetzen R51 bis R54, P8 (Stand und Zahlung), die Entscheidungen E23 bis E43, soweit sie Spartöpfe betreffen, den Spartopf in R48, R50 und R81 und die Buchung beim Monatsabschluss (E39). Das Wort „Spartopf“ gibt es in der App nicht mehr; Sparziel und Rücklage sind die beiden Arten von **zurückgelegtem Geld**.
+R87 bis R97 ersetzen R51 bis R54, P8 (Stand und Zahlung), die Entscheidungen E23 bis E43, soweit sie Spartöpfe betreffen, den Spartopf in R48, R50 und R81 und die Buchung beim Monatsabschluss (E39). Wo die Auswertung mit dem Plan oder einem Budget vergleicht (R43 „Plan und Ist“, R44, R45 „Im Lauf des Monats“, R46 „im Budget“), gilt Entscheidung 191. Das Wort „Spartopf“ gibt es in der App nicht mehr; Sparziel und Rücklage sind die beiden Arten von **zurückgelegtem Geld**.
 
 | Nr. | Regel |
 |---|---|
@@ -1901,7 +1901,7 @@ Beträge positiv, wo nichts anderes steht; Fehler wie überall (`ProblemDetail` 
 | GET | `/api/savings-plans` | neu `startsFrom` (`JJJJ-MM`): der spätere Monat, ab dem die Sparrate ein Sparplan ist; die übrigen Werte gelten dann; leer, wenn er läuft |
 | GET | `/api/savings-plans/flow` | `{rate, plans, goals, reserves, goalList[{id, name, monthly}], reserveList[{itemKey, name, amount, monthly, saved, nextDue, rhythmUnit, rhythmCount}]}` statt `aside`, `rateList`, `potList`; die Beträge `rate`, `plans`, `goals`, `reserves` sind je Monat |
 | GET | `/api/dashboard` | in `expenses`: `fromBudget`, `fromSetAside`, `oneOffFromBudget` (`oneOff` ohne das aus Zurückgelegtem Bezahlte); in der Karte Sparen: `actual` (Gespart), `lines[{name, amount}]` je Ziel, Sparplan und „Ohne Ziel“, `reserves` (zurückgelegt); `openLeftover {month, amount}` oder leer (R93); `fromReserves` und in der Karte Sparen `items`, `wealth`, `pots` entfallen |
-| GET | `/api/evaluation` | `averages.setAside` und `history[].setAside`: zurückgelegt minus aus Zurückgelegtem bezahlt; `rest` ist Einnahmen − Ausgaben − Gespart − `setAside` (R92) |
+| GET | `/api/evaluation` | `plan.fixed`, `plan.variable`, `expenses[].budgetMonths` und `expenses[].months[].variable` rechnen aus Sicht des Budgets (Entscheidung 191), ebenso `course` in `/api/evaluation/spending`; `averages.setAside` und `history[].setAside`: zurückgelegt minus aus Zurückgelegtem bezahlt; `rest` ist Einnahmen − Ausgaben − Gespart − `setAside` (R92) |
 | POST | `/api/month-closings/{month}` | `{savingGoalId}` oder leer, kein Konto mehr (R93) |
 | — | `/api/reserves/by-account` | entfällt, dafür `/api/pots/accounts` |
 | — | Buchungen | Anfrage: Ausgabe `savingGoalId`, `reserveItemKey` oder `replaces` wie bisher, Umbuchung `savingGoalId` oder `reserveItemKey`; `potFrom` und `potTo` entfallen; `noReserve: true` („Budget des Monats“) geht vor Ziel und Rücklage. Antwort: `paidFrom {kind, name, amount}` bzw. `purpose {kind, name}` (`kind` `GOAL` oder `RESERVE`), dazu `savingGoalId` und `reserveItemKey`; `potFrom`, `potTo`, `potSourceId` entfallen |
@@ -1950,3 +1950,4 @@ Beträge positiv, wo nichts anderes steht; Fehler wie überall (`ProblemDetail` 
 188. **Erreicht mit der Rate dieses Monats (29.12.2026, eigene Entscheidung):** Was im laufenden Monat noch kommt, gebucht oder offen, zählt mit; sonst käme das Ziel einen Monat zu spät.
 189. **Datum und Betrag am Ziel (29.12.2026, eigene Entscheidung):** Ein abgelaufenes Datum darf stehen bleiben, solange der Nutzer es nicht ändert. Ein zu großer Betrag meldet „Der Betrag ist zu groß.“
 190. **Gelöschte Ziele im Fluss (29.12.2026, eigene Entscheidung):** Karten und Fluss zählen nur Ziele, die es noch gibt. Eine schon gebuchte Rate des gelöschten bleibt in Gespart des Monats.
+191. **Vergleiche mit dem Budget überall gleich (29.12.2026, eigene Entscheidung):** Wo Ist neben Plan oder Budget steht, zählt wie in den Budgetzeilen der Übersicht nur, was das Budget zahlt: ohne das von Zielen und Rücklagen Bezahlte, mit den Monatsanteilen der Rücklagen als fix. Das gilt für „Plan und Ist“, „Variabel ausgegeben“, „Budget am häufigsten überschritten“, „im Budget“ je Kategorie und „Im Lauf des Monats“. Wo nur Ausgaben stehen, bleiben alle.

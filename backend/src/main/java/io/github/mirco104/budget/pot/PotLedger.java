@@ -117,6 +117,12 @@ public final class PotLedger {
         return payments.get(booking.getId());
     }
 
+    /** R90: what the budget has to pay of the booking, with sign. */
+    public BigDecimal fromBudget(Transaction booking) {
+        Payment payment = payment(booking);
+        return payment == null ? booking.getAmount() : booking.getAmount().add(payment.amount());
+    }
+
     public Stream<Payment> payments() {
         return payments.values().stream();
     }
