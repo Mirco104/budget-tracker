@@ -302,6 +302,17 @@ class EvaluationCalculatorTest {
         assertThat(result.history()).extracting(Month::balanceGap).containsExactly(money("30.00"), null);
     }
 
+    /** R37: without a category a refund is income and lowers no expense, as on the overview. */
+    @Test
+    void bookingsWithoutCategoryCountByTheirSign() {
+        EvaluationResponse result = calculate(input(3, List.of(booking("2026-10-01", "2000.00", null, false, null),
+                booking("2026-10-04", "-300.00", null, false, "Laden"), booking("2026-10-06", "25.00", null, false, null)),
+                OCTOBER));
+
+        assertThat(result.history().get(0)).extracting(Month::income, Month::expenses, Month::variable)
+                .containsExactly(money("2025.00"), money("300.00"), money("300.00"));
+    }
+
     /** R43 (decision 153): the gap of holdings lies on their day, the first one too. */
     @Test
     void theGapToHoldingsLiesOnTheirDay() {

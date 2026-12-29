@@ -9,12 +9,13 @@ export function sumOf(entries: Transaction[]): number {
 
 /**
  * Income and expenses of the given entries, as on the Übersicht (P1, R2): the net per month and category, so a refund
- * lowers the expenses. Which entries count and where comes from the backend (counted, calculationCategoryId).
+ * lowers the expenses; without a category every entry counts by its sign (R37). Which entries count and where comes from the backend (counted, calculationCategoryId).
  */
 export function totals(entries: Transaction[]): { income: number; expenses: number } {
   const nets = new Map<string, number>()
   for (const entry of entries.filter((e) => e.counted)) {
-    const key = `${entry.date.slice(0, 7)}/${entry.calculationCategoryId}`
+    const { calculationCategoryId: category } = entry
+    const key = `${entry.date.slice(0, 7)}/${category ?? (entry.amount > 0 ? 'income' : 'expense')}`
     nets.set(key, (nets.get(key) ?? 0) + cents(entry))
   }
   let income = 0

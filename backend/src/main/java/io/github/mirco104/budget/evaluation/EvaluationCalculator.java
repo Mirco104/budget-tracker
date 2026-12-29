@@ -19,6 +19,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
+import java.util.AbstractMap.SimpleEntry;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -184,22 +185,35 @@ public final class EvaluationCalculator {
     private static MonthData monthData(Input input, YearMonth month) {
         Map<Long, BigDecimal> nets = new LinkedHashMap<>();
         Map<Long, BigDecimal> fixedSpent = new HashMap<>();
+        // R37: without a category every booking counts by its sign, nothing is netted
+        List<Map.Entry<Long, BigDecimal>> counted = new ArrayList<>();
+        BigDecimal incomeWithout = BigDecimal.ZERO;
+        BigDecimal expensesWithout = BigDecimal.ZERO;
         for (Booking b : input.bookings()) {
             if (!YearMonth.from(b.date()).equals(month)) {
                 continue;
             }
-            nets.merge(b.categoryId(), b.amount(), BigDecimal::add);
+            if (b.categoryId() != null) {
+                nets.merge(b.categoryId(), b.amount(), BigDecimal::add);
+            } else if (b.amount().signum() > 0) {
+                incomeWithout = incomeWithout.add(b.amount());
+            } else {
+                expensesWithout = expensesWithout.add(b.amount());
+            }
             if (b.fix() && b.amount().signum() < 0) {
                 fixedSpent.merge(b.categoryId(), b.amount().negate(), BigDecimal::add);
             }
         }
+        counted.addAll(nets.entrySet());
+        counted.add(new SimpleEntry<>(null, incomeWithout));
+        counted.add(new SimpleEntry<>(null, expensesWithout));
         Map<Long, BigDecimal> expenseByCategory = new LinkedHashMap<>();
         Map<Long, BigDecimal> fixedByCategory = new LinkedHashMap<>();
         Map<Long, BigDecimal> incomeByCategory = new LinkedHashMap<>();
         BigDecimal income = BigDecimal.ZERO;
         BigDecimal expenses = BigDecimal.ZERO;
         BigDecimal fixed = BigDecimal.ZERO;
-        for (Map.Entry<Long, BigDecimal> net : nets.entrySet()) {
+        for (Map.Entry<Long, BigDecimal> net : counted) {
             if (net.getValue().signum() > 0) {
                 incomeByCategory.put(net.getKey(), net.getValue());
                 income = income.add(net.getValue());

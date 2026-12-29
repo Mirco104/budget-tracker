@@ -12,9 +12,15 @@ describe('totals', () => {
     expect(totals(entries)).toEqual({ income: 2000, expenses: 70.1 })
   })
 
-  it('nets each month on its own and the bookings without category together', () => {
-    const entries = [entry('2026-10-05', -100, 2), entry('2026-11-02', 30, 2), entry('2026-11-03', -8, null), entry('2026-11-04', 3, null)]
-    expect(totals(entries)).toEqual({ income: 30, expenses: 105 })
+  it('nets each month on its own', () => {
+    const entries = [entry('2026-10-05', -100, 2), entry('2026-11-02', 30, 2)]
+    expect(totals(entries)).toEqual({ income: 30, expenses: 100 })
+  })
+
+  // R37: nothing says which expense a refund without a category belongs to
+  it('counts every booking without a category by its sign', () => {
+    const entries = [entry('2026-12-01', 2000, null), entry('2026-12-04', -300, null), entry('2026-12-06', 25, null)]
+    expect(totals(entries)).toEqual({ income: 2025, expenses: 300 })
   })
 
   it('leaves out what does not count', () => {
