@@ -175,7 +175,9 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           validFrom,
         }
       : null
-  const preview = usePastTerms(pastQuery, item?.id).data
+  const { data: preview, error: refused } = usePastTerms(pastQuery, item?.id)
+  // P14: a change the backend would refuse says why here already, not a month from which it does not apply
+  const refusal = refused instanceof ApiError ? refused.problem.errors?.find((e) => e.field === 'validFrom')?.message : undefined
   const pastTerms = preview?.count ?? 0
   const appliesFrom = (pastQuery && preview?.validFrom) || validFrom
   // The preview of the values before stays while new ones load; it never lies before "Gilt ab"
@@ -520,7 +522,8 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             Nur an Werktagen (am Wochenende oder Feiertag am nächsten Werktag)
           </label>
         )}
-        {item && appliesFrom !== item.validFrom && (
+        {pastQuery && refusal && <p className="hint">{refusal}</p>}
+        {item && !refusal && appliesFrom !== item.validFrom && (
           <p className="hint">
             {postponed
               ? `${formatMonth(shiftMonth(appliesFrom, -1))} hat schon einen erledigten Termin. Die Änderung gilt ab ${formatMonth(appliesFrom)}.`

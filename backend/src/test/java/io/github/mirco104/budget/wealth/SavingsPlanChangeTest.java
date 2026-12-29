@@ -36,9 +36,9 @@ class SavingsPlanChangeTest {
         LocalDate ahead = LocalDate.of(2026, 12, 30);
         assertThat(SavingsPlanChange.month(List.of(ahead), Set.of(ahead), TODAY)).isEqualTo(JANUARY);
         assertThat(SavingsPlanChange.month(List.of(ahead), Set.of(LocalDate.of(2027, 1, 1)), TODAY)).isEqualTo(DECEMBER);
-        // Another month, or a day that is no term any more
+        // P14: also one of a later month, answered ahead of time
         assertThat(SavingsPlanChange.month(List.of(LocalDate.of(2027, 1, 1)), Set.of(LocalDate.of(2027, 1, 1)), TODAY))
-                .isEqualTo(DECEMBER);
+                .isEqualTo(JANUARY.plusMonths(1));
     }
 
     @Test

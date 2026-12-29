@@ -46,6 +46,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -131,7 +132,7 @@ public class SavingsPlanService {
      * monthly is the monthly share of the rate (P2), for the forecast (R66); depotAccountId and depotName the depot of
      * the saving item ("in Depot", R69), null without one; nextDate is the next run after today. changesFrom: the later
      * month from which a change of amount, rhythm, day, account or depot counts (R80), null when it counts at once; next:
-     * how the plan goes on from the next month, null when nothing changes; until: its last month, null while it goes on.
+     * how the plan goes on from the month of a coming change, null without one; until: its last month, null while it goes on.
      */
     public record PlanResponse(UUID itemKey, String name, long accountId, String accountName, BigDecimal rate,
             BigDecimal monthly, RhythmUnit rhythmUnit, Integer rhythmCount, LocalDate anchorDate,
@@ -158,7 +159,7 @@ public class SavingsPlanService {
 
     /**
      * A Sparrate that stays on an account (R80); goalName names the saving goal whose Spartopf it fills, else null.
-     * changesFrom as in PlanResponse; next is set when it is invested from the next month on.
+     * changesFrom as in PlanResponse; next is set when it is invested from a coming month on.
      */
     public record RateResponse(UUID itemKey, String name, long accountId, String accountName, BigDecimal rate,
             BigDecimal monthly, RhythmUnit rhythmUnit, Integer rhythmCount, LocalDate anchorDate, String goalName,
@@ -274,9 +275,12 @@ public class SavingsPlanService {
                                 terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions, given, skipped)),
                         entry.getKey(), entry.getValue(), prices, cash, today);
             }
-            NextState next = next(entry.getValue(), versions, shown, prices);
-            boolean goesOn = covering(entry.getValue(), shown.plusMonths(1))
-                    .map(v -> invests(v, SavingsPlan.splitAt(versions, shown.plusMonths(1)))).orElse(false);
+            YearMonth held = held(entry.getValue(), answered.getOrDefault(entry.getKey(), Set.of()), today);
+            NextState next = next(entry.getValue(), versions, coming(entry.getValue(), versions, shown, held), prices);
+            YearMonth until = Stream.iterate(shown, m -> !m.isAfter(shown) || m.isBefore(held), m -> m.plusMonths(1))
+                    .filter(m -> covering(entry.getValue(), m.plusMonths(1))
+                            .filter(v -> invests(v, SavingsPlan.splitAt(versions, m.plusMonths(1)))).isEmpty())
+                    .findFirst().orElse(null);
             plans.add(new PlanResponse(entry.getKey(), current.getName(), current.getAccount().getId(),
                     current.getAccount().getName(), current.getAmount().abs(), monthly(current), current.getRhythmUnit(),
                     current.getRhythmCount(), current.getAnchorDate(), shares(split, prices),
@@ -285,9 +289,9 @@ public class SavingsPlanService {
                     current.getDepotAccount() == null ? null : current.getDepotAccount().getName(),
                     terms(entry.getValue(), today.plusDays(1), today.plusMonths(NEXT_MONTHS)).stream()
                             // The Sparrate goes on after the last month of the savings plan, its purchases do not
-                            .filter(term -> goesOn || !YearMonth.from(term).isAfter(shown)).findFirst().orElse(null),
+                            .filter(term -> until == null || !YearMonth.from(term).isAfter(until)).findFirst().orElse(null),
                     changesFrom(entry.getValue(), versions, answered.getOrDefault(entry.getKey(), Set.of()), today),
-                    next, goesOn ? null : shown));
+                    next, until));
         }
         return plans;
     }
@@ -337,28 +341,43 @@ public class SavingsPlanService {
     }
 
     /**
-     * R80: the next month when the current one has a term up to today or an answered one, or when a coming state waits
-     * there already, which is then the one to change; null when a change counts at once.
+     * R80: the month after the last one with a term up to today or an answered one, or the next month when a coming
+     * state waits there already, which is then the one to change; null when a change counts at once.
      */
     private static YearMonth changesFrom(List<PlannedItem> items, List<Version> versions, Set<LocalDate> answered,
             LocalDate today) {
         YearMonth month = YearMonth.from(today);
-        YearMonth from = SavingsPlanChange.month(terms(items, month.atDay(1), month.atEndOfMonth()), answered, today);
-        if (!from.equals(month)) {
-            return from;
+        YearMonth held = held(items, answered, today);
+        if (!held.equals(month)) {
+            return held;
         }
-        YearMonth first = firstMonth(items, month);
-        return comes(items, versions, first) ? first.plusMonths(1) : null;
+        return coming(items, versions, firstMonth(items, month), held);
     }
 
-    /** The terms of the current month that are paid, bought or skipped, per item. */
-    private Map<UUID, Set<LocalDate>> answeredTerms(LocalDate today) {
+    /** SavingsPlanChange.month over the terms from the current month to the last answered one. */
+    private static YearMonth held(List<PlannedItem> items, Set<LocalDate> answered, LocalDate today) {
         YearMonth month = YearMonth.from(today);
-        return termService.terms(month.atDay(1), month.atEndOfMonth()).stream()
-                .filter(e -> e.transactionId() != null || e.term().skipped() || e.run() == RunState.DONE
-                        || e.run() == RunState.SKIPPED)
-                .collect(Collectors.groupingBy(e -> e.item().getItemKey(),
-                        Collectors.mapping(e -> e.term().date(), Collectors.toSet())));
+        LocalDate last = answered.stream().max(Comparator.naturalOrder())
+                .filter(d -> d.isAfter(month.atEndOfMonth())).orElse(month.atEndOfMonth());
+        return SavingsPlanChange.month(terms(items, month.atDay(1), last), answered, today);
+    }
+
+    /**
+     * R80: the month from which the savings plan goes on differently, up to the one a change waits for (held), at least
+     * the month after first; the last one, which is the one "Ändern" shows. Null without one.
+     */
+    private static YearMonth coming(List<PlannedItem> items, List<Version> versions, YearMonth first, YearMonth held) {
+        for (YearMonth m = held.isAfter(first) ? held : first.plusMonths(1); m.isAfter(first); m = m.minusMonths(1)) {
+            if (comes(items, versions, m.minusMonths(1))) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    /** The terms from the current month on that are paid, bought or skipped, per item. */
+    private Map<UUID, Set<LocalDate>> answeredTerms(LocalDate today) {
+        return termService.doneTermsFrom(YearMonth.from(today).atDay(1));
     }
 
     /** R80: whether a savings plan is different from the month after the given one on, or starts or ends there. */
@@ -375,10 +394,9 @@ public class SavingsPlanService {
                 && state(next).same(state(now), from) && Set.copyOf(after).equals(Set.copyOf(before)));
     }
 
-    /** R80: the state of the month after the given one when the savings plan goes on differently, else null. */
-    private NextState next(List<PlannedItem> items, List<Version> versions, YearMonth month, Prices prices) {
-        YearMonth from = month.plusMonths(1);
-        if (!comes(items, versions, month)) {
+    /** R80: the state from the coming month on; null without one or when it is not invested then. */
+    private NextState next(List<PlannedItem> items, List<Version> versions, YearMonth from, Prices prices) {
+        if (from == null) {
             return null;
         }
         PlannedItem next = covering(items, from).orElseThrow();
@@ -457,7 +475,10 @@ public class SavingsPlanService {
                                     v.getAnchorDate(), v.getSavingGoal() == null ? null : v.getSavingGoal().getName(),
                                     changesFrom(entry.getValue(), splits.getOrDefault(entry.getKey(), List.of()),
                                             answered.getOrDefault(entry.getKey(), Set.of()), today),
-                                    next(entry.getValue(), splits.getOrDefault(entry.getKey(), List.of()), month, prices)));
+                                    next(entry.getValue(), splits.getOrDefault(entry.getKey(), List.of()),
+                                            coming(entry.getValue(), splits.getOrDefault(entry.getKey(), List.of()), month,
+                                                    held(entry.getValue(), answered.getOrDefault(entry.getKey(), Set.of()), today)),
+                                            prices)));
                         }
                     });
         }
@@ -544,7 +565,8 @@ public class SavingsPlanService {
         YearMonth first = firstMonth(versions, month);
         PlannedItem now = versionAt(versions, first);
         List<Version> splits = splitVersions(now.getItemKey());
-        YearMonth changes = changesFrom(versions, splits, answeredTerms(today).getOrDefault(now.getItemKey(), Set.of()), today);
+        Set<LocalDate> answered = answeredTerms(today).getOrDefault(now.getItemKey(), Set.of());
+        YearMonth changes = changesFrom(versions, splits, answered, today);
         YearMonth later = changes == null ? first : changes;
         checked(itemOf(now, request, later));
         SavingsPlanChange.State wanted = new SavingsPlanChange.State(request.amount(), request.rhythmUnit(),
@@ -552,7 +574,7 @@ public class SavingsPlanService {
                 request.accountId() != null ? request.accountId()
                         : accountRepository.findByOwnerAndDefaultAccountTrue(currentUser.get()).orElseThrow().getId(),
                 request.depotAccountId());
-        boolean coming = comes(versions, splits, first);
+        boolean coming = coming(versions, splits, first, held(versions, answered, today)) != null;
         YearMonth from = !coming && wanted.same(state(now), first) ? first : later;
         Map<Asset, BigDecimal> split = request.shares() == null ? null : split(request.shares(), request.amount());
 
@@ -562,6 +584,7 @@ public class SavingsPlanService {
             PlannedItemRequest shown = itemOf(now, first);
             PlannedItemRequest old = itemOf(at, at.getValidFrom());
             SavingsPlanChange.State before = state(at);
+            YearMonth start = at.getValidFrom().isAfter(from) ? at.getValidFrom() : from;
             boolean newTerms = !wanted.sameTerms(state(now), first);
             PlannedItemRequest mixed = checked(new PlannedItemRequest(
                     request.name().equals(shown.name()) ? old.name() : request.name(),
@@ -570,18 +593,17 @@ public class SavingsPlanService {
                     newTerms ? request.rhythmUnit() : old.rhythmUnit(),
                     newTerms ? request.rhythmCount() : old.rhythmCount(),
                     newTerms ? request.anchorDate() : old.anchorDate(), old.entryMode(), old.workdaysOnly(),
-                    old.validFrom(), old.savingGoalId(),
+                    start, old.savingGoalId(),
                     Objects.equals(request.depotAccountId(), shown.depotAccountId()) ? old.depotAccountId()
                             : request.depotAccountId()));
             checkInvested(planService.update(at.getId(), mixed));
             carryOver(versions, old, before, new PlanRequest(null, mixed.name(), mixed.amount(), mixed.rhythmUnit(),
                     mixed.rhythmCount(), mixed.anchorDate(), mixed.accountId(), mixed.depotAccountId(), null, List.of()),
-                    at.getValidFrom());
+                    start);
         } else {
             PlannedItemRequest before = itemOf(at, from);
             SavingsPlanChange.State state = state(at);
-            // P14: a term done ahead of time can move the change to a later month; the split goes with it
-            from = checkInvested(planService.update(at.getId(), itemOf(at, request, from))).validFrom();
+            checkInvested(planService.update(at.getId(), itemOf(at, request, from)));
             carryOver(versions, before, state, request, from);
         }
         if (split != null) {
