@@ -288,9 +288,12 @@ public class PlannedItem {
         return getTargetAccount() != null ? targetDepot() : isDepot(account) ? account : null;
     }
 
-    /** R80: whether the money goes to an account that is no depot; then there is nothing to buy, whatever the split. */
+    /**
+     * R80: whether the money goes to an account that is no depot; then there is nothing to buy, whatever the split.
+     * Also when that account became an everyday account later: a split at rest must not come back for past terms.
+     */
     public boolean setsAside() {
-        return getTargetAccount() != null && !isDepot(targetAccount);
+        return targetAccount != null && !isDepot(targetAccount);
     }
 
     private static boolean isDepot(BankAccount account) {

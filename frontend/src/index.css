@@ -2318,7 +2318,6 @@ button.budget-toggle {
   font-size: 1rem;
 }
 
-.field .error,
 /* Fields that are switched off together, without a frame of their own */
 .plain-fields {
   display: grid;
@@ -2333,6 +2332,7 @@ button.budget-toggle {
   opacity: 0.6;
 }
 
+.field .error,
 .booking-form > .error {
   font-weight: 400;
 }

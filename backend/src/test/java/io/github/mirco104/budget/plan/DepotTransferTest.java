@@ -825,6 +825,17 @@ class DepotTransferTest {
     }
 
     @Test
+    void aSplitAtRestStaysAtRestWhenTheTargetBecomesAnEverydayAccount() throws Exception {
+        long savings = savings();
+        String[] plan = plan("TICK", savings);
+        pay(Long.parseLong(plan[0]), "");
+        json(put("/api/bank-accounts/{id}", savings),
+                "{\"name\": \"N26 Tagesgeld\", \"role\": \"EVERYDAY\", \"defaultAccount\": false, \"archived\": false}");
+        assertThat(term()).isEqualTo("FULFILLED false null");
+        assertThat(read(get("/api/savings-plans"))).isEqualTo("[]");
+    }
+
+    @Test
     void anArchivedSavingsAccountTakesNoBooking() throws Exception {
         long savings = savings();
         long item = id(item("TICK", giro, savings));

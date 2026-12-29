@@ -343,9 +343,16 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
               <button
                 type="button"
                 disabled={remove.isPending}
-                onClick={() =>
-                  savings.length > 1 ? setAsideTo(String(savings[0].id)) : void onlyAside(opened.itemKey, savings[0]?.id ?? null)
-                }
+                onClick={() => {
+                  if (savings.length > 1) {
+                    // The saved values, not what was typed: only they stay
+                    choose(stateOf(opened))
+                    setDepotId(starts?.depotAccountId ? String(starts.depotAccountId) : '')
+                    setAsideTo(String(savings[0].id))
+                  } else {
+                    void onlyAside(opened.itemKey, savings[0]?.id ?? null)
+                  }
+                }}
               >
                 Nur zur Seite legen
               </button>

@@ -269,7 +269,10 @@ describe('SavingPage', () => {
     const several = renderPage({ ownAccounts: [...accounts, savings, { ...savings, id: 5, name: 'Festgeld' }] })
     fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
     await screen.findByLabelText('In Depot')
+    const amount = (screen.getByLabelText('Betrag') as HTMLInputElement).value
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '999' } })
     fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
+    expect(screen.getByLabelText('Betrag')).toHaveValue(amount)
     const question = screen.getByRole('group', { name: 'Nur zur Seite legen' })
     // It acts on the saved savings plan, so no other change can get lost while it asks
     expect(screen.getByLabelText('Name')).toBeDisabled()
