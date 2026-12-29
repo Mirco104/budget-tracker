@@ -59,6 +59,8 @@ Ein Skript startet Backend und Frontend und öffnet die App im Browser (http://l
 - Windows: `start.cmd` doppelklicken. Backend und Frontend laufen in eigenen Fenstern; zum Beenden beide Fenster schließen.
 - macOS/Linux: `./start.sh` ausführen. Beenden mit Strg+C.
 
+Welches Skript wofür da ist (Entwicklung, Betrieb, Testumgebung, CI), steht in [scripts/README.md](scripts/README.md).
+
 ## Backend starten
 
 ```bash
