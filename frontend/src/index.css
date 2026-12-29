@@ -2319,6 +2319,20 @@ button.budget-toggle {
 }
 
 .field .error,
+/* Fields that are switched off together, without a frame of their own */
+.plain-fields {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.plain-fields:disabled {
+  opacity: 0.6;
+}
+
 .booking-form > .error {
   font-weight: 400;
 }

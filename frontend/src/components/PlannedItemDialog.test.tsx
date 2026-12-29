@@ -98,7 +98,7 @@ describe('PlannedItemDialog of a Sparrate', () => {
   const depot = { id: 3, name: 'Depot A', role: 'DEPOT', defaultAccount: false, archived: false }
   const old = { ...savings, id: 4, name: 'Altes Sparbuch', archived: true }
 
-  function open(accounts: unknown[], edited: PlannedItem | null = null) {
+  function open(accounts: unknown[], edited: PlannedItem | null = null, preset = {}) {
     const fetchMock = vi.fn((url: string, init?: RequestInit) =>
       Promise.resolve(
         new Response(JSON.stringify(init?.method === 'POST' || init?.method === 'PUT' ? item({}) : url === '/api/bank-accounts' ? accounts : url === '/api/me' ? {} : []), { status: 200 }),
@@ -107,7 +107,7 @@ describe('PlannedItemDialog of a Sparrate', () => {
     vi.stubGlobal('fetch', fetchMock)
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <PlannedItemDialog categories={categories} item={edited} month="2026-12" group="SAVING" preset={{ name: 'Notgroschen', amount: 100 }} onClose={() => {}} onDone={() => {}} />
+        <PlannedItemDialog categories={categories} item={edited} month="2026-12" group="SAVING" preset={{ name: 'Notgroschen', amount: 100, ...preset }} onClose={() => {}} onDone={() => {}} />
       </QueryClientProvider>,
     )
     return async () => {
@@ -128,12 +128,25 @@ describe('PlannedItemDialog of a Sparrate', () => {
     expect(await submit()).toMatchObject({ saving: true, targetAccountId: 2 })
   })
 
-  it('leaves the choice to the user with several, and never offers the source', async () => {
-    const submit = open([giro, savings, depot])
+  it.each([
+    ['the first savings account', [depot, savings, { ...savings, id: 5 }], {}, '2'],
+    ['a single depot without a savings account', [depot], {}, '3'],
+    ['none with several depots', [depot, { ...depot, id: 6 }], {}, ''],
+    ['the first depot when it invests', [savings, depot, { ...depot, id: 6 }], { depot: true }, '3'],
+    ['the savings account when it invests without a depot', [savings], { depot: true }, '2'],
+  ])('suggests %s', async (_, others, preset, expected) => {
+    open([giro, ...others], null, preset)
 
     const target = await screen.findByLabelText('Auf Konto')
-    await waitFor(() => expect(target).toHaveTextContent('Depot A'))
-    expect(target).toHaveValue('')
+    await waitFor(() => expect(target.querySelectorAll('option')).toHaveLength(others.length + 2))
+    expect(target).toHaveValue(expected)
+  })
+
+  it('never offers the source', async () => {
+    const submit = open([giro, savings, depot, { ...depot, id: 6 }])
+
+    const target = await screen.findByLabelText('Auf Konto')
+    await waitFor(() => expect(target).toHaveValue('2'))
     fireEvent.change(target, { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Von Konto'), { target: { value: '2' } })
     expect(target).toHaveValue('')
@@ -150,5 +163,32 @@ describe('PlannedItemDialog of a Sparrate', () => {
     expect(target).toHaveValue('')
     expect(target).toHaveDisplayValue('nicht in der App')
     expect(await submit()).toMatchObject({ targetAccountId: null })
+  })
+
+  // The setup entered the savings account as the source before
+  it('takes the savings account as the target when it stops being the source', async () => {
+    const wrong = item({ group: 'SAVING', saving: true, categoryId: null, accountId: 2, targetAccountId: null })
+    const submit = open([giro, savings, depot], wrong)
+
+    const target = await screen.findByLabelText('Auf Konto')
+    await waitFor(() => expect(target).toHaveTextContent('Depot A'))
+    expect(target).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Von Konto'), { target: { value: '3' } })
+    expect(target).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Von Konto'), { target: { value: '1' } })
+    expect(target).toHaveValue('2')
+    expect(await submit()).toMatchObject({ accountId: 1, targetAccountId: 2 })
+  })
+
+  it.each(['3', ''])('keeps the target the user chose (%s) when the source changes', async (chosen) => {
+    const wrong = item({ group: 'SAVING', saving: true, categoryId: null, accountId: 2, targetAccountId: null })
+    open([giro, savings, depot], wrong)
+
+    const target = await screen.findByLabelText('Auf Konto')
+    await waitFor(() => expect(target).toHaveTextContent('Depot A'))
+    fireEvent.change(target, { target: { value: '3' } })
+    fireEvent.change(target, { target: { value: chosen } })
+    fireEvent.change(screen.getByLabelText('Von Konto'), { target: { value: '1' } })
+    expect(target).toHaveValue(chosen)
   })
 })

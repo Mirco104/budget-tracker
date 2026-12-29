@@ -271,8 +271,14 @@ describe('SavingPage', () => {
     await screen.findByLabelText('In Depot')
     fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
     const question = screen.getByRole('group', { name: 'Nur zur Seite legen' })
-    fireEvent.change(within(question).getByLabelText('Auf Konto'), { target: { value: '5' } })
-    fireEvent.click(within(question).getByRole('button', { name: 'Nur zur Seite legen' }))
+    // It acts on the saved savings plan, so no other change can get lost while it asks
+    expect(screen.getByLabelText('Name')).toBeDisabled()
+    expect(screen.getByLabelText('In Depot')).toBeDisabled()
+    fireEvent.click(within(question).getByRole('button', { name: 'Zurück' }))
+    expect(screen.getByLabelText('Name')).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
+    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
     await waitFor(() => expect(several.sent('DELETE', '/api/savings-plans/k-1?targetAccountId=5')).toHaveLength(1))
   })
 

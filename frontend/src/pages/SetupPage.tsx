@@ -202,14 +202,6 @@ const TYPICAL: Record<PlanGroup, Typical[]> = {
   ],
 }
 
-/** R69: "Auf Konto" of a suggested Sparrate: the first savings account, for a savings plan the first depot, else the other. */
-function targetFor(accounts: AccountLine[], depot = false): number | undefined {
-  const [first, second] = depot ? (['DEPOT', 'SAVINGS'] as const) : (['SAVINGS', 'DEPOT'] as const)
-  // The money comes from the default account
-  const others = accounts.filter((a) => !a.defaultAccount)
-  return (others.find((a) => a.role === first) ?? others.find((a) => a.role === second))?.id
-}
-
 const GOAL_SUGGESTIONS: { name: string; target: number | null }[] = [
   { name: 'Notgroschen', target: 5000 },
   { name: 'Urlaub', target: 1500 },
@@ -226,7 +218,7 @@ type DialogState = {
     amount?: number
     categoryId?: number
     accountId?: number
-    targetAccountId?: number
+    depot?: boolean
     day?: number
     rhythm?: string
     entryMode?: EntryMode
@@ -409,7 +401,6 @@ export function SetupPage({ me }: { me: Me }) {
             plan={data}
             categories={categories.data}
             month={month}
-            accounts={accountLines}
             stage={me.istStage}
             fromFile={path === 'stored' || path === 'plan' ? null : fromFile}
           />
@@ -816,7 +807,6 @@ function PlanStep({
   plan,
   categories,
   month,
-  accounts,
   stage,
   fromFile,
 }: {
@@ -824,7 +814,6 @@ function PlanStep({
   plan: Plan
   categories: Category[]
   month: string
-  accounts: AccountLine[]
   stage: IstStage
   /** Decision 91: the suggestions of a file read in this setup; they replace those of the stored bookings */
   fromFile: SetupImport | null
@@ -867,7 +856,7 @@ function PlanStep({
           categoryId,
           day: typical.day,
           rhythm: typical.rhythm,
-          targetAccountId: group === 'SAVING' ? targetFor(accounts, typical.depot) : undefined,
+          depot: typical.depot,
           entryMode: wizardEntry(group, stage),
         },
       })
@@ -963,7 +952,7 @@ function PlanStep({
                 setDialog({
                   item: null,
                   group: 'SAVING',
-                  preset: { name: 'Sparen', amount: plan.unplanned, targetAccountId: targetFor(accounts) },
+                  preset: { name: 'Sparen', amount: plan.unplanned },
                 })
               }
             >
@@ -989,7 +978,6 @@ function PlanStep({
             item: null,
             group,
             preset: {
-              targetAccountId: group === 'SAVING' ? targetFor(accounts) : undefined,
               entryMode: wizardEntry(group, stage),
             },
           })

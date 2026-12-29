@@ -263,7 +263,7 @@ describe('SetupPage', () => {
       fireEvent.click(await screen.findByRole('button', { name: button }))
       const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
       expect(within(dialog).getByLabelText('Von Konto')).toHaveValue('1')
-      expect(within(dialog).getByLabelText('Auf Konto')).toHaveValue(target)
+      await waitFor(() => expect(within(dialog).getByLabelText('Auf Konto')).toHaveValue(target))
       fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
     }
   })

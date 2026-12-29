@@ -71,8 +71,8 @@ interface Props {
     categoryId?: number
     savingGoalId?: number
     accountId?: number
-    /** R69: "Auf Konto" of a new saving item, e.g. in the setup. */
-    targetAccountId?: number
+    /** R69: a saving item for investing, e.g. "ETF-Sparplan", goes to a depot rather than to a savings account. */
+    depot?: boolean
     day?: number
     /** "UNIT:COUNT" like the field "Wie oft", e.g. "MONTH:12" for a yearly payment (setup wizard). */
     rhythm?: string
@@ -117,14 +117,8 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const [goalId, setGoalId] = useState(
     item?.savingGoalId ? String(item.savingGoalId) : preset?.savingGoalId ? String(preset.savingGoalId) : '',
   )
-  // R69: "Auf Konto"; null until chosen, '' is "nicht in der App", as a saved Sparrate without one shows
-  const [chosenTarget, setChosenTarget] = useState<string | null>(
-    item?.group === 'SAVING'
-      ? String(item.targetAccountId ?? '')
-      : preset?.targetAccountId
-        ? String(preset.targetAccountId)
-        : null,
-  )
+  // R69: "Auf Konto"; null until chosen, '' is "nicht in der App"
+  const [chosenTarget, setChosenTarget] = useState<string | null>(item?.targetAccountId ? String(item.targetAccountId) : null)
   const [rhythm, setRhythm] = useState(initialRhythm)
   const [day, setDay] = useState(anchor ? String(anchor.day) : preset?.day ? String(preset.day) : '1')
   const [dueMonth, setDueMonth] = useState(anchor ? anchor.month : Number(month.slice(5, 7)))
@@ -157,10 +151,10 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const shareText = formatEuro((parseAmountInput(amount) ?? 0) / (rhythmCount ?? 1))
   const itemAccount = bankAccounts.find((a) => String(a.id) === accountId) ?? bankAccounts.find((a) => a.defaultAccount)
   const savingAccounts = bankAccounts.filter((a) => !a.archived && a.role !== undefined && a.role !== 'EVERYDAY')
-  // A single savings or depot account is chosen already; the money never goes to the account it comes from
+  // The money never goes to the account it comes from
   const sourceId = String(itemAccount?.id ?? '')
   const targets = savingAccounts.filter((a) => String(a.id) !== sourceId)
-  const wantedTarget = chosenTarget ?? (targets.length === 1 ? String(targets[0].id) : '')
+  const wantedTarget = chosenTarget ?? String(suggestedTarget() ?? '')
   const targetId = wantedTarget === sourceId ? '' : wantedTarget
 
   // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. P14:
@@ -191,6 +185,21 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const appliesFrom = (pastQuery && preview?.validFrom) || validFrom
   // The preview of the values before stays while new ones load; it never lies before "Gilt ab"
   const postponed = appliesFrom > validFrom
+
+  /** Decision 144: "Auf Konto" until the user chooses it. */
+  function suggestedTarget(): number | undefined {
+    const savings = targets.filter((a) => a.role === 'SAVINGS')
+    const depots = targets.filter((a) => a.role === 'DEPOT')
+    if (item?.group === 'SAVING') {
+      // A saved Sparrate shows what is saved. Only when its savings account or depot stops being the source, that
+      // account was meant as the target
+      return itemAccount?.role === 'EVERYDAY' ? [...savings, ...depots].find((a) => a.id === item.accountId)?.id : undefined
+    }
+    if (preset?.depot && depots.length > 0) {
+      return depots[0].id
+    }
+    return (savings[0] ?? (depots.length === 1 ? depots[0] : undefined))?.id
+  }
 
   function chooseRhythm(next: string) {
     setRhythm(next)

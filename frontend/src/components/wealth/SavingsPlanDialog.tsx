@@ -229,7 +229,8 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
           </fieldset>
         )}
         {source !== undefined && (
-          <>
+          // The question below acts on the saved savings plan, so nothing can be changed while it is open
+          <fieldset className="plain-fields" disabled={asideTo !== null}>
             <label className="field">
               Name
               <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
@@ -305,7 +306,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
             {!onDepot && depots.length === 0 && <NoDepot />}
             {showsSplit && <SplitEditor split={split} total={total} onAdded={() => setError(null)} />}
             {from !== null && changed && <span className="hint">Gilt ab {formatMonth(from)}</span>}
-          </>
+          </fieldset>
         )}
         {opened !== null && asideTo !== null ? (
           <div className="dialog-actions" role="group" aria-label="Nur zur Seite legen">
