@@ -15,7 +15,7 @@ import { SavingGoalSelect } from './SavingGoalSelect'
 import { Segmented } from './ui/Segmented'
 
 type Kind = 'income' | 'expense' | 'saving'
-type Field = 'name' | 'amount' | 'categoryId' | 'rhythm' | 'day' | 'anchorDate' | 'validFrom' | 'accountId'
+type Field = 'name' | 'amount' | 'categoryId' | 'rhythm' | 'dueMonth' | 'day' | 'anchorDate' | 'validFrom' | 'accountId'
 type Errors = Partial<Record<Field, string>>
 
 const KINDS: { value: Kind; label: string }[] = [
@@ -114,7 +114,9 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   )
   const [rhythm, setRhythm] = useState(initialRhythm)
   const [day, setDay] = useState(anchor ? String(anchor.day) : preset?.day ? String(preset.day) : '1')
-  const [dueMonth, setDueMonth] = useState(anchor ? anchor.month : Number(month.slice(5, 7)))
+  // Ticket #298: null until chosen. A preset month would enter a payment that never happened (P6). A monthly item that
+  // becomes rare has no due month yet either.
+  const [dueMonth, setDueMonth] = useState<number | null>(anchor && (item?.rhythmCount ?? 1) > 1 ? anchor.month : null)
   const [firstDate, setFirstDate] = useState(item?.anchorDate ?? `${month}-01`)
   const [entryMode, setEntryMode] = useState<EntryMode>(item?.entryMode ?? preset?.entryMode ?? defaultMode(initialRhythm))
   const [workdaysOnly, setWorkdaysOnly] = useState(item?.workdaysOnly ?? false)
@@ -151,7 +153,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const datesChanged =
     !item || validFrom !== item.validFrom || anchorDate() !== item.anchorDate || rhythm !== initialRhythm
   const datesComplete =
-    /^\d{4}-\d{2}$/.test(validFrom) && (unit === null || (unit === 'WEEK' ? firstDate !== '' : Number(day) >= 1))
+    /^\d{4}-\d{2}$/.test(validFrom) && (unit === null || (unit === 'WEEK' ? firstDate !== '' : Number(day) >= 1 && (!rare || dueMonth !== null)))
   const pastQuery =
     datesChanged && datesComplete && (item || (mode === 'AUTO' && unit !== null))
       ? {
@@ -189,7 +191,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   }
 
   function anchorDate(): string | null {
-    if (unit === null) {
+    if (unit === null || (rare && dueMonth === null)) {
       return null
     }
     if (unit === 'WEEK') {
@@ -223,6 +225,9 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
       if (!Number.isInteger(d) || d < 1 || d > 31) {
         found.day = 'Bitte einen Tag von 1 bis 31 eingeben.'
       }
+    }
+    if (rare && dueMonth === null) {
+      found.dueMonth = 'Bitte den Monat wählen.'
     }
     if (unit === 'WEEK' && firstDate === '') {
       found.anchorDate = 'Das Datum ist Pflicht.'
@@ -359,13 +364,19 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             {rare && (
               <label className="field">
                 Fällig im
-                <select value={dueMonth} onChange={(e) => setDueMonth(Number(e.target.value))}>
+                <select
+                  value={dueMonth ?? ''}
+                  onChange={(e) => setDueMonth(Number(e.target.value))}
+                  aria-invalid={errors.dueMonth ? true : undefined}
+                >
+                  {dueMonth === null && <option value="">Monat wählen …</option>}
                   {MONTH_NAMES.map((label, index) => (
                     <option key={label} value={index + 1}>
                       {label}
                     </option>
                   ))}
                 </select>
+                {errors.dueMonth && <span className="error">{errors.dueMonth}</span>}
               </label>
             )}
             {/* Field test after 0.3.0: "Am Tag" alone was not understood; the field reads as a sentence now */}
