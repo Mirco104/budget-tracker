@@ -51,6 +51,22 @@ class AllocationTest {
     }
 
     @Test
+    void anAccountWithoutMoneyKeepsItsAmountButHasNoShare() {
+        List<Item> items = List.of(item("K:1", "Konten", "500"), item("K:2", "Konten", "0"),
+                item("K:3", "Konten", "-120.5"), item("A:1", "ETF", "1500"));
+
+        List<Group> groups = Allocation.of(items, Set.of());
+
+        // R86: 500 of 2.000, the account below zero lowers neither its group nor the total
+        assertThat(Allocation.total(items, Set.of())).isEqualByComparingTo("2000.00");
+        assertThat(groups.get(1).value()).isEqualByComparingTo("500.00");
+        assertThat(groups.get(1).share()).isEqualByComparingTo("25.00");
+        assertThat(groups.get(1).items()).extracting(Allocation.Line::value)
+                .containsExactly(new BigDecimal("500.00"), new BigDecimal("0.00"), new BigDecimal("-120.50"));
+        assertThat(groups.get(1).items().get(2).share()).isNull();
+    }
+
+    @Test
     void aSelectedAccountBelowZeroIsNotIncluded() {
         List<Allocation.NotIncluded> left = Allocation.notIncluded(List.of(
                 item("K:1", "K", "500"), item("K:2", "K", "0"), item("K:3", "K", "-120.5"), item("K:4", "K", "-80")),

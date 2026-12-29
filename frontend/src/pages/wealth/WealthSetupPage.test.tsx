@@ -178,6 +178,33 @@ describe('WealthSetupPage (R85, US50)', () => {
     expect(text).toContain('Depots1 · Guthaben120,00 €')
   })
 
+  // Decision 141
+  it('names the button of a depot with holdings and its dialog "Bestand ändern"', async () => {
+    renderSetup('#/vermoegen/einrichtung/anlagen')
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestand ändern: Depot A' }))
+    expect(await screen.findByRole('dialog', { name: 'Bestand ändern' })).toBeInTheDocument()
+  })
+
+  it('opens the account of a depot without a bank at the bank', async () => {
+    renderSetup('#/vermoegen/einrichtung/freistellungsauftrag', {
+      handler: (url) => (url === '/api/bank-accounts' ? [200, [{ id: 3, name: 'Depot A', bankId: null, archived: false, used: true }]] : undefined),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Depot A bank wählen' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Konto Depot A' })
+    expect(within(dialog).getByLabelText('Bank')).toHaveFocus()
+  })
+
+  it.each([
+    ['anlagen', 'Ø Kaufkurs'],
+    ['sachwerte', 'Sachwerte'],
+    ['sparplaene', 'Zur Seite legen'],
+    ['freistellungsauftrag', 'Pauschbetrag'],
+  ])('explains the words of the step %s', async (step, term) => {
+    renderSetup(`#/vermoegen/einrichtung/${step}`)
+    const more = (await screen.findByText('Mehr dazu')).closest('details')
+    expect(within(more as HTMLElement).getByText(term)).toBeInTheDocument()
+  })
+
   it('shows the average price of a cheap coin', async () => {
     const coin = { ...depot, holdings: [{ ...holding, averagePrice: 0.0000123 }] }
     renderSetup('#/vermoegen/einrichtung/anlagen', {

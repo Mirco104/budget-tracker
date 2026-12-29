@@ -28,7 +28,8 @@ export interface Position {
   isin: string | null
   symbol: string | null
   assetClass: AssetClass
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   kidSri: number | null
   sriSource: SriSource
   priceMode: PriceMode
@@ -92,7 +93,8 @@ export interface CreateAssetInput {
   isin: string | null
   symbol: string | null
   assetClass: AssetClass
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   sriSource: SriSource
   priceMode: PriceMode
   /** Decision 127: only for a holding (openingUnits). */
@@ -110,7 +112,8 @@ export interface UpdateAssetInput {
   isin: string | null
   symbol: string | null
   assetClass: AssetClass
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   sriSource: SriSource
   priceMode: PriceMode
   sourceKey: string | null
@@ -489,6 +492,8 @@ export interface AllocationLine {
   value: number
   share: number | null
   selected: boolean
+  /** Only for an account by class and risk: the part of the group it is listed in. */
+  role: AccountRole | null
 }
 
 export interface AllocationGroup {
@@ -506,8 +511,8 @@ export interface AllocationData {
   groups: AllocationGroup[]
   /** Decision 133: the selected accounts below zero, which are no slice. */
   notIncluded: { key: string; label: string; value: number }[]
-  /** R86: worth nothing today, but it counts in the history; selected unless in excluded. */
-  withoutValue: { key: string; label: string }[]
+  /** R86: assets without units, which only count in the history; date is the day of the sale. */
+  sold: { key: string; label: string; date: string | null }[]
   excluded: string[]
   hasDebts: boolean
 }
@@ -653,7 +658,8 @@ export type RunState = 'OPEN' | 'DONE' | 'SKIPPED'
 export interface PlanShare {
   assetId: number
   assetName: string
-  sri: number
+  /** Null without a risk class (decision 141). */
+  sri: number | null
   amount: number
   aboutUnits: number | null
 }

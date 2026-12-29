@@ -367,7 +367,7 @@ describe('App', () => {
     await screen.findByRole('heading', { name: 'Anmelden' })
     fireEvent.click(screen.getByRole('button', { name: /^Version / }))
     const dialog = screen.getByRole('dialog', { name: 'Änderungen' })
-    expect(within(dialog).getByRole('region', { name: /^0\.1\.0-alpha/ })).toHaveTextContent('Import von Kontoauszügen')
+    expect(within(dialog).getByRole('region', { name: /^0\.1\.0-alpha/ })).toHaveTextContent('Kontoauszüge von C24')
     fireEvent.keyDown(dialog, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

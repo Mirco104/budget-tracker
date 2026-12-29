@@ -28,10 +28,12 @@ interface Row {
  * R74: units, average price and price of every asset and the cash of every depot on a day. With level it also switches
  * the precision (R84), both or none.
  */
-export function HoldingsDialog({ level, accountId, onClose, onDone }: {
+export function HoldingsDialog({ level, accountId, title = STATE_ACTIONS.HOLDINGS, onClose, onDone }: {
   level?: WealthLevel
   /** Only this depot (R85); the others stay as they are. */
   accountId?: number
+  /** The name of the button that opened it. */
+  title?: string
   onClose: () => void
   onDone: (message: string) => void
 }) {
@@ -174,7 +176,7 @@ export function HoldingsDialog({ level, accountId, onClose, onDone }: {
 
   return (
     <StateDialog
-      title={STATE_ACTIONS.HOLDINGS}
+      title={title}
       accountId={accountId}
       input={input}
       date={{ value: date, onChange: setDate }}

@@ -12,13 +12,15 @@ interface Props {
   onNewBank: (name: string | null) => void
   /** The error of "Anlegen", for the bar of the dialog; null takes it back. */
   onError: (error: string | null) => void
+  /** The dialog was opened for the bank: it starts here. */
+  firstFocus?: boolean
 }
 
 /**
  * Decision 130 (R67): the bank of an account, chosen from the user's banks. "+ Neue Bank …" adds one in place; a name
  * that exists already in another spelling chooses the existing bank.
  */
-export function BankSelect({ value, onChange, newBank, onNewBank, onError }: Props) {
+export function BankSelect({ value, onChange, newBank, onNewBank, onError, firstFocus = false }: Props) {
   const banks = useBanks().data ?? []
   const { add: addBank, isPending } = useAddBank()
 
@@ -74,6 +76,7 @@ export function BankSelect({ value, onChange, newBank, onNewBank, onError }: Pro
   return (
     <select
       aria-label="Bank"
+      data-first-focus={firstFocus || undefined}
       value={value === null ? '' : String(value)}
       onChange={(e) =>
         e.target.value === NEW ? onNewBank('') : onChange(e.target.value === '' ? null : Number(e.target.value))

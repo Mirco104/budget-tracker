@@ -32,6 +32,7 @@ export function AccountDialog({
   initialRole = 'EVERYDAY',
   initialDate,
   onCreated,
+  askBank = false,
   onClose,
 }: {
   account: AccountLine | null
@@ -43,6 +44,8 @@ export function AccountDialog({
   initialRole?: AccountRole
   /** Decision 66: gets the id of a new account, e.g. to choose it in the selection that opened the window. */
   onCreated?: (id: number) => void
+  /** Decision 141: opened to choose the bank, so the field is marked and has the focus. */
+  askBank?: boolean
   onClose: () => void
 }) {
   const create = useCreateBankAccount()
@@ -228,9 +231,9 @@ export function AccountDialog({
           />
         </label>
         <span className="hint">Mit IBAN erkennt der Import Umbuchungen auf dieses Konto.</span>
-        <div className="field">
+        <div className={askBank ? 'field asked' : 'field'}>
           <span>Bank (optional)</span>
-          <BankSelect value={bankId} onChange={setBankId} newBank={newBank} onNewBank={setNewBank} onError={setError} />
+          <BankSelect firstFocus={askBank} value={bankId} onChange={setBankId} newBank={newBank} onNewBank={setNewBank} onError={setError} />
         </div>
         {account !== null && !account.archived && (
           <label className="check-field">

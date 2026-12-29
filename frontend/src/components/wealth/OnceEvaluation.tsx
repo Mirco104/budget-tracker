@@ -27,7 +27,9 @@ export function OnceEvaluation({ split, total }: { split: Split; total: number |
         by === 'CLASS'
           ? [assetClassLabel(asset.assetClass), CLASS_COLORS[`C:${asset.assetClass}`]]
           : by === 'RISK'
-            ? [`SRI ${asset.sri}`, `var(--sri-${asset.sri})`]
+            ? asset.sri === null
+              ? ['Ohne Risikoklasse', CLASS_COLORS.N]
+              : [`SRI ${asset.sri}`, `var(--sri-${asset.sri})`]
             : [asset.name, seriesColor(index)]
       groups.set(label, { label, color, value: (groups.get(label)?.value ?? 0) + value })
     }

@@ -79,7 +79,6 @@ public class AssetService {
             String symbol,
             @NotNull(message = "Bitte eine Klasse wählen.")
             AssetClass assetClass,
-            @NotNull(message = "Bitte eine Risikoklasse wählen.")
             @Min(value = 1, message = "Die Risikoklasse liegt zwischen 1 und 7.")
             @Max(value = 7, message = "Die Risikoklasse liegt zwischen 1 und 7.")
             Integer sri,
@@ -102,7 +101,7 @@ public class AssetService {
 
     /**
      * R56: name, ISIN or symbol (decision 126), class, SRI and price mode; sriSource KID takes the SRI back from the
-     * key information document.
+     * key information document. Without an SRI the asset has no risk class (decision 141).
      */
     public record UpdateAssetRequest(
             @NotBlank(message = "Der Name ist Pflicht.")
@@ -114,7 +113,6 @@ public class AssetService {
             String symbol,
             @NotNull(message = "Bitte eine Klasse wählen.")
             AssetClass assetClass,
-            @NotNull(message = "Bitte eine Risikoklasse wählen.")
             @Min(value = 1, message = "Die Risikoklasse liegt zwischen 1 und 7.")
             @Max(value = 7, message = "Die Risikoklasse liegt zwischen 1 und 7.")
             Integer sri,
@@ -198,9 +196,10 @@ public class AssetService {
         User owner = currentUser.get();
         Asset asset = new Asset(owner, code(request.isin()), code(request.symbol()));
         // F3: without a key information document (e.g. crypto) the user chose the SRI
-        SriSource source = request.sriSource() == null
-                ? (request.assetClass() == AssetClass.CRYPTO ? SriSource.OWN : SriSource.KID)
-                : request.sriSource();
+        SriSource source = request.sri() == null ? SriSource.OWN
+                : request.sriSource() == null
+                        ? (request.assetClass() == AssetClass.CRYPTO ? SriSource.OWN : SriSource.KID)
+                        : request.sriSource();
         asset.update(request.name().trim(), request.assetClass(), request.sri(),
                 source == SriSource.KID ? request.sri() : null, source,
                 request.priceMode() == null ? PriceMode.MANUAL : request.priceMode());
@@ -236,10 +235,14 @@ public class AssetService {
     @Transactional
     public AssetDetail update(long id, UpdateAssetRequest request) {
         Asset asset = load(id);
-        int sri = request.sri();
+        Integer sri = request.sri();
         Integer kidSri = asset.getKidSri();
         if (request.sriSource() == SriSource.KID) {
             // R56: "zurück" to the value from the key information document
+            if (kidSri == null && asset.getSri() == null) {
+                // Decision 141: the asset had none, the user adds the one from the document
+                kidSri = sri;
+            }
             if (kidSri == null) {
                 throw new InvalidFieldException("sriSource", "Für diese Anlage gibt es keinen Wert aus dem Basisinformationsblatt.");
             }
@@ -264,6 +267,8 @@ public class AssetService {
         if (hasHolding(asset)) {
             throw new ConflictException("Eine Anlage mit Bestand lässt sich nicht entfernen.");
         }
+        // hasHolding loaded the trades, so Hibernate needs them removed before the asset
+        tradeRepository.deleteAll(tradeRepository.findByAssetOrderByDateAscIdAsc(asset));
         assetRepository.delete(asset);
     }
 

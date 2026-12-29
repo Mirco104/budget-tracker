@@ -1,5 +1,8 @@
-/** R56: the risk class SRI 1 to 7; each level has its own color everywhere (section 28.0, as in the mockup). */
-export function SriBadge({ sri, own = false }: { sri: number; own?: boolean }) {
+/** R56: the risk class SRI 1 to 7; each level has its own color everywhere (section 28.0, as in the mockup). Nothing without one. */
+export function SriBadge({ sri, own = false }: { sri: number | null; own?: boolean }) {
+  if (sri === null) {
+    return null
+  }
   return (
     <span className={`sri sri-${sri}`} title={own ? 'Risikoklasse selbst gewählt' : 'Risikoklasse aus dem Basisinformationsblatt'}>
       <span>

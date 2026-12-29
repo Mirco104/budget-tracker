@@ -401,7 +401,7 @@ class DepotStateControllerTest {
                 .andExpect(jsonPath("$.depots[0].stateDate").value(today.toString()));
         // R86: it still counts in the history, so it can be unselected
         mockMvc.perform(get("/api/wealth/allocation"))
-                .andExpect(jsonPath("$.withoutValue[*].label").value(org.hamcrest.Matchers.hasItem("Welt-ETF")));
+                .andExpect(jsonPath("$.sold[*].label").value(org.hamcrest.Matchers.hasItem("Welt-ETF")));
         // Only a holding may have 0 units
         mockMvc.perform(post("/api/security-trades").contentType(MediaType.APPLICATION_JSON).content(
                         "{\"assetId\": %d, \"kind\": \"BUY\", \"date\": \"%s\", \"units\": 0, \"price\": 1, \"depotAccountId\": %d}"
@@ -455,7 +455,8 @@ class DepotStateControllerTest {
                 .andExpect(jsonPath("$.depotList[0].cost").value(1000.00))
                 .andExpect(jsonPath("$.depotList[0].performance").value(200.00));
         mockMvc.perform(get("/api/wealth/allocation").param("by", "PLACE"))
-                .andExpect(jsonPath("$.groups.length()").value(1))
+                // The depot and the everyday account with 0 €
+                .andExpect(jsonPath("$.groups.length()").value(2))
                 .andExpect(jsonPath("$.groups[0].label").value("Depot A"))
                 .andExpect(jsonPath("$.groups[0].value").value(1200.00));
         mockMvc.perform(get("/api/wealth/history").param("period", "MAX"))

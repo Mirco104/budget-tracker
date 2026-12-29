@@ -92,7 +92,7 @@ function AssetView({
         </span>
         <span>
           <SriBadge sri={position.sri} own={position.sriSource === 'OWN'} />
-          {position.sriSource === 'OWN' && <span className="w-badge"> selbst gewählt</span>}
+          {position.sri !== null && position.sriSource === 'OWN' && <span className="w-badge"> selbst gewählt</span>}
         </span>
       </div>
       <div className="w-tiles" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', margin: 0 }}>
@@ -335,6 +335,8 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
   const sources = useQuoteSources().data
   const automatic = sources ? (assetClass === 'CRYPTO' ? sources.crypto : sources.securities) : false
   const fromKid = position.kidSri !== null && sri === position.kidSri
+  // Decision 141: added later, it comes from the document like the one of a new asset (F3: not for crypto)
+  const addsKid = position.sri === null && position.kidSri === null && sri !== null && assetClass !== 'CRYPTO'
   const needsHit = priceMode === 'AUTO' && (position.priceMode !== 'AUTO' || assetClass !== position.assetClass || searching)
   const found = useQuoteLookup(needsHit ? (hit?.key ?? null) : null).isSuccess
 
@@ -375,7 +377,7 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
           sourceKey: needsHit ? (hit?.key ?? null) : null,
           assetClass,
           sri,
-          sriSource: fromKid ? 'KID' : 'OWN',
+          sriSource: fromKid || addsKid ? 'KID' : 'OWN',
           priceMode,
         },
       }),
@@ -412,8 +414,7 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
           </label>
         </div>
         <div className="field">
-          <span>Risikoklasse (SRI){fromKid ? ' · aus dem Basisinformationsblatt' : ' · selbst gewählt'}</span>
-          <SriPicker value={sri} onChange={setSri} />
+          <SriPicker value={sri} note={fromKid || addsKid ? ' · aus dem Basisinformationsblatt' : ' · selbst gewählt'} onChange={setSri} />
           {position.kidSri !== null && !fromKid && (
             <button type="button" className="link-button" onClick={() => setSri(position.kidSri ?? sri)}>
               Zurück zu SRI {position.kidSri} aus dem Blatt

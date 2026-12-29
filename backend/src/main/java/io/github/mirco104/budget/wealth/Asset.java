@@ -39,8 +39,8 @@ public class Asset {
     @Column(name = "asset_class", nullable = false, length = 20)
     private AssetClass assetClass;
 
-    @Column(nullable = false)
-    private int sri;
+    /** Decision 141: null when the user does not know it. */
+    private Integer sri;
 
     @Column(name = "kid_sri")
     private Integer kidSri;
@@ -75,7 +75,7 @@ public class Asset {
     }
 
     /** R56: name, class, SRI and price mode can change. */
-    public void update(String name, AssetClass assetClass, int sri, Integer kidSri, SriSource sriSource,
+    public void update(String name, AssetClass assetClass, Integer sri, Integer kidSri, SriSource sriSource,
             PriceMode priceMode) {
         this.name = name;
         this.assetClass = assetClass;
@@ -114,7 +114,7 @@ public class Asset {
         return assetClass;
     }
 
-    public int getSri() {
+    public Integer getSri() {
         return sri;
     }
 

@@ -35,6 +35,14 @@ describe('changelogSections (ticket #159)', () => {
     }
   })
 
+  // Decision 141: short enough to be read
+  it('keeps every point of CHANGELOG.md short', () => {
+    for (const section of changelogSections(APP_CHANGELOG)) {
+      expect(section.groups.filter((group) => group.items.length > 8), section.title).toEqual([])
+      expect(section.groups.flatMap((group) => group.items).filter((item) => item.length > 120), section.title).toEqual([])
+    }
+  })
+
   it('has a section for the version of the app', () => {
     expect(changelogSections(APP_CHANGELOG).some((s) => s.title.split(' ')[0] === APP_VERSION)).toBe(true)
   })
