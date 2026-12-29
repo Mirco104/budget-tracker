@@ -26,6 +26,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -360,6 +362,18 @@ class DepotTransferTest {
     }
 
     // --- import (P6, R27, R30) ---
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/accounts", "/api/accounts/variable?month=M", "/api/evaluation", "/api/evaluation/spending",
+            "/api/evaluation/bookings?category=none", "/api/wealth", "/api/wealth/allocation", "/api/wealth/history",
+            "/api/savings-plans", "/api/savings-plans/flow", "/api/depots/state", "/api/reserves", "/api/reserves/by-account",
+            "/api/history", "/api/saving-goals"})
+    void everyPageWithBalancesEntersTheDueTermsFirst(String url) throws Exception {
+        item("AUTO", giro, depot);
+        read(get(url.replace("M", today.toString().substring(0, 7))));
+        assertThat(entityManager.createQuery("select count(t) from Transaction t where t.owner = :user", Long.class)
+                .setParameter("user", user).getSingleResult()).isEqualTo(2);
+    }
 
     @Test
     void theOutgoingRowReplacesTheAutomaticEntryAndKeepsOneDepotSide() throws Exception {

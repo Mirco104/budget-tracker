@@ -3,6 +3,7 @@ package io.github.mirco104.budget.bankaccount;
 import io.github.mirco104.budget.bankaccount.AccountOverviewService.BalanceLine;
 import io.github.mirco104.budget.bankaccount.AccountOverviewService.ReconcileResult;
 import io.github.mirco104.budget.bankaccount.AccountOverviewService.RoleGroup;
+import io.github.mirco104.budget.plan.DueEntries;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
@@ -23,8 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountOverviewController {
 
     private final AccountOverviewService overviewService;
+    private final DueEntries dueEntries;
 
-    public AccountOverviewController(AccountOverviewService overviewService) {
+    public AccountOverviewController(AccountOverviewService overviewService, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.overviewService = overviewService;
     }
 
@@ -51,6 +54,7 @@ public class AccountOverviewController {
 
     @GetMapping("/api/accounts")
     public List<RoleGroup> accounts() {
+        dueEntries.enter();
         return overviewService.groups();
     }
 
@@ -58,6 +62,7 @@ public class AccountOverviewController {
     @GetMapping("/api/accounts/variable")
     public AccountOverviewService.VariableResponse variable(
             @org.springframework.web.bind.annotation.RequestParam java.time.YearMonth month) {
+        dueEntries.enter();
         return overviewService.variable(month);
     }
 

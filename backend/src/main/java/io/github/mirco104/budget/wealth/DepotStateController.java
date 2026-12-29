@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.wealth;
 
+import io.github.mirco104.budget.plan.DueEntries;
 import io.github.mirco104.budget.wealth.DepotStateService.HoldingsRequest;
 import io.github.mirco104.budget.wealth.DepotStateService.ReconcileRequest;
 import io.github.mirco104.budget.wealth.DepotStateService.StateResponse;
@@ -19,13 +20,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class DepotStateController {
 
     private final DepotStateService stateService;
+    private final DueEntries dueEntries;
 
-    public DepotStateController(DepotStateService stateService) {
+    public DepotStateController(DepotStateService stateService, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.stateService = stateService;
     }
 
     @GetMapping
     public StateResponse state(@RequestParam(required = false) LocalDate date) {
+        dueEntries.enter();
         return stateService.state(date);
     }
 

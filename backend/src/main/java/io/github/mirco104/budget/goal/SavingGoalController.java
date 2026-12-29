@@ -2,6 +2,7 @@ package io.github.mirco104.budget.goal;
 
 import io.github.mirco104.budget.goal.SavingGoalService.GoalRequest;
 import io.github.mirco104.budget.goal.SavingGoalService.GoalResponse;
+import io.github.mirco104.budget.plan.DueEntries;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -21,13 +22,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class SavingGoalController {
 
     private final SavingGoalService goalService;
+    private final DueEntries dueEntries;
 
-    public SavingGoalController(SavingGoalService goalService) {
+    public SavingGoalController(SavingGoalService goalService, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.goalService = goalService;
     }
 
     @GetMapping
     public List<GoalResponse> findAll() {
+        dueEntries.enter();
         return goalService.findAll();
     }
 

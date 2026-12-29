@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.wealth;
 
+import io.github.mirco104.budget.plan.DueEntries;
 import io.github.mirco104.budget.wealth.SavingsPlanService.DistributionBuysRequest;
 import io.github.mirco104.budget.wealth.SavingsPlanService.DistributionRequest;
 import io.github.mirco104.budget.wealth.SavingsPlanService.DistributionResponse;
@@ -26,19 +27,23 @@ import org.springframework.web.bind.annotation.RestController;
 public class SavingsPlanController {
 
     private final SavingsPlanService service;
+    private final DueEntries dueEntries;
 
-    public SavingsPlanController(SavingsPlanService service) {
+    public SavingsPlanController(SavingsPlanService service, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.service = service;
     }
 
     @GetMapping("/api/savings-plans")
     public List<PlanResponse> list() {
+        dueEntries.enter();
         return service.list();
     }
 
     /** R81: where the money saved in the month goes, with the Spartöpfe (R51). */
     @GetMapping("/api/savings-plans/flow")
     public SavingsPlanService.FlowResponse flow() {
+        dueEntries.enter();
         return service.flow();
     }
 
