@@ -134,8 +134,8 @@ public final class CategorySuggester {
                 .getKey();
     }
 
-    // The first kind hint of the profile whose keyword the kind contains, else a category whose first word is the first
-    // word of the bank category
+    // The first kind hint of the profile whose keyword the kind contains, else a category with the same words
+    // ("Sonstige Einnahmen" beside "Sonstige Ausgaben"), else one whose first word is the first word of the bank category
     private static Optional<Long> byName(String bankCategory, List<KindHint> kindHints, List<CategoryData> categories) {
         String kind = bankCategory.toUpperCase(Locale.ROOT);
         for (KindHint hint : kindHints) {
@@ -147,10 +147,14 @@ public final class CategorySuggester {
         if (first.isEmpty()) {
             return Optional.empty();
         }
+        List<String> all = words(bankCategory);
         return categories.stream()
-                .filter(category -> firstWord(category.name()).equals(first))
-                .map(CategoryData::id)
-                .findFirst();
+                .filter(category -> words(category.name()).equals(all))
+                .findFirst()
+                .or(() -> categories.stream()
+                        .filter(category -> firstWord(category.name()).equals(first))
+                        .findFirst())
+                .map(CategoryData::id);
     }
 
     private static Optional<Long> named(String name, List<CategoryData> categories) {

@@ -65,7 +65,7 @@ const budgetSuggestions: BudgetSuggestion[] = [
 
 function renderSetup(
   hash: string,
-  { me = newUser, plan = emptyPlan, suggestions = [] as BudgetSuggestion[], range = { from: null, to: null } as { from: string | null; to: string | null } } = {},
+  { me = newUser, plan = emptyPlan, suggestions = [] as BudgetSuggestion[], range = { from: null, to: null } as { from: string | null; to: string | null }, categoryList = categories } = {},
 ) {
   window.location.hash = hash
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -84,7 +84,7 @@ function renderSetup(
     } else if (url.startsWith('/api/plan')) {
       body = plan
     } else if (url.startsWith('/api/categories')) {
-      body = categories
+      body = init?.method === 'POST' ? { ...categories[0], id: 99, ...JSON.parse(init.body as string) } : categoryList
     } else if (url === '/api/accounts') {
       body = [{ role: 'EVERYDAY', total: 1500, accounts: [girokonto] }]
     }
@@ -245,6 +245,30 @@ describe('SetupPage', () => {
     ])
     fireEvent.change(entry, { target: { value: 'MANUAL' } })
     expect(await within(dialog).findByText('Wird keine Zahlung selbst eingetragen, werden die variablen Kosten evtl. verfälscht.')).toBeInTheDocument()
+  })
+
+  // Decision 143: "Nebenkosten" stands below "Wohnen" for new users and on the top level for users from before
+  it('puts typical fixed costs on the default subcategories, on the old category or on "Wohnen"', async () => {
+    const wohnen = categories.find((c) => c.name === 'Wohnen')!
+    const sub = { ...wohnen, id: 71, name: 'Nebenkosten', icon: 'bolt', parentId: wohnen.id, path: 'Wohnen › Nebenkosten' }
+    const old = { ...wohnen, id: 72, name: 'Nebenkosten', icon: 'bolt', path: 'Nebenkosten' }
+
+    for (const [categoryList, id] of [
+      [[...categories, sub], 71],
+      [[...categories, old], 72],
+      [categories, wohnen.id],
+    ] as [Category[], number][]) {
+      const fetchMock = renderSetup('#/einrichtung/5', { categoryList })
+      fireEvent.click(await screen.findByRole('button', { name: 'Strom hinzufügen' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        const post = fetchMock.mock.calls.find(([u, init]) => u === '/api/planned-items' && init?.method === 'POST')
+        expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ name: 'Strom', categoryId: id })
+      })
+      expect(fetchMock.mock.calls.some(([u, init]) => u === '/api/categories' && init?.method === 'POST')).toBe(false)
+      cleanup()
+    }
   })
 
   // Decision 89: in stage 1 the item window has no field "Eintragen" and saves "selbst anlegen"

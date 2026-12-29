@@ -133,6 +133,18 @@ class CategorySuggesterTest {
                 .contains(new Suggestion(FREIZEIT, false));
     }
 
+    // Decision 143: two default categories start with "Sonstige"
+    @Test
+    void aCategoryWithTheSameWordsAsTheBankCategoryGoesBeforeTheFirstWord() {
+        List<CategoryData> categories = List.of(
+                new CategoryData(1, "Sonstige Ausgaben"), new CategoryData(2, "Sonstige Einnahmen"));
+
+        assertThat(CategorySuggester.suggest("Person A", true, "Sonstige Einnahmen", List.of(), List.of(), categories))
+                .contains(new Suggestion(2, false));
+        assertThat(CategorySuggester.suggest("Kiosk", false, "Sonstige Ausgaben", List.of(), List.of(), categories))
+                .contains(new Suggestion(1, false));
+    }
+
     @Test
     void kindHintsOfTheProfilePointToInvestitionenAndKapitalertraege() {
         assertThat(withHints("Kauf Welt-ETF", false, "BUY")).contains(new Suggestion(INVESTITIONEN, false));

@@ -32,11 +32,12 @@ class DefaultCategoriesTest {
         User user = TestUsers.create(userService, "person-b@example.test");
 
         List<String> names = categoryRepository.findAllByOwner(user).stream()
-                .map(Category::getName)
+                .map(Category::getPath)
                 .toList();
 
         assertThat(names).doesNotHaveDuplicates().containsExactlyInAnyOrder(
-                "Wohnen", "Nebenkosten", "Versicherungen", "Mobilität", "Kredite", "Spenden",
+                "Wohnen", "Wohnen › Miete", "Wohnen › Nebenkosten", "Versicherungen", "Mobilität", "Kredite", "Spenden",
+                "Bildung", "Handy", "Abos", "Restaurant", "Sonstige Ausgaben",
                 "Lebensmittel", "Freizeit", "Urlaub", "Persönlicher Bedarf", "Geschenke", "Gesundheit",
                 "Investitionen", "Selbstständigkeit",
                 "Gehalt/Lohn (netto)", "Nebenjob", "Einnahmen Selbstständigkeit",
@@ -53,7 +54,9 @@ class DefaultCategoriesTest {
                 .collect(Collectors.toMap(Category::getName, Category::getIcon));
 
         assertThat(icons).containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
-                Map.entry("Wohnen", "home"), Map.entry("Nebenkosten", "bolt"),
+                Map.entry("Wohnen", "home"), Map.entry("Miete", "key"), Map.entry("Nebenkosten", "bolt"),
+                Map.entry("Bildung", "graduation"), Map.entry("Handy", "phone"), Map.entry("Abos", "repeat"),
+                Map.entry("Restaurant", "cutlery"), Map.entry("Sonstige Ausgaben", "dots"),
                 Map.entry("Versicherungen", "shield"), Map.entry("Mobilität", "car"),
                 Map.entry("Kredite", "card"), Map.entry("Spenden", "heart"),
                 Map.entry("Lebensmittel", "cart"), Map.entry("Freizeit", "music"),
@@ -73,8 +76,9 @@ class DefaultCategoriesTest {
         List<Category> ofB = categoryRepository.findAllByOwner(b);
         List<Category> ofC = categoryRepository.findAllByOwner(c);
 
-        assertThat(ofB).hasSize(20);
-        assertThat(ofC).hasSize(20);
+        assertThat(ofB).hasSize(26);
+        assertThat(ofC).hasSize(26);
+        assertThat(ofB).extracting(Category::getIcon).allMatch(CategoryIcons::isKnown);
         assertThat(ofB).extracting(Category::getId).doesNotContainAnyElementsOf(
                 ofC.stream().map(Category::getId).toList());
     }
