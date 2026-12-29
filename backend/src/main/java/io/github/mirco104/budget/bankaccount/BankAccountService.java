@@ -134,6 +134,7 @@ public class BankAccountService {
             throw new ConflictException(
                     "Auf diesem Konto gibt es Buchungen. Das Konto kann nur archiviert werden.");
         }
+        transactionRepository.settlePotAccount(account);
         sourceRepository.deleteByAccount(account);
         // Ticket #145: a goal on the account stays, without account; so does a reserve linked to it (P8)
         goalRepository.clearAccount(account);
@@ -174,6 +175,7 @@ public class BankAccountService {
             transactionRepository.deleteByIds(transfers);
         }
         int moved = transactionRepository.moveAccount(source, target);
+        transactionRepository.movePotAccount(source, target);
         itemRepository.moveAccount(source, target);
         itemRepository.moveReserveAccount(source, target);
         itemRepository.moveTargetAccount(source, target);

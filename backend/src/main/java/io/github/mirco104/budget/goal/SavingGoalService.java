@@ -53,6 +53,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SavingGoalService {
 
+    // Decision 183: a month further away says nothing
+    private static final int MOST_MONTHS = 50 * 12;
+
     private static final DateTimeFormatter MONTH_NAME = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMAN);
 
     private final SavingGoalRepository goalRepository;
@@ -132,7 +135,7 @@ public class SavingGoalService {
 
     /**
      * saved is the stand today (R88); neededMonthly what the goal needs per month to be reached in time, null when the
-     * Sparrate is enough; reachedMonth when it is reached with the Sparrate; rateFrom, only after saving, the later month
+     * Sparrate is enough; reachedMonth when it is reached with the Sparrate, null after its end or in more than 50 years; rateFrom, only after saving, the later month
      * from which the changed Sparrate counts (R80).
      */
     public record GoalResponse(
@@ -324,6 +327,13 @@ public class SavingGoalService {
                         rates.investedFrom().putIfAbsent(v.getItemKey(), v.getValidFrom());
                     }
                 });
+        // Decision 179: a Sparrate in its last month is over, unless it goes on as a savings plan
+        rates.byGoal().values().forEach(versions -> {
+            Map<UUID, PlannedItem> last = new HashMap<>();
+            versions.forEach(v -> last.put(v.getItemKey(), v));
+            versions.removeIf(v -> month.equals(last.get(v.getItemKey()).getValidTo())
+                    && !rates.investedFrom().containsKey(v.getItemKey()));
+        });
         return rates;
     }
 
@@ -332,13 +342,18 @@ public class SavingGoalService {
                 Collectors.toList())).values();
     }
 
-    /** From the next time its day comes; returns that month when it is a later one. */
+    /** From the next time its day comes, after a Sparrate that is over (decision 179); returns that month when it is a later one. */
     private YearMonth createRate(SavingGoal goal, RateRequest rate) {
         BankAccount from = bankAccountService.findBookable(rate.fromAccountId());
         checkTarget(from, goal.getAccount());
         LocalDate today = LocalDate.now(clock);
         YearMonth month = YearMonth.from(today);
-        YearMonth start = Math.min(rate.day(), month.lengthOfMonth()) >= today.getDayOfMonth() ? month : month.plusMonths(1);
+        YearMonth next = Math.min(rate.day(), month.lengthOfMonth()) >= today.getDayOfMonth() ? month : month.plusMonths(1);
+        YearMonth start = goal.getId() == null ? next : planService.findAll().stream()
+                .filter(v -> v.getSavingGoal() != null && v.getSavingGoal().getId().equals(goal.getId())
+                        && v.getValidTo() != null)
+                .map(v -> v.getValidTo().plusMonths(1)).filter(after -> after.isAfter(next))
+                .max(YearMonth::compareTo).orElse(next);
         planService.create(new PlannedItemRequest(goal.getName(), rate.amount(), true, null, from.getId(),
                 RhythmUnit.MONTH, 1, anchor(rate.day(), start),
                 // R35: in stage 1 the app enters nothing; null takes the default of a saving item
@@ -427,7 +442,12 @@ public class SavingGoalService {
                 needed = each.compareTo(monthly) > 0 ? each : null;
             }
             if (monthly.signum() > 0) {
-                reachedMonth = month.plusMonths(missing.divide(monthly, 0, RoundingMode.CEILING).longValueExact());
+                BigDecimal count = missing.divide(monthly, 0, RoundingMode.CEILING);
+                YearMonth reached = count.compareTo(BigDecimal.valueOf(MOST_MONTHS)) > 0 ? null
+                        : month.plusMonths(count.longValueExact());
+                // One that ends before does not reach it
+                reachedMonth = reached == null || byKey(versions).stream().map(v -> v.get(v.size() - 1).getValidTo())
+                        .anyMatch(end -> end != null && end.isBefore(reached)) ? null : reached;
             }
         }
         BankAccount account = goal.getAccount();

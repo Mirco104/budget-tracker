@@ -2,6 +2,7 @@ package io.github.mirco104.budget.pot;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.mirco104.budget.TestUsers;
@@ -22,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.ContextConfiguration;
@@ -44,6 +46,7 @@ class PotMigrationTest {
     private static final UUID OLD_RATE = UUID.randomUUID();
     private static final UUID CAR = UUID.randomUUID();
     private static final UUID TAX = UUID.randomUUID();
+    private static final UUID GARAGE = UUID.randomUUID();
     private static final UUID RATE_B = UUID.randomUUID();
     private static Map<Long, String> balancesBefore;
 
@@ -141,6 +144,49 @@ class PotMigrationTest {
         }
     }
 
+    // Decision 180: an expense that was only partly covered stays so, so the budget and Übrig of the past stay
+    @Test
+    void aPartlyCoveredPaymentStaysAsItWas() throws Exception {
+        MockMvc personC = as("person-c@example.test");
+        for (int run = 0; run < 2; run++) {
+            String goals = read(personC, "/api/saving-goals");
+            assertThat(JsonPath.<List<String>>read(goals, "$[*].name")).containsExactly("Früher", "Leer", "Reise", "Zelten");
+            assertThat(JsonPath.<List<Double>>read(goals, "$[*].saved")).containsExactly(130.0, 0.0, 0.0, 0.0);
+            String choices = read(personC, "/api/pots/choices?date=" + TODAY);
+            assertThat(JsonPath.<List<Double>>read(choices, "$.reserves[*].available")).containsExactly(20.0);
+
+            String dashboard = read(personC, "/api/dashboard?month=" + LAST);
+            // Trip 300 of 480, Zelt 50 of 80, Karte nothing of 30, Werkstatt 40 of 100, Früher all 70
+            assertThat(JsonPath.<Double>read(dashboard, "$.expenses.actual")).isEqualTo(760.0);
+            assertThat(JsonPath.<Double>read(dashboard, "$.expenses.fromSetAside")).isEqualTo(460.0);
+            // 2,000 − 760 − 20 for the reserve + 460
+            assertThat(JsonPath.<Double>read(read(personC, "/api/month-closings/" + LAST), "$.leftover")).isEqualTo(1680.0);
+        }
+        String goals = read(personC, "/api/saving-goals");
+        String history = read(personC, "/api/saving-goals/" + JsonPath.<Integer>read(goals, "$[2].id") + "/history");
+        assertThat(JsonPath.<List<String>>read(history, "$[*].kind")).containsExactly("PAYMENT", "TAKEN_OVER");
+        assertThat(JsonPath.<List<Double>>read(history, "$[*].amount")).containsExactly(-300.0, 300.0);
+    }
+
+    // Decision 181: the open tab of before the update may write first; the stand of before counts, not the one after it
+    @Test
+    void theTakeOverRunsBeforeTheFirstWrite() throws Exception {
+        MockMvc personD = as("person-d@example.test");
+        long goal = jdbc.queryForObject("select id from saving_goals where name = 'Urlaub D'", Long.class);
+        long category = jdbc.queryForObject("select c.id from category c join users u on u.id = c.owner_id "
+                + "where u.display_name = 'Person D'", Long.class);
+        int status = personD.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content("""
+                {"amount": -50, "description": "Hotel", "date": "%s", "categoryId": %d, "savingGoalId": %d}"""
+                .formatted(TODAY, category, goal))).andReturn().getResponse().getStatus();
+        assertThat(status).isEqualTo(201);
+        // 500 − 100 of before − 50
+        assertThat(JsonPath.<List<Double>>read(read(personD, "/api/saving-goals"), "$[*].saved")).containsExactly(350.0);
+    }
+
+    private MockMvc as(String email) {
+        return TestUsers.mockMvcFor(context, userRepository.findByEmail(email).orElseThrow());
+    }
+
     private int count(String from) {
         return jdbc.queryForObject("select count(*) from " + from, Integer.class);
     }
@@ -211,6 +257,13 @@ class PotMigrationTest {
             pot(silent(a, savings, "Anfangsstand Rücklage Steuer", "70", BEFORE, false, true), "pot_to_item_key", TAX);
             pot(transfer(a, giro, savings, "Steuer", "20", LAST, true, false), "pot_to_item_key", TAX);
 
+            partlyCovered();
+            long d = user("Person D", 4);
+            long giroD = account(d, "Girokonto D", "EVERYDAY", true);
+            long foodD = insert("insert into category (owner_id, name, sort_order) values (?, 'Alltag', 1)", d);
+            long goalD = opened(d, "Urlaub D", giroD, "500");
+            paid(d, giroD, "Flug", "100", foodD, "saving_goal_id", goalD, "pot_from_goal_id", giroD, 1);
+
             long b = user("Person B", 1);
             long giroB = account(b, "Girokonto B", "EVERYDAY", true);
             long savingsB = account(b, "Tagesgeld B", "SAVINGS", false);
@@ -221,6 +274,52 @@ class PotMigrationTest {
             saving(b, RATE_B, "Sparen B", "50", giroB, savingsB, null, LAST);
             term(b, RATE_B, LAST, transfer(b, giroB, savingsB, "Sparen B", "50", LAST, true, false));
             booking(b, savingsB, "Einkauf", "-20", LAST, foodB);
+        }
+
+        private void partlyCovered() {
+            long c = user("Person C", 4);
+            long giro = account(c, "Girokonto C", "EVERYDAY", true);
+            long food = insert("insert into category (owner_id, name, sort_order) values (?, 'Alltag', 1)", c);
+            booking(c, giro, "Gehalt", "2000", LAST,
+                    insert("insert into category (owner_id, name, sort_order) values (?, 'Gehalt', 2)", c));
+            // Paid before the goal was taken over by section 27: all of it from the goal
+            long earlier = goal(c, "Früher", giro);
+            long expense = booking(c, giro, "Regal", "-70", LAST, food);
+            pot(expense, "saving_goal_id", earlier);
+            pot(silent(c, giro, "Anfangsstand Früher", "130", BEFORE, false, true), "pot_to_goal_id", earlier);
+            jdbc.update("insert into pot_openings (owner_id, pot, opened_on, last_transaction_id) values (?, ?, ?, ?)", c,
+                    "G:" + earlier, day(LAST, 2), expense);
+            partly(c, giro, "Trip", "480", food, "saving_goal_id", opened(c, "Reise", giro, "300"), "pot_from_goal_id", "300");
+            partly(c, giro, "Zelt", "80", food, "saving_goal_id", opened(c, "Zelten", giro, "50"), "pot_from_goal_id", "50");
+            partly(c, giro, "Karte", "30", food, "saving_goal_id", opened(c, "Leer", giro, null), "pot_from_goal_id", null);
+            expense(c, GARAGE, "Werkstatt", "-240", food, giro, "IN_APP", null);
+            for (YearMonth month : List.of(BEFORE, LAST, MONTH)) {
+                long share = silent(c, giro, "Rücklage Werkstatt", "20", month, true, true);
+                pot(share, "pot_to_item_key", GARAGE);
+                jdbc.update("insert into reserve_rates (owner_id, item_key, rate_month, transaction_id) values (?, ?, ?, ?)",
+                        c, GARAGE, day(month, 1), share);
+            }
+            partly(c, giro, "Werkstatt", "100", food, "reserve_item_key", GARAGE, "pot_from_item_key", "40");
+        }
+
+        private long opened(long owner, String name, long account, String opening) {
+            long goal = goal(owner, name, account);
+            jdbc.update("insert into pot_openings (owner_id, pot, opened_on) values (?, ?, ?)", owner, "G:" + goal, day(BEFORE, 1));
+            if (opening != null) {
+                pot(silent(owner, account, "Anfangsstand " + name, opening, BEFORE, false, true), "pot_to_goal_id", goal);
+            }
+            return goal;
+        }
+
+        private void partly(long owner, long account, String text, String amount, long category, String column, Object pot,
+                String from, String covered) {
+            long expense = booking(owner, account, text, "-" + amount, LAST, category);
+            pot(expense, column, pot);
+            if (covered != null) {
+                long silent = silent(owner, account, "Aus " + text, covered, LAST, true, true);
+                pot(silent, from, pot);
+                pot(silent, "pot_source_id", expense);
+            }
         }
 
         private static Date day(YearMonth month, int day) {

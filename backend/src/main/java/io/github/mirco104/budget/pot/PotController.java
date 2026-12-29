@@ -43,6 +43,7 @@ public class PotController {
 
     @PostMapping("/refunds")
     public List<AccountParts> refund(@Valid @RequestBody RefundRequest request) {
-        return service.refund(request);
+        // A second click finds nothing open any more
+        return dueEntries.locked(() -> service.refund(request));
     }
 }

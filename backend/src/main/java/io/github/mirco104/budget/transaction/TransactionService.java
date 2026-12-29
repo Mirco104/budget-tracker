@@ -171,6 +171,7 @@ public class TransactionService {
         BigDecimal amountBefore = transaction.getAmount();
         Long accountBefore = transaction.getAccount().getId();
         Pots potsBefore = Pots.of(transaction);
+        LocalDate dateBefore = transaction.getDate();
         transaction.update(
                 request.amount().setScale(2, RoundingMode.HALF_UP),
                 request.description().trim(),
@@ -233,6 +234,10 @@ public class TransactionService {
         if (!accountBefore.equals(transaction.getAccount().getId()) || !potsBefore.equals(Pots.of(transaction))) {
             transaction.reopenPot();
             transactionRepository.flush();
+        }
+        boolean otherSource = !potsBefore.equals(Pots.of(transaction)) || request.replaces() != null;
+        if (otherSource || !dateBefore.equals(transaction.getDate()) || amountBefore.compareTo(transaction.getAmount()) != 0) {
+            transaction.recalculatePot(otherSource);
         }
         if (!accountBefore.equals(transaction.getAccount().getId()) || !transaction.isTransfer() || carrier.isSaving()
                 || amountBefore.abs().compareTo(transaction.getAmount().abs()) != 0) {

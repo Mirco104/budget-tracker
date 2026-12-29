@@ -64,7 +64,8 @@ public class PotRefundService {
     }
 
     private static BankAccount accountOf(Payment payment) {
-        return payment.pot().accountAt(payment.expense().getDate());
+        BankAccount left = payment.expense().getPotAccount();
+        return left != null ? left : payment.pot().accountAt(payment.expense().getDate());
     }
 
     /**

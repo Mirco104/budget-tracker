@@ -40,12 +40,15 @@ public class MonthClosingController {
     public MonthClosingService.MonthView close(
             @PathVariable @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
             @RequestBody(required = false) CloseRequest request) {
-        return service.close(month, request == null ? null : request.savingGoalId());
+        return dueEntries.locked(() -> service.close(month, request == null ? null : request.savingGoalId()));
     }
 
     @DeleteMapping("/{month}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void undo(@PathVariable @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        service.undo(month);
+        dueEntries.locked(() -> {
+            service.undo(month);
+            return null;
+        });
     }
 }

@@ -137,12 +137,12 @@ public class PlannedItem {
         this.validFrom = validFrom.atDay(1);
     }
 
-    /** Ends this version with the given month; null makes it open-ended again. */
     /** R87: a Sparrate follows the name of its saving goal. */
     public void rename(String newName) {
         this.name = newName;
     }
 
+    /** Ends this version with the given month; null makes it open-ended again. */
     public void endWith(YearMonth month) {
         this.validTo = month == null ? null : month.atEndOfMonth();
     }
