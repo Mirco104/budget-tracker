@@ -2,6 +2,7 @@ package io.github.mirco104.budget.plan;
 
 import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.transaction.TransactionResponse;
+import io.github.mirco104.budget.transaction.TransactionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
@@ -29,8 +30,10 @@ public class TermController {
 
     private final TermService termService;
     private final DueEntries dueEntries;
+    private final TransactionService transactionService;
 
-    public TermController(TermService termService, DueEntries dueEntries) {
+    public TermController(TermService termService, DueEntries dueEntries, TransactionService transactionService) {
+        this.transactionService = transactionService;
         this.termService = termService;
         this.dueEntries = dueEntries;
     }
@@ -75,7 +78,7 @@ public class TermController {
     @PostMapping("/paid")
     @ResponseStatus(HttpStatus.CREATED)
     public TransactionResponse pay(@Valid @RequestBody PayRequest request) {
-        return termService.pay(request.itemId(), request.date(), request.amount(), request.bookingDate());
+        return transactionService.find(termService.pay(request.itemId(), request.date(), request.amount(), request.bookingDate()));
     }
 
     @DeleteMapping("/paid")

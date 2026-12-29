@@ -71,7 +71,7 @@ class EvaluationCalculatorTest {
         return new Input(stage, OCTOBER, NOVEMBER, firstEntry, bookings,
                 List.of(new Saved(LocalDate.parse("2026-10-28"), money("200.00")),
                         new Saved(LocalDate.parse("2026-11-28"), money("100.00"))),
-                Map.of(),
+                Map.of(), Map.of(),
                 Map.of(OCTOBER, plan("3000.00", "1000.00", "400.00", "150.00", "350.00"),
                         NOVEMBER, plan("3000.00", "1000.00", "400.00", "150.00", "400.00")),
                 ACCOUNTS,
@@ -147,7 +147,7 @@ class EvaluationCalculatorTest {
     void stageTwoAddsTheVariableSpendingFromTheBalances() {
         Input base = input(2, bookings(), OCTOBER);
         Input stageTwo = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
-                Map.of(OCTOBER, money("700.00")), base.plans(), base.accounts(), base.fixedChanges());
+                Map.of(), Map.of(OCTOBER, money("700.00")), base.plans(), base.accounts(), base.fixedChanges());
 
         EvaluationResponse result = calculate(stageTwo);
 
@@ -218,7 +218,7 @@ class EvaluationCalculatorTest {
     @Test
     void incomeAndSavingAreRatedOnlyInMonthsWithAPlan() {
         Input input = new Input(4, OCTOBER, NOVEMBER, OCTOBER, bookings(),
-                List.of(new Saved(LocalDate.parse("2026-11-28"), money("100.00"))), Map.of(),
+                List.of(new Saved(LocalDate.parse("2026-11-28"), money("100.00"))), Map.of(), Map.of(),
                 Map.of(NOVEMBER, plan("3000.00", "1000.00", "400.00", "150.00", null)), ACCOUNTS, List.of());
 
         EvaluationResponse.PlanVsActual plan = calculate(input).plan();
@@ -234,7 +234,7 @@ class EvaluationCalculatorTest {
     @Test
     void savingWithoutAnyPlanIsNeverMissed() {
         Input input = new Input(4, OCTOBER, NOVEMBER, OCTOBER, bookings(),
-                List.of(new Saved(LocalDate.parse("2026-10-28"), money("-600.00"))), Map.of(), Map.of(), ACCOUNTS, List.of());
+                List.of(new Saved(LocalDate.parse("2026-10-28"), money("-600.00"))), Map.of(), Map.of(), Map.of(), ACCOUNTS, List.of());
 
         EvaluationResponse.Area saving = calculate(input).plan().saving();
 
@@ -321,7 +321,7 @@ class EvaluationCalculatorTest {
                 List.of());
         Input base = input(4, bookings(), OCTOBER);
         Input withGaps = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
-                base.variableFromBalance(), base.plans(), List.of(two), base.fixedChanges());
+                base.setAside(), base.variableFromBalance(), base.plans(), List.of(two), base.fixedChanges());
 
         EvaluationResponse result = calculate(withGaps);
 
@@ -351,7 +351,7 @@ class EvaluationCalculatorTest {
                 List.of(entry("2026-09-05", "200.00"), entry("2026-10-05", "200.00"), entry("2026-10-20", "200.00")));
         Input base = input(4, bookings(), OCTOBER);
         EvaluationResponse result = calculate(new Input(4, base.from(), base.to(), base.firstEntryMonth(),
-                base.bookings(), base.savings(), base.variableFromBalance(), base.plans(), List.of(depot),
+                base.bookings(), base.savings(), base.setAside(), base.variableFromBalance(), base.plans(), List.of(depot),
                 base.fixedChanges()));
 
         // 200 at the end of September + 200 - 400 into the assets + 200, then again into the assets
@@ -366,9 +366,26 @@ class EvaluationCalculatorTest {
     void withoutAnyBalanceTheMonthsHaveNoSum() {
         Input base = input(4, bookings(), OCTOBER);
         Input none = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
-                base.variableFromBalance(), base.plans(), List.of(ACCOUNTS.get(1)), base.fixedChanges());
+                base.setAside(), base.variableFromBalance(), base.plans(), List.of(ACCOUNTS.get(1)), base.fixedChanges());
 
         assertThat(calculate(none).history()).extracting(Month::balance).containsOnlyNulls();
+    }
+
+    // R92: what reserves got minus what reserves and saving goals paid lies between the saving and what is left
+    @Test
+    void theRestLeavesOutWhatWasSetAside() {
+        Input base = input(4, bookings(), OCTOBER);
+        Input with = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
+                Map.of(OCTOBER, money("40.00"), NOVEMBER, money("-440.00")), base.variableFromBalance(), base.plans(),
+                base.accounts(), base.fixedChanges());
+
+        EvaluationResponse before = calculate(base);
+        EvaluationResponse after = calculate(with);
+
+        assertThat(after.history().get(0).rest()).isEqualByComparingTo(before.history().get(0).rest().subtract(money("40.00")));
+        assertThat(after.history().get(1).rest()).isEqualByComparingTo(before.history().get(1).rest().add(money("440.00")));
+        assertThat(after.averages().setAside()).isEqualByComparingTo("-200.00");
+        assertThat(after.averages().savingRate()).isEqualByComparingTo(before.averages().savingRate());
     }
 
     @Test
@@ -408,7 +425,7 @@ class EvaluationCalculatorTest {
     void insightsOfStageTwo() {
         Input base = input(2, bookings(), OCTOBER);
         Input withChange = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(),
-                base.savings(), base.variableFromBalance(), base.plans(), base.accounts(),
+                base.savings(), base.setAside(), base.variableFromBalance(), base.plans(), base.accounts(),
                 List.of(new FixedChange("Miete", money("950.00"), money("1000.00")),
                         new FixedChange("Musik-Abo", BigDecimal.ZERO, money("13.00")),
                         new FixedChange("Zeitung", money("20.00"), BigDecimal.ZERO),

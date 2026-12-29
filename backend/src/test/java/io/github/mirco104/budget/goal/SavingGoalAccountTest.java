@@ -92,17 +92,17 @@ class SavingGoalAccountTest {
         book("{\"amount\": 500, \"description\": \"Einzahlung\", \"date\": \"%s\", \"accountId\": %d, \"transfer\": true}"
                 .formatted(today, tagesgeld));
 
-        mockMvc.perform(get("/api/reserves/by-account"))
+        mockMvc.perform(get("/api/pots/accounts"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].accountName").value("Tagesgeld"))
-                .andExpect(jsonPath("$[0].saved").value(0.00))
-                .andExpect(jsonPath("$[0].goalsSaved").value(700.00))
-                .andExpect(jsonPath("$[0].needed").value(700.00))
-                .andExpect(jsonPath("$[0].accountBalance").value(500.00))
+                .andExpect(jsonPath("$[0].name").value("Tagesgeld"))
+                .andExpect(jsonPath("$[0].balance").value(500.00))
+                .andExpect(jsonPath("$[0].setAside").value(700.00))
+                .andExpect(jsonPath("$[0].free").value(0.00))
                 .andExpect(jsonPath("$[0].missing").value(200.00))
-                .andExpect(jsonPath("$[0].goals[0].name").value("Notgroschen"))
-                .andExpect(jsonPath("$[0].goals[0].saved").value(700.00))
-                .andExpect(jsonPath("$[0].pots.length()").value(0));
+                .andExpect(jsonPath("$[0].parts.length()").value(1))
+                .andExpect(jsonPath("$[0].parts[0].kind").value("GOAL"))
+                .andExpect(jsonPath("$[0].parts[0].name").value("Notgroschen"))
+                .andExpect(jsonPath("$[0].parts[0].amount").value(700.00));
     }
 
     @Test

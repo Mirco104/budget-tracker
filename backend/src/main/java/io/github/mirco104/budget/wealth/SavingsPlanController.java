@@ -40,7 +40,7 @@ public class SavingsPlanController {
         return service.list();
     }
 
-    /** R81: where the money saved in the month goes, with the Spartöpfe (R51). */
+    /** R81: where the money saved in the month goes: savings plans, saving goals and reserves. */
     @GetMapping("/api/savings-plans/flow")
     public SavingsPlanService.FlowResponse flow() {
         dueEntries.enter();

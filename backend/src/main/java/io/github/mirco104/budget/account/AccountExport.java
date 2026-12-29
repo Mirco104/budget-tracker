@@ -2,6 +2,7 @@ package io.github.mirco104.budget.account;
 
 import io.github.mirco104.budget.plan.EntryMode;
 import io.github.mirco104.budget.plan.RhythmUnit;
+import io.github.mirco104.budget.pot.PotAdjustment;
 import io.github.mirco104.budget.user.Role;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -17,7 +18,8 @@ public record AccountExport(
         List<BankAccountExport> bankAccounts,
         List<CategoryExport> categories,
         List<TransactionExport> transactions,
-        List<PlannedItemExport> plannedItems) {
+        List<PlannedItemExport> plannedItems,
+        List<SavingGoalExport> savingGoals) {
 
     public record Account(String email, String displayName, Role role, Instant createdAt) {
     }
@@ -42,5 +44,13 @@ public record AccountExport(
     }
 
     public record TermExport(LocalDate date, boolean linked, boolean skipped) {
+    }
+
+    /** R87, R88: a saving goal with its opening stand and the changes that are no booking, with sign. */
+    public record SavingGoalExport(String name, BigDecimal targetAmount, LocalDate targetDate, String account,
+            boolean archived, List<AdjustmentExport> adjustments) {
+    }
+
+    public record AdjustmentExport(LocalDate date, PotAdjustment.Kind kind, BigDecimal amount) {
     }
 }

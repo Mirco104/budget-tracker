@@ -23,10 +23,13 @@ public record EvaluationResponse(
         List<CategoryLine> expenses,
         List<Insight> insights) {
 
-    /** Ø per month of each figure (R43); savingRate null without income. */
+    /**
+     * Ø per month of each figure (R43); savingRate null without income. setAside is what was set aside for reserves minus
+     * what reserves and saving goals paid (R92), with sign: rest = income − expenses − saving − setAside.
+     */
     public record Averages(
             BigDecimal income, BigDecimal expenses, BigDecimal fixed, BigDecimal variable, BigDecimal saving,
-            BigDecimal rest, BigDecimal savingRate) {
+            BigDecimal setAside, BigDecimal rest, BigDecimal savingRate) {
     }
 
     /** The months before the period (R43): their averages and the changes in whole percent, null when not defined. */
@@ -42,7 +45,7 @@ public record EvaluationResponse(
      */
     public record Month(
             String month, BigDecimal income, BigDecimal expenses, BigDecimal fixed, BigDecimal variable,
-            BigDecimal saving, BigDecimal rest, BigDecimal balance, BigDecimal balanceGap) {
+            BigDecimal saving, BigDecimal setAside, BigDecimal rest, BigDecimal balance, BigDecimal balanceGap) {
     }
 
     /** Plan und Ist per area (R43). */

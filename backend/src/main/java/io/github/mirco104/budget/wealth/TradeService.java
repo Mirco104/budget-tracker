@@ -351,7 +351,7 @@ public class TradeService {
     }
 
     private static Side side(BankAccount account) {
-        return account == null ? Side.OUTSIDE : SavingFlow.side(account.getRole(), false);
+        return account == null ? Side.OUTSIDE : SavingFlow.side(account.getRole());
     }
 
     private static Effect effect(BigDecimal saving) {

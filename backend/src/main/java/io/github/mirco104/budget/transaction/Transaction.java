@@ -67,7 +67,8 @@ public class Transaction {
     @Column(nullable = false)
     private boolean auto;
 
-    // P8: paid explicitly from the reserve pot of the rare item with this key, or from a saving goal
+    // R90, R91 (section 30.3): on an expense the reserve it is paid from, on the carrying booking of a transfer the one
+    // it is for; the same for the saving goal below
     private java.util.UUID reserveItemKey;
 
     // 27f4 (decision 60): the user took the booking out of the reserve whose term it fulfils
@@ -78,23 +79,13 @@ public class Transaction {
     @JoinColumn(name = "saving_goal_id")
     private io.github.mirco104.budget.goal.SavingGoal savingGoal;
 
-    // R48: the pots a transfer takes money out of and puts money into, on its carrying booking (section 27.2)
-    private java.util.UUID potFromItemKey;
+    // R95: "Nicht nötig", the money for this expense does not have to come back from the account of the goal or reserve
+    @Column(name = "pot_settled", nullable = false)
+    private boolean potSettled;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pot_from_goal_id")
-    private io.github.mirco104.budget.goal.SavingGoal potFromGoal;
-
-    private java.util.UUID potToItemKey;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pot_to_goal_id")
-    private io.github.mirco104.budget.goal.SavingGoal potToGoal;
-
-    // R53: the expense a silent transfer out of a reserve belongs to
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pot_source_id")
-    private Transaction potSource;
+    // R95: the transfer that brought the money back; the database clears it when the transfer is deleted
+    @Column(name = "pot_refund_id")
+    private Long potRefundId;
 
     // R30: set for a transaction from an import; the fingerprint keeps a row from being imported twice
     @ManyToOne(fetch = FetchType.LAZY)
@@ -274,8 +265,8 @@ public class Transaction {
         this.auto = true;
     }
 
-    /** P8: "aus Rücklage / Ersparnissen bezahlen"; both null for a booking from the monthly budget. */
-    public void payFrom(java.util.UUID reserveItemKey, io.github.mirco104.budget.goal.SavingGoal savingGoal) {
+    /** R90, R91: the reserve or the saving goal an expense is paid from or a transfer is for, at most one of them. */
+    public void assignTo(java.util.UUID reserveItemKey, io.github.mirco104.budget.goal.SavingGoal savingGoal) {
         this.reserveItemKey = reserveItemKey;
         this.savingGoal = savingGoal;
     }
@@ -297,7 +288,7 @@ public class Transaction {
         if (reserveItemKey != null) {
             return reserveItemKey;
         }
-        return noReserve || savingGoal != null || amount.signum() >= 0 ? null : termItemKey;
+        return noReserve || transfer || savingGoal != null || amount.signum() >= 0 ? null : termItemKey;
     }
 
     public java.util.UUID getReserveItemKey() {
@@ -334,45 +325,23 @@ public class Transaction {
         this.category = saving ? category : transfer ? null : this.category;
     }
 
-    /** R48: the pots of a transfer; a pot is a reserve (item key) or a saving goal, never both on one side. */
-    public void setPots(java.util.UUID fromItemKey, io.github.mirco104.budget.goal.SavingGoal fromGoal,
-            java.util.UUID toItemKey, io.github.mirco104.budget.goal.SavingGoal toGoal) {
-        this.potFromItemKey = fromItemKey;
-        this.potFromGoal = fromGoal;
-        this.potToItemKey = toItemKey;
-        this.potToGoal = toGoal;
+    /** R95: whether the money of this expense was brought back or does not have to. */
+    public boolean isPotSettled() {
+        return potSettled || potRefundId != null;
     }
 
-    public java.util.UUID getPotFromItemKey() {
-        return potFromItemKey;
+    public void settlePot() {
+        this.potSettled = true;
     }
 
-    public io.github.mirco104.budget.goal.SavingGoal getPotFromGoal() {
-        return potFromGoal;
+    public void setPotRefundId(Long potRefundId) {
+        this.potRefundId = potRefundId;
     }
 
-    public java.util.UUID getPotToItemKey() {
-        return potToItemKey;
-    }
-
-    public io.github.mirco104.budget.goal.SavingGoal getPotToGoal() {
-        return potToGoal;
-    }
-
-    public boolean hasPotFrom() {
-        return potFromItemKey != null || potFromGoal != null;
-    }
-
-    public boolean hasPotTo() {
-        return potToItemKey != null || potToGoal != null;
-    }
-
-    public Transaction getPotSource() {
-        return potSource;
-    }
-
-    public void setPotSource(Transaction potSource) {
-        this.potSource = potSource;
+    /** R95: paid from another account or from something else, the question is open again. */
+    public void reopenPot() {
+        this.potSettled = false;
+        this.potRefundId = null;
     }
 
     /** 27f3: the other side of this outflow on the target account, not saved yet. */

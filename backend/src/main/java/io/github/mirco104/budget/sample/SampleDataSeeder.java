@@ -1,5 +1,9 @@
 package io.github.mirco104.budget.sample;
 
+import io.github.mirco104.budget.goal.SavingGoal;
+import io.github.mirco104.budget.goal.SavingGoalRepository;
+import io.github.mirco104.budget.pot.PotAdjustment;
+import io.github.mirco104.budget.pot.PotAdjustmentRepository;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.category.CategoryService;
 import io.github.mirco104.budget.bankaccount.BankAccountService;
@@ -12,8 +16,6 @@ import io.github.mirco104.budget.plan.RhythmUnit;
 import io.github.mirco104.budget.plan.TermService;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
-import io.github.mirco104.budget.transaction.TransactionRequest;
-import io.github.mirco104.budget.transaction.TransactionService;
 import io.github.mirco104.budget.user.AppUserDetails;
 import io.github.mirco104.budget.user.Role;
 import io.github.mirco104.budget.user.User;
@@ -58,29 +60,29 @@ public class SampleDataSeeder implements ApplicationRunner {
     private final UserRepository userRepository;
     private final UserService userService;
     private final CategoryService categoryService;
-    private final TransactionService transactionService;
     private final PlanService planService;
     private final PlannedItemRepository itemRepository;
     private final TermService termService;
     private final TransactionRepository transactionRepository;
     private final BankAccountService bankAccountService;
-    private final io.github.mirco104.budget.goal.SavingGoalService goalService;
+    private final SavingGoalRepository goalRepository;
+    private final PotAdjustmentRepository adjustmentRepository;
     private final io.github.mirco104.budget.bankaccount.BankStatementRepository statementRepository;
     private final String password;
 
     public SampleDataSeeder(
             UserRepository userRepository, UserService userService, CategoryService categoryService,
-            TransactionService transactionService, PlanService planService, PlannedItemRepository itemRepository,
+            PlanService planService, PlannedItemRepository itemRepository,
             TermService termService, TransactionRepository transactionRepository, BankAccountService bankAccountService,
-            io.github.mirco104.budget.goal.SavingGoalService goalService,
+            SavingGoalRepository goalRepository, PotAdjustmentRepository adjustmentRepository,
             io.github.mirco104.budget.bankaccount.BankStatementRepository statementRepository,
             @Value("${app.sample.password}") String password) {
-        this.goalService = goalService;
+        this.goalRepository = goalRepository;
+        this.adjustmentRepository = adjustmentRepository;
         this.statementRepository = statementRepository;
         this.userRepository = userRepository;
         this.userService = userService;
         this.categoryService = categoryService;
-        this.transactionService = transactionService;
         this.planService = planService;
         this.itemRepository = itemRepository;
         this.termService = termService;
@@ -113,7 +115,7 @@ public class SampleDataSeeder implements ApplicationRunner {
         d.fixed("-85", "Haftpflicht", "Versicherungen", 12, "2025-03-15", null);
         d.fixed("-240", "Kfz-Versicherung", "Versicherungen", 6, "2025-04-01", null);
         // Concept 3.4, P8: a savings account that holds the reserve of the car insurance
-        d.savingsAccountFor("Tagesgeld", "Kfz-Versicherung", "500");
+        d.savingsAccountFor("Tagesgeld", "Kfz-Versicherung", "1800");
 
         d.budget("20", "Gesundheit", FIRST_MONTH);
         d.budget("400", "Lebensmittel", FIRST_MONTH);
@@ -122,7 +124,12 @@ public class SampleDataSeeder implements ApplicationRunner {
         d.budget("100", "Urlaub", FIRST_MONTH);
         d.budget("60", "Persönlicher Bedarf", FIRST_MONTH);
         d.budget("450", "Lebensmittel", YearMonth.of(2026, 1));
-        d.saving("150", "Notgroschen", "2026-01-28", "Tagesgeld");
+        // R87, R90, R95: a goal with target and date, one without on the savings account that paid an expense from the
+        // everyday account, and one that lies on the everyday account
+        d.rate(d.goal("Notgroschen", "3000", "2027-12-31", "Tagesgeld", "600"), "150", "2026-01-28");
+        SavingGoal holiday = d.goal("Urlaub", null, null, "Tagesgeld", "900");
+        d.goal("Fahrrad", "800", null, null, "200");
+        d.bookFromGoal(-48000, "Flug", LocalDate.of(2026, 10, 12), "Urlaub", holiday);
 
         int i = 0;
         for (YearMonth month = FIRST_MONTH; !month.isAfter(LAST_MONTH); month = month.plusMonths(1), i++) {
@@ -229,9 +236,16 @@ public class SampleDataSeeder implements ApplicationRunner {
         }
 
         void book(long cents, String description, LocalDate date, String category) {
-            transactionService.create(
-                    new TransactionRequest(BigDecimal.valueOf(cents, 2), description, date, id(category), null, null, null,
-                            null, null, null, null, null, null, null, null));
+            transactionRepository.save(new Transaction(currentOwner(), BigDecimal.valueOf(cents, 2), description, date,
+                    categoryService.findBookable(id(category)), bankAccountService.findBookable(null), false));
+        }
+
+        /** An expense from the everyday account, paid from the saving goal (R90). */
+        void bookFromGoal(long cents, String description, LocalDate date, String category, SavingGoal goal) {
+            Transaction expense = new Transaction(currentOwner(), BigDecimal.valueOf(cents, 2), description, date,
+                    categoryService.findBookable(id(category)), bankAccountService.findBookable(null), false);
+            expense.assignTo(null, goal);
+            transactionRepository.save(expense);
         }
 
         /** An automatic item with a month rhythm (decision 51); its terms up to October 2026 become bookings. */
@@ -291,17 +305,27 @@ public class SampleDataSeeder implements ApplicationRunner {
         }
 
         /**
-         * A saving item for a saving goal of the same name on the target account, ticked off by the user (decision 51, concept 3.6); no
-         * bookings, they are ticked off in the app.
+         * A saving goal (R87) with its stand on the first of September 2026 on the account, null for the default account;
+         * target and date are optional.
          */
-        void saving(String amount, String name, String anchor, String targetName) {
+        SavingGoal goal(String name, String target, String date, String accountName, String opening) {
+            SavingGoal goal = new SavingGoal(currentOwner());
+            goal.update(name, target == null ? null : new BigDecimal(target), date == null ? null : LocalDate.parse(date));
+            goal.setAccount(accountName == null ? bankAccountService.findBookable(null)
+                    : bankAccountService.findAllOrdered().stream().filter(a -> a.getName().equals(accountName))
+                            .findFirst().orElseThrow());
+            goalRepository.save(goal);
+            adjustmentRepository.save(new PotAdjustment(currentOwner(), goal, LocalDate.of(2026, 9, 1),
+                    PotAdjustment.Kind.OPENING, new BigDecimal(opening)));
+            return goal;
+        }
+
+        /** The monthly Sparrate of a goal, ticked off by the user (decision 51); no bookings. */
+        void rate(SavingGoal goal, String amount, String anchor) {
             LocalDate anchorDate = LocalDate.parse(anchor);
-            Long target = bankAccountService.findAllOrdered().stream().filter(a -> a.getName().equals(targetName))
-                    .findFirst().orElseThrow().getId();
-            long goal = goalService.create(new io.github.mirco104.budget.goal.SavingGoalService.GoalRequest(
-                    name, new BigDecimal("3000"), null, target)).id();
-            planService.create(new PlannedItemRequest(name, new BigDecimal(amount), true, null, null,
-                    RhythmUnit.MONTH, 1, anchorDate, EntryMode.TICK, false, YearMonth.from(anchorDate), goal, target));
+            planService.create(new PlannedItemRequest(goal.getName(), new BigDecimal(amount), true, null, null,
+                    RhythmUnit.MONTH, 1, anchorDate, EntryMode.TICK, false, YearMonth.from(anchorDate), goal.getId(),
+                    goal.getAccount().getId()));
         }
 
         private PlannedItem create(PlannedItemRequest request) {
