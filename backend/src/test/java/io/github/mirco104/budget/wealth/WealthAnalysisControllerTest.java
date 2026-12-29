@@ -324,6 +324,53 @@ class WealthAnalysisControllerTest {
         }
     }
 
+    private void transfer(long from, long to, String amount, LocalDate date) throws Exception {
+        mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -%s, "description": "Sparen", "date": "%s", "accountId": %d, "targetAccountId": %d,
+                         "transfer": true, "saving": true, "withdrawal": false}""".formatted(amount, date, from, to)))
+                .andExpect(status().isCreated());
+    }
+
+    private void holdings(long depot, long asset, LocalDate date, int units) throws Exception {
+        mockMvc.perform(put("/api/depots/state/holdings").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"date": "%s", "depots": [{"accountId": %d, "cash": 0,
+                         "holdings": [{"assetId": %d, "units": %d, "averagePrice": 100, "price": 100}]}]}"""
+                        .formatted(date, depot, asset, units)))
+                .andExpect(status().isOk());
+    }
+
+    /** Decision 153: transfers into two depots whose holdings follow later are never a debt before them. */
+    @Test
+    void theMoneyOfTheHoldingsCountsUntilTheirDayOnBothPages() throws Exception {
+        mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-w@example.test"));
+        long giro = account("Konto A", "EVERYDAY");
+        long monthly = account("Depot A", "DEPOT");
+        long once = account("Depot B", "DEPOT");
+        long etf = asset("Welt-ETF", "IE00B4L5Y983", "ETF", 4, monthly, "100", today);
+        LocalDate first = today.minusMonths(4).withDayOfMonth(5);
+        book(giro, "5000", first.withDayOfMonth(1));
+        for (int i = 0; i < 4; i++) {
+            transfer(giro, monthly, "200", first.plusMonths(i));
+            transfer(giro, once, "200", first.plusMonths(i));
+            holdings(monthly, etf, first.plusMonths(i).withDayOfMonth(10), 2 * (i + 1));
+        }
+        holdings(once, etf, today, 8);
+
+        String history = history("MAX");
+        assertThat(JsonPath.<Double>read(history, "$.performance")).isEqualTo(0.0);
+        String evaluation = mockMvc.perform(get("/api/evaluation")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        for (int i = 0; i < 4; i++) {
+            String end = java.time.YearMonth.from(first.plusMonths(i)).atEndOfMonth().toString();
+            assertThat(JsonPath.<java.util.List<Double>>read(history, "$.points[?(@.date == '" + end + "')].value"))
+                    .as(end).containsExactly(5000.0);
+            assertThat(JsonPath.<java.util.List<Double>>read(evaluation, "$.accounts[?(@.id == " + once + ")].months["
+                    + i + "].balance")).containsExactly(200.0 * (i + 1));
+            assertThat(JsonPath.<java.util.List<Double>>read(evaluation, "$.accounts[?(@.id == " + monthly
+                    + ")].months[" + i + "].balance")).containsExactly(0.0);
+        }
+    }
+
     @Test
     void aNewUserWithOnlyABalanceOfTodayHasNoInventedYear() throws Exception {
         mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-w@example.test"));

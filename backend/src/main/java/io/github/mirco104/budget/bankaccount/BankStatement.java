@@ -12,6 +12,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.Set;
 
 /** A balance of an account from the bank at the end of a day (P11), entered by hand. */
 @Entity
@@ -67,5 +69,11 @@ public class BankStatement {
 
     public AccountBalance.Statement statement() {
         return new AccountBalance.Statement(date, amount);
+    }
+
+    /** holdingDays are the days with a holding per depot (R43). */
+    public AccountBalance.Statement statement(Map<Long, Set<LocalDate>> holdingDays) {
+        return new AccountBalance.Statement(date, amount,
+                holdingDays.getOrDefault(account.getId(), Set.of()).contains(date));
     }
 }

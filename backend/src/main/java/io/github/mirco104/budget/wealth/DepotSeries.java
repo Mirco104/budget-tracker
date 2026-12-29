@@ -83,7 +83,7 @@ public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<As
         List<PeriodReturn.Flow> trades = assets.stream().flatMap(a -> a.payments().stream()).toList();
         TreeSet<LocalDate> days = new TreeSet<>(tradeDates);
         totals.forEach(t -> days.add(t.date()));
-        // R43: a gap to the next balance lies on the day after the older one
+        // R43: a gap to the next balance lies on its day with holdings, else on the day after the older one
         statements.forEach(s -> days.addAll(List.of(s.date(), s.date().plusDays(1))));
         bookings.forEach(b -> days.add(b.date()));
 

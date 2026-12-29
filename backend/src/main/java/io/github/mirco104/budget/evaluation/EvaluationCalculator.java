@@ -540,8 +540,9 @@ public final class EvaluationCalculator {
     /**
      * E22 (R43): per account the balance from the nearest balance from the bank at the end of the month before the
      * first counted month and of every counted month, the gaps and the check. A gap lies in the section between two
-     * month ends that holds the day of its older balance; the check counts the pairs of balances whose older one lies
-     * in the period (from the end of the month before the first counted month up to the end of the last).
+     * month ends that holds the day it counts from; the check counts the balances whose day of a gap, whether there is
+     * one or not, lies in the period (after the end of the month before the first counted month up to the end of the
+     * last).
      */
     private static List<AccountLine> accountLines(List<AccountSpan> spans, List<YearMonth> counted) {
         List<LocalDate> days = new ArrayList<>();
@@ -555,26 +556,24 @@ public final class EvaluationCalculator {
             Map<YearMonth, BigDecimal> gapByMonth = new HashMap<>();
             BigDecimal gapTotal = null;
             int gaps = 0;
-            for (AccountBalance.Gap gap : AccountBalance.gaps(statements, span.entries())) {
-                if (gap.after().isBefore(first) || !gap.after().isBefore(last)) {
+            int checks = 0;
+            for (AccountBalance.Gap gap : AccountBalance.checks(statements, span.entries())) {
+                if (!gap.day().isAfter(first) || gap.day().isAfter(last)) {
                     continue;
                 }
-                LocalDate start = days.stream().filter(d -> !d.isAfter(gap.after())).reduce((a, b) -> b).orElseThrow();
+                checks++;
+                if (gap.amount().signum() == 0) {
+                    continue;
+                }
+                LocalDate start = days.stream().filter(d -> d.isBefore(gap.day())).reduce((a, b) -> b).orElseThrow();
                 gapByMonth.merge(YearMonth.from(start), gap.amount(), BigDecimal::add);
                 gapTotal = (gapTotal == null ? BigDecimal.ZERO : gapTotal).add(gap.amount().abs());
                 gaps++;
             }
-            List<LocalDate> dates = statements.stream().map(AccountBalance.Statement::date).sorted().toList();
-            int checks = 0;
-            for (int i = 0; i + 1 < dates.size(); i++) {
-                if (!dates.get(i).isBefore(first) && dates.get(i).isBefore(last)) {
-                    checks++;
-                }
-            }
             List<AccountMonth> months = new ArrayList<>();
             for (YearMonth m : counted) {
                 BigDecimal balance = AccountBalance.fromNearest(statements, span.entries(), m.atEndOfMonth());
-                boolean entered = dates.stream().anyMatch(d -> YearMonth.from(d).equals(m));
+                boolean entered = statements.stream().anyMatch(x -> YearMonth.from(x.date()).equals(m));
                 BigDecimal gap = gapByMonth.get(m);
                 months.add(new AccountMonth(m.toString(), balance == null ? null : money(balance), entered,
                         gap == null ? null : money(gap)));

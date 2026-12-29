@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -52,12 +53,14 @@ class DepotTotals {
         if (values.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<LocalDate>> trades = tradeRepository.findAllOf(owner).stream()
+        List<SecurityTrade> allTrades = tradeRepository.findAllOf(owner);
+        Map<Long, Set<LocalDate>> holdingDays = SecurityTrade.holdingDays(allTrades);
+        Map<Long, List<LocalDate>> trades = allTrades.stream()
                 .collect(Collectors.groupingBy(t -> t.getDepot().getId(),
                         Collectors.mapping(SecurityTrade::getDate, Collectors.toList())));
         Map<Long, List<AccountBalance.Statement>> statements = statementRepository.findByOwnerOrderByDateAsc(owner).stream()
                 .collect(Collectors.groupingBy(s -> s.getAccount().getId(),
-                        Collectors.mapping(s -> s.statement(), Collectors.toList())));
+                        Collectors.mapping(s -> s.statement(holdingDays), Collectors.toList())));
         Map<Long, List<DepotSeries.Booking>> bookings = transactionRepository.findAllWithAccount(owner).stream()
                 .filter(t -> values.containsKey(t.getAccount().getId()))
                 .collect(Collectors.groupingBy(t -> t.getAccount().getId(),

@@ -1,6 +1,7 @@
 package io.github.mirco104.budget.bankaccount;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.mirco104.budget.bankaccount.AccountBalance.Entry;
 import io.github.mirco104.budget.bankaccount.AccountBalance.Statement;
@@ -198,10 +199,53 @@ class AccountBalanceTest {
         // 27.10. -> 2.11.: 100 - 50 + 2500 = 2550, the bank says 3000; 2.11. -> 10.11.: 3000 - 900 - 40.10 = 2059.90
         assertThat(AccountBalance.gaps(statements, ENTRIES))
                 .containsExactly(
-                        new AccountBalance.Gap(LocalDate.parse("2026-10-27"), LocalDate.parse("2026-11-02"),
+                        new AccountBalance.Gap(LocalDate.parse("2026-10-28"), LocalDate.parse("2026-11-02"),
                                 new BigDecimal("450.00")),
-                        new AccountBalance.Gap(LocalDate.parse("2026-11-02"), LocalDate.parse("2026-11-10"),
+                        new AccountBalance.Gap(LocalDate.parse("2026-11-03"), LocalDate.parse("2026-11-10"),
                                 new BigDecimal("-59.90")));
+    }
+
+    private static Statement withHoldings(String date, String amount) {
+        return new Statement(LocalDate.parse(date), new BigDecimal(amount), true);
+    }
+
+    private static AccountBalance.Entry booked(String date, String amount) {
+        return new AccountBalance.Entry(LocalDate.parse(date), new BigDecimal(amount));
+    }
+
+    /** R43 (decision 153): before the first holdings the bookings are summed up; the money went into the assets that day. */
+    @Test
+    void beforeTheFirstHoldingsOfADepotTheBookingsCount() {
+        List<AccountBalance.Entry> entries = List.of(booked("2026-10-05", "200"), booked("2026-11-05", "200"),
+                booked("2026-12-28", "200"), booked("2026-12-29", "50"));
+        List<Statement> statements = List.of(withHoldings("2026-12-28", "30"));
+
+        for (var day : java.util.Map.of("2026-10-04", "0", "2026-10-31", "200", "2026-12-27", "400", "2026-12-28", "30",
+                "2026-12-29", "80").entrySet()) {
+            assertThat(AccountBalance.fromNearest(statements, entries, LocalDate.parse(day.getKey())))
+                    .as(day.getKey()).isEqualByComparingTo(day.getValue());
+        }
+        assertThat(AccountBalance.gaps(statements, entries)).containsExactly(new AccountBalance.Gap(
+                LocalDate.parse("2026-12-28"), LocalDate.parse("2026-12-28"), new BigDecimal("-570.00")));
+    }
+
+    /** R43 (decision 153): with holdings every month the balance never falls below zero in between. */
+    @Test
+    void aGapToHoldingsCountsOnTheirDayAndAnyOtherAfterTheOlderBalance() {
+        List<AccountBalance.Entry> entries = List.of(booked("2026-06-05", "200"), booked("2026-07-05", "200"),
+                booked("2026-08-05", "200"));
+        List<Statement> statements = List.of(withHoldings("2026-06-10", "0"), withHoldings("2026-07-10", "0"),
+                statement("2026-08-10", "150"));
+
+        for (var day : java.util.Map.of("2026-06-30", "0", "2026-07-05", "200", "2026-07-09", "200", "2026-07-10", "0",
+                "2026-07-31", "-50", "2026-08-05", "150").entrySet()) {
+            assertThat(AccountBalance.inHistory(statements, entries, LocalDate.parse(day.getKey())))
+                    .as(day.getKey()).isEqualByComparingTo(day.getValue());
+        }
+        assertThat(AccountBalance.gaps(statements, entries)).extracting(AccountBalance.Gap::day, AccountBalance.Gap::amount)
+                .containsExactly(tuple(LocalDate.parse("2026-06-10"), new BigDecimal("-200.00")),
+                        tuple(LocalDate.parse("2026-07-10"), new BigDecimal("-200.00")),
+                        tuple(LocalDate.parse("2026-07-11"), new BigDecimal("-50.00")));
     }
 
     @Test

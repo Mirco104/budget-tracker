@@ -164,6 +164,23 @@ class DepotSeriesTest {
         }
     }
 
+    /** R63 (decision 153): money that went into the holdings leaves the cash on their day and is no performance. */
+    @Test
+    void theCashOfTheHoldingsIsNeverCountedBackBelowZero() {
+        for (WealthLevel level : List.of(WealthLevel.HOLDINGS, WealthLevel.TRADES)) {
+            DepotSeries depot = depot(level, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1230"))),
+                    List.of(new AccountBalance.Statement(d("2026-02-10"), b("30"), true)),
+                    List.of(new Booking(d("2026-01-15"), b("900"), true), new Booking(d("2026-02-10"), b("130"), true)));
+
+            assertThat(depot.opening()).isEqualByComparingTo("0");
+            assertThat(depot.valueOn(d("2026-02-09"))).isEqualByComparingTo("900");
+            assertThat(paidIn(depot, "2026-02-09")).isEqualByComparingTo("900");
+            // 10 x 120 and 30 cash; paid in 10 x 100 and 30
+            assertThat(depot.valueOn(d("2026-02-10"))).isEqualByComparingTo("1230");
+            assertThat(performance(depot, "2026-02-10")).isEqualByComparingTo("200");
+        }
+    }
+
     @Test
     void theHistoryAddsTheOpeningToWhatWasPaidIn() {
         DepotSeries depot = depot(WealthLevel.HOLDINGS, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1500"))),
