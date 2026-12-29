@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { Category } from '../api/types'
 import { CategoryDialog } from './CategoryDialog'
+import { Toast } from './ui/Toast'
 
 const NEW = 'new'
 
@@ -50,12 +51,14 @@ export function CategorySelect({
   allCategories,
 }: Props) {
   const [creating, setCreating] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
   // A category created here, until the list of the caller contains it
   const [created, setCreated] = useState<Category[]>([])
   const all = [...categories, ...created.filter((c) => !categories.some((l) => l.id === c.id))]
   const options = all.filter((c) => !c.archived || String(c.id) === value)
 
-  function handleCreated(category: Category) {
+  function handleCreated(category: Category, notice: string | null) {
+    setToast(notice)
     setCreated((current) => [...current, category])
     onCreated?.(category)
     onChange(String(category.id))
@@ -90,6 +93,7 @@ export function CategorySelect({
           onClose={() => setCreating(false)}
         />
       )}
+      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </>
   )
 }

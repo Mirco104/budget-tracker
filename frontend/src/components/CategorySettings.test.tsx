@@ -147,6 +147,34 @@ describe('CategorySettings', () => {
     expect(screen.getByRole('button', { name: 'Icon' }).querySelector('.category-icon')).toHaveAttribute('data-icon', 'tag')
   })
 
+  // Decision 142: the backend gives the existing category; a toast says so
+  it.each([
+    ['wohnen', 0, '„Wohnen“ gibt es schon.'],
+    ['kredite', 3, '„Kredite“ ist wiederhergestellt.'],
+  ])('uses the existing category for the name %s and says so', async (typed, index, notice) => {
+    renderSettings(() => json({ ...categories[index], archived: false }))
+    await screen.findByRole('listitem', { name: 'Wohnen' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kategorie' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: typed } })
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(notice)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('says nothing about a new category', async () => {
+    renderSettings(() => json({ ...categories[0], id: 5, name: 'Haustier', path: 'Haustier' }, 201))
+    await screen.findByRole('listitem', { name: 'Wohnen' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kategorie' }))
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Haustier' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('does not create a category without a name', async () => {
     const fetchMock = renderSettings()
     await screen.findByRole('listitem', { name: 'Wohnen' })
