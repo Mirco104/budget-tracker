@@ -33,7 +33,7 @@ import { Tile } from './WealthUi'
 import { toneClass } from './wealthHelpers'
 
 /** Section 28: an asset with value, cost and performance (R60), its prices (R61) and its trades (R57). */
-export function AssetDialog({ id, onClose, edit = false }: { id: number; onClose: () => void; edit?: boolean }) {
+export function AssetDialog({ id, onClose, edit = false, pricing = false }: { id: number; onClose: () => void; edit?: boolean; /** Starts with the price entry. */ pricing?: boolean }) {
   const asset = useAsset(id)
   const [editing, setEditing] = useState(edit)
   const data = asset.data
@@ -50,6 +50,7 @@ export function AssetDialog({ id, onClose, edit = false }: { id: number; onClose
           prices={data.prices}
           quotes={data.quotes}
           trades={data.trades}
+          startPricing={pricing}
           onEdit={() => setEditing(true)}
           onClose={onClose}
         />
@@ -63,6 +64,7 @@ function AssetView({
   prices,
   quotes,
   trades,
+  startPricing,
   onEdit,
   onClose,
 }: {
@@ -70,6 +72,7 @@ function AssetView({
   prices: { id: number; date: string; price: number }[]
   quotes: QuoteLine[]
   trades: TradeLine[]
+  startPricing: boolean
   onEdit: () => void
   onClose: () => void
 }) {
@@ -81,7 +84,9 @@ function AssetView({
   // Decision 128: the last past price of another source (e.g. Kraken) names where the history comes from
   const past = [...quotes].reverse().find((q) => q.history !== null)
   const chart = quotes.map((q) => ({ time: Date.parse(q.date), price: q.price }))
-  const [pricing, setPricing] = useState(false)
+  const [pricing, setPricing] = useState(startPricing)
+  // R60: the cost counts as value, so there is no performance
+  const missing = position.priceMissing && position.units > 0
 
   const code = position.isin ?? position.symbol
   return (
@@ -96,7 +101,7 @@ function AssetView({
         </span>
       </div>
       <div className="w-tiles" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', margin: 0 }}>
-        <Tile label="Wert" value={<span style={{ fontSize: '1.15rem' }}>{formatEuro(position.value)}</span>} note={`${formatUnits(position.units)} Stück`} />
+        <Tile label="Wert" value={<span style={{ fontSize: '1.15rem' }}>{formatEuro(position.value)}</span>} note={`${missing ? 'Einstand · ' : ''}${formatUnits(position.units)} Stück`} />
         <Tile
           label="Einstand"
           value={<span style={{ fontSize: '1.15rem' }}>{formatEuro(position.cost)}</span>}
@@ -105,11 +110,11 @@ function AssetView({
         <Tile
           label="Wertentwicklung"
           value={
-            <span className={toneClass(position.performance)} style={{ fontSize: '1.15rem' }}>
-              {formatSigned(position.performance)}
+            <span className={missing ? undefined : toneClass(position.performance)} style={{ fontSize: '1.15rem' }}>
+              {missing ? '–' : formatSigned(position.performance)}
             </span>
           }
-          note={`Rendite ${formatSignedPercent(position.returnRate)}`}
+          note={missing ? 'Kurs fehlt' : `Rendite ${formatSignedPercent(position.returnRate)}`}
         />
       </div>
       {held.length > 1 && (
@@ -152,7 +157,7 @@ function AssetView({
       <div className="w-row">
         <span className="hint">
           {position.price === null
-            ? 'Noch kein Kurs'
+            ? 'Kurs fehlt'
             : `Kurs ${formatPrice(position.price)} · ${position.priceMode === 'AUTO' ? 'automatisch' : 'von Hand'}${
                 position.priceDate ? `, Stand ${formatDate(position.priceDate)}` : ''
               }`}
@@ -435,7 +440,7 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
         ) : (
           priceMode === 'AUTO' && (
             <div className="w-row">
-              <span className="hint">{position.price !== null ? `Kurs ${formatPrice(position.price)} automatisch` : 'Noch kein Kurs'}</span>
+              <span className="hint">{position.price !== null ? `Kurs ${formatPrice(position.price)} automatisch` : 'Kurs fehlt'}</span>
               <button type="button" className="mini" onClick={() => setSearching(true)}>
                 Andere Anlage
               </button>

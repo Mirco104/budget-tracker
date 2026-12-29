@@ -7349,6 +7349,24 @@ button.w-item:hover {
   display: none;
 }
 
+.link-button.inline {
+  min-height: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* An asset without a price: the row, then the link to enter it */
+.w-price-missing > div {
+  padding: 0 16px 10px;
+  color: var(--muted);
+  font-size: 0.87rem;
+  text-align: right;
+}
+
+.w-price-missing .link-button {
+  min-height: 32px;
+}
+
 .mini {
   min-height: 36px;
   padding: 4px 10px;

@@ -10,7 +10,7 @@ import { SriBadge } from '../../components/wealth/SriBadge'
 import { TradeDialog } from '../../components/wealth/TradeDialog'
 import { Ring, Tile } from '../../components/wealth/WealthUi'
 import { OnceDialog } from '../../components/wealth/OnceDialog'
-import { limitSlices, seriesColor, toneClass, type RingSlice } from '../../components/wealth/wealthHelpers'
+import { limitSlices, priceNote, seriesColor, toneClass, withoutPrice, type RingSlice } from '../../components/wealth/wealthHelpers'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { formatDate, formatEuro, formatEuroWhole, formatPercent, formatSigned, formatSignedPercent, formatSignedWhole } from '../../format'
@@ -30,7 +30,7 @@ export function DepotsPage() {
   const [trading, setTrading] = useState(false)
   const [once, setOnce] = useState(false)
   const [entering, setEntering] = useState(false)
-  const [openAsset, setOpenAsset] = useState<number | null>(null)
+  const [openAsset, setOpenAsset] = useState<{ id: number; pricing: boolean } | null>(null)
   const data = wealth.data
   const sources = useQuoteSources().data?.sources ?? []
   const depots = data ? [...data.depotList].sort((a, b) => b.value - a.value) : []
@@ -71,7 +71,7 @@ export function DepotsPage() {
             <Tile
               label="Wert"
               value={formatEuroWhole(data.depots)}
-              note={level === 'TOTAL' ? 'mit Guthaben' : sources.length > 0 ? `Kurse: ${sources.join(', ')}` : 'Kurse von heute'}
+              note={level === 'TOTAL' ? 'mit Guthaben' : priceNote(depots, data.date, sources)}
             />
             {level === 'TOTAL' ? (
               <Tile label="Eingezahlt" value={formatEuroWhole(data.depotsCost)} />
@@ -80,14 +80,14 @@ export function DepotsPage() {
             )}
             <Tile
               label={level === 'TOTAL' ? 'Wertentwicklung' : 'Wertentwicklung seit Kauf'}
-              value={<span className={toneClass(data.depotsPerformance)}>{formatSignedWhole(data.depotsPerformance)}</span>}
-              note={`Rendite ${formatSignedPercent(data.depotsReturnRate)}`}
+              value={withoutPrice(depots) ? '–' : <span className={toneClass(data.depotsPerformance)}>{formatSignedWhole(data.depotsPerformance)}</span>}
+              note={withoutPrice(depots) ? 'Kurs fehlt' : `Rendite ${formatSignedPercent(data.depotsReturnRate)}`}
             />
             <Tile label={`Erträge ${YEAR}`} value={formatEuroWhole(data.depotsIncome)} note="Dividenden und Zinsen" />
           </div>
           {depots.length > 1 && <AllDepots depots={depots} total={data.depots} />}
           {depots.map((d) => (
-            <DepotCard key={d.accountId} depot={d} onOpen={setOpenAsset} />
+            <DepotCard key={d.accountId} depot={d} onOpen={(id, pricing = false) => setOpenAsset({ id, pricing })} />
           ))}
         </>
       )}
@@ -96,7 +96,7 @@ export function DepotsPage() {
       {trading && <TradeDialog onClose={() => setTrading(false)} />}
       {once && <OnceDialog onClose={() => setOnce(false)} onDone={() => setOnce(false)} />}
       {entering && <DepotStateDialog level={level} onClose={() => setEntering(false)} onDone={() => setEntering(false)} />}
-      {openAsset !== null && <AssetDialog id={openAsset} onClose={() => setOpenAsset(null)} />}
+      {openAsset !== null && <AssetDialog id={openAsset.id} pricing={openAsset.pricing} onClose={() => setOpenAsset(null)} />}
     </section>
   )
 }
@@ -149,11 +149,15 @@ function AllDepots({ depots, total }: { depots: Depot[]; total: number }) {
                     <br />
                     <span className="hint">{formatPercent(total > 0 ? (d.value / total) * 100 : 0)}</span>
                   </td>
-                  <td className={`r num ${toneClass(d.performance)}`}>
-                    <strong>{formatSigned(d.performance)}</strong>
-                    <br />
-                    <span style={{ fontSize: '.87rem' }}>{formatSignedPercent(d.returnRate)}</span>
-                  </td>
+                  {withoutPrice([d]) ? (
+                    <td className="r num">–</td>
+                  ) : (
+                    <td className={`r num ${toneClass(d.performance)}`}>
+                      <strong>{formatSigned(d.performance)}</strong>
+                      <br />
+                      <span style={{ fontSize: '.87rem' }}>{formatSignedPercent(d.returnRate)}</span>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -172,9 +176,13 @@ function AllDepots({ depots, total }: { depots: Depot[]; total: number }) {
                   </span>
                   <span className="r num">
                     <strong>{formatEuro(d.value)}</strong>
-                    <span className={toneClass(d.performance)} style={{ fontSize: '.87rem' }}>
-                      {formatSigned(d.performance)} · {formatSignedPercent(d.returnRate)}
-                    </span>
+                    {withoutPrice([d]) ? (
+                      <span>–</span>
+                    ) : (
+                      <span className={toneClass(d.performance)} style={{ fontSize: '.87rem' }}>
+                        {formatSigned(d.performance)} · {formatSignedPercent(d.returnRate)}
+                      </span>
+                    )}
                   </span>
                 </button>
               </li>
@@ -186,7 +194,24 @@ function AllDepots({ depots, total }: { depots: Depot[]; total: number }) {
   )
 }
 
-function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => void }) {
+/** #300: opens the price entry of the asset; the row around it opens the asset. */
+function PriceMissing({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="link-button inline"
+      onKeyDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+    >
+      Kurs fehlt
+    </button>
+  )
+}
+
+function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number, pricing?: boolean) => void }) {
   const [all, setAll] = useState(false)
   const [active, setActive] = useState<number | null>(null)
   const positions = [...depot.positions].sort((a, b) => b.position.value - a.position.value)
@@ -210,8 +235,14 @@ function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => vo
         <span className="num" style={{ textAlign: 'right' }}>
           <strong style={{ fontSize: '1.2rem' }}>{formatEuro(depot.value)}</strong>
           <br />
-          <span className="hint">Wertentwicklung</span> <span className={toneClass(depot.performance)}>{formatSigned(depot.performance)}</span> ·{' '}
-          <span className="hint">Rendite</span> <span className={toneClass(depot.returnRate)}>{formatSignedPercent(depot.returnRate)}</span>
+          {withoutPrice([depot]) ? (
+            <span className="hint">Wertentwicklung –</span>
+          ) : (
+            <>
+              <span className="hint">Wertentwicklung</span> <span className={toneClass(depot.performance)}>{formatSigned(depot.performance)}</span> ·{' '}
+              <span className="hint">Rendite</span> <span className={toneClass(depot.returnRate)}>{formatSignedPercent(depot.returnRate)}</span>
+            </>
+          )}
         </span>
       </div>
       {depot.whole ? null : positions.length === 0 ? (
@@ -268,21 +299,34 @@ function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => vo
                       <br />
                       <span className="hint">
                         {formatUnits(p.units)} Stück ·{' '}
-                        <span className={p.priceMode === 'MANUAL' || p.priceMissing ? 'neg' : undefined}>
-                          {p.priceDate ? `${p.priceMode === 'MANUAL' ? 'von Hand ' : ''}${formatDate(p.priceDate).slice(0, 6)}` : 'kein Kurs'}
-                        </span>
+                        {p.priceMissing ? (
+                          <PriceMissing onClick={() => onOpen(p.id, true)} />
+                        ) : (
+                          <span className={p.priceMode === 'MANUAL' ? 'neg' : undefined}>
+                            {p.priceMode === 'MANUAL' && 'von Hand '}
+                            {p.priceDate && formatDate(p.priceDate).slice(0, 6)}
+                          </span>
+                        )}
                       </span>
                     </td>
                     <td className="r num">
                       <strong>{formatEuro(p.value)}</strong>
                       <br />
-                      <span className="hint">{share(p.value)}</span>
+                      <span className="hint">
+                        {/* R60: without a price the cost counts */}
+                        {p.priceMissing && 'Einstand · '}
+                        {share(p.value)}
+                      </span>
                     </td>
-                    <td className={`r num ${toneClass(p.performance)}`}>
-                      <strong>{formatSigned(p.performance)}</strong>
-                      <br />
-                      <span style={{ fontSize: '.87rem' }}>{formatSignedPercent(p.returnRate)}</span>
-                    </td>
+                    {p.priceMissing ? (
+                      <td className="r num">–</td>
+                    ) : (
+                      <td className={`r num ${toneClass(p.performance)}`}>
+                        <strong>{formatSigned(p.performance)}</strong>
+                        <br />
+                        <span style={{ fontSize: '.87rem' }}>{formatSignedPercent(p.returnRate)}</span>
+                      </td>
+                    )}
                   </tr>
                 ))}
                 {more && (
@@ -296,7 +340,7 @@ function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => vo
             </table>
             <ul className="w-list w-mobile">
               {shown.map(({ position: p }, i) => (
-                <li key={p.id}>
+                <li key={p.id} className={p.priceMissing ? 'w-price-missing' : undefined}>
                   <button type="button" className="w-item" onClick={() => onOpen(p.id)}>
                     <span className="w-pdot" style={{ background: seriesColor(i), margin: 0 }} />
                     <span className="main">
@@ -308,11 +352,20 @@ function DepotCard({ depot, onOpen }: { depot: Depot; onOpen: (id: number) => vo
                     </span>
                     <span className="r num">
                       <strong>{formatEuro(p.value)}</strong>
-                      <span className={toneClass(p.performance)} style={{ fontSize: '.87rem' }}>
-                        {formatSigned(p.performance)} · {formatSignedPercent(p.returnRate)}
-                      </span>
+                      {p.priceMissing ? (
+                        <span className="hint">Einstand</span>
+                      ) : (
+                        <span className={toneClass(p.performance)} style={{ fontSize: '.87rem' }}>
+                          {formatSigned(p.performance)} · {formatSignedPercent(p.returnRate)}
+                        </span>
+                      )}
                     </span>
                   </button>
+                  {p.priceMissing && (
+                    <div className="num">
+                      Wertentwicklung – · <PriceMissing onClick={() => onOpen(p.id, true)} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
