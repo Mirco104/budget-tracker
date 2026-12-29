@@ -12,7 +12,8 @@ public final class CategoryIcons {
 
     public static final List<String> KEYS = List.of(
             "home", "bolt", "shield", "car", "card", "heart", "cart", "music", "suitcase", "bag", "gift",
-            "pulse", "trend", "briefcase", "wallet", "laptop", "receipt", "coins", "landmark", "plus", DEFAULT);
+            "pulse", "trend", "briefcase", "wallet", "laptop", "receipt", "coins", "landmark", "plus",
+            "graduation", "phone", "repeat", "cutlery", "key", "dots", DEFAULT);
 
     private CategoryIcons() {
     }
