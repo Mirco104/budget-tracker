@@ -278,7 +278,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const matchValue = match && probeText !== '' ? termValue(match.itemId, match.date) : ''
 
   // R90, R91: what the booking can be paid from or be for
-  const choices = usePotChoices(date, entry?.id ?? null).data ?? { terms: [], reserves: [], goals: [] }
+  // Not while saving: a deleted booking has no choices any more
+  const choices = usePotChoices(date, entry?.id ?? null, !submitting).data ?? { terms: [], reserves: [], goals: [] }
   const storedPot =
     entry?.savingGoalId != null
       ? goalValue(entry.savingGoalId)
@@ -302,7 +303,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
     }
   }
   // A reserve whose payment is open stands with it
-  const openKeys = new Set(allTerms.filter((t) => choices.terms.some((c) => c.itemId === t.itemId && c.date === t.date)).map((t) => t.itemKey))
+  const openKeys = new Set(choices.terms.map((t) => t.itemKey))
   const potChoice = (value: string, { name, available }: { name: string; available: number }) => ({
     value,
     label: `${name} · ${formatEuro(available)}`,

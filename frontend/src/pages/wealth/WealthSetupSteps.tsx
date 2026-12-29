@@ -12,7 +12,7 @@ import { Loading } from '../../components/ui/Loading'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { HoldingsDialog } from '../../components/wealth/HoldingsDialog'
 import { formatPrice, formatUnits, itemClassLabel } from '../../components/wealth/labels'
-import { goalHint, nextLabel } from '../../components/wealth/savingLabels'
+import { goalHint, nextLabel, rateLater } from '../../components/wealth/savingLabels'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
 import { useGoalRates } from '../../components/wealth/useGoalRates'
@@ -240,7 +240,7 @@ export function PlansStep({ level }: { level: WealthLevel }) {
             )
           })}
           {aside.map((goal) => (
-            <Row key={goal.id} name={goal.name} hint={goalHint(goal)} amount={formatEuro(goal.rate?.amount ?? 0)} />
+            <Row key={goal.id} name={goal.name} hint={[goalHint(goal), rateLater(goal)].filter(Boolean).join(' · ')} amount={formatEuro(goal.rate?.amount ?? 0)} />
           ))}
         </ul>
       )}

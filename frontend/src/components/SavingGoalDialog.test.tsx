@@ -13,7 +13,7 @@ const accounts = [
 ]
 const holiday: SavingGoal = {
   id: 7, name: 'Urlaub', targetAmount: 1800, targetDate: '2027-07-01', accountId: 4, accountName: 'Tagesgeld', saved: 680,
-  rate: { itemId: 3, itemKey: 'k', amount: 100, monthly: 100, rhythmUnit: 'MONTH', rhythmCount: 1, day: 5, fromAccountId: 1, editable: true },
+  rate: { itemId: 3, itemKey: 'k', amount: 100, monthly: 100, rhythmUnit: 'MONTH', rhythmCount: 1, day: 5, fromAccountId: 1, editable: true, changesFrom: null, investedFrom: null },
   neededMonthly: 160, reachedMonth: '2027-11', reached: false,
 }
 
@@ -31,7 +31,7 @@ function renderDialog(goal: SavingGoal | null = null, answer: [number, unknown] 
   )
   const sent = () => {
     const call = fetchMock.mock.calls.find(([, init]) => init?.method)
-    return call && { method: call[1]?.method, url: call[0], body: JSON.parse(String(call[1]?.body)) as unknown }
+    return call && { method: call[1]?.method, url: call[0], body: JSON.parse(String(call[1]?.body ?? 'null')) as unknown }
   }
   return { sent, onSaved, onDeleted }
 }
@@ -82,6 +82,24 @@ describe('SavingGoalDialog (R87)', () => {
     expect(names()).toEqual(expect.not.arrayContaining(['Girokonto']))
     expect(names()).toEqual(expect.not.arrayContaining(['Gemeinschaftskonto']))
     expect(screen.getByLabelText('Auf Konto')).toHaveValue('4')
+  })
+
+  it('takes a Sparrate back that is invested later (R80)', async () => {
+    const { sent, onSaved } = renderDialog({ ...holiday, rate: { ...holiday.rate!, editable: false, investedFrom: '2027-01' } })
+    await accountsLoaded()
+    expect(screen.getByText('ab Januar 2027 investiert')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Jeden Monat')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.anything(), 'Die Sparrate bleibt beim Sparziel.'))
+    expect(sent()).toMatchObject({ method: 'DELETE', url: '/api/savings-plans/k?targetAccountId=4' })
+  })
+
+  it('says from when a changed Sparrate counts', async () => {
+    renderDialog({ ...holiday, rate: { ...holiday.rate!, amount: 1160, changesFrom: '2027-01' } })
+    await accountsLoaded()
+    expect(screen.getByLabelText('Jeden Monat')).toHaveValue('1.160,00')
+    expect(screen.getByText('Gilt ab Januar 2027')).toBeInTheDocument()
   })
 
   it('says what is wrong and saves nothing', async () => {

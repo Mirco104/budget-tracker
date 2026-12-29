@@ -2,7 +2,7 @@ import type { SavingGoal } from '../../api/types'
 import { formatEuro, formatMonth } from '../../format'
 import { Icon } from '../ui/Icon'
 import { GoalStand } from './GoalDetails'
-import { goalHint } from './savingLabels'
+import { goalHint, rateLater } from './savingLabels'
 
 function status(goal: SavingGoal) {
   if (goal.reached) {
@@ -28,6 +28,7 @@ export function GoalCards({ goals, onOpen }: { goals: SavingGoal[]; onOpen: (goa
           <GoalStand goal={goal} />
           <span className="goal-foot">
             <span>{goalHint(goal)}</span>
+            {rateLater(goal) !== null && <span>{rateLater(goal)}</span>}
             {status(goal)}
           </span>
         </button>

@@ -3,7 +3,8 @@ import { useBankAccounts } from '../api/bankAccounts'
 import { errorText } from '../api/client'
 import { useCreateSavingGoal, useDeleteSavingGoal, useUpdateSavingGoal } from '../api/goals'
 import type { SavedGoal, SavingGoal } from '../api/types'
-import { formatEuro, formatMonth, parseAmountInput, todayIso } from '../format'
+import { formatAmount, formatEuro, formatMonth, parseAmountInput, todayIso } from '../format'
+import { useRemoveSavingsPlan } from '../api/wealth'
 import { neededMonthly } from '../goalRate'
 import { rhythmLabel } from '../labels'
 import { ROUTES } from '../router'
@@ -11,9 +12,7 @@ import { AccountSelect } from './AccountSelect'
 import { Dialog } from './ui/Dialog'
 import { ErrorMessage } from './ui/ErrorMessage'
 
-function amountText(value: number | null): string {
-  return value === null ? '' : value.toFixed(2).replace('.', ',')
-}
+const amountText = (value: number | null) => (value === null ? '' : formatAmount(value))
 
 /** An optional amount: null when empty, 'invalid' when it is no amount from 0 on. */
 function optionalAmount(text: string): number | null | 'invalid' {
@@ -41,6 +40,7 @@ export function SavingGoalDialog({ goal, initialName = '', onClose, onSaved, onD
   const create = useCreateSavingGoal()
   const update = useUpdateSavingGoal()
   const remove = useDeleteSavingGoal()
+  const keepAside = useRemoveSavingsPlan()
   const rate = goal?.rate ?? null
   const fixedRate = rate !== null && !rate.editable
   const [name, setName] = useState(goal?.name ?? initialName)
@@ -117,6 +117,16 @@ export function SavingGoalDialog({ goal, initialName = '', onClose, onSaved, onD
     })
   }
 
+  /** R80, R87: the Sparrate stays with the goal instead of being invested later. */
+  function handleKeepAside() {
+    void run(async () => {
+      if (goal && rate) {
+        await keepAside.mutateAsync({ itemKey: rate.itemKey, targetAccountId: goal.accountId })
+        onSaved(goal, 'Die Sparrate bleibt beim Sparziel.')
+      }
+    })
+  }
+
   return (
     <Dialog title={goal ? 'Sparziel ändern' : 'Neues Sparziel'} onClose={onClose}>
       <form className="booking-form" noValidate onSubmit={handleSubmit}>
@@ -147,7 +157,16 @@ export function SavingGoalDialog({ goal, initialName = '', onClose, onSaved, onD
               <span>
                 {formatEuro(rate.amount)} {rhythmLabel(rate.rhythmUnit, rate.rhythmCount)}
               </span>
-              <a href={ROUTES.planning}>In der Planung ändern</a>
+              {rate.investedFrom === null ? (
+                <a href={ROUTES.planning}>In der Planung ändern</a>
+              ) : (
+                <>
+                  <span className="hint">ab {formatMonth(rate.investedFrom)} investiert</span>
+                  <button type="button" disabled={busy} onClick={handleKeepAside}>
+                    Nur zur Seite legen
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <>
@@ -168,6 +187,7 @@ export function SavingGoalDialog({ goal, initialName = '', onClose, onSaved, onD
               )}
             </>
           )}
+          {!fixedRate && rate?.changesFrom && <span className="hint">Gilt ab {formatMonth(rate.changesFrom)}</span>}
           <div className="field-row">
             {!fixedRate && (
               <div className="field">

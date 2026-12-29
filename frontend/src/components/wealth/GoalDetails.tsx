@@ -2,12 +2,12 @@ import { useState, type FormEvent } from 'react'
 import { errorText } from '../../api/client'
 import { useGoalHistory, useSetGoalStand } from '../../api/goals'
 import type { SavingGoal } from '../../api/types'
-import { formatDate, formatEuro, formatSigned, parseAmountInput } from '../../format'
+import { formatAmount, formatDate, formatEuro, formatSigned, parseAmountInput } from '../../format'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Loading } from '../ui/Loading'
 import { ProgressBar } from '../ui/ProgressBar'
-import { goalHint } from './savingLabels'
+import { goalHint, rateLater } from './savingLabels'
 
 /** The stand of a goal, with its target and a bar when it has one (R87). */
 export function GoalStand({ goal }: { goal: SavingGoal }) {
@@ -35,7 +35,7 @@ export function GoalDetailsDialog({ goal, onPay, onStand, onEdit, onClose }: {
     <Dialog title={goal.name} onClose={onClose}>
       <div className="goal-details">
         <GoalStand goal={goal} />
-        <span className="hint">{goalHint(goal)}</span>
+        <span className="hint">{[goalHint(goal), rateLater(goal)].filter(Boolean).join(' · ')}</span>
         <div className="goal-actions">
           <button type="button" className="primary" disabled={goal.saved <= 0} data-first-focus={goal.saved > 0 ? '' : undefined} onClick={onPay}>
             Daraus bezahlen
@@ -72,7 +72,7 @@ export function GoalDetailsDialog({ goal, onPay, onStand, onEdit, onClose }: {
 /** R88 "Stand ändern": the difference to today becomes an entry of the history. */
 export function GoalStandDialog({ goal, onClose, onDone }: { goal: SavingGoal; onClose: () => void; onDone: (message: string) => void }) {
   const save = useSetGoalStand()
-  const [amount, setAmount] = useState(goal.saved.toFixed(2).replace('.', ','))
+  const [amount, setAmount] = useState(formatAmount(goal.saved))
   const [error, setError] = useState<string | null>(null)
 
   async function submit(event: FormEvent) {

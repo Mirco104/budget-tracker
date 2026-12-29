@@ -123,18 +123,25 @@ export interface TransactionInput {
 /** Section 30: the two kinds of money set aside. */
 export type PotKind = 'GOAL' | 'RESERVE'
 
-/** R87: the Sparrate of a goal, a saving item of the plan; editable only for a single monthly item. */
+/**
+ * R87: the Sparrate of a goal, a saving item of the plan; editable only for a single monthly item that stays with the
+ * goal. amount, day and fromAccountId are the last state, which counts from changesFrom on.
+ */
 export interface GoalRate {
   itemId: number
   itemKey: string
   amount: number
-  /** Monthly share (P2). */
+  /** Monthly share in the current month (P2). */
   monthly: number
   rhythmUnit: RhythmUnit | null
   rhythmCount: number | null
   day: number | null
   fromAccountId: number
   editable: boolean
+  /** R80: the later month ("YYYY-MM") from which a waiting change counts. */
+  changesFrom: string | null
+  /** R80: the later month from which the Sparrate is a savings plan. */
+  investedFrom: string | null
 }
 
 /** A saving goal (R87) with its stand today (R88). */
@@ -181,10 +188,10 @@ export interface GoalEntry {
   transactionId: number | null
 }
 
-/** R90, R91: what an expense can be paid from and a transfer can be for. */
+/** R90, R91: what an expense can be paid from and a transfer can be for; also reserves and goals without money. */
 export interface PotChoices {
   /** Open terms of planned expenses; reserve is the stand of their reserve, null without one. */
-  terms: { itemId: number; date: string; name: string; amount: number; reserve: number | null }[]
+  terms: { itemId: number; itemKey: string; date: string; name: string; amount: number; reserve: number | null }[]
   reserves: { itemKey: string; name: string; available: number; monthly: number; accountId: number | null }[]
   goals: { id: number; name: string; available: number; accountId: number | null }[]
 }
@@ -740,6 +747,8 @@ export interface EvaluationAverages {
   fixed: number
   variable: number
   saving: number
+  /** R92: set aside for reserves minus what reserves and saving goals paid, with sign. */
+  setAside: number
   rest: number
   savingRate: number | null
 }
@@ -758,6 +767,7 @@ export interface EvaluationMonth {
   fixed: number
   variable: number
   saving: number
+  setAside: number
   rest: number
   /** E22: sum of the accounts with a balance from the bank at the end of the month (null without one). */
   balance: number | null

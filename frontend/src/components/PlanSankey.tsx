@@ -4,7 +4,7 @@ import type { Plan, PlanGroup } from '../api/types'
 import { formatEuro } from '../format'
 import { TOOLTIP } from '../pages/evaluation/chart'
 
-export type FlowKind = 'income' | 'fixed' | 'budget' | 'saving' | 'rest'
+export type FlowKind = 'income' | 'fixed' | 'budget' | 'saving' | 'reserve' | 'rest'
 type Kind = FlowKind | 'total'
 
 const COLOR: Record<Kind, string> = {
@@ -13,6 +13,7 @@ const COLOR: Record<Kind, string> = {
   fixed: 'var(--plan-fixed)',
   budget: 'var(--plan-budget)',
   saving: 'var(--saving)',
+  reserve: 'var(--alloc-10)',
   rest: 'var(--plan-rest)',
 }
 

@@ -656,7 +656,7 @@ describe('BookingDialog', () => {
     transactionId: null, linked: false,
   }
 
-  const kfzChoice = { itemId: 9, date: '2026-10-01', name: 'Kfz-Versicherung', amount: 1200, reserve: 1000 }
+  const kfzChoice = { itemId: 9, itemKey: 'kfz-key', date: '2026-10-01', name: 'Kfz-Versicherung', amount: 1200, reserve: 1000 }
   const kfzReserve = { itemKey: 'kfz-key', name: 'Kfz-Versicherung', available: 1000, monthly: 100, accountId: 2 }
 
   // R91: the reserve is suggested when the account and its monthly rate fit

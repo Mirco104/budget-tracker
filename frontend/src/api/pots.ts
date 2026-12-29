@@ -13,10 +13,10 @@ export function invalidatePots(queryClient: QueryClient) {
 }
 
 /** R90, R91: the choices of "Bezahlt aus" and "Für" on a day; available leaves the named booking out. */
-export function usePotChoices(date: string, transactionId: number | null) {
+export function usePotChoices(date: string, transactionId: number | null, enabled = true) {
   return useQuery({
     queryKey: ['pots', 'choices', date, transactionId],
-    enabled: date !== '',
+    enabled: enabled && date !== '',
     queryFn: () => {
       const params = new URLSearchParams({ date })
       if (transactionId !== null) {
@@ -39,7 +39,7 @@ export function useSettleRefund() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: { fromAccountId: number; toAccountId: number; book: boolean }) =>
-      request<unknown>('/pots/refunds', { method: 'POST', body: JSON.stringify(input) }),
+      request<PotAccount[]>('/pots/refunds', { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: () =>
       Promise.all([
         invalidatePots(queryClient),

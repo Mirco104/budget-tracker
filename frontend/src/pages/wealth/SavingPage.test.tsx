@@ -35,6 +35,7 @@ const plan = {
 /** A saving goal with a Sparrate (R87) and the item of the plan behind it. */
 const rateOf = (itemKey: string, amount: number) => ({
   itemId: 1, itemKey, amount, monthly: amount, rhythmUnit: 'MONTH', rhythmCount: 1, day: 5, fromAccountId: 1, editable: true,
+  changesFrom: null as string | null, investedFrom: null as string | null,
 })
 const cash = {
   id: 1, name: 'Tagesgeld', targetAmount: null as number | null, targetDate: null as string | null, accountId: 4, accountName: 'Sparkonto A', saved: 900,
@@ -402,6 +403,24 @@ describe('SavingPage', () => {
       depotAccountId: 3,
       shares: [],
     })
+  })
+
+  it('shows what waits at a goal and does not offer a Sparrate that is invested later (R80)', async () => {
+    renderPage({
+      goals: [
+        { ...cash, rate: { ...cash.rate, editable: false, investedFrom: '2027-01' } },
+        { ...holiday, rate: { ...holiday.rate, amount: 80, changesFrom: '2027-02' } },
+      ],
+    })
+
+    expect(await screen.findByRole('button', { name: /^Tagesgeld.*ab Januar 2027 investiert/ })).toBeInTheDocument()
+    expect(textOf(screen.getByRole('button', { name: /^Urlaub/ }))).toContain('ab Februar 2027 80,00 € monatlich')
+    fireEvent.click(screen.getByRole('button', { name: '+ Sparplan' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Neuer Sparplan' })
+    expect(within(dialog).getAllByRole('radio').map((r) => textOf(r.closest('label')))).toEqual([
+      'Urlaubschon im Plan80,00 €',
+      'Neue Sparratekommt zum Plan dazu',
+    ])
   })
 
   it('creates an asset inside the savings plan when there is none', async () => {
