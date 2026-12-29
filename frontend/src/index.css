@@ -2977,44 +2977,6 @@ label.tx.disabled {
   }
 }
 
-/* Rare expenses with their progress (decision 37) */
-.reserve-list {
-  display: grid;
-  gap: 12px;
-  margin: 0 0 24px;
-  padding: 0;
-  list-style: none;
-}
-
-.reserve-item {
-  display: grid;
-  gap: 8px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.reserve-head,
-.reserve-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-
-.reserve-saved {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.reserve-item .progress {
-  height: 10px;
-  margin-top: 0;
-  border-radius: 5px;
-}
-
 /* The part of the forecast paid from the reserves, blue like in the chart */
 .history td.from-reserves {
   color: var(--primary);
@@ -4073,19 +4035,6 @@ button.tick.transferred {
   text-decoration: underline;
 }
 
-/* --- Reserve pots under a budget row (P8, AP 27e) --- */
-.reserve-line {
-  margin: 6px 0 0;
-  padding-left: 10px;
-  border-left: 3px solid var(--saving);
-  color: var(--saving);
-  font-size: 0.875rem;
-}
-.reserve-line.short {
-  border-left-color: var(--warn);
-  color: var(--warn);
-}
-
 /* --- Konten (concept 4.4, AP 27f) --- */
 .account-group {
   margin-bottom: 16px;
@@ -4179,10 +4128,6 @@ a.expected-card {
   margin-top: 6px;
   padding-left: 32px;
 }
-.saving-progress .progress-fill,
-.saving-progress [data-testid='progress'] > * {
-  background: var(--saving);
-}
 .budget-left.covered {
   color: var(--saving);
   font-weight: 700;
@@ -4246,6 +4191,7 @@ a.expected-card {
   font-size: 1.2rem;
 }
 .summary-row .tile-list,
+.summary-row .summary-split,
 .summary-row .breakdown {
   margin: 0;
   padding: 0 20px 16px;
@@ -4347,15 +4293,6 @@ a.summary-link:hover {
 .summary-value.saving {
   color: var(--saving);
 }
-.reserve-cover {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
 /* --- Konten after the fourth test (AP 27f4, decision 60) --- */
 .account-role {
   margin-top: 20px;
@@ -4412,67 +4349,6 @@ button.account-open:hover {
 .account-open .item-amount {
   font-variant-numeric: tabular-nums;
 }
-.reserve-cover.short {
-  color: var(--warn);
-}
-.reserve-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-top: 8px;
-}
-.reserve-table th {
-  text-align: left;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
-  padding: 4px 8px 4px 0;
-}
-.reserve-table td {
-  padding: 8px 8px 8px 0;
-  border-bottom: 1px solid var(--line);
-  vertical-align: middle;
-}
-.reserve-table td.reserve-amount {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.reserve-table .tx-meta {
-  display: block;
-}
-.reserve-account .mobile-label {
-  display: none;
-}
-@media (max-width: 600px) {
-  .reserve-table thead {
-    display: none;
-  }
-  .reserve-table tr {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 4px 8px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .reserve-table td {
-    padding: 0;
-    border: 0;
-  }
-  .reserve-table td:last-child {
-    grid-column: 1 / -1;
-  }
-  .reserve-account {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .reserve-account .mobile-label {
-    display: inline;
-    color: var(--muted);
-    font-size: 0.85rem;
-  }
-}
-
 /* --- Transaktionen: filters behind a button (AP 27f4) --- */
 .filter-toggle-row {
   display: flex;
@@ -8228,4 +8104,186 @@ a.w-btn:hover {
 
 .setup-foot > .error {
   flex: 1 0 100%;
+}
+
+/* Section 30: saving goals, where the money lies and the leftover of the month */
+.goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+}
+
+button.goal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  align-content: start;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.goal:hover {
+  border-color: var(--primary);
+}
+
+.goal-name {
+  overflow-wrap: anywhere;
+}
+
+.goal-stand {
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.goal-stand small {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.goal-foot {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.goal-needed {
+  color: var(--warn);
+}
+
+.goal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.goal-details {
+  display: grid;
+  gap: 10px;
+}
+
+.goal-details h3,
+.goals-empty h3,
+.goals-empty p {
+  margin: 0;
+}
+
+.goals-empty {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  text-align: center;
+}
+
+.goals-empty .goal-actions {
+  justify-content: center;
+}
+
+.goals-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--saving-soft);
+  color: var(--saving);
+}
+
+.goal-rate {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.goal-rate legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.goal-rate .chip {
+  justify-self: start;
+}
+
+.goal-rate-fixed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+}
+
+.goal-rate-fixed a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.money-place + .money-place {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.money-refund {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+}
+
+.leftover-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  border-color: var(--primary);
+}
+
+.summary-split {
+  display: grid;
+  gap: 4px;
+}
+
+.summary-split > div {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.summary-split dt {
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.summary-split dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+a.set-aside {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 44px;
+  font-size: 0.9rem;
 }

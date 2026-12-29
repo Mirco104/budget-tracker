@@ -7,7 +7,7 @@ import { errorText } from '../api/client'
 import { useCreateSavingGoal, useSavingGoals } from '../api/goals'
 import { useDismissNotification } from '../api/notifications'
 import { useBudgetSuggestions, usePlan, usePlanSuggestions, type PlanSuggestion } from '../api/plan'
-import type { AccountLine, BudgetSuggestion, Category, EntryMode, IstStage, Me, Plan, PlanGroup, PlannedItem } from '../api/types'
+import type { AccountLine, BudgetSuggestion, Category, EntryMode, IstStage, Me, Plan, PlanGroup, PlannedItem, SavingGoal } from '../api/types'
 import { AccountDialog } from '../components/AccountDialog'
 import { BufferDone } from '../components/BufferDone'
 import { useBufferToOther } from '../components/useBufferToOther'
@@ -1205,14 +1205,15 @@ function PlanFillBar({ plan, step }: { plan: Plan; step: number }) {
 function GoalsStep() {
   const goals = useSavingGoals()
   const create = useCreateSavingGoal()
-  const [open, setOpen] = useState(false)
+  // The goal in the window, 'new' for a new one
+  const [open, setOpen] = useState<SavingGoal | 'new' | null>(null)
   const list = goals.data ?? []
   const suggestions = GOAL_SUGGESTIONS.filter((s) => !list.some((g) => g.name.toLowerCase() === s.name.toLowerCase()))
   return (
     <>
       <Lead step={8} title="Hast du Sparziele?" info="Wofür du sparst. Freiwillig.">
-        Ein Sparziel ist das, wofür du sparst, z. B. ein Notgroschen oder ein Urlaub. Sparziele sind freiwillig und unabhängig von
-        deinen Sparraten. Bleibt am Ende eines Monats Geld übrig, kannst du es einem Sparziel zuordnen und siehst, wie weit du bist.
+        Ein Sparziel ist das, wofür du sparst, z. B. ein Notgroschen oder ein Urlaub. Jede Sparrate, die nicht investiert wird,
+        hat schon eins. Bleibt am Ende eines Monats Geld übrig, kannst du es einem Sparziel zuordnen und siehst, wie weit du bist.
       </Lead>
       <section className="card plan-group" aria-label="Deine Sparziele">
         <div className="plan-group-head">
@@ -1226,14 +1227,20 @@ function GoalsStep() {
               <li key={g.id} className="suggestion-row">
                 <span className="item-main">
                   <span className="item-name">{g.name}</span>
+                  {g.rate !== null && <span className="tx-meta">{formatEuro(g.rate.monthly)} im Monat</span>}
                 </span>
                 <span className="item-amount">{g.targetAmount !== null ? `Ziel ${formatEuro(g.targetAmount)}` : 'ohne Zielbetrag'}</span>
+                <span className="suggestion-actions">
+                  <button type="button" className="link-button" aria-label={`${g.name} ändern`} onClick={() => setOpen(g)}>
+                    Ändern
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
         )}
         <div>
-          <button type="button" className="primary" onClick={() => setOpen(true)}>
+          <button type="button" className="primary" onClick={() => setOpen('new')}>
             + Eigenes Sparziel anlegen
           </button>
         </div>
@@ -1241,7 +1248,7 @@ function GoalsStep() {
       {suggestions.length > 0 && (
         <section className="card plan-suggestions" aria-label="Vorschläge">
           <h3>Vorschläge</h3>
-          <p className="tx-meta">Häufige Sparziele. Ein Klick legt sie an; Name und Betrag kannst du auf der Seite Konten ändern.</p>
+          <p className="tx-meta">Häufige Sparziele. Ein Klick legt sie an.</p>
           <ul className="item-list">
             {suggestions.map((s) => (
               <li key={s.name} className="suggestion-row">
@@ -1254,7 +1261,7 @@ function GoalsStep() {
                     type="button"
                     className="link-button"
                     disabled={create.isPending}
-                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target })}
+                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target, targetDate: null, accountId: null, rate: null })}
                   >
                     Übernehmen
                   </button>
@@ -1264,7 +1271,14 @@ function GoalsStep() {
           </ul>
         </section>
       )}
-      {open && <SavingGoalDialog goal={null} onClose={() => setOpen(false)} />}
+      {open !== null && (
+        <SavingGoalDialog
+          goal={open === 'new' ? null : open}
+          onClose={() => setOpen(null)}
+          onSaved={() => setOpen(null)}
+          onDeleted={() => setOpen(null)}
+        />
+      )}
     </>
   )
 }

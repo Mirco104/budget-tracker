@@ -5,6 +5,7 @@ import { AccountSelect } from './AccountSelect'
 import { useLinkReserve } from '../api/accounts'
 import { CategoryPicker } from './CategoryPicker'
 import { ApiError } from '../api/client'
+import { useSavingGoals } from '../api/goals'
 import { useCreatePlannedItem, useDeletePlannedItem, usePastTerms, useUpdatePlannedItem } from '../api/plan'
 import type { Category, EntryMode, PlanGroup, PlannedItem, PlannedItemInput, RhythmUnit, ReserveMode } from '../api/types'
 import { formatEuro, formatMonth, parseAmountInput, shiftMonth } from '../format'
@@ -94,6 +95,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const linkReserve = useLinkReserve()
   const remove = useDeletePlannedItem()
   const bankAccounts = useBankAccounts().data ?? []
+  const goals = useSavingGoals().data ?? []
 
   const initialRhythm = item
     ? item.rhythmUnit === null
@@ -158,6 +160,17 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const targets = savingAccounts.filter((a) => String(a.id) !== sourceId)
   const wantedTarget = chosenTarget ?? String(suggestedTarget() ?? '')
   const targetId = wantedTarget === sourceId ? '' : wantedTarget
+
+  const withGoal = kind === 'saving' && targets.find((a) => String(a.id) === targetId)?.role !== 'DEPOT'
+
+  /** R87: "Auf Konto" is the account of the goal. */
+  function chooseGoal(value: string) {
+    setGoalId(value)
+    const goalAccount = goals.find((g) => String(g.id) === value)?.accountId
+    if (targets.some((a) => a.id === goalAccount)) {
+      setChosenTarget(String(goalAccount))
+    }
+  }
 
   // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. P14:
   // another day or rhythm may apply only from a later month, which the backend decides and the dialog says. Only
@@ -282,7 +295,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
       entryMode: mode,
       workdaysOnly: unit !== null && workdaysOnly,
       validFrom,
-      savingGoalId: kind === 'saving' && goalId !== '' ? Number(goalId) : null,
+      savingGoalId: withGoal && goalId !== '' ? Number(goalId) : null,
       targetAccountId: kind === 'saving' && targetId !== '' ? Number(targetId) : null,
     }
   }
@@ -472,14 +485,16 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           </label>
         )}
 
-        {kind === 'saving' && (
+        {/* R87: a Sparrate that is not invested belongs to a goal, without a chosen one to a new one with its name */}
+        {withGoal && (
           <div className="field">
-            <span id="item-goal-label">Sparziel (optional)</span>
+            <span id="item-goal-label">Sparziel</span>
             <SavingGoalSelect
               labelledBy="item-goal-label"
-              noneLabel="ohne Sparziel"
+              noneLabel={name.trim() === '' ? 'Neues Sparziel' : `Neues Sparziel „${name.trim()}“`}
               value={goalId}
-              onChange={setGoalId}
+              onChange={chooseGoal}
+              offers={(g) => g.rate === null || g.rate.itemKey === item?.itemKey || String(g.id) === goalId}
             />
           </div>
         )}

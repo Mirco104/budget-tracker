@@ -23,7 +23,7 @@ const groups: AccountGroup[] = [
   { role: 'DEPOT', total: 0, accounts: [] },
 ]
 
-function renderPage(start = false, goalsOnTagesgeld = false) {
+function renderPage(start = false) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     void init
     const method = init?.method ?? 'GET'
@@ -43,17 +43,8 @@ function renderPage(start = false, goalsOnTagesgeld = false) {
           ]
       : url.startsWith('/api/bank-accounts/1/balances')
         ? { appBalance: 1250, bankBalance: 1200, difference: -50, start }
-        : url === '/api/reserves/by-account'
-          ? [
-              {
-                accountId: 2, accountName: 'Tagesgeld', saved: 1340, target: 2400, accountBalance: 1040, missing: 300,
-                pots: [{ itemId: 5, name: 'Kfz-Versicherung', categoryId: 3, amount: 1200, monthly: 100, balance: 1000,
-                  due: false, nextDue: '2027-03-15', paid: 0, fromPot: 0, shortfall: 0 }],
-                ...(goalsOnTagesgeld
-                  ? { missing: 1000, goalsSaved: 700, needed: 2040, goals: [{ id: 4, name: 'Urlaub', saved: 700, targetAmount: 2000 }] }
-                  : { goalsSaved: 0, needed: 1340, goals: [] }),
-              },
-            ]
+        : url === '/api/pots/accounts'
+          ? [{ accountId: 2, name: 'Tagesgeld', balance: 700, parts: [{ kind: 'GOAL', id: 4, name: 'Urlaub', amount: 500 }], setAside: 500, free: 200, missing: 0, refund: null }]
           : url === '/api/bank-accounts'
             ? [
                 { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true, role: 'EVERYDAY' },
@@ -62,11 +53,7 @@ function renderPage(start = false, goalsOnTagesgeld = false) {
               ]
           : url === '/api/bank-accounts/1/merge'
             ? { account: { id: 2, name: 'Tagesgeld' }, movedTransactions: 3, deletedTransfers: 1 }
-          : url.startsWith('/api/plan')
-            ? { items: [] }
-            : url === '/api/saving-goals' && (init?.method ?? 'GET') === 'GET'
-              ? [{ id: 4, name: 'Urlaub', targetAmount: 2000, targetDate: '2027-06-30', saved: 500, monthly: 100, accountId: null, accountName: null }]
-              : []
+          : []
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -196,31 +183,14 @@ describe('AccountsPage', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ name: 'Tagesgeld', role: 'DEPOT' })
   })
 
-  // 27f2: the reserves of an account at a glance, the single ones when opened; 27f4: the coverage in words
-  it('shows the reserves per account with what is missing on the account', async () => {
+  // R94: only one line per account; the parts stand on the page Sparen
+  it('says what is set aside on an account and leads to Sparen', async () => {
     renderPage()
-    const reserves = await screen.findByRole('region', { name: 'Rücklagen' })
-    const row = await within(reserves).findByRole('button', { name: /Tagesgeld/ })
-    expect(row).toHaveTextContent('1.340,00 € / 2.400,00 €')
-    expect(reserves).toHaveTextContent('Auf Tagesgeld fehlen 300,00 €')
-    expect(within(reserves).queryByText('Kfz-Versicherung')).not.toBeInTheDocument()
-    fireEvent.click(row)
-    expect(within(reserves).getByText('Kfz-Versicherung')).toBeInTheDocument()
-    expect(within(reserves).getByRole('columnheader', { name: 'Liegt auf' })).toBeInTheDocument()
-    // 27f4 (decision 60): the everyday account may hold a reserve too
-    expect(within(reserves).getByRole('option', { name: 'Girokonto' })).toBeInTheDocument()
-  })
-
-  // Ticket #145: a goal on the account counts in its cover and shows in its table
-  it('counts the saving goals on an account in its cover', async () => {
-    renderPage(false, true)
-    const card = await screen.findByRole('region', { name: 'Rücklagen und Sparziele' })
-    const row = await within(card).findByRole('button', { name: /Tagesgeld/ })
-    expect(row).toHaveTextContent('dazu Sparziele 700,00 €')
-    expect(card).toHaveTextContent('Auf Tagesgeld fehlen 1.000,00 €')
-    fireEvent.click(row)
-    expect(within(card).getByRole('columnheader', { name: 'Rücklage oder Sparziel' })).toBeInTheDocument()
-    expect(within(card).getByRole('row', { name: /Urlaub/ })).toHaveTextContent('700,00 € / 2.000,00 €')
+    const link = await screen.findByRole('link', { name: /zurückgelegt/ })
+    expect(link).toHaveTextContent('davon 500,00 € zurückgelegt')
+    expect(link).toHaveAttribute('href', '#/vermoegen/sparen')
+    expect(link.closest('li')).toHaveTextContent('Tagesgeld')
+    expect(screen.queryByRole('region', { name: /Sparziele|Rücklagen/ })).not.toBeInTheDocument()
   })
 
   // P12 (27h): the lower limit replaces the comfort amount
@@ -301,42 +271,5 @@ describe('AccountsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Girokonto/ }))
     const dialog = screen.getByRole('dialog', { name: 'Konto Girokonto' })
     await waitFor(() => expect(dialog).toHaveTextContent('Zuletzt: 1.200,00 € am 10.11.2026.'))
-  })
-
-  it('lists the saving goals and creates a new one', async () => {
-    const fetchMock = renderPage()
-    const goals = await screen.findByRole('region', { name: 'Sparziele' })
-    await waitFor(() => expect(goals).toHaveTextContent('Urlaub'))
-    expect(goals).toHaveTextContent('500,00 € / 2.000,00 €')
-    expect(goals).toHaveTextContent('bis 30.06.2027')
-
-    fireEvent.click(within(goals).getByRole('button', { name: '+ Neues Sparziel' }))
-    const dialog = screen.getByRole('dialog', { name: 'Neues Sparziel' })
-    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Fahrrad' } })
-    fireEvent.change(within(dialog).getByLabelText('Zielbetrag (optional)'), { target: { value: '800' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/saving-goals' && init?.method === 'POST')
-    expect(call?.[1]?.body).toBe(JSON.stringify({ name: 'Fahrrad', targetAmount: 800, targetDate: null, accountId: null }))
-  })
-
-  // Ticket #145: the goal may lie on an account
-  it('puts a new saving goal on an account', async () => {
-    const fetchMock = renderPage()
-    const goals = await screen.findByRole('region', { name: 'Sparziele' })
-    fireEvent.click(within(goals).getByRole('button', { name: '+ Neues Sparziel' }))
-    const dialog = screen.getByRole('dialog', { name: 'Neues Sparziel' })
-    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Notgroschen' } })
-    const account = within(dialog).getByLabelText('Liegt auf (optional)')
-    await waitFor(() => expect(within(account).getByRole('option', { name: 'Tagesgeld' })).toBeInTheDocument())
-    expect(account).toHaveValue('')
-    fireEvent.change(account, { target: { value: '2' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
-
-    await waitFor(() => {
-      const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/saving-goals' && init?.method === 'POST')
-      expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ name: 'Notgroschen', accountId: 2 })
-    })
   })
 })
