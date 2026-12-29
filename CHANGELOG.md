@@ -2,6 +2,13 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.10.2-alpha (unveröffentlicht)
+
+### Änderungen
+
+- **Seltene Zahlungen:** Den Monat wählst du jetzt selbst; die App bucht keine Zahlung mehr, die es nie gab.
+- **Sparquote:** Neben dem Gesparten heißt sie „geplante Sparquote“; ohne Sparplan wertet der Rückblick nicht.
+
 ## 0.10.1-alpha (28.12.2026)
 
 ### Änderungen
