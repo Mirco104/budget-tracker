@@ -14,7 +14,16 @@ if ! cmp -s frontend/package-lock.json "$stamp"; then
   cp frontend/package-lock.json "$stamp"
 fi
 
-trap 'kill 0' EXIT
+# Git Bash on Windows: a signal does not reach Java and Node, so their process trees are ended by Windows itself
+stop() {
+  if command -v taskkill >/dev/null; then
+    for pid in "${backend:-}" "${frontend:-}"; do
+      [ -r "/proc/$pid/winpid" ] && taskkill //T //F //PID "$(cat "/proc/$pid/winpid")" >/dev/null 2>&1 || true
+    done
+  fi
+  kill 0
+}
+trap stop EXIT
 
 echo "Starte Backend ..."
 (cd backend && ./mvnw spring-boot:run) &
