@@ -10,7 +10,6 @@ import io.github.mirco104.budget.TestUsers;
 import io.github.mirco104.budget.category.CategoryService;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
-import io.github.mirco104.budget.transaction.TransactionService;
 import io.github.mirco104.budget.user.Role;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserRepository;
@@ -53,9 +52,6 @@ class SampleDataSeederTest {
     private CategoryService categoryService;
 
     @Autowired
-    private TransactionService transactionService;
-
-    @Autowired
     private TransactionRepository transactionRepository;
 
     @Autowired
@@ -71,7 +67,10 @@ class SampleDataSeederTest {
     private io.github.mirco104.budget.bankaccount.BankAccountService bankAccountService;
 
     @Autowired
-    private io.github.mirco104.budget.goal.SavingGoalService goalService;
+    private io.github.mirco104.budget.goal.SavingGoalRepository goalRepository;
+
+    @Autowired
+    private io.github.mirco104.budget.pot.PotAdjustmentRepository adjustmentRepository;
 
     @Autowired
     private io.github.mirco104.budget.bankaccount.BankStatementRepository statementRepository;
@@ -83,8 +82,8 @@ class SampleDataSeederTest {
 
     @BeforeEach
     void seed() {
-        seeder = new SampleDataSeeder(userRepository, userService, categoryService, transactionService, planService,
-                itemRepository, termService, transactionRepository, bankAccountService, goalService, statementRepository,
+        seeder = new SampleDataSeeder(userRepository, userService, categoryService, planService,
+                itemRepository, termService, transactionRepository, bankAccountService, goalRepository, adjustmentRepository, statementRepository,
                 "sample-only-password");
         seeder.run(new DefaultApplicationArguments());
     }
@@ -146,6 +145,23 @@ class SampleDataSeederTest {
         // The new salary series from 2026
         mockMvc.perform(get("/api/dashboard").param("month", "2026-03"))
                 .andExpect(jsonPath("$.incomeTotal").value(3000.00));
+    }
+
+    // R87, R94, R95: the goals of Person A, the reserve on the savings account and the flight paid from another account
+    @Test
+    void personAHasSavingGoalsAndAReserve() throws Exception {
+        MockMvc mockMvc = TestUsers.mockMvcFor(context, user("person-a@example.test"));
+
+        mockMvc.perform(get("/api/saving-goals"))
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains("Fahrrad", "Notgroschen", "Urlaub")))
+                .andExpect(jsonPath("$[0].rate").isEmpty())
+                .andExpect(jsonPath("$[1].saved").value(600.0))
+                .andExpect(jsonPath("$[1].rate.amount").value(150.0))
+                .andExpect(jsonPath("$[1].rate.editable").value(true))
+                .andExpect(jsonPath("$[2].saved").value(420.0));
+        mockMvc.perform(get("/api/pots/accounts"))
+                .andExpect(jsonPath("$[?(@.name == 'Tagesgeld')].refund.amount").value(480.0))
+                .andExpect(jsonPath("$[?(@.name == 'Tagesgeld')].missing").value(0.0));
     }
 
     private User user(String email) {

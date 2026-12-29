@@ -13,10 +13,10 @@ class SavingFlowTest {
 
     @Test
     void anEverydayAccountIsAvailableAndEverythingElseSetAside() {
-        assertThat(SavingFlow.side(AccountRole.EVERYDAY, false)).isEqualTo(AVAILABLE);
-        assertThat(SavingFlow.side(AccountRole.SAVINGS, false)).isEqualTo(SET_ASIDE);
-        assertThat(SavingFlow.side(AccountRole.DEPOT, false)).isEqualTo(SET_ASIDE);
-        assertThat(SavingFlow.side(null, false)).isEqualTo(OUTSIDE);
+        assertThat(SavingFlow.side(AccountRole.EVERYDAY)).isEqualTo(AVAILABLE);
+        assertThat(SavingFlow.side(AccountRole.SAVINGS)).isEqualTo(SET_ASIDE);
+        assertThat(SavingFlow.side(AccountRole.DEPOT)).isEqualTo(SET_ASIDE);
+        assertThat(SavingFlow.side(null)).isEqualTo(OUTSIDE);
     }
 
     // E40: a row of the import whose other side is unknown; money onto available money is Entsparen
@@ -26,12 +26,6 @@ class SavingFlowTest {
         assertThat(SavingFlow.withdrawalOfRow(true, AVAILABLE)).isTrue();
         assertThat(SavingFlow.withdrawalOfRow(false, SET_ASIDE)).isTrue();
         assertThat(SavingFlow.withdrawalOfRow(true, SET_ASIDE)).isFalse();
-    }
-
-    @Test
-    void aPotIsSetAsideOnEveryAccount() {
-        assertThat(SavingFlow.side(AccountRole.EVERYDAY, true)).isEqualTo(SET_ASIDE);
-        assertThat(SavingFlow.side(AccountRole.SAVINGS, true)).isEqualTo(SET_ASIDE);
     }
 
     @Test

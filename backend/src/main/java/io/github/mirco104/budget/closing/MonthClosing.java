@@ -13,9 +13,14 @@ public final class MonthClosing {
     private MonthClosing() {
     }
 
-    /** P10: Übrig = income − expenses − saving of the month (actuals, P1, expenses without sign). */
-    public static BigDecimal leftover(BigDecimal income, BigDecimal expenses, BigDecimal saving) {
-        return income.subtract(expenses).subtract(saving).setScale(2, RoundingMode.HALF_UP);
+    /**
+     * P10, R92: Übrig = income − expenses − Gespart − set aside for reserves + paid from what was set aside (actuals, P1,
+     * expenses without sign).
+     */
+    public static BigDecimal leftover(BigDecimal income, BigDecimal expenses, BigDecimal saving, BigDecimal setAside,
+            BigDecimal paidFromSetAside) {
+        return income.subtract(expenses).subtract(saving).subtract(setAside).add(paidFromSetAside)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     /** Decision 65: the bell asks only about the month before the current one. */

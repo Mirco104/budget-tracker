@@ -16,6 +16,8 @@ import io.github.mirco104.budget.plan.PlanCalculator.Group;
 import io.github.mirco104.budget.plan.PlanService;
 import io.github.mirco104.budget.plan.PlannedItem;
 import io.github.mirco104.budget.plan.TermService;
+import io.github.mirco104.budget.pot.PotLedger;
+import io.github.mirco104.budget.pot.PotService;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
@@ -46,6 +48,7 @@ public class EvaluationService {
 
     private final TransactionRepository transactionRepository;
     private final io.github.mirco104.budget.transaction.SavingService savingService;
+    private final PotService potService;
     private final CategoryRepository categoryRepository;
     private final TermService termService;
     private final PlanService planService;
@@ -58,7 +61,8 @@ public class EvaluationService {
             TransactionRepository transactionRepository, CategoryRepository categoryRepository,
             TermService termService, PlanService planService, DashboardService dashboardService,
             AccountOverviewService accountOverviewService, CurrentUser currentUser, Clock clock,
-            io.github.mirco104.budget.transaction.SavingService savingService) {
+            io.github.mirco104.budget.transaction.SavingService savingService, PotService potService) {
+        this.potService = potService;
         this.savingService = savingService;
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
@@ -108,18 +112,24 @@ public class EvaluationService {
         List<YearMonth> counted = EvaluationCalculator.countedMonths(period.from(), period.to(), firstEntry);
         if (counted.isEmpty()) {
             return EvaluationCalculator.calculate(new EvaluationCalculator.Input(stage, period.from(), period.to(),
-                    firstEntry, List.of(), List.of(), Map.of(), Map.of(), List.of(), List.of()));
+                    firstEntry, List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of()));
         }
         // One query from the start of the months before the period (the comparison, R43) to its end
         YearMonth queryFrom = period.from().minusMonths(period.length());
         LocalDate start = queryFrom.atDay(1);
         LocalDate end = period.to().atEndOfMonth();
         List<Booking> bookings = bookings(transactionRepository.findCountedBetween(user, start, end), start, end);
-        // R49: Sparen netto, Entsparen negative; R54 (E38): only Vermögensaufbau, without the pots
+        // R92: Gespart, netto with sign, with the saving goals and without the reserves
         List<Saved> savings = savingService.savedBetween(user, start, end).stream()
-                .filter(s -> !s.pot())
                 .map(s -> new Saved(s.date(), s.amount()))
                 .toList();
+
+        // R92: what reserves got minus what reserves and saving goals paid
+        PotLedger ledger = potService.load(end, null);
+        Map<YearMonth, BigDecimal> setAside = new HashMap<>();
+        for (YearMonth m = queryFrom; !m.isAfter(period.to()); m = m.plusMonths(1)) {
+            setAside.put(m, ledger.setAsideFor(m).subtract(ledger.paidIn(m)));
+        }
 
         // R36 (stage 2 only): 0 without a balance or when more was spent than expected
         Map<YearMonth, BigDecimal> fromBalance = new HashMap<>();
@@ -150,7 +160,7 @@ public class EvaluationService {
                 .toList();
 
         return EvaluationCalculator.calculate(new EvaluationCalculator.Input(stage, period.from(), period.to(),
-                firstEntry, bookings, savings, fromBalance, plans, accounts,
+                firstEntry, bookings, savings, setAside, fromBalance, plans, accounts,
                 fixedChanges(items, counted.get(0), counted.get(counted.size() - 1))));
     }
 

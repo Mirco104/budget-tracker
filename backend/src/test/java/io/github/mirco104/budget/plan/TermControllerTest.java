@@ -207,7 +207,6 @@ class TermControllerTest {
         mockMvc.perform(get("/api/dashboard").param("month", YearMonth.from(date).toString()))
                 .andExpect(jsonPath("$.saving.planned").value(150.00))
                 .andExpect(jsonPath("$.saving.rate").doesNotExist())
-                .andExpect(jsonPath("$.saving.items[0].name").value("Notgroschen"))
                 .andExpect(jsonPath("$.expected.count").value(2))
                 .andExpect(jsonPath("$.expected.total").value(-170.00));
     }

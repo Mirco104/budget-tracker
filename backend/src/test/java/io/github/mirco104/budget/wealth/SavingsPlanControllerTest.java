@@ -192,18 +192,16 @@ class SavingsPlanControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rate").value(390.00))
                 .andExpect(jsonPath("$.plans").value(250.00))
-                .andExpect(jsonPath("$.pots").value(60.00))
-                .andExpect(jsonPath("$.aside").value(140.00))
-                .andExpect(jsonPath("$.rateList[0].goalName").value("Notgroschen"))
-                .andExpect(jsonPath("$.rateList[1].name").value("Sparen frei"))
-                .andExpect(jsonPath("$.rateList[1].goalName").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.goals").value(140.00))
+                .andExpect(jsonPath("$.reserves").value(0.00))
+                .andExpect(jsonPath("$.goalList[0].name").value("Notgroschen"))
+                .andExpect(jsonPath("$.goalList[0].monthly").value(60.00))
+                // R87: a Sparrate without a goal got one with its name
+                .andExpect(jsonPath("$.goalList[1].name").value("Sparen frei"))
+                .andExpect(jsonPath("$.goalList[1].monthly").value(80.00))
                 .andExpect(jsonPath("$.planList[0].name").value("Sparplan Welt"))
                 .andExpect(jsonPath("$.planList[0].parts[0].monthly").value(150.00))
-                .andExpect(jsonPath("$.planList[0].open").value(50.00))
-                .andExpect(jsonPath("$.potList[0].name").value("Notgroschen"))
-                .andExpect(jsonPath("$.potList[0].kind").value("GOAL"))
-                .andExpect(jsonPath("$.potList[0].monthly").value(60.00))
-                .andExpect(jsonPath("$.potList[0].goal").value(3000.00));
+                .andExpect(jsonPath("$.planList[0].open").value(50.00));
     }
 
     private void splitFrom(YearMonth from, String key) {

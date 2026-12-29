@@ -4,8 +4,8 @@ import io.github.mirco104.budget.bankaccount.AccountRole;
 import java.math.BigDecimal;
 
 /**
- * R49: whether a transfer counts as Sparen and with which sign. Money is set aside on a savings or depot account and in
- * a pot (R51), available on an everyday account outside a pot; "nicht in der App" is neither. No Spring dependencies.
+ * R49: whether a transfer counts as Sparen and with which sign. Money is set aside on a savings or depot account and
+ * available on an everyday account; "nicht in der App" is neither. No Spring dependencies.
  */
 public final class SavingFlow {
 
@@ -17,11 +17,8 @@ public final class SavingFlow {
     private SavingFlow() {
     }
 
-    /** The side of an account with or without a pot; a null role is an account not kept in the app. */
-    public static Side side(AccountRole role, boolean pot) {
-        if (pot) {
-            return Side.SET_ASIDE;
-        }
+    /** The side of an account; a null role is an account not kept in the app. */
+    public static Side side(AccountRole role) {
         if (role == null) {
             return Side.OUTSIDE;
         }

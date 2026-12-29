@@ -1,0 +1,314 @@
+package io.github.mirco104.budget.pot;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+import com.jayway.jsonpath.JsonPath;
+import io.github.mirco104.budget.TestUsers;
+import io.github.mirco104.budget.user.UserRepository;
+import java.nio.charset.StandardCharsets;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.context.WebApplicationContext;
+
+/**
+ * R97: the app starts on the data of version 49. It runs on H2 and, when the tests run on PostgreSQL (CI), there in a
+ * schema of its own. All data is relative to today, because the stand is that of the day of the migration.
+ */
+@SpringBootTest
+@ContextConfiguration(initializers = PotMigrationTest.Version49.class)
+class PotMigrationTest {
+
+    private static final LocalDate TODAY = LocalDate.now();
+    private static final YearMonth MONTH = YearMonth.from(TODAY);
+    private static final YearMonth LAST = MONTH.minusMonths(1);
+    private static final YearMonth BEFORE = MONTH.minusMonths(2);
+    private static final UUID HOLIDAY_RATE = UUID.randomUUID();
+    private static final UUID OLD_RATE = UUID.randomUUID();
+    private static final UUID CAR = UUID.randomUUID();
+    private static final UUID TAX = UUID.randomUUID();
+    private static final UUID RATE_B = UUID.randomUUID();
+    private static Map<Long, String> balancesBefore;
+
+    static class Version49 implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+        @Override
+        public void initialize(ConfigurableApplicationContext context) {
+            String url = context.getEnvironment().getRequiredProperty("spring.datasource.url");
+            String user = context.getEnvironment().getProperty("spring.datasource.username");
+            String password = context.getEnvironment().getProperty("spring.datasource.password");
+            if (url.startsWith("jdbc:postgresql")) {
+                JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(url, user, password));
+                jdbc.execute("drop schema if exists pot_migration cascade");
+                jdbc.execute("create schema pot_migration");
+                url += (url.contains("?") ? "&" : "?") + "currentSchema=pot_migration";
+            } else {
+                url = "jdbc:h2:mem:pot-migration;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH";
+            }
+            DriverManagerDataSource source = new DriverManagerDataSource(url, user, password);
+            Flyway.configure().dataSource(source).target("49").load().migrate();
+            JdbcTemplate jdbc = new JdbcTemplate(source);
+            new Data(jdbc).insert();
+            balancesBefore = balances(jdbc);
+            TestPropertyValues.of("spring.datasource.url=" + url).applyTo(context);
+        }
+    }
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private MockMvc personA;
+    private MockMvc personB;
+
+    @BeforeEach
+    void signIn() {
+        personA = TestUsers.mockMvcFor(context, userRepository.findByEmail("person-a@example.test").orElseThrow());
+        personB = TestUsers.mockMvcFor(context, userRepository.findByEmail("person-b@example.test").orElseThrow());
+    }
+
+    @Test
+    void everyStandBalanceAndLeftoverStays() throws Exception {
+        for (int run = 0; run < 2; run++) {
+            String goals = read(personA, "/api/saving-goals");
+            assertThat(JsonPath.<List<String>>read(goals, "$[*].name")).containsExactly("Alt", "Fahrrad", "Urlaub");
+            // Alt was never taken over: its one Sparrate. Fahrrad: 200 + 40 − 120. Urlaub: 500 + 100 + 50 − 30 − 80
+            assertThat(JsonPath.<List<Double>>read(goals, "$[*].saved")).containsExactly(10.0, 120.0, 540.0);
+            String choices = read(personA, "/api/pots/choices?date=" + TODAY);
+            // Kfz: three rates of 50 − 60. Steuer: 70 + 20
+            assertThat(JsonPath.<List<Double>>read(choices, "$.reserves[?(@.name == 'Kfz')].available")).containsExactly(90.0);
+            assertThat(JsonPath.<List<Double>>read(choices, "$.reserves[?(@.name == 'Steuer')].available")).containsExactly(90.0);
+            // 3,000 − 260 spent − 120 saved − 70 for the reserves + 260 paid by goals and the reserve
+            assertThat(JsonPath.<Double>read(read(personA, "/api/month-closings/" + LAST), "$.leftover")).isEqualTo(2810.0);
+
+            String accounts = read(personA, "/api/pots/accounts");
+            assertThat(JsonPath.<List<Double>>read(accounts, "$[?(@.name == 'Tagesgeld')].balance")).containsExactly(140.0);
+            assertThat(JsonPath.<List<Double>>read(accounts, "$[?(@.name == 'Girokonto')].balance")).containsExactly(2590.0);
+            // The expenses of before ask for nothing
+            assertThat(JsonPath.<List<Object>>read(accounts, "$[*].refund")).containsOnlyNulls();
+        }
+        assertThat(balances(jdbc)).isEqualTo(balancesBefore);
+        assertThat(count("transactions t join transactions p on p.id = t.transfer_peer_id where t.account_id = p.account_id")).isZero();
+        assertThat(count("transactions where auto = true")).isZero();
+        // Kfz already had its stand, Alt nothing to remember; nothing is left to convert and a second run changes nothing
+        assertThat(count("pot_adjustments a join users u on u.id = a.owner_id where u.display_name = 'Person A'")).isEqualTo(3);
+        assertThat(count("pot_adjustments a join users u on u.id = a.owner_id where u.display_name = 'Person A' and a.amount is null"))
+                .isZero();
+    }
+
+    @Test
+    void theRealTransfersSayWhatTheyAreFor() throws Exception {
+        read(personA, "/api/saving-goals");
+        String bookings = read(personA, "/api/transactions?month=" + LAST);
+        assertThat(JsonPath.<List<String>>read(bookings, "$[?(@.description == 'Zurück')].purpose.name")).containsOnly("Urlaub");
+        assertThat(JsonPath.<List<String>>read(bookings, "$[?(@.description == 'Steuer')].purpose.name")).containsOnly("Steuer");
+        assertThat(JsonPath.<List<String>>read(bookings, "$[?(@.description == 'Flug')].paidFrom.name")).containsExactly("Urlaub");
+        assertThat(JsonPath.<List<Double>>read(bookings, "$[?(@.description == 'Flug')].paidFrom.amount")).containsExactly(80.0);
+        // The money taken out of the goal still lowers Gespart: 100 + 50 − 30
+        assertThat(JsonPath.<Double>read(read(personA, "/api/dashboard?month=" + LAST), "$.saving.actual")).isEqualTo(120.0);
+    }
+
+    // R87, R97: also in stage 1, the Sparrate without a goal gets one with at most the money that is still there
+    @Test
+    void theOtherUserKeepsTheOwnGoalAndTheSparrateGetsOne() throws Exception {
+        for (int run = 0; run < 2; run++) {
+            String goals = read(personB, "/api/saving-goals");
+            assertThat(JsonPath.<List<String>>read(goals, "$[*].name")).containsExactly("Notgroschen", "Sparen B");
+            assertThat(JsonPath.<List<Double>>read(goals, "$[*].saved")).containsExactly(300.0, 30.0);
+            assertThat(JsonPath.<List<String>>read(goals, "$[*].accountName")).containsExactly(null, "Tagesgeld B");
+            assertThat(JsonPath.<Double>read(goals, "$[1].rate.amount")).isEqualTo(50.0);
+        }
+    }
+
+    private int count(String from) {
+        return jdbc.queryForObject("select count(*) from " + from, Integer.class);
+    }
+
+    private static Map<Long, String> balances(JdbcTemplate jdbc) {
+        Map<Long, String> result = new TreeMap<>();
+        jdbc.query("select account_id, sum(amount) as balance from transactions group by account_id",
+                row -> {
+                    result.put(row.getLong(1), row.getBigDecimal(2).setScale(2).toPlainString());
+                });
+        return result;
+    }
+
+    private static String read(MockMvc mockMvc, String url) throws Exception {
+        var response = mockMvc.perform(get(url)).andReturn().getResponse();
+        assertThat(response.getStatus()).as(url).isEqualTo(200);
+        return response.getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    /** What the app had booked for two users up to version 49. */
+    private record Data(JdbcTemplate jdbc) {
+
+        void insert() {
+            long a = user("Person A", 4);
+            long food = insert("insert into category (owner_id, name, sort_order) values (?, 'Alltag', 1)", a);
+            long giro = account(a, "Girokonto", "EVERYDAY", true);
+            long savings = account(a, "Tagesgeld", "SAVINGS", false);
+            long holiday = goal(a, "Urlaub", savings);
+            long bike = goal(a, "Fahrrad", giro);
+            long old = goal(a, "Alt", null);
+            for (String pot : List.of("*", "G:" + holiday, "G:" + bike, "R:" + TAX)) {
+                jdbc.update("insert into pot_openings (owner_id, pot, opened_on) values (?, ?, ?)", a, pot, day(BEFORE, 1));
+            }
+            booking(a, giro, "Gehalt", "3000", LAST, food);
+
+            // A goal with its opening, a Sparrate, two real transfers of the user and a payment booked three times (#326)
+            pot(silent(a, savings, "Anfangsstand Urlaub", "500", BEFORE, false, true), "pot_to_goal_id", holiday);
+            saving(a, HOLIDAY_RATE, "Urlaub", "100", giro, savings, holiday, LAST);
+            long rate = transfer(a, giro, savings, "Urlaub", "100", LAST, true, false);
+            pot(rate, "pot_to_goal_id", holiday);
+            term(a, HOLIDAY_RATE, LAST, rate);
+            pot(transfer(a, giro, savings, "Extra", "50", LAST, true, false), "pot_to_goal_id", holiday);
+            pot(transfer(a, savings, giro, "Zurück", "30", LAST, true, false), "pot_from_goal_id", holiday);
+            paid(a, giro, "Flug", "80", food, "saving_goal_id", holiday, "pot_from_goal_id", savings, 3);
+
+            // A goal on the everyday account: a transfer of the user without account movement, a closed month, twice paid
+            pot(silent(a, giro, "Fahrrad", "200", BEFORE, false, false), "pot_to_goal_id", bike);
+            long leftover = silent(a, giro, "Übrig", "40", BEFORE, true, false);
+            pot(leftover, "pot_to_goal_id", bike);
+            jdbc.update("insert into month_closings (owner_id, closing_month, amount, saving_goal_id, transaction_id) "
+                    + "values (?, ?, 40, ?, ?)", a, day(BEFORE, 1), bike, leftover);
+            paid(a, giro, "Schloss", "120", food, "saving_goal_id", bike, "pot_from_goal_id", giro, 2);
+
+            // A goal the take-over of section 27 never reached
+            saving(a, OLD_RATE, "Alt", "10", giro, null, old, BEFORE);
+            term(a, OLD_RATE, BEFORE, booking(a, giro, "Alt", "-10", BEFORE, null));
+
+            // A reserve on the account of its item with a rate per month, and one on the savings account
+            expense(a, CAR, "Kfz", "-600", food, giro, "IN_APP", null);
+            for (YearMonth month : List.of(BEFORE, LAST, MONTH)) {
+                long share = silent(a, giro, "Rücklage Kfz", "50", month, true, true);
+                pot(share, "pot_to_item_key", CAR);
+                jdbc.update("insert into reserve_rates (owner_id, item_key, rate_month, transaction_id) values (?, ?, ?, ?)",
+                        a, CAR, day(month, 1), share);
+            }
+            paid(a, giro, "Kfz", "60", food, "reserve_item_key", CAR, "pot_from_item_key", giro, 2);
+            expense(a, TAX, "Steuer", "-240", food, giro, "ACCOUNT", savings);
+            pot(silent(a, savings, "Anfangsstand Rücklage Steuer", "70", BEFORE, false, true), "pot_to_item_key", TAX);
+            pot(transfer(a, giro, savings, "Steuer", "20", LAST, true, false), "pot_to_item_key", TAX);
+
+            long b = user("Person B", 1);
+            long giroB = account(b, "Girokonto B", "EVERYDAY", true);
+            long savingsB = account(b, "Tagesgeld B", "SAVINGS", false);
+            long foodB = insert("insert into category (owner_id, name, sort_order) values (?, 'Alltag', 1)", b);
+            long goalB = goal(b, "Notgroschen", null);
+            jdbc.update("insert into pot_openings (owner_id, pot, opened_on) values (?, ?, ?)", b, "G:" + goalB, day(BEFORE, 1));
+            pot(silent(b, giroB, "Anfangsstand Notgroschen", "300", BEFORE, false, true), "pot_to_goal_id", goalB);
+            saving(b, RATE_B, "Sparen B", "50", giroB, savingsB, null, LAST);
+            term(b, RATE_B, LAST, transfer(b, giroB, savingsB, "Sparen B", "50", LAST, true, false));
+            booking(b, savingsB, "Einkauf", "-20", LAST, foodB);
+        }
+
+        private static Date day(YearMonth month, int day) {
+            return Date.valueOf(month.atDay(day));
+        }
+
+        private long insert(String sql, Object... values) {
+            jdbc.update(sql, values);
+            String table = sql.split(" ")[2];
+            return jdbc.queryForObject("select max(id) from " + table, Long.class);
+        }
+
+        private long user(String name, int stage) {
+            return insert("insert into users (email, password_hash, display_name, role, created_at, ist_stage, setup_done) "
+                    + "values (?, 'x', ?, 'USER', current_timestamp, ?, true)",
+                    name.toLowerCase().replace(' ', '-') + "@example.test", name, stage);
+        }
+
+        private long account(long owner, String name, String role, boolean standard) {
+            return insert("insert into bank_accounts (owner_id, name, role, default_account) values (?, ?, ?, ?)",
+                    owner, name, role, standard);
+        }
+
+        private long goal(long owner, String name, Long account) {
+            return insert("insert into saving_goals (owner_id, name, target_amount, account_id) values (?, ?, 1000, ?)",
+                    owner, name, account);
+        }
+
+        private long booking(long owner, long account, String text, String amount, YearMonth month, Long category) {
+            boolean saving = category == null;
+            return insert("insert into transactions (owner_id, account_id, description, amount, booking_date, category_id, "
+                    + "transfer, saving) values (?, ?, ?, ?, ?, ?, ?, ?)", owner, account, text,
+                    new java.math.BigDecimal(amount), day(month, 1), category, saving, saving);
+        }
+
+        /** Both sides; returns the outflow, which carries the pots (R48). */
+        private long transfer(long owner, long from, long to, String text, String amount, YearMonth month, boolean saving,
+                boolean auto) {
+            long[] sides = new long[2];
+            for (int i = 0; i < 2; i++) {
+                sides[i] = insert("insert into transactions (owner_id, account_id, description, amount, booking_date, transfer, "
+                        + "saving, auto) values (?, ?, ?, ?, ?, true, ?, ?)", owner, i == 0 ? from : to, text,
+                        new java.math.BigDecimal(i == 0 ? "-" + amount : amount), day(month, 1), saving, auto);
+            }
+            jdbc.update("update transactions set transfer_peer_id = ? where id = ?", sides[1], sides[0]);
+            jdbc.update("update transactions set transfer_peer_id = ? where id = ?", sides[0], sides[1]);
+            return sides[0];
+        }
+
+        private long silent(long owner, long account, String text, String amount, YearMonth month, boolean saving, boolean auto) {
+            return transfer(owner, account, account, text, amount, month, saving, auto);
+        }
+
+        private void pot(long transaction, String column, Object pot) {
+            jdbc.update("update transactions set " + column + " = ? where id = ?", pot, transaction);
+        }
+
+        private void paid(long owner, long account, String text, String amount, long category, String column, Object pot,
+                String from, long potAccount, int times) {
+            long expense = booking(owner, account, text, "-" + amount, LAST, category);
+            pot(expense, column, pot);
+            for (int i = 0; i < times; i++) {
+                long silent = silent(owner, potAccount, "Aus " + text, amount, LAST, from.equals("pot_from_item_key"), true);
+                pot(silent, from, pot);
+                pot(silent, "pot_source_id", expense);
+            }
+        }
+
+        private void saving(long owner, UUID key, String name, String amount, long account, Long target, Long goal,
+                YearMonth from) {
+            jdbc.update("insert into planned_items (owner_id, item_key, name, amount, saving, account_id, depot_account_id, "
+                    + "saving_goal_id, rhythm_unit, rhythm_count, anchor_date, entry_mode, valid_from, auto_from) "
+                    + "values (?, ?, ?, ?, true, ?, ?, ?, 'MONTH', 1, ?, 'MANUAL', ?, ?)", owner, key, name,
+                    new java.math.BigDecimal(amount).negate(), account, target, goal, day(from, 1), day(from, 1), day(from, 1));
+        }
+
+        private void expense(long owner, UUID key, String name, String amount, long category, long account, String mode,
+                Long reserveAccount) {
+            jdbc.update("insert into planned_items (owner_id, item_key, name, amount, category_id, account_id, rhythm_unit, "
+                    + "rhythm_count, anchor_date, entry_mode, valid_from, auto_from, reserve_mode, reserve_account_id) "
+                    + "values (?, ?, ?, ?, ?, ?, 'MONTH', 12, ?, 'MANUAL', ?, ?, ?, ?)", owner, key, name,
+                    new java.math.BigDecimal(amount), category, account, day(MONTH.plusMonths(6), 1), day(BEFORE, 1),
+                    day(BEFORE, 1), mode, reserveAccount);
+        }
+
+        private void term(long owner, UUID key, YearMonth month, long transaction) {
+            jdbc.update("insert into item_terms (owner_id, item_key, term_date, transaction_id) "
+                    + "values (?, ?, ?, ?)", owner, key, day(month, 1), transaction);
+        }
+    }
+}

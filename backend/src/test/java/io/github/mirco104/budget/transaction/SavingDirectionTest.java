@@ -27,7 +27,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
-/** R48 to R50 (section 27): Sparen as the direction of a transfer, its category and the pots of a transfer. */
+/** R48 to R50 (section 27): Sparen as the direction of a transfer, its category and what a transfer is for (R91, section 30). */
 @SpringBootTest
 @Transactional
 class SavingDirectionTest {
@@ -126,61 +126,54 @@ class SavingDirectionTest {
                 .andExpect(jsonPath("$.saving.actual").value(70.0));
     }
 
-    // R48: within one account money moves into a pot; the balance of the account stays
+    // R91: a transfer within one account does not exist any more
     @Test
-    void aPotOnTheSameAccountMovesNoMoney() throws Exception {
-        long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\": \"Urlaub\", \"targetAmount\": 1000}")), "$.id");
-
+    void fromAndToAreDifferentAccounts() throws Exception {
         transfer("""
                 {"amount": 100, "description": "Urlaub", "date": "2026-10-05", "saving": true,
                  "accountId": %d, "targetAccountId": %d}""".formatted(giro, giro))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("targetAccountId"));
-        long id = id(transfer("""
-                {"amount": 100, "description": "Urlaub", "date": "2026-10-05", "saving": true, "potTo": "G:%d",
-                 "accountId": %d, "targetAccountId": %d}""".formatted(goal, giro, giro))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.potTo").value("G:" + goal))
-                .andExpect(jsonPath("$.savingAmount").value(100.0)), "$.id");
-
-        mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
-                .andExpect(jsonPath("$.saving.actual").value(100.0));
-        // Without the tick the same transfer is neutral
-        mockMvc.perform(put("/api/transactions/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
-                        {"amount": -100, "description": "Urlaub", "date": "2026-10-05", "transfer": true,
-                         "potTo": "G:%d"}""".formatted(goal)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.savingAmount").isEmpty())
-                .andExpect(jsonPath("$.potTo").value("G:" + goal));
-        mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
-                .andExpect(jsonPath("$.saving.actual").value(0.0));
-        // Another user's or an unknown pot is 400
-        transfer("""
-                {"amount": 100, "description": "Urlaub", "date": "2026-10-05", "transfer": true, "potTo": "G:999999",
-                 "accountId": %d, "targetAccountId": %d}""".formatted(giro, giro))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("potTo"));
     }
 
-    // R51 (E27): transfers into and out of a pot move its stand
+    // R88, R91: "Für" a saving goal moves its stand, both sides name it, and without the tick there is none
     @Test
-    void transfersMoveTheStandOfAPot() throws Exception {
-        long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\": \"Urlaub\", \"targetAmount\": 1000}")), "$.id");
+    void aTransferForAGoalMovesItsStand() throws Exception {
+        long goal = goal("{\"name\": \"Urlaub\", \"accountId\": %d}".formatted(tagesgeld));
+        long id = id(transfer("""
+                {"amount": 300, "description": "Urlaub", "date": "2026-10-05", "saving": true, "savingGoalId": %d,
+                 "accountId": %d, "targetAccountId": %d}""".formatted(goal, giro, tagesgeld))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.purpose.kind").value("GOAL"))
+                .andExpect(jsonPath("$.purpose.name").value("Urlaub"))
+                .andExpect(jsonPath("$.savingGoalId").value(goal)), "$.id");
         transfer("""
-                {"amount": 300, "description": "Urlaub", "date": "2026-10-05", "saving": true, "potTo": "G:%d",
-                 "accountId": %d, "targetAccountId": %d}""".formatted(goal, giro, giro));
-        transfer("""
-                {"amount": 100, "description": "Urlaub zurück", "date": "2026-10-20", "saving": true,
-                 "potFrom": "G:%d", "accountId": %d, "targetAccountId": %d}""".formatted(goal, giro, giro));
-        mockMvc.perform(get("/api/saving-goals"))
-                .andExpect(jsonPath("$[0].saved").value(200.0));
-        // Netted per month: 300 saved, 100 back (R49)
+                {"amount": 100, "description": "Zurück", "date": "2026-10-20", "saving": true, "savingGoalId": %d,
+                 "accountId": %d, "targetAccountId": %d}""".formatted(goal, tagesgeld, giro))
+                .andExpect(status().isCreated());
+        mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
+                .andExpect(jsonPath("$[?(@.purpose.name == 'Urlaub')].length()").value(org.hamcrest.Matchers.hasSize(4)));
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(200.0));
         mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
-                .andExpect(jsonPath("$.saving.actual").value(200.0));
+                .andExpect(jsonPath("$.saving.actual").value(200.0))
+                .andExpect(jsonPath("$.saving.lines[0].name").value("Urlaub"))
+                .andExpect(jsonPath("$.saving.lines[0].amount").value(200.0));
 
-        // A reserve: a rare item of 600 every 12 months, due in March, planned from October 2026
+        mockMvc.perform(put("/api/transactions/{id}", id).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -300, "description": "Urlaub", "date": "2026-10-05", "transfer": true,
+                         "savingGoalId": %d}""".formatted(goal)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("savingGoalId"));
+        transfer("""
+                {"amount": 100, "description": "Urlaub", "date": "2026-10-05", "saving": true, "savingGoalId": 999999,
+                 "accountId": %d, "targetAccountId": %d}""".formatted(giro, tagesgeld))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("savingGoalId"));
+    }
+
+    // R91, R92: a transfer for a reserve only says where the money lies
+    @Test
+    void aTransferForAReserveIsNoSavingAndLeavesItsStand() throws Exception {
         String item = mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "Kfz-Versicherung", "amount": -600, "categoryId": %d, "rhythmUnit": "MONTH",
                          "rhythmCount": 12, "anchorDate": "2027-03-01", "entryMode": "MANUAL", "validFrom": "2026-10"}"""
@@ -188,40 +181,45 @@ class SavingDirectionTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String key = JsonPath.read(item, "$.itemKey");
         transfer("""
-                {"amount": 150, "description": "Kfz", "date": "2026-11-02", "saving": true, "potTo": "R:%s",
+                {"amount": 150, "description": "Kfz", "date": "2026-11-02", "saving": true, "reserveItemKey": "%s",
                  "accountId": %d, "targetAccountId": %d}""".formatted(key, giro, tagesgeld))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.potTo").value("R:" + key));
-        // Two monthly shares of 50 plus the 150 moved in
+                .andExpect(jsonPath("$.purpose.kind").value("RESERVE"))
+                .andExpect(jsonPath("$.purpose.name").value("Kfz-Versicherung"));
         mockMvc.perform(get("/api/dashboard").param("month", "2026-11"))
-                .andExpect(jsonPath("$.reserves[0].balance").value(250.0));
+                .andExpect(jsonPath("$.saving.actual").value(0.0))
+                .andExpect(jsonPath("$.saving.reserves").value(50.0))
+                .andExpect(jsonPath("$.reserves[0].balance").value(100.0));
     }
 
-    // P10 (section 27): the leftover goes into the goal by a transfer without account movement; undo takes it back
+    // R93: the leftover counts for the goal and as Gespart on the last day of its month, nothing is booked
     @Test
-    void closingAMonthMovesTheLeftoverIntoTheGoal() throws Exception {
+    void closingAMonthAssignsTheLeftoverWithoutABooking() throws Exception {
         long gehalt = categoryRepository.findAll().stream().filter(c -> c.getName().startsWith("Gehalt"))
                 .map(c -> c.getId()).max(Long::compare).orElseThrow();
         transfer("""
                 {"amount": 1000, "description": "Gehalt", "date": "2026-10-01", "categoryId": %d}""".formatted(gehalt));
-        long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\": \"Urlaub\", \"targetAmount\": 2000}")), "$.id");
+        long goal = goal("{\"name\": \"Urlaub\", \"targetAmount\": 2000}");
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-11"))
+                .andExpect(jsonPath("$.openLeftover.month").value("2026-10"))
+                .andExpect(jsonPath("$.openLeftover.amount").value(1000.0));
 
-        // E39: a goal without an account takes the chosen account
-        mockMvc.perform(post("/api/month-closings/{month}", "2026-10").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"savingGoalId\": %d, \"accountId\": %d}".formatted(goal, tagesgeld)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.leftover").value(1000.0));
-        mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
-                .andExpect(jsonPath("$[?(@.description == 'Übrig Oktober 2026')].accountId",
-                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is((int) tagesgeld))));
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/month-closings/{month}", "2026-10").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"savingGoalId\": %d}".formatted(goal)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.leftover").value(1000.0));
+        }
+        mockMvc.perform(get("/api/transactions").param("month", "2026-10")).andExpect(jsonPath("$.length()").value(1));
         mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(1000.0));
-        mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
-                .andExpect(jsonPath("$[?(@.date == '2026-10-31' && @.amount == -1000.0)].description")
-                        .value("Übrig Oktober 2026"));
         mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
                 .andExpect(jsonPath("$.saving.actual").value(1000.0))
-                .andExpect(jsonPath("$.saving.pots").value(1000.0));
+                .andExpect(jsonPath("$.saving.lines[0].name").value("Urlaub"));
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-11")).andExpect(jsonPath("$.openLeftover").isEmpty());
+        mockMvc.perform(get("/api/saving-goals/{id}/history", goal))
+                .andExpect(jsonPath("$[0].kind").value("LEFTOVER"))
+                .andExpect(jsonPath("$[0].date").value("2026-10-31"))
+                .andExpect(jsonPath("$[0].text").value("Rest Oktober 2026"));
 
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                         .delete("/api/month-closings/{month}", "2026-10"))
@@ -230,22 +228,48 @@ class SavingDirectionTest {
         mockMvc.perform(get("/api/month-closings/{month}", "2026-10")).andExpect(jsonPath("$.leftover").value(1000.0));
     }
 
-    // E39: the transfer of a closing lies on the account of the goal, whatever account was sent
+    // Decision E43: a transfer that counts as Sparen fulfils the term of a saving item chosen as "Geplante Sparrate"
     @Test
-    void theClosingUsesTheAccountOfTheGoal() throws Exception {
-        long gehalt = categoryRepository.findAll().stream().filter(c -> c.getName().startsWith("Gehalt"))
-                .map(c -> c.getId()).max(Long::compare).orElseThrow();
-        transfer("""
-                {"amount": 500, "description": "Gehalt", "date": "2026-10-01", "categoryId": %d}""".formatted(gehalt));
-        long goal = id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\": \"Urlaub\", \"accountId\": %d}".formatted(tagesgeld))), "$.id");
+    void aSavingTransferFulfilsTheChosenTermOfASavingItem() throws Exception {
+        long item = id(mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
+                {"name": "Reise", "amount": 60, "saving": true, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "2026-10-08", "entryMode": "MANUAL", "validFrom": "2026-10"}"""))
+                .andExpect(status().isCreated()), "$.id");
+        String body = """
+                {"amount": -60, "description": "Reise", "date": "2026-10-14", "transfer": true%s}""";
+        String term = ", \"replaces\": {\"itemId\": %d, \"date\": \"2026-10-08\"}".formatted(item);
+        // A plain transfer cannot fulfil it
+        transfer(body.formatted(term)).andExpect(status().isBadRequest());
 
-        mockMvc.perform(post("/api/month-closings/{month}", "2026-10").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"savingGoalId\": %d, \"accountId\": %d}".formatted(goal, giro)))
+        long saving = id(transfer(body.formatted(", \"saving\": true" + term)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.purpose.name").value("Reise")), "$.id");
+        term("FULFILLED");
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(60.0));
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
+                .andExpect(jsonPath("$.saving.lines[0].name").value("Reise"))
+                .andExpect(jsonPath("$.saving.lines[0].amount").value(60.0));
+
+        // Edited without a term the transfer keeps it while it counts as Sparen, and loses it as a plain transfer
+        edit(saving, body.formatted(", \"saving\": true"));
+        term("FULFILLED");
+        edit(saving, body.formatted(""));
+        term("MISSED");
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.0));
+    }
+
+    private void edit(long id, String body) throws Exception {
+        mockMvc.perform(put("/api/transactions/{id}", id).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
-                .andExpect(jsonPath("$[?(@.description == 'Übrig Oktober 2026')].accountId",
-                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is((int) tagesgeld))));
+    }
+
+    private void term(String status) throws Exception {
+        mockMvc.perform(get("/api/terms").param("from", "2026-10-01").param("to", "2026-10-31"))
+                .andExpect(jsonPath("$[0].status").value(status));
+    }
+
+    private long goal(String body) throws Exception {
+        return id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()), "$.id");
     }
 
     private ResultActions transfer(String body) throws Exception {

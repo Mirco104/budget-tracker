@@ -1007,6 +1007,46 @@ class ImportControllerTest {
                 .andExpect(jsonPath("$.saving.actual").value(-200.0));
     }
 
+    // R95: the row that brings back what a goal on the savings account paid is no Entsparen and settles the hint; undoing
+    // the import asks again
+    @Test
+    void anImportedTransferOverTheOpenSumSettlesTheRefund() throws Exception {
+        savingsAccount();
+        commit(mockMvc, previewJson(mockMvc, SAVING_PLAN), entry -> null, true).andExpect(status().isCreated());
+        String accounts = mockMvc.perform(get("/api/bank-accounts")).andReturn().getResponse().getContentAsString();
+        int savings = JsonPath.<List<Integer>>read(accounts, "$[?(@.name == 'Tagesgeld')].id").get(0);
+        int main = JsonPath.<List<Integer>>read(accounts, "$[?(@.name != 'Tagesgeld' && @.defaultAccount == false)].id").get(0);
+        java.time.LocalDate today = java.time.LocalDate.now(clock);
+        long goal = idOf(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Urlaub\", \"accountId\": %d, \"opening\": 500}".formatted(savings))));
+        long category = JsonPath.<Number>read(mockMvc.perform(get("/api/categories")).andReturn().getResponse()
+                .getContentAsString(), "$[0].id").longValue();
+        mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": -480, "description": "Flug", "date": "%s", "categoryId": %d, "accountId": %d,
+                         "savingGoalId": %d}""".formatted(today, category, main, goal)))
+                .andExpect(status().isCreated());
+        refund(480.0);
+
+        String preview = previewJson(mockMvc, SAVING_PLAN.lines().findFirst().orElseThrow()
+                + "\n%s,%s,\"Person A\",\"%s\",\"Incoming Transfer\",\"Umbuchung\",Hauptkonto,480.00\n"
+                        .formatted(today, today, SAVINGS_IBAN));
+        assertThat(JsonPath.<List<Boolean>>read(preview, "$.entries[*].transfer")).containsExactly(true);
+        assertThat(JsonPath.<List<Boolean>>read(preview, "$.entries[*].saving")).containsExactly(false);
+        String done = commit(mockMvc, preview, entry -> null, true).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        refund(null);
+
+        mockMvc.perform(delete("/api/imports/{id}", JsonPath.<Integer>read(done, "$.batch.id")))
+                .andExpect(status().is2xxSuccessful());
+        refund(480.0);
+    }
+
+    private void refund(Double amount) throws Exception {
+        String accounts = mockMvc.perform(get("/api/pots/accounts")).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<Object>>read(accounts, "$[*].refund.amount"))
+                .isEqualTo(amount == null ? List.of() : List.of(amount));
+    }
+
     @Test
     void aTransferBetweenEverydayAccountsIsNoSavingAndNoSeries() throws Exception {
         mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON).content("""
@@ -1040,7 +1080,7 @@ class ImportControllerTest {
                 .andExpect(jsonPath("$[0].saving").value(true))
                 .andExpect(jsonPath("$[0].transfer").value(true));
         mockMvc.perform(get("/api/dashboard").param("month", "2026-09"))
-                .andExpect(jsonPath("$.saving.items[0].actual").value(200.00))
+                .andExpect(jsonPath("$.saving.lines[0].amount").value(200.00))
                 .andExpect(jsonPath("$.saving.actual").value(200.00));
 
         // The next month meets the saving item by its word and suggests no series

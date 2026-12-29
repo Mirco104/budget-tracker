@@ -64,7 +64,8 @@ class ReservePotControllerTest {
                 .andExpect(jsonPath("$.expenses.actual").value(1200.00))
                 .andExpect(jsonPath("$.categories[?(@.name == 'Mobilität')].actual").value(100.00))
                 .andExpect(jsonPath("$.budget.actual").value(100.00))
-                .andExpect(jsonPath("$.fromReserves").value(1200.00))
+                .andExpect(jsonPath("$.expenses.fromSetAside").value(1200.00))
+                .andExpect(jsonPath("$.expenses.fromBudget").value(0.00))
                 .andExpect(jsonPath("$.reserves[0].name").value("Kfz-Versicherung"))
                 .andExpect(jsonPath("$.reserves[0].balance").value(1200.00))
                 .andExpect(jsonPath("$.reserves[0].due").value(true))
@@ -104,18 +105,17 @@ class ReservePotControllerTest {
                          "noReserve": true}""".formatted(today, category("Mobilität"))))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/transactions").param("from", today.toString()).param("to", today.toString()))
-                .andExpect(jsonPath("$[?(@.transfer == false)].reserveItemKey").value(org.hamcrest.Matchers.contains((Object) null)))
-                // R53: without the reserve the silent transfer out of it is gone
-                .andExpect(jsonPath("$[?(@.potSourceId != null)]").isEmpty());
+                .andExpect(jsonPath("$[?(@.transfer == false)].reserveItemKey").value(org.hamcrest.Matchers.contains((Object) null)));
         mockMvc.perform(get("/api/dashboard").param("month", month))
-                .andExpect(jsonPath("$.fromReserves").doesNotExist())
+                .andExpect(jsonPath("$.expenses.fromSetAside").value(0.00))
                 .andExpect(jsonPath("$.categories[?(@.name == 'Mobilität')].actual").value(1300.00));
     }
 
+    // R88: the goal pays what it has, the rest counts in the budget
     @Test
-    void aPaymentFromASavingGoalDoesNotCountInTheBudgetAndLowersTheGoal() throws Exception {
+    void aPaymentFromASavingGoalLowersTheGoalAndTheRestCountsInTheBudget() throws Exception {
         String goal = mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"Notgroschen\", \"targetAmount\": 3000}"))
+                        .content("{\"name\": \"Notgroschen\", \"targetAmount\": 3000, \"opening\": 250}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         long goalId = ((Number) JsonPath.read(goal, "$.id")).longValue();
@@ -124,11 +124,11 @@ class ReservePotControllerTest {
 
         mockMvc.perform(get("/api/dashboard").param("month", month))
                 .andExpect(jsonPath("$.expenses.actual").value(300.00))
-                .andExpect(jsonPath("$.budget.actual").value(0.00))
-                .andExpect(jsonPath("$.fromReserves").value(300.00));
+                .andExpect(jsonPath("$.budget.actual").value(50.00))
+                .andExpect(jsonPath("$.expenses.fromSetAside").value(250.00));
         mockMvc.perform(get("/api/saving-goals"))
                 .andExpect(jsonPath("$[0].name").value("Notgroschen"))
-                .andExpect(jsonPath("$[0].saved").value(-300.00));
+                .andExpect(jsonPath("$[0].saved").value(0.00));
     }
 
     private String yearlyKfz() throws Exception {
