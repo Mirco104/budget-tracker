@@ -59,18 +59,37 @@ public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<As
         return value(totalCounts(day), day);
     }
 
+    /** The cash before the first entry, counted back from the first balance (R63). */
+    @Override
+    public BigDecimal opening() {
+        return firstDay() == null ? BigDecimal.ZERO : cash(firstDay().minusDays(1));
+    }
+
+    @Override
+    public LocalDate firstDay() {
+        List<LocalDate> days = new ArrayList<>();
+        assets.forEach(a -> a.payments().forEach(f -> days.add(f.date())));
+        if (account) {
+            totals.forEach(t -> days.add(t.date()));
+            statements.forEach(s -> days.add(s.date()));
+            bookings.forEach(b -> days.add(b.date()));
+        }
+        return days.stream().min(LocalDate::compareTo).orElse(null);
+    }
+
     /** What was paid in (+) or taken out (−) per day; the cash counts as paid in as it stands (R63). */
     @Override
     public List<PeriodReturn.Flow> payments() {
         List<PeriodReturn.Flow> trades = assets.stream().flatMap(a -> a.payments().stream()).toList();
         TreeSet<LocalDate> days = new TreeSet<>(tradeDates);
         totals.forEach(t -> days.add(t.date()));
-        statements.forEach(s -> days.add(s.date()));
+        // R43: a gap to the next balance lies on its day in a depot with holdings, else on the day after the older one
+        statements.forEach(s -> days.addAll(List.of(s.date(), s.date().plusDays(1))));
         bookings.forEach(b -> days.add(b.date()));
 
         List<PeriodReturn.Flow> payments = new ArrayList<>();
         boolean before = false;
-        BigDecimal cash = BigDecimal.ZERO;
+        BigDecimal cash = opening();
         for (LocalDate day : days) {
             BigDecimal cashNow = cash(day);
             // The money of the day on the basis before it; a change of the basis then adds the step between the values
@@ -108,7 +127,7 @@ public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<As
     }
 
     private BigDecimal cash(LocalDate day) {
-        return account ? AccountBalance.balanceOn(statements,
+        return account ? AccountBalance.inHistory(statements,
                 bookings.stream().map(b -> new AccountBalance.Entry(b.date(), b.amount())).toList(), day) : BigDecimal.ZERO;
     }
 

@@ -178,17 +178,20 @@ public class WealthAnalysisService {
         for (LocalDate day : days) {
             BigDecimal sum = BigDecimal.ZERO;
             for (AccountHistory account : accounts) {
-                sum = sum.add(AccountBalance.balanceOn(account.statements(), account.entries(), day));
+                sum = sum.add(AccountBalance.inHistory(account.statements(), account.entries(), day));
             }
             cash.put(day, sum);
         }
         List<WealthHistory.Point> points = WealthHistory.points(days, series, realAssets, debts, cash, subtractDebts);
 
-        List<PeriodReturn.Flow> income = transactionRepository.findAssetIncomeBetween(owner, from.plusDays(1), today).stream()
+        // R62: from the first entry on everything counts, also what happened on that day
+        boolean fromFirst = from.equals(first);
+        List<PeriodReturn.Flow> income = transactionRepository
+                .findAssetIncomeBetween(owner, fromFirst ? from : from.plusDays(1), today).stream()
                 .filter(t -> incomeCounts(t, excluded, wholeDepots, positions, byTotals))
                 .map(t -> new PeriodReturn.Flow(t.getDate(), t.getAmount().negate()))
                 .toList();
-        PeriodReturn returns = selectionReturn(income, series, points, from, today);
+        PeriodReturn returns = selectionReturn(income, series, points, from, today, fromFirst);
         return new HistoryResponse(period, subtractDebts, points, returns.performance(), returns.returnRate(),
                 returns.perYear());
     }
@@ -196,11 +199,13 @@ public class WealthAnalysisService {
     /**
      * R62 (decision 129): the return of the whole selection, like the line: value at the start and the end of the
      * history; buys of the selected assets are paid in and sales and paid income taken out at their day; what accounts,
-     * real assets and debts paid in counts at the month end (WealthHistory.otherFlows).
+     * real assets and debts paid in counts at the month end (WealthHistory.otherFlows). A history from the first entry on
+     * starts with what was paid in on that day.
      */
     private static PeriodReturn selectionReturn(List<PeriodReturn.Flow> income, List<? extends WealthHistory.Series> series,
-            List<WealthHistory.Point> points, LocalDate from, LocalDate to) {
-        BigDecimal start = points.isEmpty() ? BigDecimal.ZERO : points.get(0).value();
+            List<WealthHistory.Point> points, LocalDate from, LocalDate to, boolean fromFirst) {
+        BigDecimal start = points.isEmpty() ? BigDecimal.ZERO
+                : fromFirst ? points.get(0).paidIn() : points.get(0).value();
         BigDecimal end = points.isEmpty() ? BigDecimal.ZERO : points.get(points.size() - 1).value();
         List<PeriodReturn.Flow> flows = new ArrayList<>(WealthHistory.otherFlows(points, series));
         series.forEach(s -> s.payments().stream()
@@ -212,7 +217,7 @@ public class WealthAnalysisService {
     private static LocalDate firstEntry(List<WealthHistory.Series> series, List<AccountHistory> accounts,
             List<List<NetWorth.Value>> realAssets, List<List<NetWorth.Value>> debts) {
         List<LocalDate> dates = new ArrayList<>();
-        series.forEach(s -> s.payments().forEach(f -> dates.add(f.date())));
+        series.stream().map(WealthHistory.Series::firstDay).filter(java.util.Objects::nonNull).forEach(dates::add);
         accounts.forEach(a -> {
             a.entries().forEach(e -> dates.add(e.date()));
             a.statements().forEach(s -> dates.add(s.date()));

@@ -60,7 +60,7 @@ public record EvaluationResponse(
      */
     public record AccountLine(
             long id, String name, BigDecimal start, BigDecimal end, BigDecimal change, int statements, int checks,
-            int gaps, BigDecimal gapTotal, List<AccountMonth> months) {
+            int gaps, BigDecimal gapTotal, boolean holdings, List<AccountMonth> months) {
     }
 
     /** E22: an account at the end of a counted month: entered marks a balance from the bank dated in the month. */

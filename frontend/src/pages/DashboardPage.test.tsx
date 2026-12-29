@@ -72,6 +72,8 @@ const transactions: Transaction[] = [
     accountId: 1,
     accountName: 'Girokonto',
     transfer: false,
+    counted: true,
+    calculationCategoryId: 1,
     auto: true,
     fix: true,
   },
@@ -85,6 +87,8 @@ const transactions: Transaction[] = [
     accountId: 1,
     accountName: 'Girokonto',
     transfer: false,
+    counted: true,
+    calculationCategoryId: 9,
     auto: false, fix: false,
   },
 ]

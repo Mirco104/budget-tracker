@@ -47,6 +47,10 @@ export interface Transaction {
   accountId: number
   accountName: string
   transfer: boolean
+  /** P1, R59: counts in income and expenses; no transfer and no income on a savings or depot account. */
+  counted: boolean
+  /** R2, R32: the category whose net the booking belongs to, the parent of a subcategory; null without one (R37). */
+  calculationCategoryId: number | null
   /** Entered by the app from the plan (P6). */
   auto: boolean
   /** Created by a bank import, also after it was edited (decision 75). */
@@ -751,7 +755,8 @@ export interface EvaluationAccountMonth {
 
 /**
  * E22 (R43): start, end and change are null without a balance from the bank (the account does not count); checks is
- * the number of pairs of balances in the period, gaps and gapTotal (without sign) the check.
+ * the number of pairs of balances in the period, gaps and gapTotal (without sign) the check. holdings:
+ * a depot with a balance on the day of a Bestand, whose purchases are not booked (decision 153).
  */
 export interface EvaluationAccount {
   id: number
@@ -763,6 +768,7 @@ export interface EvaluationAccount {
   checks: number
   gaps: number
   gapTotal: number | null
+  holdings: boolean
   months: EvaluationAccountMonth[]
 }
 

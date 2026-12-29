@@ -645,6 +645,28 @@ class DashboardCalculatorTest {
         assertThat(result.categories()).isEmpty();
     }
 
+    /** R37: without a category nothing says that a refund belongs to an expense, so each booking counts by its sign. */
+    @Test
+    void bookingsWithoutCategoryAreNeverNettedAgainstEachOther() {
+        List<TransactionData> bookings = List.of(without("2000.00", false), without("-300.00", false),
+                without("25.00", false), without("-50.00", false));
+        DashboardResponse result = calculate(List.of(), bookings);
+
+        assertThat(result.incomeTotal()).isEqualByComparingTo("2025.00");
+        assertThat(result.income()).extracting(DashboardResponse.IncomeLine::actual)
+                .containsExactly(new BigDecimal("2025.00"));
+        assertThat(result.categories()).extracting(CategoryLine::actual).containsExactly(new BigDecimal("350.00"));
+        assertThat(result.expenses().actual()).isEqualByComparingTo("350.00");
+        assertThat(result.surplus()).isEqualByComparingTo("1675.00");
+        YearMonth october = YearMonth.from(IN_OCTOBER);
+        assertThat(DashboardCalculator.incomeOf(bookings, october)).isEqualByComparingTo("2025.00");
+        assertThat(DashboardCalculator.expensesOf(bookings, october)).isEqualByComparingTo("350.00");
+    }
+
+    private static TransactionData without(String amount, boolean recurring) {
+        return new TransactionData(null, new BigDecimal(amount), IN_OCTOBER, recurring);
+    }
+
     /** Single transaction; signed amount: positive is income, negative is expense (R11). */
     private static TransactionData booking(long categoryId, String amount) {
         return booking(categoryId, amount, IN_OCTOBER);

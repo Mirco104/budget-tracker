@@ -6,7 +6,7 @@ import { BookingList } from './BookingList'
 
 const entry = {
   id: 1, date: '2026-12-01', amount: -950, description: 'Miete', categoryId: 3, categoryName: 'Wohnen', transfer: false,
-  saving: false, accountId: 1, accountName: 'Girokonto',
+  counted: true, calculationCategoryId: 3, saving: false, accountId: 1, accountName: 'Girokonto',
 } as Transaction
 
 function renderList(stage: number, entries: Transaction[]) {

@@ -24,6 +24,16 @@ public final class WealthHistory {
 
         /** What was paid in (+) or taken out (−), each at its day. */
         List<PeriodReturn.Flow> payments();
+
+        /** What was there before the first payment; it counts as paid in from the start. */
+        default BigDecimal opening() {
+            return BigDecimal.ZERO;
+        }
+
+        /** The day of the first entry, null without one. */
+        default LocalDate firstDay() {
+            return payments().stream().map(PeriodReturn.Flow::date).min(LocalDate::compareTo).orElse(null);
+        }
     }
 
     /** An asset in one depot (a holding sets only the one of its depot, R72). */
@@ -77,9 +87,10 @@ public final class WealthHistory {
         }
         LocalDate first = days.get(0);
         List<PeriodReturn.Flow> payments = payments(assets);
+        BigDecimal opening = assets.stream().map(Series::opening).reduce(BigDecimal.ZERO, BigDecimal::add);
         for (LocalDate day : days) {
             BigDecimal value = BigDecimal.ZERO;
-            BigDecimal paidIn = paidIn(payments, day);
+            BigDecimal paidIn = opening.add(paidIn(payments, day));
             for (Series series : assets) {
                 value = value.add(series.valueOn(day));
             }

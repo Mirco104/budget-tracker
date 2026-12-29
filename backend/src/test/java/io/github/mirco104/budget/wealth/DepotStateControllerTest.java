@@ -204,7 +204,7 @@ class DepotStateControllerTest {
                 .andExpect(jsonPath("$.depots[0].holdings[0].units").value(3))
                 .andExpect(jsonPath("$.depots[0].holdings[0].averagePrice").value(33.333333))
                 .andExpect(jsonPath("$.depots[0].holdings[0].price").value(90));
-        // Before the first entry there is nothing
+        // Before the first holdings only the bookings count, like in the history (R63, decision 153)
         mockMvc.perform(get("/api/depots/state").param("date", today.minusDays(50).toString()))
                 .andExpect(jsonPath("$.depots[0].cash").value(0.00))
                 .andExpect(jsonPath("$.depots[0].total").isEmpty())
@@ -213,6 +213,32 @@ class DepotStateControllerTest {
         List<String> before = numbersOfToday();
         for (int days : List.of(50, 40, 30, 20, 17, 15, 12, 10, 7, 5, 1, 0)) {
             saveHoldingsUnchanged(today.minusDays(days));
+            assertThat(numbersOfToday()).as("saved %d days ago", days).isEqualTo(before);
+        }
+    }
+
+    /** Decision 153: the cash is what is there on the day, and saving it unchanged changes no day of the history. */
+    @Test
+    void savingAnEarlierDayUnchangedChangesNoDayOfTheHistory() throws Exception {
+        transfer(today.minusDays(170), "200");
+        transfer(today.minusDays(130), "200");
+        save("holdings", holdings(today.minusDays(125), "0", line(etf, "4", "100", "100")));
+        transfer(today.minusDays(100), "200");
+        save("holdings", holdings(today.minusDays(90), "20", line(etf, "6", "100", "110")));
+        transfer(today.minusDays(60), "200");
+        // A balance without holdings, 80 less than the bookings say
+        ok(mockMvc, post("/api/bank-accounts/{id}/balances", depot),
+                "{\"date\": \"%s\", \"amount\": 140}".formatted(today.minusDays(20)));
+
+        for (var cash : java.util.Map.of(180, 0, 150, 200, 126, 400, 125, 0, 95, 200, 90, 20, 70, 20, 40, 220).entrySet()) {
+            assertThat(JsonPath.<Double>read(read("/api/depots/state?date=" + today.minusDays(cash.getKey())),
+                    "$.depots[0].cash")).as("%d days ago", cash.getKey()).isEqualTo(cash.getValue().doubleValue());
+        }
+        String history = read("/api/wealth/history?period=MAX");
+        List<String> before = numbersOfToday();
+        for (int days : List.of(165, 126, 125, 110, 95, 90, 70, 40, 20, 5)) {
+            saveHoldingsUnchanged(today.minusDays(days));
+            assertThat(read("/api/wealth/history?period=MAX")).as("saved %d days ago", days).isEqualTo(history);
             assertThat(numbersOfToday()).as("saved %d days ago", days).isEqualTo(before);
         }
     }

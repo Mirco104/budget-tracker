@@ -6,7 +6,7 @@ import { TradeDialog } from '../../components/wealth/TradeDialog'
 import { WealthChartCard } from '../../components/wealth/WealthChartCard'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
 import { Tile, WealthIcon } from '../../components/wealth/WealthUi'
-import { toneClass } from '../../components/wealth/wealthHelpers'
+import { toneClass, withoutPrice } from '../../components/wealth/wealthHelpers'
 import { Dialog } from '../../components/ui/Dialog'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -35,7 +35,7 @@ const TILES: Record<TileKey, TileDef> = {
   inv: {
     label: 'Depots',
     value: (w) => formatEuroWhole(w.depots),
-    note: (w) => (
+    note: (w) => withoutPrice(w.depotList) ? 'Kurs fehlt' : (
       <>
         <span className={toneClass(w.depotsPerformance)}>{formatSignedWhole(w.depotsPerformance)}</span>
         {!w.depotList.every((d) => d.whole) && SINCE}
@@ -52,8 +52,8 @@ const TILES: Record<TileKey, TileDef> = {
   },
   gain: {
     label: `Wertentwicklung${SINCE}`,
-    value: (w) => <span className={toneClass(w.depotsPerformance)}>{formatSignedWhole(w.depotsPerformance)}</span>,
-    note: (w) => `Rendite ${formatSignedPercent(w.depotsReturnRate)}, Depots`,
+    value: (w) => withoutPrice(w.depotList) ? '–' : <span className={toneClass(w.depotsPerformance)}>{formatSignedWhole(w.depotsPerformance)}</span>,
+    note: (w) => withoutPrice(w.depotList) ? 'Kurs fehlt' : `Rendite ${formatSignedPercent(w.depotsReturnRate)}, Depots`,
   },
   inc: { label: `Erträge ${YEAR}`, value: (w) => formatEuroWhole(w.depotsIncome), note: () => 'Dividenden und Zinsen' },
   allow: { label: 'Freibetrag übrig', value: (_w, left) => formatEuroWhole(left), note: () => `${YEAR}` },
@@ -202,9 +202,13 @@ function Lists({ data, onItem }: { data: Wealth; onItem: (item: WealthItem) => v
                   </span>
                   <span className="r num">
                     <strong>{formatEuro(d.value)}</strong>
-                    <span className={toneClass(d.performance)} style={{ fontSize: '.87rem' }}>
-                      {formatSigned(d.performance)}
-                    </span>
+                    {withoutPrice([d]) ? (
+                      <span className="hint">Kurs fehlt</span>
+                    ) : (
+                      <span className={toneClass(d.performance)} style={{ fontSize: '.87rem' }}>
+                        {formatSigned(d.performance)}
+                      </span>
+                    )}
                   </span>
                 </a>
               </li>

@@ -22,7 +22,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     /**
      * R27: the transactions of the period without transfers, for every calculation. 27f4 (decision 60, P1): from every
      * account; the role of an account only decides whether a transfer is Sparen. R59 (section 28, F1): income on a
-     * savings or depot account stays set aside and is no income, also in past months.
+     * savings or depot account stays set aside and is no income, also in past months. Transaction.isCounted is the same rule for one booking.
      */
     @EntityGraph(attributePaths = {"category", "account"})
     @Query("""

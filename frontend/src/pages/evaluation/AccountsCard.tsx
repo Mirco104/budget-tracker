@@ -105,6 +105,10 @@ function nearest(
 }
 
 function checkText(account: EvaluationAccount) {
+  // Decision 153: the purchases of a Bestand are not booked, so nothing says whether the bookings add up
+  if (account.holdings && account.gaps === 0) {
+    return <span className="hint">nicht geprüft</span>;
+  }
   if (account.checks === 0) {
     return (
       <span className="hint">

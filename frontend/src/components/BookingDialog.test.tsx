@@ -15,12 +15,12 @@ const categories: Category[] = [
   { id: 30, name: 'Kredite', icon: 'card', archived: true, incomeOnly: false, parentId: null, path: 'Kredite' },
 ]
 
-const kino: Transaction = { id: 7, amount: -12, description: 'Kino', date: '2026-10-20', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: false }
+const kino: Transaction = { id: 7, amount: -12, description: 'Kino', date: '2026-10-20', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 6, auto: false, fix: false }
 const recent: Transaction[] = [
-  { id: 1, amount: -50, description: 'Markt', date: '2026-10-02', categoryId: 7, categoryName: 'Lebensmittel', accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: false },
+  { id: 1, amount: -50, description: 'Markt', date: '2026-10-02', categoryId: 7, categoryName: 'Lebensmittel', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 7, auto: false, fix: false },
   kino,
-  { id: 2, amount: 3000, description: 'Lohn', date: '2026-10-01', categoryId: 20, categoryName: 'Gehalt', accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: false },
-  { id: 3, amount: -900, description: 'Alt', date: '2026-10-01', categoryId: 30, categoryName: 'Kredite', accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: false },
+  { id: 2, amount: 3000, description: 'Lohn', date: '2026-10-01', categoryId: 20, categoryName: 'Gehalt', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 20, auto: false, fix: false },
+  { id: 3, amount: -900, description: 'Alt', date: '2026-10-01', categoryId: 30, categoryName: 'Kredite', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 30, auto: false, fix: false },
 ]
 
 // The plan of the month; a rare item has a reserve pot (P8)
@@ -385,7 +385,7 @@ describe('BookingDialog', () => {
 
   // R47: the kind Umbuchung is chosen at the top, without a category field
   it('opens a transfer with the kind Umbuchung chosen', () => {
-    renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, auto: false, fix: false })
+    renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, counted: false, calculationCategoryId: null, auto: false, fix: false })
 
     expect(screen.getByRole('button', { name: 'Umbuchung' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByLabelText('Kategorie')).not.toBeInTheDocument()
@@ -396,7 +396,7 @@ describe('BookingDialog', () => {
   it('shows the counterpart of a transfer and opens it', () => {
     const onOpen = vi.fn()
     renderDialog(
-      { ...kino, amount: -200, categoryId: null, categoryName: null, transfer: true,
+      { ...kino, amount: -200, categoryId: null, categoryName: null, transfer: true, counted: false, calculationCategoryId: null,
         counterpart: { id: 9, date: '2026-10-21', amount: 200, accountName: 'Tagesgeld' } },
       undefined, undefined, undefined, onOpen,
     )
@@ -407,7 +407,7 @@ describe('BookingDialog', () => {
   })
 
   it('names the other account of a transfer that is not in the app', () => {
-    renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, counterpart: null,
+    renderDialog({ ...kino, categoryId: null, categoryName: null, transfer: true, counted: false, calculationCategoryId: null, counterpart: null,
       counterparty: 'Person A', counterpartyIban: 'DE89370400440532013000' })
 
     expect(screen.getByText('Gegenkonto, nicht in der App: Person A · DE89 3704 0044 0532 0130 00')).toBeInTheDocument()
@@ -691,7 +691,7 @@ describe('BookingDialog', () => {
     terms = [{ ...kfzTerm, status: 'FULFILLED', open: false, transactionId: 12, linked: true }]
     const payment: Transaction = {
       id: 12, amount: -1200, description: 'Kfz-Versicherung', date: '2026-10-01', categoryId: 1, categoryName: 'Wohnen',
-      accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: true, reserveItemKey: 'kfz-key',
+      accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 1, auto: false, fix: true, reserveItemKey: 'kfz-key',
     }
     const { fetchMock } = renderDialog(payment, () => json(payment))
     const field = await screen.findByLabelText('Geplante Ausgabe')

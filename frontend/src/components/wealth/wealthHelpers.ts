@@ -1,5 +1,8 @@
 // Display helpers of the wealth part (section 28, as in the mockup); no business rules.
 
+import type { Depot } from '../../api/wealth'
+import { formatDate } from '../../format'
+
 export interface RingSlice {
   label: string
   value: number
@@ -48,4 +51,20 @@ export function monthTicks(days: string[]): string[] {
 /** Positive values in the income color, negative ones in the warning color (as in the mockup). */
 export function toneClass(value: number | null): string {
   return value === null || value >= 0 ? 'pos' : 'neg'
+}
+
+/** #300: without any price there is no performance to show (R60: the cost counts as value). */
+export function withoutPrice(depots: Depot[]): boolean {
+  const positions = depots.flatMap((d) => d.positions)
+  return positions.length > 0 && !depots.some((d) => d.whole) && positions.every((p) => p.position.priceMissing)
+}
+
+/** #300: the day of the oldest price (R61) with the quote sources that are on; undefined without a price. */
+export function priceNote(depots: Depot[], today: string, sources: string[]): string | undefined {
+  const dates = depots.flatMap((d) => d.positions.flatMap((p) => p.position.priceDate ?? []))
+  if (dates.length === 0) {
+    return withoutPrice(depots) ? 'Kurs fehlt' : undefined
+  }
+  const oldest = dates.reduce((a, b) => (b < a ? b : a))
+  return [`Kurse ${oldest === today ? 'von heute' : `vom ${formatDate(oldest)}`}`, ...sources].join(' · ')
 }

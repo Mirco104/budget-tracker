@@ -302,6 +302,37 @@ class EvaluationCalculatorTest {
         assertThat(result.history()).extracting(Month::balanceGap).containsExactly(money("30.00"), null);
     }
 
+    /** R37: without a category a refund is income and lowers no expense, as on the overview. */
+    @Test
+    void bookingsWithoutCategoryCountByTheirSign() {
+        EvaluationResponse result = calculate(input(3, List.of(booking("2026-10-01", "2000.00", null, false, null),
+                booking("2026-10-04", "-300.00", null, false, "Laden"), booking("2026-10-06", "25.00", null, false, null)),
+                OCTOBER));
+
+        assertThat(result.history().get(0)).extracting(Month::income, Month::expenses, Month::variable)
+                .containsExactly(money("2025.00"), money("300.00"), money("300.00"));
+    }
+
+    /** R43 (decision 153): what the holdings bought is neither a gap nor a check. */
+    @Test
+    void thePurchasesOfHoldingsAreNoGap() {
+        AccountSpan depot = new AccountSpan(7, "Depot A",
+                List.of(new AccountBalance.Statement(LocalDate.parse("2026-10-10"), money("0.00"), AccountBalance.Holdings.SAME_DAY),
+                        new AccountBalance.Statement(LocalDate.parse("2026-11-10"), money("0.00"), AccountBalance.Holdings.SAME_DAY)),
+                List.of(entry("2026-09-05", "200.00"), entry("2026-10-05", "200.00"), entry("2026-10-20", "200.00")));
+        Input base = input(4, bookings(), OCTOBER);
+        EvaluationResponse result = calculate(new Input(4, base.from(), base.to(), base.firstEntryMonth(),
+                base.bookings(), base.savings(), base.variableFromBalance(), base.plans(), List.of(depot),
+                base.fixedChanges()));
+
+        // 200 at the end of September + 200 - 400 into the assets + 200, then again into the assets
+        assertThat(result.accounts()).extracting(AccountLine::start, AccountLine::end, AccountLine::checks,
+                AccountLine::gaps, AccountLine::gapTotal, AccountLine::holdings)
+                .containsExactly(tuple(money("200.00"), money("0.00"), 0, 0, null, true));
+        assertThat(result.accounts().get(0).months()).extracting(AccountMonth::balance, AccountMonth::gap)
+                .containsExactly(tuple(money("200.00"), null), tuple(money("0.00"), null));
+    }
+
     @Test
     void withoutAnyBalanceTheMonthsHaveNoSum() {
         Input base = input(4, bookings(), OCTOBER);

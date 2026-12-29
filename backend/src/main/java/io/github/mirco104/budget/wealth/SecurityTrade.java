@@ -18,6 +18,10 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** R57: a trade of an asset; the opening holding has no money side. */
 @Entity
@@ -117,6 +121,12 @@ public class SecurityTrade {
 
     public void setDepot(BankAccount depot) {
         this.depot = depot;
+    }
+
+    /** R43: the days with a holding per depot. */
+    public static Map<Long, Set<LocalDate>> holdingDays(List<SecurityTrade> trades) {
+        return trades.stream().filter(t -> t.kind == TradeKind.HOLDING)
+                .collect(Collectors.groupingBy(t -> t.depot.getId(), Collectors.mapping(t -> t.date, Collectors.toSet())));
     }
 
     public Holdings.Trade toTrade() {

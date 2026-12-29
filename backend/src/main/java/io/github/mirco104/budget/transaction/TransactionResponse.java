@@ -37,7 +37,10 @@ public record TransactionResponse(
         // Section 28 (R59, R70): the asset the booking belongs to and, for the money side of a trade, its units
         Long assetId,
         String assetName,
-        BigDecimal units) {
+        BigDecimal units,
+        // P1, R2: whether the booking counts in income and expenses, and the category whose net it belongs to (R32)
+        boolean counted,
+        Long calculationCategoryId) {
 
     /**
      * Ticket #238: the other side of a transfer, the pair of 27f3 or the counterpart of an import, so the dialog can
@@ -92,7 +95,9 @@ public record TransactionResponse(
                 transaction.getPotSource() == null ? null : transaction.getPotSource().getId(),
                 transaction.getAsset() == null ? null : transaction.getAsset().getId(),
                 transaction.getAsset() == null ? null : transaction.getAsset().getName(),
-                transaction.getUnits());
+                transaction.getUnits(),
+                transaction.isCounted(),
+                category == null ? null : category.getCalculationCategory().getId());
     }
 
     /** R48: the pots and Sparen of a transfer are on its carrying booking, the outflow of a pair (section 27.2). */

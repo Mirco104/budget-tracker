@@ -34,7 +34,7 @@ class DepotSeriesTest {
 
     private static BigDecimal paidIn(DepotSeries depot, String day) {
         return depot.payments().stream().filter(f -> !f.date().isAfter(d(day))).map(PeriodReturn.Flow::amount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .reduce(depot.opening(), BigDecimal::add);
     }
 
     private static BigDecimal performance(DepotSeries depot, String day) {
@@ -141,5 +141,54 @@ class DepotSeriesTest {
         assertThat(depot.valueOn(d("2026-02-09"))).isEqualByComparingTo("0");
         assertThat(paidIn(depot, "2026-02-09")).isEqualByComparingTo("0");
         assertThat(depot.valueOn(d("2026-02-10"))).isEqualByComparingTo("1200");
+    }
+
+    /** R63 (decision 150): cash before the first balance is counted back; it was there from the start and is no jump. */
+    @Test
+    void theCashIsCountedBackAndCountsAsPaidInFromTheStart() {
+        DepotSeries depot = depot(WealthLevel.HOLDINGS, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1500"))),
+                List.of(new AccountBalance.Statement(d("2026-03-31"), b("300")),
+                        new AccountBalance.Statement(d("2026-04-30"), b("360"))),
+                List.of(new Booking(d("2026-01-15"), b("50"), true), new Booking(d("2026-04-10"), b("20"), true)));
+
+        assertThat(depot.firstDay()).isEqualTo(d("2026-01-15"));
+        assertThat(depot.opening()).isEqualByComparingTo("250");
+        assertThat(depot.valueOn(d("2025-12-31"))).isEqualByComparingTo("250");
+        assertThat(depot.valueOn(d("2026-02-09"))).isEqualByComparingTo("300");
+        // The gap of 40 between both balances lies right after the older one and is paid in, no performance
+        assertThat(depot.valueOn(d("2026-04-01"))).isEqualByComparingTo("1540");
+        assertThat(depot.valueOn(d("2026-04-30"))).isEqualByComparingTo("1560");
+        for (String day : List.of("2025-12-31", "2026-02-09", "2026-03-31", "2026-04-05", "2026-04-30", "2026-12-31")) {
+            BigDecimal gain = d(day).isBefore(d("2026-02-10")) ? b("0") : b("200");
+            assertThat(performance(depot, day)).as(day).isEqualByComparingTo(gain);
+        }
+    }
+
+    /** R63 (decision 153): money that went into the holdings leaves the cash on their day and is no performance. */
+    @Test
+    void theCashOfTheHoldingsIsNeverCountedBackBelowZero() {
+        for (WealthLevel level : List.of(WealthLevel.HOLDINGS, WealthLevel.TRADES)) {
+            DepotSeries depot = depot(level, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1230"))),
+                    List.of(new AccountBalance.Statement(d("2026-02-10"), b("30"), AccountBalance.Holdings.SAME_DAY)),
+                    List.of(new Booking(d("2026-01-15"), b("900"), true), new Booking(d("2026-02-10"), b("130"), true)));
+
+            assertThat(depot.opening()).isEqualByComparingTo("0");
+            assertThat(depot.valueOn(d("2026-02-09"))).isEqualByComparingTo("900");
+            assertThat(paidIn(depot, "2026-02-09")).isEqualByComparingTo("900");
+            // 10 x 120 and 30 cash; paid in 10 x 100 and 30
+            assertThat(depot.valueOn(d("2026-02-10"))).isEqualByComparingTo("1230");
+            assertThat(performance(depot, "2026-02-10")).isEqualByComparingTo("200");
+        }
+    }
+
+    @Test
+    void theHistoryAddsTheOpeningToWhatWasPaidIn() {
+        DepotSeries depot = depot(WealthLevel.HOLDINGS, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1500"))),
+                List.of(new AccountBalance.Statement(d("2026-03-31"), b("300"))), List.of());
+
+        WealthHistory.Point point = WealthHistory.points(List.of(d("2026-01-31")), List.of(depot), List.of(), List.of(),
+                java.util.Map.of(), false).get(0);
+        assertThat(point.value()).isEqualByComparingTo("300");
+        assertThat(point.paidIn()).isEqualByComparingTo("300");
     }
 }

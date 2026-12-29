@@ -19,6 +19,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
+import java.util.AbstractMap.SimpleEntry;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -184,22 +185,35 @@ public final class EvaluationCalculator {
     private static MonthData monthData(Input input, YearMonth month) {
         Map<Long, BigDecimal> nets = new LinkedHashMap<>();
         Map<Long, BigDecimal> fixedSpent = new HashMap<>();
+        // R37: without a category every booking counts by its sign, nothing is netted
+        List<Map.Entry<Long, BigDecimal>> counted = new ArrayList<>();
+        BigDecimal incomeWithout = BigDecimal.ZERO;
+        BigDecimal expensesWithout = BigDecimal.ZERO;
         for (Booking b : input.bookings()) {
             if (!YearMonth.from(b.date()).equals(month)) {
                 continue;
             }
-            nets.merge(b.categoryId(), b.amount(), BigDecimal::add);
+            if (b.categoryId() != null) {
+                nets.merge(b.categoryId(), b.amount(), BigDecimal::add);
+            } else if (b.amount().signum() > 0) {
+                incomeWithout = incomeWithout.add(b.amount());
+            } else {
+                expensesWithout = expensesWithout.add(b.amount());
+            }
             if (b.fix() && b.amount().signum() < 0) {
                 fixedSpent.merge(b.categoryId(), b.amount().negate(), BigDecimal::add);
             }
         }
+        counted.addAll(nets.entrySet());
+        counted.add(new SimpleEntry<>(null, incomeWithout));
+        counted.add(new SimpleEntry<>(null, expensesWithout));
         Map<Long, BigDecimal> expenseByCategory = new LinkedHashMap<>();
         Map<Long, BigDecimal> fixedByCategory = new LinkedHashMap<>();
         Map<Long, BigDecimal> incomeByCategory = new LinkedHashMap<>();
         BigDecimal income = BigDecimal.ZERO;
         BigDecimal expenses = BigDecimal.ZERO;
         BigDecimal fixed = BigDecimal.ZERO;
-        for (Map.Entry<Long, BigDecimal> net : nets.entrySet()) {
+        for (Map.Entry<Long, BigDecimal> net : counted) {
             if (net.getValue().signum() > 0) {
                 incomeByCategory.put(net.getKey(), net.getValue());
                 income = income.add(net.getValue());
@@ -540,8 +554,9 @@ public final class EvaluationCalculator {
     /**
      * E22 (R43): per account the balance from the nearest balance from the bank at the end of the month before the
      * first counted month and of every counted month, the gaps and the check. A gap lies in the section between two
-     * month ends that holds the day of its older balance; the check counts the pairs of balances whose older one lies
-     * in the period (from the end of the month before the first counted month up to the end of the last).
+     * month ends that holds the day it counts from; the check counts the balances whose day of a gap, whether there is
+     * one or not, lies in the period (after the end of the month before the first counted month up to the end of the
+     * last).
      */
     private static List<AccountLine> accountLines(List<AccountSpan> spans, List<YearMonth> counted) {
         List<LocalDate> days = new ArrayList<>();
@@ -555,26 +570,24 @@ public final class EvaluationCalculator {
             Map<YearMonth, BigDecimal> gapByMonth = new HashMap<>();
             BigDecimal gapTotal = null;
             int gaps = 0;
-            for (AccountBalance.Gap gap : AccountBalance.gaps(statements, span.entries())) {
-                if (gap.after().isBefore(first) || !gap.after().isBefore(last)) {
+            int checks = 0;
+            for (AccountBalance.Gap gap : AccountBalance.checks(statements, span.entries())) {
+                if (!gap.day().isAfter(first) || gap.day().isAfter(last)) {
                     continue;
                 }
-                LocalDate start = days.stream().filter(d -> !d.isAfter(gap.after())).reduce((a, b) -> b).orElseThrow();
+                checks++;
+                if (gap.amount().signum() == 0) {
+                    continue;
+                }
+                LocalDate start = days.stream().filter(d -> d.isBefore(gap.day())).reduce((a, b) -> b).orElseThrow();
                 gapByMonth.merge(YearMonth.from(start), gap.amount(), BigDecimal::add);
                 gapTotal = (gapTotal == null ? BigDecimal.ZERO : gapTotal).add(gap.amount().abs());
                 gaps++;
             }
-            List<LocalDate> dates = statements.stream().map(AccountBalance.Statement::date).sorted().toList();
-            int checks = 0;
-            for (int i = 0; i + 1 < dates.size(); i++) {
-                if (!dates.get(i).isBefore(first) && dates.get(i).isBefore(last)) {
-                    checks++;
-                }
-            }
             List<AccountMonth> months = new ArrayList<>();
             for (YearMonth m : counted) {
                 BigDecimal balance = AccountBalance.fromNearest(statements, span.entries(), m.atEndOfMonth());
-                boolean entered = dates.stream().anyMatch(d -> YearMonth.from(d).equals(m));
+                boolean entered = statements.stream().anyMatch(x -> YearMonth.from(x.date()).equals(m));
                 BigDecimal gap = gapByMonth.get(m);
                 months.add(new AccountMonth(m.toString(), balance == null ? null : money(balance), entered,
                         gap == null ? null : money(gap)));
@@ -584,7 +597,8 @@ public final class EvaluationCalculator {
             lines.add(new AccountLine(span.id(), span.name(), startBalance == null ? null : money(startBalance),
                     endBalance == null ? null : money(endBalance),
                     startBalance == null ? null : money(endBalance.subtract(startBalance)), statements.size(), checks,
-                    gaps, gapTotal == null ? null : money(gapTotal), months));
+                    gaps, gapTotal == null ? null : money(gapTotal),
+                    statements.stream().anyMatch(s -> s.holdings() == AccountBalance.Holdings.SAME_DAY), months));
         }
         return lines;
     }

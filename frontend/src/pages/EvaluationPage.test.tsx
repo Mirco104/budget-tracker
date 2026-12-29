@@ -122,6 +122,7 @@ const evaluation: EvaluationData = {
       checks: 1,
       gaps: 1,
       gapTotal: 140,
+      holdings: false,
       months: [
         { month: '2026-10', balance: 5000, entered: true, gap: 140 },
         { month: '2026-11', balance: 5700, entered: true, gap: null },
@@ -137,6 +138,7 @@ const evaluation: EvaluationData = {
       checks: 0,
       gaps: 0,
       gapTotal: null,
+      holdings: false,
       months: [
         { month: '2026-10', balance: null, entered: false, gap: null },
         { month: '2026-11', balance: null, entered: false, gap: null },
@@ -431,6 +433,16 @@ describe('EvaluationPage', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByDisplayValue('Kreditkarte')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('Stichtag des Kontostands')).toHaveValue('2026-11-30')
+  })
+
+  // Decision 153: the purchases of a Bestand are not booked, so nothing is checked and no reason is named
+  it('says only that a depot with a Bestand is not checked', async () => {
+    const depot = { ...evaluation.accounts[0], name: 'Depot A', statements: 1, checks: 0, gaps: 0, gapTotal: null, holdings: true }
+    renderPage(4, { evaluation: { ...evaluation, accounts: [depot, { ...depot, id: 9, statements: 3, checks: 1 }] } })
+
+    const accounts = await screen.findByRole('table', { name: 'Konten' })
+    expect(within(accounts).getAllByText('nicht geprüft')).toHaveLength(4)
+    expect(within(accounts).queryByText('Buchungen gehen auf')).not.toBeInTheDocument()
   })
 
   it('names the change against the months before', async () => {

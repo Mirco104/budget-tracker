@@ -22,6 +22,9 @@ Der neue Bereich Vermögen.
 - **Zinsen und Erträge:** Auf Tagesgeld und Depot zählen sie nicht mehr als Einnahme, auch rückwirkend.
 - **Sparrate mit Zielkonto:** Du wählst „Von Konto“ und „Auf Konto“, und das Geld kommt dort auch an.
 - **Umbuchungen im Import:** Der Import erkennt Umbuchungen, die schon gebucht sind.
+- **Gleiche Summen:** Übersicht und Transaktionen zeigen für einen Monat dieselben Einnahmen und Ausgaben.
+- **Ohne Kategorie:** Eine Erstattung ohne Kategorie zählt als Einnahme, auch rückwirkend.
+- **Verlauf und Kurse:** Kontostände stimmen mit dem Rückblick überein; ohne Kurs steht „Kurs fehlt“.
 - **Bedienung:** Fehler in Dialogen sind immer zu sehen, und neue Seiten beginnen oben.
 
 ## 0.10.1-alpha (28.12.2026)

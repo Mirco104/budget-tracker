@@ -78,7 +78,7 @@ public class DepotStateService {
 
     /**
      * The depot at the end of a day: total is its value with Gesamtwert (R76), null before its first entry, totalDate the
-     * day of the last total value, cash the balance of the account (P11), stateDate the day of the last holding; a depot
+     * day of the last total value, cash the balance of the account as in the history (R63), stateDate the day of the last holding; a depot
      * without assets has the day of its last balance from the bank instead.
      */
     public record DepotLine(long accountId, String name, BigDecimal total, LocalDate totalDate, BigDecimal cash,
@@ -187,7 +187,7 @@ public class DepotStateService {
                             Holdings.lastAverage(positions.trades(p.id(), line.id()), day), p.price()))
                     .toList();
             AccountHistory history = histories.get(line.id());
-            BigDecimal cash = AccountBalance.balanceOn(history.statements(), history.entries(), day);
+            BigDecimal cash = AccountBalance.inHistory(history.statements(), history.entries(), day);
             LocalDate statement = last(history.statements().stream().map(AccountBalance.Statement::date).toList(), day);
             LocalDate state = holdingDates.get(line.id());
             DepotTotals.Depot total = totals.get(line.id());

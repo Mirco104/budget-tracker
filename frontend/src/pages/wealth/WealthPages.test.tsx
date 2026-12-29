@@ -62,7 +62,7 @@ let allocation: AllocationData = {
   ],
 }
 
-const history = {
+let history: Record<string, unknown> = {
   period: 'Y1',
   subtractDebts: false,
   points: [
@@ -243,6 +243,17 @@ describe('WealthChartCard', () => {
     allocation = before
   })
 
+  // Decision 155: no percent on a negative start, the euros stay
+  it('shows a dash as return when there is none', async () => {
+    const before = history
+    history = { ...before, performance: 230, returnRate: null, perYear: null }
+    renderWith(<WealthOverviewPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Verlauf' }))
+    expect((await screen.findByText('Rendite')).parentElement).toHaveTextContent('Wertentwicklung +230,00 € · Rendite –')
+    history = before
+  })
+
   // R86: sold assets only count in the history
   it('lists sold assets only with the history', async () => {
     const fetchMock = renderWith(<WealthOverviewPage />)
@@ -301,6 +312,41 @@ describe('DepotsPage', () => {
     expect(row).toHaveTextContent('+200,00 €')
     expect(row).toHaveTextContent('20 %')
     expect(screen.getByText('Eingesetzt').nextElementSibling).toHaveTextContent('1.000 €')
+  })
+
+  // #300 (R60, R61)
+  it('names the day of the oldest price', async () => {
+    const second: Position = { ...etf, id: 8, name: 'Fonds A', priceDate: '2026-12-16' }
+    const depot = { ...wealth.depotList[0], positions: [{ position: second, share: 50 }, { position: etf, share: 50 }] }
+    renderWith(<DepotsPage />, { ...wealth, depotList: [depot] })
+
+    expect(await screen.findByText('Kurse vom 14.12.2026')).toBeInTheDocument()
+  })
+
+  it('names the quote sources with the day, and today when every price is of today', async () => {
+    quoteSources = { sources: ['Testquelle'], crypto: true, securities: false, history: [] }
+    const depot = { ...wealth.depotList[0], positions: [{ position: { ...etf, priceDate: '2026-12-16' }, share: 100 }] }
+    renderWith(<DepotsPage />, { ...wealth, depotList: [depot] })
+
+    expect(await screen.findByText('Kurse von heute · Testquelle')).toBeInTheDocument()
+    quoteSources = null
+  })
+
+  it('shows no performance without a price and leads to the price entry', async () => {
+    const missing: Position = {
+      ...etf, price: null, priceDate: null, priceMissing: true, value: 1000, performance: 0, returnRate: 0,
+    }
+    const depot = { ...wealth.depotList[0], value: 1000, performance: 0, returnRate: 0, priceMissing: true, positions: [{ position: missing, share: 100 }] }
+    renderWith(<DepotsPage />, { ...wealth, depots: 1000, depotsPerformance: 0, depotsReturnRate: 0, depotList: [depot] })
+
+    const row = (await screen.findAllByText('Welt-ETF'))[0].closest('tr') as HTMLElement
+    expect(row).toHaveTextContent('1.000,00 €Einstand · 100 %')
+    expect(within(row).getAllByRole('cell')[4]).toHaveTextContent(/^–$/)
+    expect(screen.queryByText(/\+0/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Kurse v/)).not.toBeInTheDocument()
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Kurs fehlt' }))
+    expect(await screen.findByRole('dialog', { name: 'Kurs eintragen' })).toBeInTheDocument()
   })
 
   it('opens an asset with its prices and bookings', async () => {

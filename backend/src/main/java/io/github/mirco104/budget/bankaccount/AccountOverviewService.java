@@ -5,6 +5,8 @@ import io.github.mirco104.budget.common.NotFoundException;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.wealth.SecurityTrade;
+import io.github.mirco104.budget.wealth.SecurityTradeRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -13,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,15 +27,18 @@ public class AccountOverviewService {
     private final BankAccountRepository accountRepository;
     private final BankStatementRepository statementRepository;
     private final TransactionRepository transactionRepository;
+    private final SecurityTradeRepository tradeRepository;
     private final CurrentUser currentUser;
     private final Clock clock;
 
     public AccountOverviewService(
             BankAccountRepository accountRepository, BankStatementRepository statementRepository,
-            TransactionRepository transactionRepository, CurrentUser currentUser, Clock clock) {
+            TransactionRepository transactionRepository, SecurityTradeRepository tradeRepository,
+            CurrentUser currentUser, Clock clock) {
         this.accountRepository = accountRepository;
         this.statementRepository = statementRepository;
         this.transactionRepository = transactionRepository;
+        this.tradeRepository = tradeRepository;
         this.currentUser = currentUser;
         this.clock = clock;
     }
@@ -121,11 +127,12 @@ public class AccountOverviewService {
         Map<Long, List<AccountBalance.Entry>> entries = entriesByAccount();
         Map<Long, List<BankStatement>> statements = statementRepository.findByOwnerOrderByDateAsc(currentUser.get())
                 .stream().collect(Collectors.groupingBy(s -> s.getAccount().getId()));
+        Map<Long, Set<LocalDate>> holdingDays = SecurityTrade.holdingDays(tradeRepository.findAllOf(currentUser.get()));
         return accountRepository.findAllOrdered(currentUser.get()).stream()
                 .filter(account -> !account.isArchived())
                 .map(account -> new AccountHistory(account.getId(), account.getName(),
-                        statements.getOrDefault(account.getId(), List.of()).stream().map(BankStatement::statement)
-                                .toList(),
+                        statements.getOrDefault(account.getId(), List.of()).stream()
+                                .map(s -> s.statement(holdingDays)).toList(),
                         entries.getOrDefault(account.getId(), List.of())))
                 .toList();
     }

@@ -91,4 +91,16 @@ class WealthHistoryTest {
         assertThat(flows.get(0).amount()).isEqualByComparingTo("500.00");
         assertThat(flows.get(1).amount()).isEqualByComparingTo("9000.00");
     }
+
+    /** R63 (decision 150): no period starts before the first entry. */
+    @Test
+    void aPeriodStartsAtTheFirstEntryAtTheEarliest() {
+        LocalDate today = d("2026-12-16");
+        assertThat(HistoryPeriod.Y1.from(today, d("2026-10-05"))).isEqualTo(d("2026-10-05"));
+        assertThat(HistoryPeriod.Y1.from(today, d("2024-10-05"))).isEqualTo(d("2025-12-16"));
+        assertThat(HistoryPeriod.MAX.from(today, d("2024-10-05"))).isEqualTo(d("2024-10-05"));
+        assertThat(HistoryPeriod.MAX.from(today, today)).isEqualTo(today);
+        assertThat(HistoryPeriod.M1.from(today, null)).isEqualTo(today);
+        assertThat(HistoryPeriod.M1.from(today, today.plusDays(3))).isEqualTo(today);
+    }
 }
