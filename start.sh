@@ -18,18 +18,29 @@ trap 'kill 0' EXIT
 
 echo "Starte Backend ..."
 (cd backend && ./mvnw spring-boot:run) &
+backend=$!
 
 echo "Starte Frontend ..."
 (cd frontend && npm run dev) &
+frontend=$!
+
+# Waits for a URL, but not forever: ends when the process behind it has stopped, e.g. with a too old JDK.
+wait_for() {
+  until curl -s -o /dev/null "$1"; do
+    kill -0 "$2" 2>/dev/null || { echo "$3 ist beendet. Die Ursache steht oben."; exit 1; }
+    sleep 1
+  done
+}
 
 echo "Warte auf das Backend (http://localhost:8080) ..."
-until curl -s -o /dev/null http://localhost:8080/v3/api-docs; do sleep 2; done
+wait_for http://localhost:8080/v3/api-docs "$backend" "Das Backend"
 echo "Warte auf das Frontend (http://localhost:5173) ..."
-until curl -s -o /dev/null http://localhost:5173; do sleep 1; done
+wait_for http://localhost:5173 "$frontend" "Das Frontend"
 
 url=http://localhost:5173
 if command -v open >/dev/null; then open "$url"
 elif command -v xdg-open >/dev/null; then xdg-open "$url"
+elif command -v start >/dev/null; then start "$url" # Git Bash on Windows
 fi
 echo
 echo "Die App läuft unter $url. Beenden mit Strg+C."
