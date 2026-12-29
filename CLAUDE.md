@@ -41,6 +41,23 @@ Budget tracker web app: set target budgets per category, record income and expen
 3. Small commits in Conventional Commits style (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
 4. Open a pull request with: goal, spec reference (e.g. US3), what was generated, what was changed by hand.
 
+### Phases
+The user decides, but is not on call. Work alternates between phases with the user and phases without:
+1. **Absprache (with the user):** clarify the scope, for screens with a mockup. Ask all open questions in one block, each with a recommendation. Agree what may be merged without asking. The phase ends with the user's "Los".
+2. **Arbeit (without the user):** build, review and fix without interruption. Decide small open points yourself and note them. If something really needs the user, set only that part aside and go on with the rest. Interrupt only for a risk of data loss, costs, security, or when nothing can go on.
+3. **Abnahme (with the user):** one report with the result, screenshots, your own decisions, what was not checked, and all open questions in one block. The user tests and approves the merge.
+
+### Roles
+- **Lead session:** the only one that talks to the user. It cuts the packages, starts workers and reviewers, reports and cleans up. No further levels in between.
+- **Worker:** an agent with one package, in its own worktree and branch.
+- **Reviewer:** a fresh agent, never the one that built it. It checks every branch before the merge, in the code and in the running app with screenshots (desktop and 375 px, light and dark). It only reports and never fixes; the same reviewer checks the fixes.
+- **Fixes:** small and clear ones by the lead session, larger ones by the worker.
+
+### Merging
+- A base branch is `main` or the branch of a larger subproject (e.g. `feat/vermoegenstracker`). Every branch is tested on its own before it is merged into it, and the base branch must work as a whole.
+- Merge only with green CI and the user's OK: per pull request, or agreed beforehand in the Absprache. A merge into `main` always needs its own OK.
+- After a merge, delete the branch on GitHub, the local branch and its worktree. Before that, look for files that exist only there (reports, mockups, `.env`, local databases) and ask if there are any.
+
 ## Definition of done
 - Acceptance criteria of the user story are met
 - Tests written and green, lint green, CI green
