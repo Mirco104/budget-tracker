@@ -23,7 +23,7 @@ function term(overrides: Partial<Term>): Term {
     linked: false,
     open: (overrides.status ?? 'EXPECTED') === 'EXPECTED' || overrides.status === 'MISSED',
     bookedAmount: null,
-    depotAccountId: null,
+    targetAccountId: null,
     inDepot: false,
     run: null,
     ...overrides,
@@ -120,7 +120,7 @@ describe('ExpectedSection', () => {
   // R69: another amount or date is the same transfer into the depot, linked to the term
   it('books another amount of a savings plan as a transfer into its depot', async () => {
     const fetchMock = renderSection([
-      term({ itemId: 7, itemKey: 'p', name: 'Plan A', entryMode: 'TICK', group: 'SAVING', amount: -250, categoryId: null, depotAccountId: 3, run: 'OPEN' }),
+      term({ itemId: 7, itemKey: 'p', name: 'Plan A', entryMode: 'TICK', group: 'SAVING', amount: -250, categoryId: null, targetAccountId: 3, run: 'OPEN' }),
     ])
     fireEvent.click(await screen.findByText('Plan A'))
     fireEvent.click(await screen.findByRole('button', { name: 'Anderer Betrag oder anderes Datum' }))

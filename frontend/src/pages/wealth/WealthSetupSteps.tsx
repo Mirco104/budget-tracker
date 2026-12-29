@@ -11,14 +11,13 @@ import { Loading } from '../../components/ui/Loading'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { HoldingsDialog } from '../../components/wealth/HoldingsDialog'
 import { formatPrice, formatUnits, itemClassLabel } from '../../components/wealth/labels'
-import { nextLabel } from '../../components/wealth/savingLabels'
+import { asideLabel, nextLabel } from '../../components/wealth/savingLabels'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
 import type { SetupTax, SetupTotals } from '../../components/wealth/useSetupInput'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
 import { WealthLevelChoice } from '../../components/wealth/WealthLevelChoice'
 import { formatEuro, formatMonth } from '../../format'
-import { rhythmLabel } from '../../labels'
 import { STATE_ACTIONS, WEALTH_LEVELS, wealthLevelName } from '../../wealthLevels'
 
 // The steps of the setup of the wealth part (R85). Each one shows and changes the real data with the parts of the pages.
@@ -243,7 +242,7 @@ export function PlansStep({ level }: { level: WealthLevel }) {
               name={rate.name}
               hint={
                 rate.next === null
-                  ? `${rhythmLabel(rate.rhythmUnit, rate.rhythmCount)} vom ${rate.accountName}`
+                  ? asideLabel(rate)
                   : `ab ${formatMonth(rate.next.from)} in ${rate.next.depotName ?? rate.next.accountName}`
               }
               amount={formatEuro(rate.rate)}

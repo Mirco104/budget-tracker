@@ -63,6 +63,7 @@ export function SplitSavingDialog({ amount, items, month, onNewItem, onClose, on
             workdaysOnly: item.workdaysOnly,
             validFrom: month,
             savingGoalId: item.savingGoalId ?? null,
+            targetAccountId: item.targetAccountId ?? null,
           },
         })
       }

@@ -90,3 +90,65 @@ describe('PlannedItemDialog in a month without the day', () => {
     expect(body).toMatchObject({ validFrom: '2026-02', anchorDate: '2026-01-31' })
   })
 })
+
+// Decision 144: a Sparrate moves money from one account to another
+describe('PlannedItemDialog of a Sparrate', () => {
+  const giro = { id: 1, name: 'Girokonto', role: 'EVERYDAY', defaultAccount: true, archived: false }
+  const savings = { id: 2, name: 'Tagesgeld', role: 'SAVINGS', defaultAccount: false, archived: false }
+  const depot = { id: 3, name: 'Depot A', role: 'DEPOT', defaultAccount: false, archived: false }
+  const old = { ...savings, id: 4, name: 'Altes Sparbuch', archived: true }
+
+  function open(accounts: unknown[], edited: PlannedItem | null = null) {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) =>
+      Promise.resolve(
+        new Response(JSON.stringify(init?.method === 'POST' || init?.method === 'PUT' ? item({}) : url === '/api/bank-accounts' ? accounts : url === '/api/me' ? {} : []), { status: 200 }),
+      ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PlannedItemDialog categories={categories} item={edited} month="2026-12" group="SAVING" preset={{ name: 'Notgroschen', amount: 100 }} onClose={() => {}} onDone={() => {}} />
+      </QueryClientProvider>,
+    )
+    return async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+      const sent = () => fetchMock.mock.calls.find(([url, init]) => !url.includes('past-terms') && (init?.method === 'POST' || init?.method === 'PUT'))
+      await waitFor(() => expect(sent()).toBeDefined())
+      return JSON.parse(sent()![1]!.body as string)
+    }
+  }
+
+  it('goes from the default account to the only savings or depot account', async () => {
+    const submit = open([giro, savings, old])
+
+    const target = await screen.findByLabelText('Auf Konto')
+    await waitFor(() => expect(target).toHaveValue('2'))
+    expect(screen.getByLabelText('Von Konto')).toHaveValue('1')
+    expect([...target.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['nicht in der App', 'Tagesgeld', '+ Neues Konto …'])
+    expect(await submit()).toMatchObject({ saving: true, targetAccountId: 2 })
+  })
+
+  it('leaves the choice to the user with several, and never offers the source', async () => {
+    const submit = open([giro, savings, depot])
+
+    const target = await screen.findByLabelText('Auf Konto')
+    await waitFor(() => expect(target).toHaveTextContent('Depot A'))
+    expect(target).toHaveValue('')
+    fireEvent.change(target, { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Von Konto'), { target: { value: '2' } })
+    expect(target).toHaveValue('')
+    expect(target).not.toHaveTextContent('Tagesgeld')
+    fireEvent.change(target, { target: { value: '3' } })
+    expect(await submit()).toMatchObject({ accountId: 2, targetAccountId: 3 })
+  })
+
+  it('shows a saved Sparrate without target as it is', async () => {
+    const submit = open([giro, savings], item({ group: 'SAVING', saving: true, categoryId: null, targetAccountId: null }))
+
+    const target = await screen.findByLabelText('Auf Konto')
+    await waitFor(() => expect(target).toHaveTextContent('Tagesgeld'))
+    expect(target).toHaveValue('')
+    expect(target).toHaveDisplayValue('nicht in der App')
+    expect(await submit()).toMatchObject({ targetAccountId: null })
+  })
+})

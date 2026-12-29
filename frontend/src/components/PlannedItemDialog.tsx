@@ -71,8 +71,8 @@ interface Props {
     categoryId?: number
     savingGoalId?: number
     accountId?: number
-    /** R69: the depot of a new saving item, e.g. from "+ Sparplan". */
-    depotAccountId?: number
+    /** R69: "Auf Konto" of a new saving item, e.g. in the setup. */
+    targetAccountId?: number
     day?: number
     /** "UNIT:COUNT" like the field "Wie oft", e.g. "MONTH:12" for a yearly payment (setup wizard). */
     rhythm?: string
@@ -117,8 +117,13 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const [goalId, setGoalId] = useState(
     item?.savingGoalId ? String(item.savingGoalId) : preset?.savingGoalId ? String(preset.savingGoalId) : '',
   )
-  const [depotId, setDepotId] = useState(
-    item?.depotAccountId ? String(item.depotAccountId) : preset?.depotAccountId ? String(preset.depotAccountId) : '',
+  // R69: "Auf Konto"; null until chosen, '' is "nicht in der App", as a saved Sparrate without one shows
+  const [chosenTarget, setChosenTarget] = useState<string | null>(
+    item?.group === 'SAVING'
+      ? String(item.targetAccountId ?? '')
+      : preset?.targetAccountId
+        ? String(preset.targetAccountId)
+        : null,
   )
   const [rhythm, setRhythm] = useState(initialRhythm)
   const [day, setDay] = useState(anchor ? String(anchor.day) : preset?.day ? String(preset.day) : '1')
@@ -151,8 +156,12 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const withReserve = kind === 'expense' && rare
   const shareText = formatEuro((parseAmountInput(amount) ?? 0) / (rhythmCount ?? 1))
   const itemAccount = bankAccounts.find((a) => String(a.id) === accountId) ?? bankAccounts.find((a) => a.defaultAccount)
-  const depots = bankAccounts.filter((a) => a.role === 'DEPOT' && (!a.archived || String(a.id) === depotId))
   const savingAccounts = bankAccounts.filter((a) => !a.archived && a.role !== undefined && a.role !== 'EVERYDAY')
+  // A single savings or depot account is chosen already; the money never goes to the account it comes from
+  const sourceId = String(itemAccount?.id ?? '')
+  const targets = savingAccounts.filter((a) => String(a.id) !== sourceId)
+  const wantedTarget = chosenTarget ?? (targets.length === 1 ? String(targets[0].id) : '')
+  const targetId = wantedTarget === sourceId ? '' : wantedTarget
 
   // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. P14:
   // another day or rhythm may apply only from a later month, which the backend decides and the dialog says. Only
@@ -260,7 +269,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
       workdaysOnly: unit !== null && workdaysOnly,
       validFrom,
       savingGoalId: kind === 'saving' && goalId !== '' ? Number(goalId) : null,
-      depotAccountId: kind === 'saving' && depotId !== '' ? Number(depotId) : null,
+      targetAccountId: kind === 'saving' && targetId !== '' ? Number(targetId) : null,
     }
   }
 
@@ -448,20 +457,6 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           </div>
         )}
 
-        {kind === 'saving' && depots.length > 0 && (
-          <label className="field">
-            In Depot (optional)
-            <select value={depotId} onChange={(e) => setDepotId(e.target.value)}>
-              <option value="">kein Depot</option>
-              {depots.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
         <div className="field">
           <span id="item-category-label">Kategorie{kind === 'saving' ? ' (optional)' : ''}</span>
           <CategoryPicker
@@ -477,8 +472,21 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
 
         {bankAccounts.length > 0 && (
           <div className="field">
-            <span id="item-account-label">Konto</span>
+            <span id="item-account-label">{kind === 'saving' ? 'Von Konto' : 'Konto'}</span>
             <AccountSelect labelledBy="item-account-label" value={accountId} onChange={setAccountId} />
+          </div>
+        )}
+        {kind === 'saving' && bankAccounts.length > 0 && (
+          <div className="field">
+            <span id="item-target-label">Auf Konto</span>
+            <AccountSelect
+              labelledBy="item-target-label"
+              value={targetId}
+              onChange={setChosenTarget}
+              empty="nicht in der App"
+              exclude={sourceId}
+              roles={['SAVINGS', 'DEPOT']}
+            />
           </div>
         )}
 

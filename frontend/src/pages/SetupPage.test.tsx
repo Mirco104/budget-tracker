@@ -65,7 +65,7 @@ const budgetSuggestions: BudgetSuggestion[] = [
 
 function renderSetup(
   hash: string,
-  { me = newUser, plan = emptyPlan, suggestions = [] as BudgetSuggestion[], range = { from: null, to: null } as { from: string | null; to: string | null } } = {},
+  { me = newUser, plan = emptyPlan, suggestions = [] as BudgetSuggestion[], range = { from: null, to: null } as { from: string | null; to: string | null }, more = [] as unknown[] } = {},
 ) {
   window.location.hash = hash
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -86,7 +86,9 @@ function renderSetup(
     } else if (url.startsWith('/api/categories')) {
       body = categories
     } else if (url === '/api/accounts') {
-      body = [{ role: 'EVERYDAY', total: 1500, accounts: [girokonto] }]
+      body = [{ role: 'EVERYDAY', total: 1500, accounts: [girokonto] }, { role: 'SAVINGS', total: 0, accounts: more }]
+    } else if (url === '/api/bank-accounts') {
+      body = [girokonto, ...more]
     }
     void method
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
@@ -245,6 +247,25 @@ describe('SetupPage', () => {
     ])
     fireEvent.change(entry, { target: { value: 'MANUAL' } })
     expect(await within(dialog).findByText('Wird keine Zahlung selbst eingetragen, werden die variablen Kosten evtl. verfälscht.')).toBeInTheDocument()
+  })
+
+  // Decision 144: the money of a suggested Sparrate comes from the default account and arrives on another one
+  it('fills in the accounts of a Sparrate', async () => {
+    const savings = { ...girokonto, id: 2, name: 'Tagesgeld', role: 'SAVINGS', defaultAccount: false }
+    const depot = { ...savings, id: 3, name: 'Depot A', role: 'DEPOT' }
+    renderSetup('#/einrichtung/7', { plan: { ...fullPlan, items: [] }, more: [depot, savings] })
+
+    for (const [button, target] of [
+      ['Notgroschen hinzufügen', '2'],
+      ['ETF-Sparplan hinzufügen', '3'],
+      ['Monatlich sparen', '2'],
+    ]) {
+      fireEvent.click(await screen.findByRole('button', { name: button }))
+      const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
+      expect(within(dialog).getByLabelText('Von Konto')).toHaveValue('1')
+      expect(within(dialog).getByLabelText('Auf Konto')).toHaveValue(target)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    }
   })
 
   // Decision 89: in stage 1 the item window has no field "Eintragen" and saves "selbst anlegen"

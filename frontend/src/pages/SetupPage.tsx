@@ -165,6 +165,8 @@ interface Typical {
   icon: string
   day?: number
   rhythm?: string
+  /** A savings plan: it goes to a depot rather than to a savings account. */
+  depot?: boolean
 }
 
 const TYPICAL: Record<PlanGroup, Typical[]> = {
@@ -196,8 +198,16 @@ const TYPICAL: Record<PlanGroup, Typical[]> = {
   ],
   SAVING: [
     { name: 'Notgroschen', amount: 100, category: '', day: 1, icon: 'shield' },
-    { name: 'ETF-Sparplan', amount: 150, category: '', day: 1, icon: 'trend' },
+    { name: 'ETF-Sparplan', amount: 150, category: '', day: 1, icon: 'trend', depot: true },
   ],
+}
+
+/** R69: "Auf Konto" of a suggested Sparrate: the first savings account, for a savings plan the first depot, else the other. */
+function targetFor(accounts: AccountLine[], depot = false): number | undefined {
+  const [first, second] = depot ? (['DEPOT', 'SAVINGS'] as const) : (['SAVINGS', 'DEPOT'] as const)
+  // The money comes from the default account
+  const others = accounts.filter((a) => !a.defaultAccount)
+  return (others.find((a) => a.role === first) ?? others.find((a) => a.role === second))?.id
 }
 
 const GOAL_SUGGESTIONS: { name: string; target: number | null }[] = [
@@ -216,6 +226,7 @@ type DialogState = {
     amount?: number
     categoryId?: number
     accountId?: number
+    targetAccountId?: number
     day?: number
     rhythm?: string
     entryMode?: EntryMode
@@ -847,7 +858,6 @@ function PlanStep({
     setError(null)
     try {
       const categoryId = await categoryNamed(typical.category)
-      const target = group === 'SAVING' ? accounts.find((a) => a.role !== 'EVERYDAY') : undefined
       setDialog({
         item: null,
         group,
@@ -857,7 +867,7 @@ function PlanStep({
           categoryId,
           day: typical.day,
           rhythm: typical.rhythm,
-          accountId: target?.id,
+          targetAccountId: group === 'SAVING' ? targetFor(accounts, typical.depot) : undefined,
           entryMode: wizardEntry(group, stage),
         },
       })
@@ -953,7 +963,7 @@ function PlanStep({
                 setDialog({
                   item: null,
                   group: 'SAVING',
-                  preset: { name: 'Sparen', amount: plan.unplanned, accountId: accounts.find((a) => a.role !== 'EVERYDAY')?.id },
+                  preset: { name: 'Sparen', amount: plan.unplanned, targetAccountId: targetFor(accounts) },
                 })
               }
             >
@@ -974,7 +984,16 @@ function PlanStep({
         group={group}
         plan={plan}
         onEdit={(item) => setDialog({ item, group })}
-        onAdd={() => setDialog({ item: null, group, preset: { entryMode: wizardEntry(group, stage) } })}
+        onAdd={() =>
+          setDialog({
+            item: null,
+            group,
+            preset: {
+              targetAccountId: group === 'SAVING' ? targetFor(accounts) : undefined,
+              entryMode: wizardEntry(group, stage),
+            },
+          })
+        }
         suggestions={groupSuggestions}
         onTakeSuggestion={(s) =>
           setDialog({
