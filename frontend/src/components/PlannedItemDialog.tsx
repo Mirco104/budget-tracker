@@ -11,6 +11,7 @@ import { formatEuro, formatMonth, parseAmountInput, shiftMonth } from '../format
 import { RHYTHM_PRESETS } from '../labels'
 import { anchorFromDay, dayOfAnchor } from '../planning'
 import { Dialog } from './ui/Dialog'
+import { useErrorInView } from './ui/useErrorInView'
 import { SavingGoalSelect } from './SavingGoalSelect'
 import { Segmented } from './ui/Segmented'
 
@@ -123,6 +124,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   // A change applies from the month the page shows, never before the version starts
   const [validFrom, setValidFrom] = useState(item && item.validFrom > month ? item.validFrom : month)
   const [errors, setErrors] = useState<Errors>({})
+  const form = useErrorInView(errors)
   const [generalError, setGeneralError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -312,7 +314,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
 
   return (
     <Dialog title={title} onClose={onClose}>
-      <form className="booking-form item-form" noValidate onSubmit={handleSubmit}>
+      <form ref={form} className="booking-form item-form" noValidate onSubmit={handleSubmit}>
         <Segmented label="Art" options={KINDS} value={kind} onChange={chooseKind} className="booking-kind" />
 
         <label className="field">
@@ -366,7 +368,10 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
                 Fällig im
                 <select
                   value={dueMonth ?? ''}
-                  onChange={(e) => setDueMonth(Number(e.target.value))}
+                  onChange={(e) => {
+                    setDueMonth(Number(e.target.value))
+                    setErrors((found) => ({ ...found, dueMonth: undefined }))
+                  }}
                   aria-invalid={errors.dueMonth ? true : undefined}
                 >
                   {dueMonth === null && <option value="">Monat wählen …</option>}
@@ -410,6 +415,13 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             />
             {errors.anchorDate && <span className="error">{errors.anchorDate}</span>}
           </label>
+        )}
+        {/* Next to the date that causes it, also in view on a phone */}
+        {pastQuery && pastTerms > 0 && (
+          <p className="hint">
+            {pastTerms === 1 ? 'Für 1 vergangenen Termin' : `Für ${pastTerms} vergangene Termine`} trägt die App gleich eine
+            Buchung ein, sofern noch keine passende da ist.
+          </p>
         )}
         {item && item.rhythmUnit !== null && (item.rhythmUnit === 'WEEK' || (item.rhythmCount ?? 1) > 1) && (
           <p className="hint">Monatsanteil: {formatEuro(item.monthlyShare)} (gespeicherter Stand)</p>
@@ -490,12 +502,6 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             {errors.validFrom && <span className="error">{errors.validFrom}</span>}
           </label>
         </div>
-        {pastQuery && pastTerms > 0 && (
-          <p className="hint">
-            {pastTerms === 1 ? 'Für 1 vergangenen Termin' : `Für ${pastTerms} vergangene Termine`} trägt die App gleich eine
-            Buchung ein, sofern noch keine passende da ist.
-          </p>
-        )}
         {unit !== null && (
           <label className="check-field">
             <input type="checkbox" checked={workdaysOnly} onChange={(e) => setWorkdaysOnly(e.target.checked)} />
