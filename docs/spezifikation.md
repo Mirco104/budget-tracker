@@ -1917,3 +1917,9 @@ Beträge positiv, wo nichts anderes steht; Fehler wie überall (`ProblemDetail` 
 161. **Ausblenden statt löschen (29.12.2026, eigene Entscheidung):** Bisher ließ sich ein benutztes Ziel nicht löschen. Verschwände es ganz, zählten seine Ausgaben rückwirkend im Budget.
 162. **Übernommene Sparraten ohne Ziel höchstens bis zum freien Geld (29.12.2026, eigene Entscheidung):** Wer lange aufs Tagesgeld spart und davon schon etwas ausgegeben hat, bekäme sonst ein Ziel mit mehr Geld, als da ist.
 163. **Kein „Investieren“ am Sparziel (29.12.2026, mit dem Nutzer abgestimmt):** Zum Sparplan wird eine Sparrate über „+ Sparplan“, dort stehen die Sparraten der Ziele zur Auswahl (R80).
+170. **Löschen fragt einmal nach (29.12.2026, eigene Entscheidung):** Das Mockup löscht ein Sparziel sofort. Überall sonst fragt die App vorher, und mit dem Ziel endet seine Sparrate.
+171. **„Tag im Monat“ an der Sparrate (29.12.2026, eigene Entscheidung):** Das Fenster fragt ihn wie das des Sparplans ab, weil die Sparrate einen Termin braucht (30.4); vorgegeben ist der 1.
+172. **„Nicht zuordnen“ auch auf der Übersicht (29.12.2026, eigene Entscheidung):** Es steht als Knopf neben „Zuordnen“ wie in der Glocke, nicht als Eintrag in der Auswahl.
+173. **Aufteilung der Ausgaben nur, wenn es eine gibt (29.12.2026, eigene Entscheidung):** Ohne Zahlung aus Sparzielen oder Rücklagen sind „aus dem Budget“ und die Summe dieselbe Zahl.
+174. **Das Konto einer Rücklage ändert sich nur noch am Posten (29.12.2026, eigene Entscheidung):** *Konten* hatte dafür eine zweite Stelle; sie entfällt mit der Karte (R94).
+175. **Rücklage und ihre offene Zahlung stehen einmal in „Bezahlt aus“ (29.12.2026, eigene Entscheidung):** Solange der Termin offen ist, nennt er den Stand der Rücklage; der Eintrag unter „Rücklagen“ fehlt so lange (R90).
