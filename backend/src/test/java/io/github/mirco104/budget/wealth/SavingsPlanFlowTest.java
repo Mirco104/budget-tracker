@@ -697,6 +697,43 @@ class SavingsPlanFlowTest {
         assertThat(terms(JANUARY)).isEmpty();
     }
 
+    // --- P14 together with a savings plan ---
+
+    /** P14, decision 132: money in the depot that is not bought with yet keeps its month, also from the item dialog. */
+    @Test
+    void aTransferredTermKeepsItsMonthWhenTheItemGetsAnotherDay() throws Exception {
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 250);
+        int id = itemId(key);
+        ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2026-12-01\"}".formatted(id));
+        assertThat(JsonPath.<String>read(read("/api/terms?from=2026-12-01&to=2026-12-31"), "$[0].status")).isEqualTo("TRANSFERRED");
+        String change = """
+                {"name": "Sparplan", "amount": 250, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "2026-12-28", "validFrom": "2026-12", "entryMode": "AUTO", "depotAccountId": %d}""".formatted(giro, depot);
+
+        String preview = ok(post("/api/planned-items/past-terms?itemId=" + id), change);
+        assertThat(JsonPath.<String>read(preview, "$.validFrom")).isEqualTo("2027-01");
+        ok(put("/api/planned-items/" + id), change);
+
+        assertThat(terms(DECEMBER)).containsExactly("2026-12-01");
+        assertThat(terms(JANUARY)).containsExactly("2027-01-28");
+    }
+
+    /** P14: when a term of the next month is done already, the split waits with the change of the savings plan. */
+    @Test
+    void theSplitWaitsWithAChangeThatIsHeldBackByATermDoneAheadOfTime() throws Exception {
+        String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 250);
+        ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2027-01-01\", \"bookingDate\": \"2026-12-28\"}"
+                .formatted(itemId(key)));
+
+        ok(put("/api/savings-plans/" + key), plan("", "Sparplan", 300, "MONTH", TODAY, share(bond, 300)));
+
+        assertThat(terms(JANUARY)).containsExactly("2027-01-01");
+        assertThat(terms(YearMonth.of(2027, 2))).containsExactly("2027-02-28");
+        assertThat(jdbc.queryForList("select valid_from from savings_plan_splits where item_key = ? order by valid_from",
+                java.sql.Date.class, UUID.fromString(key)).stream().map(d -> d.toLocalDate().toString()).toList())
+                .containsExactly("2026-11-01", "2027-02-01");
+    }
+
     // --- R79: the booking of the term decides ---
 
     @Test

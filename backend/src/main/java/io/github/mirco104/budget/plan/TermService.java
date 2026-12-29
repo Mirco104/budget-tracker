@@ -275,18 +275,45 @@ public class TermService {
 
     /**
      * 27f2: how many terms of an item with these values the app would enter right away: terms from validFrom up to
-     * today (before fulfilment by existing bookings), for the hint in the item dialog.
+     * today without the done ones, for the hint in the item dialog.
      */
     public static int pastTerms(RhythmUnit unit, Integer count, LocalDate anchor, YearMonth validFrom,
-            boolean workdaysOnly, LocalDate today, LocalDate since) {
+            boolean workdaysOnly, LocalDate today, LocalDate since, Set<LocalDate> done) {
         if (unit == null || count == null || anchor == null) {
             return 0;
         }
         LocalDate from = since != null && since.isAfter(validFrom.atDay(1)) ? since : validFrom.atDay(1);
         return (int) new TermSchedule(unit, count, anchor, validFrom, null)
                 .termsBetween(from, today).stream()
+                .filter(date -> !done.contains(date))
                 .filter(date -> !(workdaysOnly ? TermSchedule.nextWorkingDay(date) : date).isAfter(today))
                 .count();
+    }
+
+    /**
+     * P14: the planned dates of the done terms of the item version: fulfilled, transferred or skipped, also ahead of
+     * time.
+     */
+    @Transactional(readOnly = true)
+    public Set<LocalDate> doneTerms(PlannedItem item) {
+        if (item.schedule() == null) {
+            return Set.of();
+        }
+        // A booking up to today fulfils terms at most EARLY_INCOME_DAYS ahead; handled terms may lie further ahead
+        LocalDate last = termRepository.findByOwner(currentUser.get()).stream()
+                .filter(row -> row.getItemKey().equals(item.getItemKey()))
+                .map(ItemTerm::getTermDate)
+                .max(Comparator.naturalOrder()).orElse(LocalDate.MIN);
+        LocalDate near = LocalDate.now(clock).plusDays(MATCH_WINDOW_DAYS);
+        Set<LocalDate> done = new HashSet<>();
+        for (Evaluated e : evaluate(item.getValidFrom().atDay(1), last.isAfter(near) ? last : near).terms()) {
+            // Decision 132: money that is transferred but not bought with yet (TRANSFERRED) is done here as well
+            if (e.item().getId().equals(item.getId())
+                    && e.status() != Fulfillment.Status.EXPECTED && e.status() != Fulfillment.Status.MISSED) {
+                done.add(e.term().date());
+            }
+        }
+        return done;
     }
 
     /** P7 "Ist bezahlt": books the term with the planned or the given amount and date and links it. */

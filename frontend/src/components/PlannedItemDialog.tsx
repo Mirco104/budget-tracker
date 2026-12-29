@@ -154,13 +154,16 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const depots = bankAccounts.filter((a) => a.role === 'DEPOT' && (!a.archived || String(a.id) === depotId))
   const savingAccounts = bankAccounts.filter((a) => !a.archived && a.role !== undefined && a.role !== 'EVERYDAY')
 
-  // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. Only
+  // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. P14:
+  // another day or rhythm may apply only from a later month, which the backend decides and the dialog says. Only
   // asked when the dates change compared with the saved item. The count does not depend on the name, so typing the
   // name sends no request and the hint does not flicker (#126).
   const datesChanged =
     !item || validFrom !== item.validFrom || anchorDate() !== item.anchorDate || rhythm !== initialRhythm
+  const datesComplete =
+    /^\d{4}-\d{2}$/.test(validFrom) && (unit === null || (unit === 'WEEK' ? firstDate !== '' : Number(day) >= 1))
   const pastQuery =
-    mode === 'AUTO' && unit !== null && datesChanged && /^\d{4}-\d{2}$/.test(validFrom) && (unit === 'WEEK' || Number(day) >= 1)
+    datesChanged && datesComplete && (item || (mode === 'AUTO' && unit !== null))
       ? {
           name: 'Posten',
           amount: -1,
@@ -172,7 +175,11 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           validFrom,
         }
       : null
-  const pastTerms = usePastTerms(pastQuery).data?.count ?? 0
+  const preview = usePastTerms(pastQuery, item?.id).data
+  const pastTerms = preview?.count ?? 0
+  const appliesFrom = (pastQuery && preview?.validFrom) || validFrom
+  // The preview of the values before stays while new ones load; it never lies before "Gilt ab"
+  const postponed = appliesFrom > validFrom
 
   function chooseRhythm(next: string) {
     setRhythm(next)
@@ -198,7 +205,13 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
     if (unit === 'WEEK') {
       return firstDate
     }
-    return anchorFromDay(validFrom, Number(day), rare ? dueMonth : null)
+    // The same day and rhythm keep their terms; only an earlier "Gilt ab" needs an earlier first term
+    const sameTerms =
+      anchor !== null && rhythm === initialRhythm && Number(day) === anchor.day && (!rare || dueMonth === anchor.month)
+    if (item && sameTerms && validFrom >= item.validFrom) {
+      return item.anchorDate
+    }
+    return anchorFromDay(validFrom, Number(day), rare ? dueMonth : null, rhythmCount ?? 1)
   }
 
   function validate(): Errors {
@@ -249,12 +262,12 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
     }
   }
 
-  async function run(action: () => Promise<unknown>, message: string) {
+  async function run<T>(action: () => Promise<T>, message: string | ((result: T) => string)) {
     setGeneralError(null)
     setSubmitting(true)
     try {
-      await action()
-      onDone(message)
+      const result = await action()
+      onDone(typeof message === 'string' ? message : message(result))
     } catch (error) {
       if (error instanceof ApiError && error.problem.errors?.length) {
         const found = error.problem.errors.map((e) => ({ field: SERVER_FIELDS[e.field] ?? e.field, message: e.message }))
@@ -292,8 +305,13 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
     }
     if (item) {
       void run(
-        () => update.mutateAsync({ id: item.id, input: input() }).then(saveReserve),
-        validFrom === item.validFrom ? 'Posten gespeichert.' : `Änderung gilt ab ${formatMonth(validFrom)}.`,
+        async () => {
+          const saved = await update.mutateAsync({ id: item.id, input: input() })
+          await saveReserve(saved)
+          return saved
+        },
+        (saved) =>
+          saved.validFrom === item.validFrom ? 'Posten gespeichert.' : `Änderung gilt ab ${formatMonth(saved.validFrom)}.`,
       )
     } else {
       void run(() => create.mutateAsync(input()).then(saveReserve), 'Posten angelegt.')
@@ -502,10 +520,11 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             Nur an Werktagen (am Wochenende oder Feiertag am nächsten Werktag)
           </label>
         )}
-        {item && validFrom !== item.validFrom && (
+        {item && appliesFrom !== item.validFrom && (
           <p className="hint">
-            Die Änderung gilt ab {formatMonth(validFrom)}; bis {formatMonth(shiftMonth(validFrom, -1))} bleibt der
-            bisherige Stand.
+            {postponed
+              ? `${formatMonth(shiftMonth(appliesFrom, -1))} hat schon einen erledigten Termin. Die Änderung gilt ab ${formatMonth(appliesFrom)}.`
+              : `Die Änderung gilt ab ${formatMonth(appliesFrom)}; bis ${formatMonth(shiftMonth(appliesFrom, -1))} bleibt der bisherige Stand.`}
           </p>
         )}
 

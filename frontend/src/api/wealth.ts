@@ -803,7 +803,7 @@ export function useSavingsFlow() {
 function savingsPlansChanged(queryClient: QueryClient, plans: SavingsPlan[]) {
   queryClient.setQueryData(['savings-plans'], plans)
   void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
-  for (const key of ['plan', 'terms', 'dashboard', 'evaluation', 'reserves', 'transactions', 'wealth', 'assets']) {
+  for (const key of ['plan', 'terms', 'dashboard', 'evaluation', 'reserves', 'transactions', 'wealth', 'assets', 'past-terms']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }

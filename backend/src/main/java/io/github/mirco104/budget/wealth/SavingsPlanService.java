@@ -580,7 +580,8 @@ public class SavingsPlanService {
         } else {
             PlannedItemRequest before = itemOf(at, from);
             SavingsPlanChange.State state = state(at);
-            checkInvested(planService.update(at.getId(), itemOf(at, request, from)));
+            // P14: a term done ahead of time can move the change to a later month; the split goes with it
+            from = checkInvested(planService.update(at.getId(), itemOf(at, request, from))).validFrom();
             carryOver(versions, before, state, request, from);
         }
         if (split != null) {

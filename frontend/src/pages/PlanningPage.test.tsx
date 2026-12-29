@@ -84,17 +84,24 @@ const streaming: PlanSuggestion = {
   accountId: 1, anchorDate: '2026-10-03', months: 3, group: 'FIXED',
 }
 
-function renderPage(data: Plan = plan, suggestions: PlanSuggestion[] = []) {
+function renderPage(
+  data: Plan = plan,
+  suggestions: PlanSuggestion[] = [],
+  preview: { count: number; validFrom?: string } = { count: 0 },
+  saved: PlannedItem = item({ id: 99 }),
+) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     void init
     const body = url === '/api/plan/suggestions'
       ? suggestions
+      : url.startsWith('/api/planned-items/past-terms')
+      ? preview
+      : url.startsWith('/api/planned-items')
+      ? saved
       : url.startsWith('/api/plan')
       ? data
       : url.startsWith('/api/categories')
         ? categories
-        : url.startsWith('/api/planned-items')
-          ? item({ id: 99 })
           : []
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
   })
@@ -311,6 +318,22 @@ describe('PlanningPage', () => {
     const call = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')
     expect(call![0]).toBe('/api/planned-items/1')
     expect(JSON.parse(call![1]!.body as string)).toMatchObject({ amount: -950, validFrom: currentMonth() })
+  })
+
+  // P14: a month with a done term keeps its terms; the backend names the month from which the change applies
+  it('says before and after saving from which month another day applies', async () => {
+    renderPage(plan, [], { count: 0, validFrom: '2031-02' }, item({ id: 1, validFrom: '2031-02' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Wohnen/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Miete/ }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Posten bearbeiten' })
+    fireEvent.change(within(dialog).getByLabelText('Tag im Monat'), { target: { value: '28' } })
+    expect(
+      await within(dialog).findByText(/Januar 2031 hat schon einen erledigten Termin\. Die Änderung gilt ab Februar 2031/),
+    ).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    expect(await screen.findByText('Änderung gilt ab Februar 2031.')).toBeInTheDocument()
   })
 
   // 27f3: "Monatlich sparen" splits the rest onto the saving items that exist

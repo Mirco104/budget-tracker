@@ -19,10 +19,13 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,8 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PlanService {
 
+    private static final DateTimeFormatter MONTH_NAME = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMAN);
+
     private final PlannedItemRepository itemRepository;
     private final ItemTermRepository termRepository;
+    private final TermService termService;
     private final CategoryService categoryService;
     private final BankAccountService bankAccountService;
     private final CurrentUser currentUser;
@@ -41,7 +47,8 @@ public class PlanService {
     private final DismissedNotificationRepository dismissedRepository;
 
     public PlanService(
-            PlannedItemRepository itemRepository, ItemTermRepository termRepository, CategoryService categoryService,
+            PlannedItemRepository itemRepository, ItemTermRepository termRepository, TermService termService,
+            CategoryService categoryService,
             BankAccountService bankAccountService, CurrentUser currentUser, Clock clock,
             SavingGoalRepository goalRepository, DismissedNotificationRepository dismissedRepository) {
         this.dismissedRepository = dismissedRepository;
@@ -49,6 +56,7 @@ public class PlanService {
         this.goalRepository = goalRepository;
         this.itemRepository = itemRepository;
         this.termRepository = termRepository;
+        this.termService = termService;
         this.categoryService = categoryService;
         this.bankAccountService = bankAccountService;
         this.currentUser = currentUser;
@@ -107,8 +115,27 @@ public class PlanService {
                 valid);
     }
 
-    /** 27f2: past terms an automatic item with these values enters at once; 0 for other entry modes. */
-    public int pastTerms(PlannedItemRequest request) {
+    /**
+     * What saving would do, for the hints in the item dialog: validFrom is the month from which it applies (P14), count
+     * the past terms the app enters at once (27f2).
+     */
+    public record Preview(int count, YearMonth validFrom) {
+    }
+
+    /** The preview for a new item, or for the change of the item version with the given id. */
+    @Transactional(readOnly = true)
+    public Preview preview(Long itemId, PlannedItemRequest request) {
+        if (itemId == null) {
+            return new Preview(pastTerms(request, request.validFrom(), Set.of()), request.validFrom());
+        }
+        PlannedItem item = find(itemId);
+        Set<LocalDate> done = termService.doneTerms(item);
+        YearMonth from = effectiveFrom(item, request, done);
+        return new Preview(pastTerms(request, from, done), from);
+    }
+
+    // 27f2: only an automatic item enters past terms; the done ones are not entered again
+    private int pastTerms(PlannedItemRequest request, YearMonth from, Set<LocalDate> done) {
         if (request.entryMode() != null && request.entryMode() != EntryMode.AUTO) {
             return 0;
         }
@@ -118,8 +145,8 @@ public class PlanService {
             return 0;
         }
         return TermService.pastTerms(request.rhythmUnit(), request.rhythmCount(), request.anchorDate(),
-                request.validFrom(), Boolean.TRUE.equals(request.workdaysOnly()), LocalDate.now(clock),
-                user.getAutoEntriesFrom());
+                from, Boolean.TRUE.equals(request.workdaysOnly()), LocalDate.now(clock),
+                user.getAutoEntriesFrom(), done);
     }
 
     @Transactional
@@ -170,12 +197,13 @@ public class PlanService {
     /**
      * "Gilt ab" (section 19.3): a change from the month of the version changes it; a later month ends the version in
      * the previous month and starts a new version with the same item key. A month before the version is only allowed
-     * when no earlier version of the item exists.
+     * when no earlier version of the item exists. Another day or rhythm applies only after the months with a done term
+     * (P14).
      */
     @Transactional
     public PlannedItemResponse update(long id, PlannedItemRequest request) {
         PlannedItem item = find(id);
-        YearMonth from = request.validFrom();
+        YearMonth from = effectiveFrom(item, request, termService.doneTerms(item));
         if (from.equals(item.getValidFrom())) {
             apply(item, request, from);
             return PlannedItemResponse.from(item);
@@ -201,6 +229,25 @@ public class PlanService {
         next.copyReserveFrom(item);
         next.endWith(end);
         return PlannedItemResponse.from(itemRepository.save(next));
+    }
+
+    // P14; the values without a complete rhythm are rejected when they are applied
+    private YearMonth effectiveFrom(PlannedItem item, PlannedItemRequest request, Set<LocalDate> done) {
+        YearMonth wanted = request.validFrom();
+        if (request.rhythmUnit() != null && (request.rhythmCount() == null || request.anchorDate() == null)) {
+            return wanted;
+        }
+        TermSchedule after = request.rhythmUnit() == null ? null
+                : new TermSchedule(request.rhythmUnit(), request.rhythmCount(), request.anchorDate(), wanted, null);
+        YearMonth from = TermChange.effectiveFrom(item.schedule(), after, wanted, done);
+        if (from.isAfter(wanted) && item.getValidTo() != null && from.isAfter(item.getValidTo())) {
+            boolean laterVersion = itemRepository.findByItemKeyAndOwner(item.getItemKey(), currentUser.get())
+                    .stream().anyMatch(other -> other.getValidFrom().isAfter(item.getValidTo()));
+            throw new InvalidFieldException("validFrom", laterVersion
+                    ? "Ab " + from.format(MONTH_NAME) + " gilt schon ein neuer Stand. Ändere den Posten dort."
+                    : "Der Posten endet, bevor ein neuer Tag oder Rhythmus gelten kann.");
+        }
+        return from;
     }
 
     /**
