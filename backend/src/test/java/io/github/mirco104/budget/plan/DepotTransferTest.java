@@ -836,6 +836,26 @@ class DepotTransferTest {
     }
 
     @Test
+    void aTargetThatBecameAnEverydayAccountCountsAsNone() throws Exception {
+        long savings = savings();
+        long item = id(item("TICK", giro, savings));
+        json(put("/api/bank-accounts/{id}", savings),
+                "{\"name\": \"N26 Tagesgeld\", \"role\": \"EVERYDAY\", \"defaultAccount\": false, \"archived\": false}");
+
+        String shown = read(get("/api/plan").param("month", today.toString().substring(0, 7)));
+        assertThat(JsonPath.<Object>read(shown, "$.items[0].targetAccountId")).isNull();
+        assertThat(JsonPath.<Object>read(shown, "$.items[0].targetAccountName")).isNull();
+        assertThat(termField("targetAccountId")).isNull();
+        pay(item, "");
+        assertThat(bookings()).hasSize(1);
+        assertThat(on(giro)).containsEntry("transferPeerId", null);
+
+        // Changing it on the page Sparen works as well: it no longer sends the account
+        String key = JsonPath.read(shown, "$.items[0].itemKey");
+        read(delete("/api/savings-plans/{key}", key));
+    }
+
+    @Test
     void mergingMovesTheTargetAndASparrateOntoItselfHasNone() throws Exception {
         long savings = savings();
         long second = id(json(post("/api/bank-accounts"), "{\"name\": \"Festgeld\", \"role\": \"SAVINGS\"}"));

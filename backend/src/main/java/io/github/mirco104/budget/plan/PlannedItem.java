@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.plan;
 
+import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.importer.ImportBatch;
@@ -262,8 +263,9 @@ public class PlannedItem {
         this.reserveMode = reserveMode;
     }
 
+    /** Null as well when the account became an everyday account later: saving no longer goes there (decision 144). */
     public BankAccount getTargetAccount() {
-        return targetAccount;
+        return targetAccount == null || targetAccount.getRole() == AccountRole.EVERYDAY ? null : targetAccount;
     }
 
     /**
@@ -271,8 +273,9 @@ public class PlannedItem {
      * account. An archived account takes no bookings any more.
      */
     public BankAccount transferTarget() {
-        return !isSaving() || targetAccount == null || targetAccount.isArchived()
-                || targetAccount.getId().equals(account.getId()) ? null : targetAccount;
+        BankAccount target = getTargetAccount();
+        return !isSaving() || target == null || target.isArchived() || target.getId().equals(account.getId()) ? null
+                : target;
     }
 
     /** R80: the target account when it is a depot, null for a savings account or without one. */
@@ -282,16 +285,16 @@ public class PlannedItem {
 
     /** R79: the depot of a savings plan (its target, else without a target its own account), null without one. */
     public BankAccount planDepot() {
-        return targetAccount != null ? targetDepot() : isDepot(account) ? account : null;
+        return getTargetAccount() != null ? targetDepot() : isDepot(account) ? account : null;
     }
 
     /** R80: whether the money goes to an account that is no depot; then there is nothing to buy, whatever the split. */
     public boolean setsAside() {
-        return targetAccount != null && !isDepot(targetAccount);
+        return getTargetAccount() != null && !isDepot(targetAccount);
     }
 
     private static boolean isDepot(BankAccount account) {
-        return account != null && account.getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT;
+        return account != null && account.getRole() == AccountRole.DEPOT;
     }
 
     public void setTargetAccount(BankAccount targetAccount) {
