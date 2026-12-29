@@ -10,13 +10,12 @@ import io.github.mirco104.budget.plan.PlannedItem;
 import io.github.mirco104.budget.plan.TermService;
 import io.github.mirco104.budget.pot.PotLedger.Pot;
 import io.github.mirco104.budget.pot.PotLedger.PotKind;
+import io.github.mirco104.budget.pot.PotRefundService.Kind;
 import io.github.mirco104.budget.pot.PotRefundService.Refund;
-import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.transaction.TransactionRequest;
 import io.github.mirco104.budget.transaction.TransactionService;
 import io.github.mirco104.budget.user.CurrentUser;
-import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -86,12 +85,24 @@ public class PotOverviewService {
     public record RefundHint(long toAccountId, String toName, BigDecimal amount) {
     }
 
-    public record AccountParts(long accountId, String name, BigDecimal balance, List<Part> parts, BigDecimal setAside,
-            BigDecimal free, BigDecimal missing, RefundHint refund) {
+    /** R95: assigned leftovers that still lie on the everyday account. */
+    public record MoveHint(long fromAccountId, String fromAccountName, BigDecimal amount) {
     }
 
-    public record RefundRequest(@NotNull(message = "Das Konto fehlt.") Long fromAccountId,
-            @NotNull(message = "Das Konto fehlt.") Long toAccountId, boolean book) {
+    public record AccountParts(long accountId, String name, BigDecimal balance, List<Part> parts, BigDecimal setAside,
+            BigDecimal free, BigDecimal missing, RefundHint refund, MoveHint toMove) {
+    }
+
+    public enum MoveAction {
+        TRANSFER, KEEP
+    }
+
+    /**
+     * kind REFUND (also when it is missing) names both accounts, book enters the transfer. LEFTOVER names the account of
+     * the goals and the action.
+     */
+    public record RefundRequest(Kind kind, Long fromAccountId, Long toAccountId, Boolean book, Long accountId,
+            MoveAction action) {
     }
 
     /**
@@ -139,7 +150,10 @@ public class PotOverviewService {
             Map<Boolean, List<Pot>> pots = ledger.onAccount(account.getId(), today)
                     .filter(pot -> pot.standAt(today).signum() > 0)
                     .collect(Collectors.partitioningBy(pot -> pot.kind() == PotKind.GOAL));
-            Refund refund = refunds.stream().filter(r -> r.from().getId().equals(account.getId())).findFirst().orElse(null);
+            Refund refund = refunds.stream()
+                    .filter(r -> r.kind() == Kind.REFUND && r.from().getId().equals(account.getId())).findFirst().orElse(null);
+            Refund toMove = refunds.stream()
+                    .filter(r -> r.kind() == Kind.LEFTOVER && r.to().getId().equals(account.getId())).findFirst().orElse(null);
             List<Part> parts = new ArrayList<>(pots.get(true).stream()
                     .sorted(Comparator.comparing((Pot pot) -> pot.standAt(today)).reversed().thenComparing(Pot::name))
                     .map(pot -> new Part(PartKind.GOAL, pot.goal().getId(), pot.name(), pot.standAt(today))).toList());
@@ -147,7 +161,7 @@ public class PotOverviewService {
                 parts.add(new Part(PartKind.RESERVES, null, "Rücklagen",
                         PotLedger.sum(pots.get(false).stream().map(pot -> pot.standAt(today)))));
             }
-            if (parts.isEmpty() && refund == null) {
+            if (parts.isEmpty() && refund == null && toMove == null) {
                 continue;
             }
             BigDecimal balance = Objects.requireNonNullElseGet(balances.get(account.getId()),
@@ -157,27 +171,40 @@ public class PotOverviewService {
             BigDecimal zero = BigDecimal.ZERO.setScale(2);
             result.add(new AccountParts(account.getId(), account.getName(), balance, parts, setAside, free.max(zero),
                     free.negate().max(zero), refund == null ? null
-                            : new RefundHint(refund.to().getId(), refund.to().getName(), refund.amount())));
+                            : new RefundHint(refund.to().getId(), refund.to().getName(), refund.amount()),
+                    toMove == null ? null : new MoveHint(toMove.from().getId(), toMove.from().getName(), toMove.amount())));
         }
         return result;
     }
 
-    /** R95: "Umbuchung eintragen" (book) books the transfer of today over the open sum, else "Nicht nötig". */
+    /** R95: "Umbuchung eintragen" books the transfer of today over the open sum, "Nicht nötig" only settles it. */
     @Transactional
     public List<AccountParts> refund(RefundRequest request) {
+        boolean leftover = request.kind() == Kind.LEFTOVER;
+        if (leftover ? request.accountId() == null : request.fromAccountId() == null || request.toAccountId() == null) {
+            throw new InvalidFieldException(leftover ? "accountId" : request.fromAccountId() == null ? "fromAccountId"
+                    : "toAccountId", "Das Konto fehlt.");
+        }
+        if (leftover && request.action() == null) {
+            throw new InvalidFieldException("action", "Bitte „Umbuchung eintragen“ oder „Nicht nötig“ wählen.");
+        }
         Refund refund = refundService.open().stream()
-                .filter(r -> r.between(request.fromAccountId(), request.toAccountId()))
+                .filter(r -> leftover ? r.kind() == Kind.LEFTOVER && r.to().getId().equals(request.accountId())
+                        : r.kind() == Kind.REFUND && r.between(request.fromAccountId(), request.toAccountId()))
                 .findFirst()
-                .orElseThrow(() -> new InvalidFieldException("fromAccountId", "Zwischen diesen Konten ist nichts offen."));
-        if (request.book()) {
-            // The transfer settles the payments itself (PotRefundService.settle)
-            String names = refund.payments().stream().map(p -> p.pot().name()).distinct().collect(Collectors.joining(", "));
-            String text = "Zurück für " + names;
+                .orElseThrow(() -> leftover
+                        ? new InvalidFieldException("accountId", "Für dieses Konto ist nichts offen.")
+                        : new InvalidFieldException("fromAccountId", "Zwischen diesen Konten ist nichts offen."));
+        if (leftover ? request.action() == MoveAction.TRANSFER : Boolean.TRUE.equals(request.book())) {
+            // The transfer settles what is behind it itself (PotRefundService.settle)
+            String names = (leftover ? refund.leftovers().stream().map(c -> c.getSavingGoal().getName())
+                    : refund.payments().stream().map(p -> p.pot().name())).distinct().collect(Collectors.joining(", "));
+            String text = (leftover ? "Rest für " : "Zurück für ") + names;
             transactionService.create(new TransactionRequest(refund.amount().negate(),
                     text.length() > 100 ? text.substring(0, 99) + "…" : text, LocalDate.now(clock), null,
-                    request.fromAccountId(), true, null, null, null, false, request.toAccountId(), null, null));
+                    refund.from().getId(), true, null, null, null, false, refund.to().getId(), null, null));
         } else {
-            refund.payments().stream().map(PotLedger.Payment::expense).forEach(Transaction::settlePot);
+            refund.settle();
             transactionRepository.flush();
         }
         return accounts();

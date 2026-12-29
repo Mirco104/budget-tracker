@@ -4,7 +4,6 @@ import io.github.mirco104.budget.plan.DueEntries;
 import io.github.mirco104.budget.pot.PotOverviewService.AccountParts;
 import io.github.mirco104.budget.pot.PotOverviewService.Choices;
 import io.github.mirco104.budget.pot.PotOverviewService.RefundRequest;
-import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -42,7 +41,7 @@ public class PotController {
     }
 
     @PostMapping("/refunds")
-    public List<AccountParts> refund(@Valid @RequestBody RefundRequest request) {
+    public List<AccountParts> refund(@RequestBody RefundRequest request) {
         // A second click finds nothing open any more
         return dueEntries.locked(() -> service.refund(request));
     }

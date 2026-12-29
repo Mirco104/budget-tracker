@@ -11,7 +11,8 @@ import java.util.List;
  * is Ā(M), all over averageIncomeMonths months from averageIncomeFrom to averageIncomeTo (R23), all null (months 0)
  * when no month counts. monthState tells past, current and future
  * months apart (R7). categories[].actual is the expense actual I(k), income[].actual is the net N(k) (R2, R9).
- * expenses.recurring is W, expenses.oneOff is A - W (R10). All amounts are in euros (decision 34).
+ * expenses.recurring is W, expenses.oneOff is A - W (R10), oneOffFromBudget without what
+ * saving goals and reserves paid of it (R90). All amounts are in euros (decision 34).
  */
 public record DashboardResponse(
         String month,
@@ -48,13 +49,15 @@ public record DashboardResponse(
 
     /**
      * R89, R90: the budget lines count the monthly share of a reserve instead of what reserves and saving goals pay; the
-     * tiles (expenses, incomeTotal) keep the real bookings (P1). fromSetAside is that paid part of the expenses.
+     * tiles (expenses, incomeTotal) keep the real bookings (P1). fromSetAside is that paid part of the expenses,
+     * variableFromSetAside the part of it that fulfils no term.
      */
     public DashboardResponse withBudget(
             List<CategoryLine> categoryLines, Totals budgetTotals, List<ReserveMonth> reserveMonths,
-            BigDecimal fromSetAside) {
+            BigDecimal fromSetAside, BigDecimal variableFromSetAside) {
         Totals split = new Totals(expenses.target(), expenses.actual(), expenses.difference(), expenses.recurring(),
-                expenses.oneOff(), expenses.actual().subtract(fromSetAside), fromSetAside);
+                expenses.oneOff(), expenses.actual().subtract(fromSetAside), fromSetAside,
+                expenses.oneOff().subtract(variableFromSetAside));
         return new DashboardResponse(month, monthState, incomeTotal, averageIncome, minimumIncome, averageExpenses,
                 averageIncomeMonths, averageIncomeFrom, averageIncomeTo, split, unplanned, unplannedLabel,
                 unplannedMinimum, unplannedMinimumLabel, surplus, surplusLabel, categoryLines, income, saving,
@@ -98,12 +101,12 @@ public record DashboardResponse(
 
     public record Totals(
             BigDecimal target, BigDecimal actual, BigDecimal difference, BigDecimal recurring, BigDecimal oneOff,
-            BigDecimal fromBudget, BigDecimal fromSetAside) {
+            BigDecimal fromBudget, BigDecimal fromSetAside, BigDecimal oneOffFromBudget) {
 
         /** Without the split of R90, which only the expenses of the dashboard have. */
         public Totals(BigDecimal target, BigDecimal actual, BigDecimal difference, BigDecimal recurring,
                 BigDecimal oneOff) {
-            this(target, actual, difference, recurring, oneOff, null, null);
+            this(target, actual, difference, recurring, oneOff, null, null, null);
         }
     }
 

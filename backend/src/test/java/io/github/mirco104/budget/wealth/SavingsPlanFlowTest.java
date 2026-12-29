@@ -589,7 +589,8 @@ class SavingsPlanFlowTest {
 
         String plans = send(201, post("/api/savings-plans"), plan(itemKey, "Sparrate", 500, "MONTH", LocalDate.of(2026, 11, 1), share(etf, 500)));
 
-        assertThat(plans).isEqualTo("[]");
+        // Decision 187: shown at once with the month it starts in
+        assertThat(JsonPath.<List<String>>read(plans, "$[*].startsFrom")).containsExactly("2027-01");
         assertThat(JsonPath.<String>read(read("/api/saving-goals"), "$[0].rate.investedFrom")).isEqualTo("2027-01");
         assertThat(item(DECEMBER.plusMonths(1), key, "targetAccountId")).isEqualTo(String.valueOf(depot));
         assertThat(sharesFrom(key)).containsExactly("500.00");

@@ -168,6 +168,13 @@ class PotMigrationTest {
         assertThat(JsonPath.<List<Double>>read(history, "$[*].amount")).containsExactly(-300.0, 300.0);
     }
 
+    // Decision 186: a month closed before asks for no transfer
+    @Test
+    void anOldLeftoverAsksForNothing() {
+        assertThat(jdbc.queryForObject("select count(*) from month_closings where moved = false", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from month_closings", Integer.class)).isPositive();
+    }
+
     // Decision 181: the open tab of before the update may write first; the stand of before counts, not the one after it
     @Test
     void theTakeOverRunsBeforeTheFirstWrite() throws Exception {

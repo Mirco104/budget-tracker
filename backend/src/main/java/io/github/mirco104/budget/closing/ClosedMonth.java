@@ -41,6 +41,14 @@ public class ClosedMonth {
     @JoinColumn(name = "saving_goal_id")
     private SavingGoal savingGoal;
 
+    // R95: the leftover needs no transfer to the account of the goal ("Nicht nötig")
+    @Column(nullable = false)
+    private boolean moved;
+
+    // R95: the transfer that moved it; the database clears it when the transfer is deleted, the question is open again
+    @Column(name = "move_transfer_id")
+    private Long moveTransferId;
+
     protected ClosedMonth() {
     }
 
@@ -65,5 +73,29 @@ public class ClosedMonth {
 
     public SavingGoal getSavingGoal() {
         return savingGoal;
+    }
+
+    public boolean isMoved() {
+        return moved || moveTransferId != null;
+    }
+
+    public void settleMove() {
+        this.moved = true;
+    }
+
+    public void setMoveTransferId(Long moveTransferId) {
+        this.moveTransferId = moveTransferId;
+    }
+
+    /** The same leftover assigned once more to money on the same account: what was moved is still there. */
+    public void keepMoveOf(ClosedMonth before) {
+        if (accountId() != null && accountId().equals(before.accountId()) && amount.compareTo(before.amount) == 0) {
+            this.moved = before.moved;
+            this.moveTransferId = before.moveTransferId;
+        }
+    }
+
+    private Long accountId() {
+        return savingGoal == null || savingGoal.getAccount() == null ? null : savingGoal.getAccount().getId();
     }
 }

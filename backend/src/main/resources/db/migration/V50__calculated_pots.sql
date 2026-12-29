@@ -148,6 +148,14 @@ update transactions set pot_settled = true where transfer = false and amount < 0
 alter table month_closings drop constraint fk_month_closings_transaction;
 drop index ix_month_closings_transaction;
 alter table month_closings drop column transaction_id;
+-- R95: the assigned leftover still lies on the everyday account until a transfer moved it or the user needs none; the
+-- months closed before ask for nothing
+alter table month_closings add column moved boolean default false not null;
+alter table month_closings add column move_transfer_id bigint;
+alter table month_closings
+    add constraint fk_month_closings_move_transfer foreign key (move_transfer_id) references transactions (id) on delete set null;
+create index ix_month_closings_move_transfer on month_closings (move_transfer_id);
+update month_closings set moved = true;
 drop table reserve_rates;
 drop table pot_openings;
 

@@ -24,7 +24,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.context.WebApplicationContext;
 
-/** Decision 181: several clicks or tabs at the same time. Own database, the requests commit. */
+/** Decision 184: several clicks or tabs at the same time. Own database, the requests commit. */
 @SpringBootTest(properties = "spring.datasource.url="
         + "jdbc:h2:mem:pot-parallel;DB_CLOSE_DELAY=-1;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH")
 @DirtiesContext
