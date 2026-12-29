@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Rule P5: terms of a planned item with a week or month rhythm, next working day and date tolerance. */
 class TermScheduleTest {
@@ -19,6 +21,25 @@ class TermScheduleTest {
 
         assertThat(schedule.termsBetween(d("2026-01-01"), d("2026-04-30")))
                 .containsExactly(d("2026-01-31"), d("2026-02-28"), d("2026-03-31"), d("2026-04-30"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {29, 30, 31})
+    void aVersionFromFebruaryOnReturnsToTheAnchorDay(int day) {
+        // The dialog sends an anchor before "Gilt ab" when that month does not have the day
+        TermSchedule schedule = new TermSchedule(
+                RhythmUnit.MONTH, 1, LocalDate.of(2026, 1, day), YearMonth.of(2026, 2), null);
+
+        assertThat(schedule.termsBetween(d("2026-01-01"), d("2026-03-31")))
+                .containsExactly(d("2026-02-28"), LocalDate.of(2026, 3, day));
+    }
+
+    @Test
+    void aQuarterlyVersionFromFebruaryOnReturnsToTheAnchorDay() {
+        TermSchedule schedule = new TermSchedule(RhythmUnit.MONTH, 3, d("2025-08-31"), YearMonth.of(2026, 2), null);
+
+        assertThat(schedule.termsBetween(d("2025-08-01"), d("2026-08-31")))
+                .containsExactly(d("2026-02-28"), d("2026-05-31"), d("2026-08-31"));
     }
 
     @Test
