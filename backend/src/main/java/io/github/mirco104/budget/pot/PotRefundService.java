@@ -5,17 +5,24 @@ import io.github.mirco104.budget.bankaccount.BankAccountRepository;
 import io.github.mirco104.budget.bankaccount.Iban;
 import io.github.mirco104.budget.closing.ClosedMonth;
 import io.github.mirco104.budget.closing.ClosedMonthRepository;
+import io.github.mirco104.budget.closing.LeftoverCalculator;
+import io.github.mirco104.budget.closing.LeftoverMove;
+import io.github.mirco104.budget.closing.LeftoverMoveRepository;
+import io.github.mirco104.budget.goal.SavingGoal;
 import io.github.mirco104.budget.pot.PotLedger.Payment;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.user.User;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
@@ -31,13 +38,15 @@ public class PotRefundService {
     private final PotService potService;
     private final TransactionRepository transactionRepository;
     private final ClosedMonthRepository closedMonthRepository;
+    private final LeftoverMoveRepository leftoverMoveRepository;
     private final BankAccountRepository accountRepository;
     private final CurrentUser currentUser;
     private final Clock clock;
 
     public PotRefundService(PotService potService, TransactionRepository transactionRepository,
-            ClosedMonthRepository closedMonthRepository, BankAccountRepository accountRepository, CurrentUser currentUser,
-            Clock clock) {
+            ClosedMonthRepository closedMonthRepository, LeftoverMoveRepository leftoverMoveRepository,
+            BankAccountRepository accountRepository, CurrentUser currentUser, Clock clock) {
+        this.leftoverMoveRepository = leftoverMoveRepository;
         this.closedMonthRepository = closedMonthRepository;
         this.accountRepository = accountRepository;
         this.currentUser = currentUser;
@@ -51,11 +60,11 @@ public class PotRefundService {
     }
 
     /**
-     * What the account from still owes the account to, with the payments (REFUND, the oldest first) or the month closings
-     * (LEFTOVER) behind it.
+     * What the account from still owes the account to, with the payments (REFUND, the oldest first) or the parts of the
+     * leftovers (LEFTOVER) behind it.
      */
     public record Refund(Kind kind, BankAccount from, BankAccount to, BigDecimal amount, List<Payment> payments,
-            List<ClosedMonth> leftovers) {
+            List<Leftover> leftovers) {
 
         boolean between(long fromId, long toId) {
             return from.getId() == fromId && to.getId() == toId;
@@ -65,17 +74,10 @@ public class PotRefundService {
         public boolean between(BankAccount from, BankAccount to) {
             return from != null && to != null && between(from.getId(), to.getId());
         }
+    }
 
-        /** "Nicht nötig" */
-        void settle() {
-            payments.forEach(p -> p.expense().settlePot());
-            leftovers.forEach(ClosedMonth::settleMove);
-        }
-
-        private void settleBy(long transfer) {
-            payments.forEach(p -> p.expense().setPotRefundId(transfer));
-            leftovers.forEach(c -> c.setMoveTransferId(transfer));
-        }
+    /** What is missing of the leftover of a month assigned to the goal. */
+    public record Leftover(LocalDate month, SavingGoal goal, LeftoverCalculator.Part part) {
     }
 
     /** Everything open up to today: the refunds, the one with the oldest payment first, then the leftovers. */
@@ -98,18 +100,61 @@ public class PotRefundService {
         return Stream.concat(refunds, leftovers()).toList();
     }
 
-    /** Per account of the goals the leftovers assigned to them, months in the red taken off, from the default account. */
+    /**
+     * Per account of the goals what is still missing there of the leftovers assigned to them, months in the red taken
+     * off: from the default account, or from the account a leftover was moved to before.
+     */
     private Stream<Refund> leftovers() {
-        BankAccount everyday = accountRepository.findByOwnerAndDefaultAccountTrue(currentUser.get()).orElseThrow();
-        Map<BankAccount, List<ClosedMonth>> byAccount = closedMonthRepository.findByOwner(currentUser.get()).stream()
-                .filter(c -> !c.isMoved() && c.getSavingGoal() != null && !c.getSavingGoal().isArchived()
-                        && c.getSavingGoal().getAccount() != null
-                        && !c.getSavingGoal().getAccount().getId().equals(everyday.getId()))
-                .collect(Collectors.groupingBy(c -> c.getSavingGoal().getAccount(), LinkedHashMap::new, Collectors.toList()));
-        return byAccount.entrySet().stream()
-                .map(e -> new Refund(Kind.LEFTOVER, everyday, e.getKey(),
-                        PotLedger.sum(e.getValue().stream().map(ClosedMonth::getAmount)), List.of(), e.getValue()))
+        User owner = currentUser.get();
+        BankAccount everyday = accountRepository.findByOwnerAndDefaultAccountTrue(owner).orElseThrow();
+        Map<LocalDate, List<LeftoverCalculator.Move>> moves = leftoverMoveRepository.findByOwnerOrderById(owner).stream()
+                .collect(Collectors.groupingBy(LeftoverMove::getMonth, Collectors.mapping(
+                        m -> new LeftoverCalculator.Move(m.getAccountId(), m.getAmount()), Collectors.toList())));
+        Map<List<Long>, List<Leftover>> between = new LinkedHashMap<>();
+        for (ClosedMonth closed : closedMonthRepository.findByOwnerOrderByMonth(owner)) {
+            SavingGoal goal = closed.getSavingGoal();
+            if (goal == null || goal.isArchived() || goal.getAccount() == null) {
+                continue;
+            }
+            long to = goal.getAccount().getId();
+            for (LeftoverCalculator.Part part : LeftoverCalculator.missing(closed.getAmount(), to,
+                    moves.getOrDefault(closed.getMonth(), List.of()))) {
+                long from = part.heldOn() == null ? everyday.getId() : part.heldOn();
+                if (from != to) {
+                    between.computeIfAbsent(List.of(from, to), k -> new ArrayList<>())
+                            .add(new Leftover(closed.getMonth(), goal, part));
+                }
+            }
+        }
+        if (between.isEmpty()) {
+            return Stream.empty();
+        }
+        Map<Long, BankAccount> accounts = accountRepository.findAllOrdered(owner).stream()
+                .collect(Collectors.toMap(BankAccount::getId, Function.identity()));
+        return between.entrySet().stream()
+                .map(e -> new Refund(Kind.LEFTOVER, accounts.get(e.getKey().get(0)), accounts.get(e.getKey().get(1)),
+                        PotLedger.sum(e.getValue().stream().map(l -> l.part().amount())), List.of(), e.getValue()))
                 .filter(r -> r.amount().signum() > 0);
+    }
+
+    /** "Nicht nötig" */
+    @Transactional
+    public void settle(Refund refund) {
+        refund.payments().forEach(p -> p.expense().settlePot());
+        moved(refund, null);
+        transactionRepository.flush();
+    }
+
+    private void moved(Refund refund, Long transfer) {
+        for (Leftover leftover : refund.leftovers()) {
+            LeftoverCalculator.Part part = leftover.part();
+            if (part.heldOn() != null) {
+                leftoverMoveRepository.save(new LeftoverMove(currentUser.get(), leftover.month(), part.heldOn(),
+                        part.amount().negate(), transfer));
+            }
+            leftoverMoveRepository.save(new LeftoverMove(currentUser.get(), leftover.month(), refund.to().getId(),
+                    part.amount(), transfer));
+        }
     }
 
     private static BankAccount accountOf(Payment payment) {
@@ -134,7 +179,8 @@ public class PotRefundService {
             Refund refund = open.stream().filter(r -> brings(booking, other, r)).findFirst().orElse(null);
             if (refund != null) {
                 long carrier = other != null && booking.getAmount().signum() > 0 ? other.getId() : booking.getId();
-                refund.settleBy(carrier);
+                refund.payments().forEach(p -> p.expense().setPotRefundId(carrier));
+                moved(refund, carrier);
                 open = open.stream().filter(r -> r != refund).toList();
             }
         }
@@ -156,7 +202,7 @@ public class PotRefundService {
         for (Transaction side : new Transaction[] {booking, booking.getTransferPeer(), booking.getTransferCounterpart()}) {
             if (side != null) {
                 transactionRepository.findByPotRefundId(side.getId()).forEach(t -> t.setPotRefundId(null));
-                closedMonthRepository.findByMoveTransferId(side.getId()).forEach(c -> c.setMoveTransferId(null));
+                leftoverMoveRepository.deleteByTransferId(side.getId());
             }
         }
         transactionRepository.flush();

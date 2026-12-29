@@ -29,8 +29,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.UUID;
+import io.github.mirco104.budget.closing.ClosedMonth;
+import io.github.mirco104.budget.closing.ClosedMonthRepository;
+import io.github.mirco104.budget.closing.LeftoverMoveRepository;
 import io.github.mirco104.budget.goal.SavingGoal;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
@@ -57,13 +61,18 @@ public class PlanService {
     private final DismissedNotificationRepository dismissedRepository;
     private final SavingsPlanSplitRepository splitRepository;
     private final TransactionRepository transactionRepository;
+    private final ClosedMonthRepository closedMonthRepository;
+    private final LeftoverMoveRepository leftoverMoveRepository;
 
     public PlanService(
             PlannedItemRepository itemRepository, ItemTermRepository termRepository, TermService termService,
             CategoryService categoryService,
             BankAccountService bankAccountService, CurrentUser currentUser, Clock clock,
             SavingGoalRepository goalRepository, DismissedNotificationRepository dismissedRepository,
-            SavingsPlanSplitRepository splitRepository, TransactionRepository transactionRepository) {
+            SavingsPlanSplitRepository splitRepository, TransactionRepository transactionRepository,
+            ClosedMonthRepository closedMonthRepository, LeftoverMoveRepository leftoverMoveRepository) {
+        this.closedMonthRepository = closedMonthRepository;
+        this.leftoverMoveRepository = leftoverMoveRepository;
         this.splitRepository = splitRepository;
         this.transactionRepository = transactionRepository;
         this.dismissedRepository = dismissedRepository;
@@ -445,6 +454,12 @@ public class PlanService {
             return;
         }
         transactionRepository.findPaidFrom(goal).forEach(t -> t.potLeaves(before));
+        Set<LocalDate> months = closedMonthRepository.findBySavingGoal(goal).stream().map(ClosedMonth::getMonth)
+                .collect(Collectors.toSet());
+        leftoverMoveRepository.findByOwnerOrderById(goal.getOwner()).stream()
+                .filter(m -> months.contains(m.getMonth())
+                        && Objects.equals(m.getAccountId(), before == null ? null : before.getId()))
+                .forEach(m -> m.setAccountId(account == null ? null : account.getId()));
         goal.setAccount(account);
     }
 

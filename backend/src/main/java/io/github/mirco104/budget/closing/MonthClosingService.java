@@ -92,12 +92,9 @@ public class MonthClosingService {
         checkPast(month);
         SavingGoal goal = savingGoalService.findUsable(savingGoalId, "savingGoalId");
         // A second close replaces the first before the leftover is calculated again
-        Optional<ClosedMonth> before = find(month);
         undo(month);
         BigDecimal amount = leftover(month);
-        ClosedMonth closed = new ClosedMonth(currentUser.get(), month.atDay(1), amount, goal);
-        before.ifPresent(closed::keepMoveOf);
-        closedMonthRepository.save(closed);
+        closedMonthRepository.save(new ClosedMonth(currentUser.get(), month.atDay(1), amount, goal));
         return view(month);
     }
 

@@ -103,7 +103,7 @@ public class PotService {
         Map<UUID, List<Entry>> reserveEntries = new HashMap<>();
         Map<Long, SavingGoal> goalOfTransfer = new HashMap<>();
         addSaved(bookings, itemOf, goalEntries, goalOfTransfer);
-        for (ClosedMonth closed : closedMonthRepository.findByOwner(owner)) {
+        for (ClosedMonth closed : closedMonthRepository.findByOwnerOrderByMonth(owner)) {
             if (closed.getSavingGoal() != null) {
                 add(goalEntries, closed.getSavingGoal().getId(), new Entry(YearMonth.from(closed.getMonth()).atEndOfMonth(),
                         Kind.LEFTOVER, closed.getAmount(), null, null, closed.getId()));

@@ -197,15 +197,14 @@ public class PotOverviewService {
                         : new InvalidFieldException("fromAccountId", "Zwischen diesen Konten ist nichts offen."));
         if (leftover ? request.action() == MoveAction.TRANSFER : Boolean.TRUE.equals(request.book())) {
             // The transfer settles what is behind it itself (PotRefundService.settle)
-            String names = (leftover ? refund.leftovers().stream().map(c -> c.getSavingGoal().getName())
+            String names = (leftover ? refund.leftovers().stream().map(l -> l.goal().getName())
                     : refund.payments().stream().map(p -> p.pot().name())).distinct().collect(Collectors.joining(", "));
             String text = (leftover ? "Rest für " : "Zurück für ") + names;
             transactionService.create(new TransactionRequest(refund.amount().negate(),
                     text.length() > 100 ? text.substring(0, 99) + "…" : text, LocalDate.now(clock), null,
                     refund.from().getId(), true, null, null, null, false, refund.to().getId(), null, null));
         } else {
-            refund.settle();
-            transactionRepository.flush();
+            refundService.settle(refund);
         }
         return accounts();
     }

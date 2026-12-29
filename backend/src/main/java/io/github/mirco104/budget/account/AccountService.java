@@ -67,6 +67,7 @@ public class AccountService {
 
     // 27h: the month closings and the dismissed notifications of the bell
     private final io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository;
+    private final io.github.mirco104.budget.closing.LeftoverMoveRepository leftoverMoveRepository;
     private final io.github.mirco104.budget.notification.DismissedNotificationRepository dismissedNotificationRepository;
 
     public AccountService(
@@ -79,6 +80,7 @@ public class AccountService {
             BankAccountRepository bankAccountRepository, BankAccountSourceRepository sourceRepository,
             ImportBatchRepository importBatchRepository, PasswordResetRepository passwordResetRepository,
             Clock clock, io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository,
+            io.github.mirco104.budget.closing.LeftoverMoveRepository leftoverMoveRepository,
             io.github.mirco104.budget.notification.DismissedNotificationRepository dismissedNotificationRepository,
             io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository,
             io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository,
@@ -93,6 +95,7 @@ public class AccountService {
         this.deviceTokenRepository = deviceTokenRepository;
         this.deviceTokenService = deviceTokenService;
         this.closedMonthRepository = closedMonthRepository;
+        this.leftoverMoveRepository = leftoverMoveRepository;
         this.dismissedNotificationRepository = dismissedNotificationRepository;
         this.passwordResetRepository = passwordResetRepository;
         this.bankAccountRepository = bankAccountRepository;
@@ -261,6 +264,7 @@ public class AccountService {
         wealthCleanup.deleteAllOf(user);
         dismissedNotificationRepository.deleteByOwner(user);
         closedMonthRepository.deleteByOwner(user);
+        leftoverMoveRepository.deleteByOwner(user);
         termRepository.deleteByOwner(user);
         itemRepository.deleteByOwner(user);
         transactionRepository.deleteByOwner(user);

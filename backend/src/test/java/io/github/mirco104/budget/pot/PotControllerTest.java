@@ -62,6 +62,9 @@ class PotControllerTest {
     @Autowired
     private io.github.mirco104.budget.goal.SavingGoalRepository goalRepository;
 
+    @Autowired
+    private io.github.mirco104.budget.closing.LeftoverMoveRepository leftoverMoveRepository;
+
     @BeforeEach
     void signIn() throws Exception {
         user = TestUsers.create(userService, "person-g@example.test");
@@ -449,6 +452,145 @@ class PotControllerTest {
         move(300.0);
         answerMove("KEEP").andExpect(status().isOk());
         move(null);
+    }
+
+    // Decision 186: the page always undoes before it assigns again; what was moved for the month is still there
+    @Test
+    void aMovedLeftoverIsNotAskedForAgainAfterUndo() throws Exception {
+        book("900", "Gehalt", "2026-10-01", "Gehalt/Lohn (netto)", "");
+        long a = goal("Urlaub", "0");
+        long b = goal("Rad", "0");
+        for (String how : new String[] {"TRANSFER", "KEEP", "HAND"}) {
+            assignLeftover("2026-10", a);
+            move(900.0);
+            if (how.equals("HAND")) {
+                out("900");
+            } else {
+                answerMove(how).andExpect(status().isOk());
+            }
+            for (long goal : new long[] {b, a}) {
+                undo("2026-10");
+                assignLeftover("2026-10", goal);
+                move(null);
+                answerMove("TRANSFER").andExpect(status().isBadRequest());
+            }
+            undo("2026-10");
+            forgetMoves();
+        }
+    }
+
+    @Test
+    void aTransferDeletedAfterUndoAsksAgain() throws Exception {
+        book("900", "Gehalt", "2026-10-01", "Gehalt/Lohn (netto)", "");
+        long goal = goal("Urlaub", "0");
+        assignLeftover("2026-10", goal);
+        long moved = out("900");
+        undo("2026-10");
+        mockMvc.perform(delete("/api/transactions/{id}", moved)).andExpect(status().isNoContent());
+        assignLeftover("2026-10", goal);
+        move(900.0);
+    }
+
+    // The next goal lies elsewhere: the money is to be moved from where it is now, also back to the everyday account
+    @Test
+    void aMovedLeftoverIsMovedOnFromWhereItIs() throws Exception {
+        book("900", "Gehalt", "2026-10-01", "Gehalt/Lohn (netto)", "");
+        long second = savings("Zweitkonto");
+        assignLeftover("2026-10", goal("Urlaub", "0"));
+        answerMove("TRANSFER").andExpect(status().isOk());
+        undo("2026-10");
+        long other = number(send("/api/saving-goals", "{\"name\": \"Rad\", \"accountId\": %d}".formatted(second)), "$.id");
+        assignLeftover("2026-10", other);
+        toMove("Zweitkonto", "Tagesgeld", 900.0);
+        long on = number(send("/api/transactions", """
+                {"amount": -900, "description": "Weiter", "date": "2026-11-15", "transfer": true, "accountId": %d,
+                 "targetAccountId": %d}""".formatted(tagesgeld, second)).andExpect(status().isCreated()), "$.id");
+        toMove("Zweitkonto", null, null);
+        mockMvc.perform(delete("/api/transactions/{id}", on)).andExpect(status().isNoContent());
+        toMove("Zweitkonto", "Tagesgeld", 900.0);
+
+        undo("2026-10");
+        long home = number(send("/api/saving-goals", "{\"name\": \"Hier\", \"accountId\": %d}".formatted(giro)), "$.id");
+        assignLeftover("2026-10", home);
+        toMove("Girokonto", "Tagesgeld", 900.0);
+        send("/api/pots/refunds", "{\"accountId\": %d, \"action\": \"TRANSFER\", \"kind\": \"LEFTOVER\"}".formatted(giro))
+                .andExpect(status().isOk());
+        toMove("Girokonto", null, null);
+    }
+
+    // Another amount after an expense added later: only what is missing
+    @Test
+    void aChangedLeftoverAsksForTheDifference() throws Exception {
+        book("900", "Gehalt", "2026-10-01", "Gehalt/Lohn (netto)", "");
+        long goal = goal("Urlaub", "0");
+        assignLeftover("2026-10", goal);
+        answerMove("TRANSFER").andExpect(status().isOk());
+        undo("2026-10");
+        book("100", "Bonus", "2026-10-20", "Gehalt/Lohn (netto)", "");
+        assignLeftover("2026-10", goal);
+        move(100.0);
+        answerMove("TRANSFER").andExpect(status().isOk());
+        move(null);
+        undo("2026-10");
+        book("-300", "Einkauf", "2026-10-21", "Lebensmittel", "");
+        assignLeftover("2026-10", goal);
+        move(null);
+    }
+
+    // The same without undoing the closing first: more is there than needed now, then too little
+    @Test
+    void aSmallerLeftoverAssignedAgainAsksForNothing() throws Exception {
+        book("1000", "Gehalt", "2026-10-01", "Gehalt/Lohn (netto)", "");
+        long goal = goal("Urlaub", "0");
+        assignLeftover("2026-10", goal);
+        answerMove("TRANSFER").andExpect(status().isOk());
+        book("-100", "Einkauf", "2026-10-20", "Lebensmittel", "");
+        assignLeftover("2026-10", goal);
+        move(null);
+        book("200", "Bonus", "2026-10-21", "Gehalt/Lohn (netto)", "");
+        assignLeftover("2026-10", goal);
+        move(100.0);
+        answerMove("KEEP").andExpect(status().isOk());
+        move(null);
+    }
+
+    // The goal takes its money along: another account of the goal asks for nothing that was moved
+    @Test
+    void aMovedLeftoverGoesWithItsGoal() throws Exception {
+        book("900", "Gehalt", "2026-10-01", "Gehalt/Lohn (netto)", "");
+        long goal = goal("Urlaub", "0");
+        assignLeftover("2026-10", goal);
+        answerMove("TRANSFER").andExpect(status().isOk());
+        long second = savings("Zweitkonto");
+        change(goal, "{\"name\": \"Urlaub\", \"accountId\": %d}".formatted(second)).andExpect(status().isOk());
+        toMove("Zweitkonto", null, null);
+        change(goal, "{\"name\": \"Urlaub\"}").andExpect(status().isOk());
+        change(goal, "{\"name\": \"Urlaub\", \"accountId\": %d}".formatted(tagesgeld)).andExpect(status().isOk());
+        move(null);
+        // A merged account hands over what was moved to it
+        send("/api/bank-accounts/" + tagesgeld + "/merge", "{\"targetId\": %d}".formatted(second))
+                .andExpect(status().is2xxSuccessful());
+        toMove("Zweitkonto", null, null);
+        undo("2026-10");
+        assignLeftover("2026-10", goal);
+        toMove("Zweitkonto", null, null);
+    }
+
+    private void undo(String month) throws Exception {
+        mockMvc.perform(delete("/api/month-closings/{month}", month)).andExpect(status().isNoContent());
+    }
+
+    private void forgetMoves() {
+        leftoverMoveRepository.deleteByOwner(user);
+    }
+
+    private void toMove(String account, String from, Double amount) throws Exception {
+        String accounts = mockMvc.perform(get("/api/pots/accounts")).andReturn().getResponse().getContentAsString();
+        String path = "$[?(@.name == '" + account + "')].toMove";
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<java.util.List<Object>>read(accounts, path + ".amount"))
+                .isEqualTo(amount == null ? java.util.List.of() : java.util.List.of(amount));
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<java.util.List<Object>>read(accounts, path + ".fromAccountName"))
+                .isEqualTo(from == null ? java.util.List.of() : java.util.List.of(from));
     }
 
     @Test

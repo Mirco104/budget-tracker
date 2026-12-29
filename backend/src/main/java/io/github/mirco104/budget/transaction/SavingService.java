@@ -40,7 +40,7 @@ public class SavingService {
                 .filter(t -> t.getReserveItemKey() == null)
                 .map(SavingService::of)
                 .filter(Objects::nonNull);
-        Stream<Saved> leftovers = closedMonthRepository.findByOwner(owner).stream()
+        Stream<Saved> leftovers = closedMonthRepository.findByOwnerOrderByMonth(owner).stream()
                 .filter(closed -> closed.getSavingGoal() != null)
                 .map(closed -> new Saved(null, YearMonth.from(closed.getMonth()).atEndOfMonth(), closed.getAmount(),
                         closed.getSavingGoal()))

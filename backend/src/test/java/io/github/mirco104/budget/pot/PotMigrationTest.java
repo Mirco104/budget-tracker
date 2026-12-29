@@ -168,11 +168,37 @@ class PotMigrationTest {
         assertThat(JsonPath.<List<Double>>read(history, "$[*].amount")).containsExactly(-300.0, 300.0);
     }
 
+    // Decision 180: the pot on the savings account came after the payment, whose silent transfer came later still. The
+    // overview of that month showed the calculation, not the pot, and keeps doing so
+    @Test
+    void aPaymentBeforeThePotKeepsItsCalculation() throws Exception {
+        MockMvc personE = as("person-e@example.test");
+        for (int run = 0; run < 2; run++) {
+            // 60 and 1,000 went in and out again
+            String choices = read(personE, "/api/pots/choices?date=" + TODAY);
+            assertThat(JsonPath.<List<Double>>read(choices, "$.reserves[*].available")).containsExactly(0.0, 0.0);
+            // Teils 600 every 6 months, from the fifth month before: 5 × 100. Vorab 1,200 a year: 3 × 100
+            assertBudget(personE, LAST, 500.0, 200.0);
+            assertBudget(personE, LAST.minusMonths(2), 300.0, 1000.0);
+        }
+    }
+
+    private static void assertBudget(MockMvc user, YearMonth month, double fromReserves, double budget) throws Exception {
+        String dashboard = read(user, "/api/dashboard?month=" + month);
+        assertThat(JsonPath.<Double>read(dashboard, "$.expenses.fromSetAside")).isEqualTo(fromReserves);
+        String category = month.equals(LAST) ? "Teils" : "Vorab";
+        assertThat(JsonPath.<List<Double>>read(dashboard, "$.categories[?(@.name == '" + category + "')].actual"))
+                .containsExactly(budget);
+    }
+
     // Decision 186: a month closed before asks for no transfer
     @Test
     void anOldLeftoverAsksForNothing() {
-        assertThat(jdbc.queryForObject("select count(*) from month_closings where moved = false", Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from month_closings", Integer.class)).isPositive();
+        assertThat(jdbc.queryForObject("select count(*) from month_closings where saving_goal_id is not null "
+                + "and not exists (select 1 from leftover_moves m where m.owner_id = month_closings.owner_id "
+                + "and m.closing_month = month_closings.closing_month and m.amount = month_closings.amount)",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from leftover_moves", Integer.class)).isPositive();
     }
 
     // Decision 181: the open tab of before the update may write first; the stand of before counts, not the one after it
@@ -265,6 +291,7 @@ class PotMigrationTest {
             pot(transfer(a, giro, savings, "Steuer", "20", LAST, true, false), "pot_to_item_key", TAX);
 
             partlyCovered();
+            paidBeforeThePot();
             long d = user("Person D", 4);
             long giroD = account(d, "Girokonto D", "EVERYDAY", true);
             long foodD = insert("insert into category (owner_id, name, sort_order) values (?, 'Alltag', 1)", d);
@@ -307,6 +334,32 @@ class PotMigrationTest {
                         c, GARAGE, day(month, 1), share);
             }
             partly(c, giro, "Werkstatt", "100", food, "reserve_item_key", GARAGE, "pot_from_item_key", "40");
+        }
+
+        private void paidBeforeThePot() {
+            long e = user("Person E", 4);
+            long giro = account(e, "Girokonto E", "EVERYDAY", true);
+            long savings = account(e, "Tagesgeld E", "SAVINGS", false);
+            early(e, giro, savings, "Teils", "600", 6, LAST, "60");
+            early(e, giro, savings, "Vorab", "1200", 12, LAST.minusMonths(2), "1000");
+        }
+
+        private void early(long owner, long giro, long savings, String name, String amount, int months, YearMonth due,
+                String inPot) {
+            long category = insert("insert into category (owner_id, name, sort_order) values (?, ?, 1)", owner, name);
+            UUID key = UUID.randomUUID();
+            jdbc.update("insert into planned_items (owner_id, item_key, name, amount, category_id, account_id, rhythm_unit, "
+                    + "rhythm_count, anchor_date, entry_mode, valid_from, auto_from, reserve_mode, reserve_account_id) "
+                    + "values (?, ?, ?, ?, ?, ?, 'MONTH', ?, ?, 'MANUAL', ?, ?, 'ACCOUNT', ?)", owner, key, name,
+                    new java.math.BigDecimal(amount).negate(), category, giro, months, day(due, 1),
+                    day(LAST.minusMonths(4), 1), day(LAST.minusMonths(4), 1), savings);
+            jdbc.update("insert into pot_openings (owner_id, pot, opened_on) values (?, ?, ?)", owner, "R:" + key, day(MONTH, 1));
+            pot(transfer(owner, giro, savings, name, inPot, due.minusMonths(1), true, false), "pot_to_item_key", key);
+            long expense = booking(owner, giro, name, "-" + amount, due, category);
+            pot(expense, "reserve_item_key", key);
+            long silent = silent(owner, savings, "Aus " + name, inPot, due, true, true);
+            pot(silent, "pot_from_item_key", key);
+            pot(silent, "pot_source_id", expense);
         }
 
         private long opened(long owner, String name, long account, String opening) {

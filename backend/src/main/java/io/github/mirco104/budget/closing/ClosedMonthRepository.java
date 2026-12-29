@@ -13,9 +13,9 @@ public interface ClosedMonthRepository extends JpaRepository<ClosedMonth, Long> 
     Optional<ClosedMonth> findByOwnerAndMonth(User owner, LocalDate month);
 
     @EntityGraph(attributePaths = "savingGoal")
-    List<ClosedMonth> findByOwner(User owner);
+    List<ClosedMonth> findByOwnerOrderByMonth(User owner);
 
-    List<ClosedMonth> findByMoveTransferId(long transferId);
+    List<ClosedMonth> findBySavingGoal(io.github.mirco104.budget.goal.SavingGoal goal);
 
     boolean existsBySavingGoalId(long savingGoalId);
 
