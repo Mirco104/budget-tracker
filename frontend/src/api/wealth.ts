@@ -442,6 +442,7 @@ function invalidateTrades(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['trade-preview'] })
   // R79: without its last purchase a run is open again
   void queryClient.invalidateQueries({ queryKey: ['savings-plans'] })
+  void queryClient.invalidateQueries({ queryKey: ['pots'] })
   void queryClient.invalidateQueries({ queryKey: ['terms'] })
   return invalidateWealth(queryClient)
 }
@@ -725,13 +726,6 @@ export interface SavingsPlan extends SavingRate {
   until: string | null
 }
 
-/** A Sparrate that is only set aside; goalName names the saving goal whose Spartopf it fills. */
-export interface AsideRate extends SavingRate {
-  goalName: string | null
-  /** R69: the account its money arrives on; null for "nicht in der App". */
-  targetAccountName: string | null
-}
-
 export interface SavingsPlanInput {
   name: string
   amount: number
@@ -744,7 +738,7 @@ export interface SavingsPlanInput {
   shares: { assetId: number; amount: number }[] | null
 }
 
-// R80, R81: what is saved in the month, invested or set aside; the backend splits it (SavingRateFlow)
+// R81: what is saved in the month; rate, plans, goals and reserves are monthly amounts
 
 export interface FlowPart {
   assetId: number
@@ -760,26 +754,26 @@ export interface FlowPlan {
   open: number
 }
 
-/** A Spartopf (R51): a reserve or a saving goal with its monthly rate, balance today and goal amount. */
-export interface Pot {
-  key: string
+/** R89: a reserve with its monthly rate and its stand today. */
+export interface FlowReserve {
+  itemKey: string
   name: string
-  kind: 'RESERVE' | 'GOAL'
+  amount: number
   monthly: number
-  balance: number
-  goal: number | null
+  saved: number
+  nextDue: string | null
+  rhythmUnit: RhythmUnit | null
+  rhythmCount: number | null
 }
 
 export interface SavingsFlow {
   rate: number
   plans: number
-  /** Set aside: the Sparraten that are no savings plan and the Spartöpfe. */
-  aside: number
-  /** The part of aside in the Spartöpfe. */
-  pots: number
+  goals: number
+  reserves: number
   planList: FlowPlan[]
-  rateList: AsideRate[]
-  potList: Pot[]
+  goalList: { id: number; name: string; monthly: number }[]
+  reserveList: FlowReserve[]
 }
 
 export interface DistributionPart {
@@ -805,7 +799,7 @@ export function useSavingsFlow() {
 function savingsPlansChanged(queryClient: QueryClient, plans: SavingsPlan[]) {
   queryClient.setQueryData(['savings-plans'], plans)
   void queryClient.invalidateQueries({ queryKey: ['savings-plans', 'flow'] })
-  for (const key of ['plan', 'terms', 'dashboard', 'evaluation', 'reserves', 'transactions', 'wealth', 'assets', 'past-terms']) {
+  for (const key of ['plan', 'terms', 'dashboard', 'evaluation', 'reserves', 'transactions', 'wealth', 'assets', 'past-terms', 'saving-goals', 'pots']) {
     void queryClient.invalidateQueries({ queryKey: [key] })
   }
 }
@@ -822,7 +816,7 @@ export function useSaveSavingsPlan() {
   })
 }
 
-/** R80: "Nur zur Seite legen"; the Sparrate stays in the plan and goes to the savings account (null: "nicht in der App"). */
+/** R80: "Nur zur Seite legen"; the Sparrate goes back to its saving goal (R87) and its money to the savings account (null: "nicht in der App"). */
 export function useRemoveSavingsPlan() {
   const queryClient = useQueryClient()
   return useMutation({
