@@ -471,22 +471,24 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
         </div>
 
         {bankAccounts.length > 0 && (
-          <div className="field">
-            <span id="item-account-label">{kind === 'saving' ? 'Von Konto' : 'Konto'}</span>
-            <AccountSelect labelledBy="item-account-label" value={accountId} onChange={setAccountId} />
-          </div>
-        )}
-        {kind === 'saving' && bankAccounts.length > 0 && (
-          <div className="field">
-            <span id="item-target-label">Auf Konto</span>
-            <AccountSelect
-              labelledBy="item-target-label"
-              value={targetId}
-              onChange={setChosenTarget}
-              empty="nicht in der App"
-              exclude={sourceId}
-              roles={['SAVINGS', 'DEPOT']}
-            />
+          <div className="field-row">
+            <div className="field">
+              <span id="item-account-label">{kind === 'saving' ? 'Von Konto' : 'Konto'}</span>
+              <AccountSelect labelledBy="item-account-label" value={accountId} onChange={setAccountId} />
+            </div>
+            {kind === 'saving' && (
+              <div className="field">
+                <span id="item-target-label">Auf Konto</span>
+                <AccountSelect
+                  labelledBy="item-target-label"
+                  value={targetId}
+                  onChange={setChosenTarget}
+                  empty="nicht in der App"
+                  exclude={sourceId}
+                  roles={['SAVINGS', 'DEPOT']}
+                />
+              </div>
+            )}
           </div>
         )}
 

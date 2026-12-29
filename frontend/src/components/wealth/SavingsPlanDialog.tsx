@@ -308,7 +308,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
           </>
         )}
         {opened !== null && asideTo !== null ? (
-          <div className="dialog-actions confirm" role="group" aria-label="Nur zur Seite legen">
+          <div className="dialog-actions" role="group" aria-label="Nur zur Seite legen">
             <ErrorMessage>{error}</ErrorMessage>
             <div className="field">
               <span id="aside-target-label">Auf Konto</span>
