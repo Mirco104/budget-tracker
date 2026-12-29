@@ -204,7 +204,6 @@ function MonthByMonth({ data }: { data: EvaluationData }) {
 /** R43: per area the Ø plan of the months and the Ø actual; a missed area in orange. */
 function PlanAndActual({ data, stage }: { data: EvaluationData; stage: IstStage }) {
   const plan = data.plan!
-  const n = data.months
   const rows: { label: string; area: PlanArea; color: string; text: string; higherIsBetter: boolean }[] = [
     { label: 'Einnahmen', area: plan.income, color: 'var(--income)', text: 'mindestens wie geplant', higherIsBetter: true },
     { label: 'Fixkosten', area: plan.fixed, color: 'var(--plan-fixed)', text: 'im Plan', higherIsBetter: false },
@@ -239,8 +238,7 @@ function PlanAndActual({ data, stage }: { data: EvaluationData; stage: IstStage 
               <div>
                 <strong>{label}</strong>
                 <span className="row-note">
-                  {/* Ticket #302: without a plan every month would count as reached */}
-                  {higherIsBetter && area.plan === 0 ? 'nichts geplant' : `${area.monthsInPlan} von ${n} Monaten ${text}`}
+                  {area.ratedMonths === 0 ? 'nichts geplant' : `${area.monthsInPlan} von ${area.ratedMonths} Monaten ${text}`}
                 </span>
               </div>
               <div className="plan-actual-bars" aria-hidden="true">
