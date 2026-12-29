@@ -40,6 +40,7 @@ wait_for http://localhost:5173 "$frontend" "Das Frontend"
 url=http://localhost:5173
 if command -v open >/dev/null; then open "$url"
 elif command -v xdg-open >/dev/null; then xdg-open "$url"
+elif command -v start >/dev/null; then start "$url" # Git Bash on Windows
 fi
 echo
 echo "Die App läuft unter $url. Beenden mit Strg+C."

@@ -6,8 +6,7 @@ Welches Skript wofür da ist. Die Pfade bleiben fest: Server, Cron und CI rufen 
 
 | Skript | Zweck |
 |---|---|
-| `start.cmd` (Hauptordner) | Windows: Backend und Frontend starten, App im Browser öffnen |
-| `start.sh` (Hauptordner) | dasselbe für macOS und Linux |
+| `start.sh` (Hauptordner) | Backend und Frontend starten, App im Browser öffnen; unter Windows in Git Bash |
 | `scripts/reset-db.sh dev\|sample` | eine lokale H2-Datenbank löschen; sie entsteht beim nächsten Start neu |
 
 Mehr dazu im [README](../README.md#schnellstart).
