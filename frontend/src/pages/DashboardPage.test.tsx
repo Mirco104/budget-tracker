@@ -21,6 +21,8 @@ const dashboard: DashboardData = {
     difference: 65,
     recurring: 840,
     oneOff: 55,
+    fromBudget: 895,
+    fromSetAside: 0,
   },
   unplanned: 1040,
   unplannedLabel: 'Nicht verplant',
@@ -35,7 +37,7 @@ const dashboard: DashboardData = {
     { id: 9, name: 'Urlaub', target: null, actual: 35, difference: null },
   ],
   income: [{ id: 20, name: 'Gehalt', actual: 2000 }],
-  saving: { planned: 300, rate: 12, items: [{ itemId: 9, name: 'Notgroschen', monthly: 300, actual: 0 }] },
+  saving: { planned: 300, rate: 12, actual: 0, lines: [], reserves: 0 },
   expected: { count: 3, total: -170 },
 }
 
@@ -98,7 +100,11 @@ function json(body: unknown) {
 }
 
 function renderPage(data: DashboardData = dashboard, categoryList: Category[] = categories) {
-  const fetchMock = vi.fn((url: string) => {
+  const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method) return json({})
+    if (url.startsWith('/api/plan')) return json({ items: [], categories: [], budgets: 0 })
+    if (url === '/api/saving-goals') return json([{ id: 4, name: 'Urlaub' }])
+    if (url.startsWith('/api/pots/choices')) return json({ terms: [], reserves: [], goals: [] })
     if (url.startsWith('/api/dashboard')) return json(data)
     if (url.startsWith('/api/categories')) return json(categoryList)
     if (url.startsWith('/api/transactions')) return json(transactions)
@@ -126,7 +132,7 @@ describe('DashboardPage', () => {
   it('requests the selected month and shows income, expenses, saving and expected payments', async () => {
     const fetchMock = renderPage()
 
-    expect(await screen.findByRole('button', { name: /^Sparen/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Gespart/ })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/dashboard?month=2026-10', expect.anything())
     expect(tile('Einnahmen')).toHaveTextContent('2.000,00 €')
     expect(screen.getByText(/^Ø 2\.000,00 €/)).toHaveTextContent('Oktober 2025 – September 2026, 12 Monate')
@@ -136,27 +142,46 @@ describe('DashboardPage', () => {
     // R23, decision 34: Ā over the same months as the Ø income
     expect(screen.getByText(/^Ø 912,50 €/)).toHaveTextContent('Oktober 2025 – September 2026, 12 Monate')
     // AP 27d: Sparen and Erwartet instead of the surplus tile
-    expect(tile('Sparen')).toHaveTextContent('0,00 €von 300,00 € geplant · geplante Sparquote 12 %')
+    expect(tile('Gespart')).toHaveTextContent('0,00 €von 300,00 € geplant · geplante Sparquote 12 %')
     expect(screen.getByRole('link', { name: /3 Zahlungen im Oktober/ })).toHaveAttribute('href', '#/transaktionen/erwartet')
     expect(screen.queryByText('Monatlicher Überschuss')).not.toBeInTheDocument()
     expect(screen.getByText('Abgeschlossener Monat.')).toBeInTheDocument()
     expect(screen.queryByText(/Nicht verplant/)).not.toBeInTheDocument()
   })
 
-  // R54: the open Sparen card splits into Vermögensaufbau and the pots
-  it('splits Sparen into Vermögensaufbau and Rücklagen und Sparziele', async () => {
-    renderPage({ ...dashboard, saving: { ...dashboard.saving!, actual: 250, wealth: 100, pots: 150 } })
+  // R92: what was saved per goal and savings plan; reserves stand next to it
+  it('shows what was saved line by line', async () => {
+    const lines = [{ name: 'Urlaub', amount: 150 }, { name: 'Ohne Ziel', amount: 50 }]
+    renderPage({ ...dashboard, saving: { ...dashboard.saving!, actual: 200, lines, reserves: 40 } })
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Sparen/ }))
-    const split = screen.getByRole('list', { name: 'Aufteilung' })
-    expect(split).toHaveTextContent('Vermögensaufbau100,00 €')
-    expect(split).toHaveTextContent('Rücklagen und Sparziele150,00 €')
+    const head = await screen.findByRole('button', { name: /^Gespart/ })
+    expect(tile('Gespart')).toHaveTextContent('Urlaub150,00 €Ohne Ziel50,00 €dazu für Rücklagen 40,00 €')
+    fireEvent.click(head)
+    expect(screen.queryByText('Ohne Ziel')).not.toBeInTheDocument()
+  })
+
+  // R93: the open leftover of the previous month goes to a goal and can be taken back
+  it('assigns the leftover of the previous month and takes it back', async () => {
+    const data = { ...dashboard, monthState: 'CURRENT' as const, openLeftover: { month: '2026-09', amount: 90 } }
+    const fetchMock = renderPage(data)
+
+    const card = await screen.findByRole('region', { name: 'Rest des Vormonats' })
+    expect(card).toHaveTextContent('Im September blieben 90,00 € übrig')
+    await within(card).findByRole('option', { name: 'Urlaub' })
+    fireEvent.click(within(card).getByRole('button', { name: 'Zuordnen' }))
+    expect(await screen.findByText(/aus September für Urlaub/)).toHaveTextContent('90,00 € aus September für Urlaub')
+    const closing = fetchMock.mock.calls.find(([url, init]) => url === '/api/month-closings/2026-09' && init?.method === 'POST')
+    expect(JSON.parse(String(closing?.[1]?.body))).toEqual({ savingGoalId: 4 })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }))
+    expect(await screen.findByText(/blieben/)).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/month-closings/2026-09' && init?.method === 'DELETE')).toBe(true)
   })
 
   // US27: booking also starts on the overview, with the last used categories of the month
   it('opens the booking dialog with "+ Buchung" and the round button', async () => {
     renderPage()
-    await screen.findByRole('button', { name: /^Sparen/ })
+    await screen.findByRole('button', { name: /^Gespart/ })
 
     fireEvent.click(screen.getByRole('button', { name: 'Buchung' }))
 
@@ -177,7 +202,7 @@ describe('DashboardPage', () => {
   it('has no switch between euros and percent', async () => {
     renderPage()
 
-    expect(await screen.findByRole('button', { name: /^Sparen/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Gespart/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '%' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Anzeige' })).not.toBeInTheDocument()
   })
@@ -192,7 +217,7 @@ describe('DashboardPage', () => {
       averageIncomeTo: null,
     })
 
-    expect(await screen.findByRole('button', { name: /^Sparen/ })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^Gespart/ })).toBeInTheDocument()
     expect(screen.queryByText(/^Ø /)).not.toBeInTheDocument()
   })
 
@@ -288,11 +313,11 @@ describe('DashboardPage', () => {
 
   // 27f4: Ausgaben opens on the budget table; the head keeps the real expenses
   it('folds the budget table into the Ausgaben card', async () => {
-    renderPage({ ...dashboard, fromReserves: 1100 })
+    renderPage({ ...dashboard, expenses: { ...dashboard.expenses, fromBudget: 415, fromSetAside: 480 } })
     const head = await screen.findByRole('button', { name: /^Ausgaben/ })
     expect(head).toHaveAttribute('aria-expanded', 'true')
     expect(within(tile('Ausgaben')).getByText('Wohnen')).toBeInTheDocument()
-    expect(tile('Ausgaben')).toHaveTextContent('davon aus Rücklagen und Sparzielen bezahlt 1.100,00 €')
+    expect(tile('Ausgaben')).toHaveTextContent('aus dem Budget415,00 €aus Sparzielen und Rücklagen480,00 €')
     expect(within(tile('Ausgaben')).getByRole('link', { name: /Alle Buchungen im Oktober/ })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Budget' })).not.toBeInTheDocument()
 
@@ -300,16 +325,6 @@ describe('DashboardPage', () => {
     expect(head).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('Wohnen')).not.toBeInTheDocument()
     expect(tile('Ausgaben')).toHaveTextContent('895,00 €')
-  })
-
-  // 27f4: Sparen is a card like Einnahmen and Ausgaben; open it shows the saving items
-  it('shows Sparen as a card like Einnahmen and Ausgaben', async () => {
-    renderPage()
-    const head = await screen.findByRole('button', { name: /^Sparen/ })
-    expect(head).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByText('Notgroschen')).not.toBeInTheDocument()
-    fireEvent.click(head)
-    expect(within(tile('Sparen')).getByText('Notgroschen')).toBeInTheDocument()
   })
 
   // R54: a payment the reserve covers in full says so and is no warning
@@ -344,7 +359,7 @@ describe('DashboardPage', () => {
   // 27f3: a booking in an open category opens the booking dialog
   it('edits a booking right from the open category', async () => {
     renderPage()
-    await screen.findByRole('button', { name: /^Sparen/ })
+    await screen.findByRole('button', { name: /^Gespart/ })
     fireEvent.click(within(item('Wohnen')).getByRole('button'))
     fireEvent.click(await screen.findByRole('button', { name: /Miete/ }))
     expect(await screen.findByRole('dialog', { name: 'Buchung bearbeiten' })).toBeInTheDocument()

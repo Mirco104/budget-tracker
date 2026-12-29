@@ -74,15 +74,11 @@ export function HomePage() {
           )}
         </a>
       </div>
-      {saving && saving.actual !== undefined && (
+      {saving && (
         <div className="card home-saving">
           <strong>Diesen Monat gespart</strong>
           <span className="home-saving-value">{formatEuro(saving.actual)}</span>
-          {saving.wealth !== undefined && saving.pots !== undefined && (
-            <span className="hint">
-              davon {formatEuro(saving.wealth)} Vermögensaufbau · {formatEuro(saving.pots)} in Rücklagen und Sparziele
-            </span>
-          )}
+          {saving.reserves > 0 && <span className="hint">dazu {formatEuro(saving.reserves)} für Rücklagen</span>}
           <a href={ROUTES.saving}>Sparen ansehen</a>
         </div>
       )}
