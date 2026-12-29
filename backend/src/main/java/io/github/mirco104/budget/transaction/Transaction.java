@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.transaction;
 
+import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.importer.ImportBatch;
@@ -250,6 +251,14 @@ public class Transaction {
     /** R27: a transfer between own accounts; it has no category and counts in no calculation. */
     public boolean isTransfer() {
         return transfer;
+    }
+
+    /**
+     * P1, R59: whether the booking counts in income and expenses: no transfer and no income on a savings or depot
+     * account. TransactionRepository.findCountedBetween selects by the same rule.
+     */
+    public boolean isCounted() {
+        return !transfer && (amount.signum() <= 0 || account.getRole() == AccountRole.EVERYDAY);
     }
 
     public BankAccount getAccount() {
