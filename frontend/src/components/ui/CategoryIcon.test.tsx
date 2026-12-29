@@ -4,8 +4,8 @@ import { CategoryIcon } from './CategoryIcon'
 import { CATEGORY_ICON_KEYS, categoryIconLabel } from './categoryIcons'
 
 describe('CategoryIcon', () => {
-  it('has the 21 keys of the spec, ending with the default tag', () => {
-    expect(CATEGORY_ICON_KEYS).toHaveLength(21)
+  it('has the 27 keys of the spec, ending with the default tag', () => {
+    expect(CATEGORY_ICON_KEYS).toHaveLength(27)
     expect(CATEGORY_ICON_KEYS.at(-1)).toBe('tag')
   })
 

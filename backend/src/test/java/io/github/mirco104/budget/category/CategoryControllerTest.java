@@ -59,10 +59,12 @@ class CategoryControllerTest {
     void listsAllSeededCategoriesAlphabetically() throws Exception {
         String json = getCategories(MONTH)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(20)))
-                .andExpect(jsonPath("$[0].name").value("Einnahmen Selbstständigkeit"))
-                .andExpect(jsonPath("$[19].name").value("Wohnen"))
-                .andExpect(jsonPath("$[19].icon").value("home"))
+                .andExpect(jsonPath("$", hasSize(26)))
+                .andExpect(jsonPath("$[0].name").value("Abos"))
+                .andExpect(jsonPath("$[23].name").value("Wohnen"))
+                .andExpect(jsonPath("$[23].icon").value("home"))
+                .andExpect(jsonPath("$[24].path").value("Wohnen › Miete"))
+                .andExpect(jsonPath("$[25].path").value("Wohnen › Nebenkosten"))
                 .andExpect(jsonPath("$[0].sortOrder").doesNotExist())
                 .andExpect(jsonPath("$[0].type").doesNotExist())
                 .andExpect(jsonPath("$[0].system").doesNotExist())
@@ -71,10 +73,11 @@ class CategoryControllerTest {
 
         List<String> names = JsonPath.read(json, "$[*].name");
         assertThat(names).containsExactly(
-                "Einnahmen Selbstständigkeit", "Freizeit", "Gehalt/Lohn (netto)", "Geschenke", "Gesundheit",
-                "Investitionen", "Kapitalerträge", "Kredite", "Lebensmittel", "Mobilität", "Nebenjob",
-                "Nebenkosten", "Persönlicher Bedarf", "Selbstständigkeit", "Sonstige Einnahmen", "Spenden",
-                "Staatliche Leistungen", "Urlaub", "Versicherungen", "Wohnen");
+                "Abos", "Bildung", "Einnahmen Selbstständigkeit", "Freizeit", "Gehalt/Lohn (netto)", "Geschenke",
+                "Gesundheit", "Handy", "Investitionen", "Kapitalerträge", "Kredite", "Lebensmittel", "Mobilität",
+                "Nebenjob", "Persönlicher Bedarf", "Restaurant", "Selbstständigkeit", "Sonstige Ausgaben",
+                "Sonstige Einnahmen", "Spenden", "Staatliche Leistungen", "Urlaub", "Versicherungen", "Wohnen",
+                "Miete", "Nebenkosten");
     }
 
     // --- incomeOnly (R24, decision 33) ---

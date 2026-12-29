@@ -83,6 +83,8 @@ const DEFAULT_ICON = 'tag'
  * icon (US28). Only the settings choose a parent ("Unterkategorie von", R32); a selection knows it: none for a
  * category, the chosen one for a subcategory. A subcategory starts with the icon of its parent until the user picks one
  * (US37). The new category appears at its alphabetical place (decision 38); onCreated gets it, e.g. to choose it.
+ * Decision 142: for a name that exists the backend gives the existing category; onCreated then also gets a short notice
+ * for the toast, because this window is closed by then.
  */
 export function CategoryDialog({
   categories,
@@ -99,7 +101,7 @@ export function CategoryDialog({
   /** e.g. "Neue Kategorie für REWE"; without it "Neue Kategorie" or "Neue Unterkategorie". */
   title?: string
   parentId?: number | null
-  onCreated?: (category: Category) => void
+  onCreated?: (category: Category, notice: string | null) => void
   onClose: () => void
 }) {
   const create = useCreateCategory()
@@ -122,7 +124,12 @@ export function CategoryDialog({
     setError(null)
     try {
       const category = await create.mutateAsync({ name: name.trim(), icon, parentId })
-      onCreated?.(category)
+      // The list from before the call: a category in it is not new
+      const known = categories.find((c) => c.id === category.id)
+      onCreated?.(
+        category,
+        known ? (known.archived ? `„${category.name}“ ist wiederhergestellt.` : `„${category.name}“ gibt es schon.`) : null,
+      )
       onClose()
     } catch (e) {
       setError(errorText(e, 'Anlegen fehlgeschlagen.'))

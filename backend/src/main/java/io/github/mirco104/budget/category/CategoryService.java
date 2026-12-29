@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
@@ -58,18 +59,29 @@ public class CategoryService {
         return findAllOrdered().stream().filter(category -> category.getParent() == null).toList();
     }
 
+    /** A category for a wanted name: new, or the existing one of that name (decision 142). */
+    public record Creation(CategoryResponse category, boolean isNew) {
+    }
+
     /**
-     * US10: names are unique ignoring case (409), per level (R32). A new category appears at its alphabetical place
-     * (decision 38); the column sort_order is still filled, because the schema needs it, but nothing reads it any more.
-     * A new subcategory without an icon takes the icon of its parent (US37).
+     * US10, decision 142: a name that exists at its level (R32), ignoring case, gives the existing category instead of
+     * a second one. It keeps its name and icon; an archived one becomes active again, its subcategories stay archived.
+     * A new category appears at its alphabetical place (decision 38); the column sort_order is still filled, because
+     * the schema needs it, but nothing reads it any more. A new subcategory without an icon takes the icon of its
+     * parent (US37).
      */
     @Transactional
-    public CategoryResponse create(CreateCategoryRequest request) {
-        String name = request.name().trim();
+    public Creation create(CreateCategoryRequest request) {
+        String name = request.name();
         Category parent = parentFor(null, request.parentId());
-        checkName(parent, name, -1);
         String icon = request.icon() != null ? knownIcon(request.icon())
                 : parent != null ? parent.getIcon() : CategoryIcons.DEFAULT;
+        Optional<Category> existing = findByName(parent, name);
+        if (existing.isPresent()) {
+            Category category = existing.get();
+            category.setArchived(false);
+            return new Creation(CategoryResponse.from(category, incomeOnlyIds().contains(category.getId())), false);
+        }
         int sortOrder = categoryRepository.findTopByOwnerOrderBySortOrderDesc(currentUser.get())
                 .map(last -> last.getSortOrder() + SORT_ORDER_STEP)
                 .orElse(SORT_ORDER_STEP);
@@ -77,30 +89,14 @@ public class CategoryService {
         category.moveTo(parent);
         categoryRepository.save(category);
         // A new category has no entries yet (R24, R25)
-        return CategoryResponse.from(category, false);
+        return new Creation(CategoryResponse.from(category, false), true);
     }
 
-    /**
-     * R33, US38: the category with this name at its level (top level for a null parent), created if there is none. An
-     * archived one is 400 on field name, so the user reactivates it or picks another.
-     */
-    @Transactional
-    public Category findOrCreate(String name, Category parent) {
-        String trimmed = name.trim();
-        if (trimmed.isEmpty() || trimmed.length() > 50) {
-            throw new InvalidFieldException("name", "Der Name muss 1 bis 50 Zeichen haben.");
-        }
-        java.util.Optional<Category> existing = parent == null
-                ? categoryRepository.findFirstByOwnerAndParentIsNullAndNameIgnoreCase(currentUser.get(), trimmed)
-                : categoryRepository.findFirstByParentAndNameIgnoreCase(parent, trimmed);
-        if (existing.isPresent()) {
-            if (existing.get().isArchived()) {
-                throw new InvalidFieldException("name", "Die Kategorie \"" + trimmed + "\" ist archiviert.");
-            }
-            return existing.get();
-        }
-        long id = create(new CreateCategoryRequest(trimmed, null, parent == null ? null : parent.getId())).id();
-        return find(id);
+    // R32: the category with this name at its level (top level for a null parent), ignoring case
+    private Optional<Category> findByName(Category parent, String name) {
+        return parent == null
+                ? categoryRepository.findFirstByOwnerAndParentIsNullAndNameIgnoreCase(currentUser.get(), name)
+                : categoryRepository.findFirstByParentAndNameIgnoreCase(parent, name);
     }
 
     /**
@@ -111,7 +107,7 @@ public class CategoryService {
     @Transactional
     public CategoryResponse update(long id, UpdateCategoryRequest request) {
         Category category = find(id);
-        String name = request.name().trim();
+        String name = request.name();
         Category parent = parentFor(category, request.parentId());
         checkName(parent, name, id);
         String icon = request.icon() == null ? category.getIcon() : knownIcon(request.icon());

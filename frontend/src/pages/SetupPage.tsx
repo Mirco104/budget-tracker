@@ -160,6 +160,8 @@ interface Typical {
   name: string
   amount: number
   category: string
+  /** Decision 143: its default subcategory, used when the user has it */
+  sub?: string
   /** Decision 88: the icon of the tile */
   icon: string
   day?: number
@@ -173,16 +175,16 @@ const TYPICAL: Record<PlanGroup, Typical[]> = {
     { name: 'Nebenjob', amount: 450, category: 'Nebenjob', day: 1, icon: 'laptop' },
   ],
   FIXED: [
-    { name: 'Miete', amount: 850, category: 'Wohnen', day: 1, icon: 'home' },
-    { name: 'Strom', amount: 65, category: 'Nebenkosten', day: 5, icon: 'bolt' },
-    { name: 'Internet', amount: 35, category: 'Nebenkosten', day: 10, icon: 'laptop' },
-    { name: 'Handy', amount: 15, category: 'Nebenkosten', day: 15, icon: 'pulse' },
-    { name: 'Rundfunkbeitrag', amount: 55.08, category: 'Nebenkosten', day: 15, rhythm: 'MONTH:3', icon: 'music' },
+    { name: 'Miete', amount: 850, category: 'Wohnen', sub: 'Miete', day: 1, icon: 'key' },
+    { name: 'Strom', amount: 65, category: 'Wohnen', sub: 'Nebenkosten', day: 5, icon: 'bolt' },
+    { name: 'Internet', amount: 35, category: 'Wohnen', sub: 'Nebenkosten', day: 10, icon: 'laptop' },
+    { name: 'Handy', amount: 15, category: 'Handy', day: 15, icon: 'phone' },
+    { name: 'Rundfunkbeitrag', amount: 55.08, category: 'Wohnen', sub: 'Nebenkosten', day: 15, rhythm: 'MONTH:3', icon: 'music' },
     { name: 'Haftpflichtversicherung', amount: 60, category: 'Versicherungen', day: 1, rhythm: 'MONTH:12', icon: 'shield' },
     { name: 'Hausratversicherung', amount: 90, category: 'Versicherungen', day: 1, rhythm: 'MONTH:12', icon: 'shield' },
     { name: 'Kfz-Versicherung', amount: 420, category: 'Versicherungen', day: 1, rhythm: 'MONTH:12', icon: 'car' },
     { name: 'Deutschlandticket', amount: 58, category: 'Mobilität', day: 1, icon: 'suitcase' },
-    { name: 'Streaming', amount: 13, category: 'Freizeit', day: 18, icon: 'music' },
+    { name: 'Streaming', amount: 13, category: 'Abos', day: 18, icon: 'repeat' },
     { name: 'Fitnessstudio', amount: 30, category: 'Freizeit', day: 1, icon: 'heart' },
   ],
   BUDGET: [
@@ -198,6 +200,9 @@ const TYPICAL: Record<PlanGroup, Typical[]> = {
     { name: 'ETF-Sparplan', amount: 150, category: '', day: 1, icon: 'trend' },
   ],
 }
+
+/** Decision 143: the default icon of a category the tiles may have to create for a user from before. */
+const CATEGORY_ICONS: Record<string, string> = { Handy: 'phone', Abos: 'repeat' }
 
 const GOAL_SUGGESTIONS: { name: string; target: number | null }[] = [
   { name: 'Notgroschen', target: 5000 },
@@ -895,13 +900,23 @@ function PlanStep({
     if (found) {
       return found.id
     }
-    return (await createCategory.mutateAsync({ name })).id
+    return (await createCategory.mutateAsync({ name, icon: CATEGORY_ICONS[name] })).id
+  }
+
+  // Decision 143: "Nebenkosten" is a top-level category for users from before, a subcategory of "Wohnen" for new ones;
+  // without either the item goes to "Wohnen" itself
+  async function categoryOfTypical({ category, sub }: Typical): Promise<number | undefined> {
+    const named = sub === undefined ? [] : active.filter((c) => c.name.toLowerCase() === sub.toLowerCase())
+    const found =
+      named.find((c) => c.parentId === null) ??
+      named.find((c) => active.some((p) => p.id === c.parentId && p.name.toLowerCase() === category.toLowerCase()))
+    return found ? found.id : categoryNamed(category)
   }
 
   async function openTypical(typical: Typical) {
     setError(null)
     try {
-      const categoryId = await categoryNamed(typical.category)
+      const categoryId = await categoryOfTypical(typical)
       const target = group === 'SAVING' ? accounts.find((a) => a.role !== 'EVERYDAY') : undefined
       setDialog({
         item: null,
@@ -921,10 +936,23 @@ function PlanStep({
     }
   }
 
+  // Decision 143: a bank category named like exactly one subcategory (e.g. "Miete") uses it instead of creating a second
+  // category; "Sonstiges" may stand on both levels
+  function onlySubcategory(name: string): number | undefined {
+    const named = active.filter((c) => c.name.toLowerCase() === name.toLowerCase())
+    return name.toLowerCase() !== SONSTIGES.toLowerCase() && named.length === 1 && named[0].parentId !== null
+      ? named[0].id
+      : undefined
+  }
+
   async function takeBudget(name: string, categoryId: number | null, amount: number) {
     setError(null)
     try {
-      setDialog({ item: null, group: 'BUDGET', preset: { name, amount, categoryId: categoryId ?? (await categoryNamed(name)) } })
+      setDialog({
+        item: null,
+        group: 'BUDGET',
+        preset: { name, amount, categoryId: categoryId ?? onlySubcategory(name) ?? (await categoryNamed(name)) },
+      })
     } catch (e) {
       setError(errorText(e, 'Die Kategorie konnte nicht angelegt werden.'))
     }

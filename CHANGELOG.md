@@ -2,6 +2,13 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.10.2-alpha (unveröffentlicht)
+
+### Änderungen
+
+- **Mehr Standardkategorien:** Neue Konten starten z. B. mit Bildung, Handy, Abos und Restaurant; dazu neue Icons.
+- **Vorhandene Kategorie statt Fehler:** Gibt es den Namen auf derselben Ebene schon, nimmt die App die vorhandene.
+
 ## 0.10.1-alpha (28.12.2026)
 
 ### Änderungen

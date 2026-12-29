@@ -8,6 +8,7 @@ import { CategoryIcon } from './ui/CategoryIcon'
 import { categoryIconLabel } from './ui/categoryIcons'
 import { Icon } from './ui/Icon'
 import { RowMenu } from './ui/RowMenu'
+import { Toast } from './ui/Toast'
 import { Loading } from './ui/Loading'
 
 type Mode = 'view' | 'rename' | 'icon' | 'parent' | 'confirmDelete'
@@ -302,13 +303,22 @@ function ArchivedRow({ category }: { category: Category }) {
 /** "+ Kategorie" opens the window "Neue Kategorie" (decision 66), the same as everywhere else. */
 function NewCategoryButton({ categories }: { categories: Category[] }) {
   const [open, setOpen] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
   return (
     <>
       <button type="button" className="add-category" onClick={() => setOpen(true)}>
         <Icon name="plus" size={18} />
         Kategorie
       </button>
-      {open && <CategoryDialog categories={categories} chooseParent onClose={() => setOpen(false)} />}
+      {open && (
+        <CategoryDialog
+          categories={categories}
+          chooseParent
+          onCreated={(_, notice) => setToast(notice)}
+          onClose={() => setOpen(false)}
+        />
+      )}
+      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </>
   )
 }
