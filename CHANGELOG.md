@@ -20,6 +20,7 @@ Der neue Bereich Vermögen.
 ### Änderungen
 
 - **Zinsen und Erträge:** Auf Tagesgeld und Depot zählen sie nicht mehr als Einnahme, auch rückwirkend.
+- **Sparrate mit Zielkonto:** Du wählst „Von Konto“ und „Auf Konto“, und das Geld kommt dort auch an.
 - **Umbuchungen im Import:** Der Import erkennt Umbuchungen, die schon gebucht sind.
 - **Bedienung:** Fehler in Dialogen sind immer zu sehen, und neue Seiten beginnen oben.
 
