@@ -5406,6 +5406,9 @@ button.account-open:hover {
 .budget-item.budget-without {
   background: var(--warn-soft);
 }
+.budget-without .budget-head {
+  padding-bottom: 8px;
+}
 .budget-without .budget-name {
   flex: none;
   color: var(--warn);
