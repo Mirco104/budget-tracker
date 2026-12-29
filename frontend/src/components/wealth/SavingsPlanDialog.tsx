@@ -7,6 +7,7 @@ import { formatAmount, formatEuro, formatMonth, todayIso, parseDecimal } from '.
 import { rhythmLabel } from '../../labels'
 import { dayOfAnchor, nextTerm, weekdayOf } from '../../planning'
 import { useWealthLevel } from '../../useWealthLevel'
+import { AccountSelect } from '../AccountSelect'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { NoDepot } from './AddWealthDialog'
@@ -79,6 +80,8 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
   const [depotId, setDepotId] = useState(starts?.depotAccountId ? String(starts.depotAccountId) : '')
   const split = useSplit((starts?.split ?? []).map((s) => ({ assetId: s.assetId, amount: formatAmount(s.amount) })))
   const [error, setError] = useState<string | null>(null)
+  // "Nur zur Seite legen" with several savings accounts asks for the one it goes to; null while it does not ask
+  const [asideTo, setAsideTo] = useState<string | null>(null)
 
   const total = parseDecimal(amount)
   const chosen = parseRhythm(rhythm)
@@ -89,6 +92,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
   const fromAccounts = accounts.filter((a) => a.id === account?.id || (!a.archived && a.role !== 'DEPOT'))
   const depots = accounts.filter((a) => a.role === 'DEPOT' && !a.archived)
   const depot = depots.some((d) => String(d.id) === depotId) ? depotId : depots.length === 1 ? String(depots[0].id) : ''
+  const savings = accounts.filter((a) => a.role === 'SAVINGS' && !a.archived && a.id !== opened?.accountId)
   const rhythms = [...new Set(['MONTH:1', 'WEEK:1', rhythmOf(source ?? null)])]
   // R80: the backend says from when a change counts; another split or name counts at once
   const from = source?.changesFrom ?? null
@@ -182,10 +186,10 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
     })
   }
 
-  async function onlyAside(itemKey: string) {
+  async function onlyAside(itemKey: string, targetAccountId: number | null) {
     await oneAtATime(async () => {
       try {
-        await remove.mutateAsync(itemKey)
+        await remove.mutateAsync({ itemKey, targetAccountId })
         onDone('Die Sparrate bleibt im Plan.')
       } catch (e) {
         setError(errorText(e, 'Der Sparplan konnte nicht geändert werden.'))
@@ -225,7 +229,8 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
           </fieldset>
         )}
         {source !== undefined && (
-          <>
+          // The question below acts on the saved savings plan, so nothing can be changed while it is open
+          <fieldset className="plain-fields" disabled={asideTo !== null}>
             <label className="field">
               Name
               <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
@@ -301,26 +306,69 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
             {!onDepot && depots.length === 0 && <NoDepot />}
             {showsSplit && <SplitEditor split={split} total={total} onAdded={() => setError(null)} />}
             {from !== null && changed && <span className="hint">Gilt ab {formatMonth(from)}</span>}
-          </>
+          </fieldset>
         )}
-        <div className="dialog-actions">
-          <ErrorMessage>{error}</ErrorMessage>
-          {opened !== null && isPlan && plan?.until == null && !onDepot ? (
-            <button type="button" disabled={remove.isPending} onClick={() => void onlyAside(opened.itemKey)}>
-              Nur zur Seite legen
-            </button>
-          ) : (
-            <div />
-          )}
-          <div className="dialog-buttons">
-            <button type="button" onClick={onClose}>
-              Abbrechen
-            </button>
-            <button type="submit" className="primary" disabled={save.isPending}>
-              Speichern
-            </button>
+        {opened !== null && asideTo !== null ? (
+          <div className="dialog-actions" role="group" aria-label="Nur zur Seite legen">
+            <ErrorMessage>{error}</ErrorMessage>
+            <div className="field">
+              <span id="aside-target-label">Auf Konto</span>
+              <AccountSelect
+                labelledBy="aside-target-label"
+                value={asideTo}
+                onChange={setAsideTo}
+                empty="nicht in der App"
+                exclude={String(opened.accountId)}
+                roles={['SAVINGS']}
+              />
+            </div>
+            <div className="dialog-buttons">
+              <button type="button" onClick={() => setAsideTo(null)}>
+                Zurück
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={remove.isPending}
+                onClick={() => void onlyAside(opened.itemKey, asideTo === '' ? null : Number(asideTo))}
+              >
+                Nur zur Seite legen
+              </button>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="dialog-actions">
+            <ErrorMessage>{error}</ErrorMessage>
+            {opened !== null && isPlan && plan?.until == null && !onDepot ? (
+              <button
+                type="button"
+                disabled={remove.isPending}
+                onClick={() => {
+                  if (savings.length > 1) {
+                    // The saved values, not what was typed: only they stay
+                    choose(stateOf(opened))
+                    setDepotId(starts?.depotAccountId ? String(starts.depotAccountId) : '')
+                    setAsideTo(String(savings[0].id))
+                  } else {
+                    void onlyAside(opened.itemKey, savings[0]?.id ?? null)
+                  }
+                }}
+              >
+                Nur zur Seite legen
+              </button>
+            ) : (
+              <div />
+            )}
+            <div className="dialog-buttons">
+              <button type="button" onClick={onClose}>
+                Abbrechen
+              </button>
+              <button type="submit" className="primary" disabled={save.isPending}>
+                Speichern
+              </button>
+            </div>
+          </div>
+        )}
       </form>
     </Dialog>
   )

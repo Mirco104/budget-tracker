@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -54,8 +55,8 @@ public class SavingsPlanController {
 
     /** R80: "Nur zur Seite legen"; the saving item stays in the plan. */
     @DeleteMapping("/api/savings-plans/{itemKey}")
-    public List<PlanResponse> remove(@PathVariable UUID itemKey) {
-        return service.remove(itemKey);
+    public List<PlanResponse> remove(@PathVariable UUID itemKey, @RequestParam(required = false) Long targetAccountId) {
+        return service.remove(itemKey, targetAccountId);
     }
 
     @PostMapping("/api/savings-plans/{itemKey}/runs")

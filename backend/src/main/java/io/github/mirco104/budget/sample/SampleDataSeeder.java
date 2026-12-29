@@ -122,7 +122,7 @@ public class SampleDataSeeder implements ApplicationRunner {
         d.budget("100", "Urlaub", FIRST_MONTH);
         d.budget("60", "Persönlicher Bedarf", FIRST_MONTH);
         d.budget("450", "Lebensmittel", YearMonth.of(2026, 1));
-        d.saving("150", "Notgroschen", "2026-01-28");
+        d.saving("150", "Notgroschen", "2026-01-28", "Tagesgeld");
 
         int i = 0;
         for (YearMonth month = FIRST_MONTH; !month.isAfter(LAST_MONTH); month = month.plusMonths(1), i++) {
@@ -291,15 +291,17 @@ public class SampleDataSeeder implements ApplicationRunner {
         }
 
         /**
-         * A saving item for a saving goal of the same name, ticked off by the user (decision 51, concept 3.6); no
+         * A saving item for a saving goal of the same name on the target account, ticked off by the user (decision 51, concept 3.6); no
          * bookings, they are ticked off in the app.
          */
-        void saving(String amount, String name, String anchor) {
+        void saving(String amount, String name, String anchor, String targetName) {
             LocalDate anchorDate = LocalDate.parse(anchor);
+            Long target = bankAccountService.findAllOrdered().stream().filter(a -> a.getName().equals(targetName))
+                    .findFirst().orElseThrow().getId();
             long goal = goalService.create(new io.github.mirco104.budget.goal.SavingGoalService.GoalRequest(
-                    name, new BigDecimal("3000"), null, null)).id();
+                    name, new BigDecimal("3000"), null, target)).id();
             planService.create(new PlannedItemRequest(name, new BigDecimal(amount), true, null, null,
-                    RhythmUnit.MONTH, 1, anchorDate, EntryMode.TICK, false, YearMonth.from(anchorDate), goal, null));
+                    RhythmUnit.MONTH, 1, anchorDate, EntryMode.TICK, false, YearMonth.from(anchorDate), goal, target));
         }
 
         private PlannedItem create(PlannedItemRequest request) {

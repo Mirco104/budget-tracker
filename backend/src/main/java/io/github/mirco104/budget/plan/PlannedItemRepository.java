@@ -10,9 +10,9 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> {
 
-    // Fetches category, account and depot, the plan and the term list need them after the session is closed
+    // Fetches category, accounts, the plan and the term list need them after the session is closed
     @Query("""
-            select i from PlannedItem i left join fetch i.category join fetch i.account left join fetch i.depotAccount
+            select i from PlannedItem i left join fetch i.category join fetch i.account left join fetch i.targetAccount
             where i.owner = :owner order by i.name, i.validFrom
             """)
     List<PlannedItem> findAllOf(User owner);
@@ -65,15 +65,20 @@ public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> 
             io.github.mirco104.budget.bankaccount.BankAccount target);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update PlannedItem i set i.depotAccount = :target where i.depotAccount = :source")
-    void moveDepotAccount(
+    @Query("update PlannedItem i set i.targetAccount = :target where i.targetAccount = :source")
+    void moveTargetAccount(
             io.github.mirco104.budget.bankaccount.BankAccount source,
             io.github.mirco104.budget.bankaccount.BankAccount target);
 
-    /** R69: deleting a depot leaves the saving items that went to it without depot. */
+    /** R69: after a merge the source of a saving item may be its target; then the money does not move. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update PlannedItem i set i.depotAccount = null where i.depotAccount = :account")
-    void clearDepotAccount(io.github.mirco104.budget.bankaccount.BankAccount account);
+    @Query("update PlannedItem i set i.targetAccount = null where i.targetAccount = :account and i.account = :account")
+    void clearTargetOnItself(io.github.mirco104.budget.bankaccount.BankAccount account);
+
+    /** R69: deleting an account leaves the saving items that went to it without target. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update PlannedItem i set i.targetAccount = null where i.targetAccount = :account")
+    void clearTargetAccount(io.github.mirco104.budget.bankaccount.BankAccount account);
 
     /** Deleting an account leaves the reserves linked to it without account (P8). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

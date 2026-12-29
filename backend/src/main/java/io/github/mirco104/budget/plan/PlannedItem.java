@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.plan;
 
+import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.importer.ImportBatch;
@@ -99,10 +100,11 @@ public class PlannedItem {
     @JoinColumn(name = "saving_goal_id")
     private io.github.mirco104.budget.goal.SavingGoal savingGoal;
 
-    // R69: the depot a saving item goes to ("in Depot"), null without one
+    // R69, decision 144: the savings or depot account a saving item goes to ("Auf Konto"), null for "nicht in der App";
+    // the column is older than the savings accounts
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "depot_account_id")
-    private BankAccount depotAccount;
+    private BankAccount targetAccount;
 
     // R31: the import that created the item, null for one created by hand
     @ManyToOne(fetch = FetchType.LAZY)
@@ -261,33 +263,45 @@ public class PlannedItem {
         this.reserveMode = reserveMode;
     }
 
-    public BankAccount getDepotAccount() {
-        return depotAccount;
+    /** Null as well when the account became an everyday account later: saving no longer goes there (decision 144). */
+    public BankAccount getTargetAccount() {
+        return targetAccount == null || targetAccount.getRole() == AccountRole.EVERYDAY ? null : targetAccount;
     }
 
     /**
-     * R69: where the transfer of a term arrives: the depot of a saving item, null without one or on its own account. An
-     * archived depot takes no bookings any more.
+     * R69: where the transfer of a term arrives: the target account of a saving item, null without one or on its own
+     * account. An archived account takes no bookings any more.
      */
     public BankAccount transferTarget() {
-        return !isSaving() || depotAccount == null || depotAccount.isArchived()
-                || depotAccount.getId().equals(account.getId()) ? null : depotAccount;
+        BankAccount target = getTargetAccount();
+        return !isSaving() || target == null || target.isArchived() || target.getId().equals(account.getId()) ? null
+                : target;
     }
 
-    /** R79: the depot of a savings plan ("in Depot", else its own account when that is one), null without one. */
+    /** R80: the target account when it is a depot, null for a savings account or without one. */
+    public BankAccount targetDepot() {
+        return isDepot(targetAccount) ? targetAccount : null;
+    }
+
+    /** R79: the depot of a savings plan (its target, else without a target its own account), null without one. */
     public BankAccount planDepot() {
-        return depotAccount != null ? depotAccount
-                : account.getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT ? account : null;
+        return getTargetAccount() != null ? targetDepot() : isDepot(account) ? account : null;
     }
 
-    /** R69: whether the money of a term is in a depot of the app once it is booked. */
-    public boolean endsInDepot() {
-        return transferTarget() != null
-                || (isSaving() && account.getRole() == io.github.mirco104.budget.bankaccount.AccountRole.DEPOT);
+    /**
+     * R80: whether the money goes to an account that is no depot; then there is nothing to buy, whatever the split.
+     * Also when that account became an everyday account later: a split at rest must not come back for past terms.
+     */
+    public boolean setsAside() {
+        return targetAccount != null && !isDepot(targetAccount);
     }
 
-    public void setDepotAccount(BankAccount depotAccount) {
-        this.depotAccount = depotAccount;
+    private static boolean isDepot(BankAccount account) {
+        return account != null && account.getRole() == AccountRole.DEPOT;
+    }
+
+    public void setTargetAccount(BankAccount targetAccount) {
+        this.targetAccount = targetAccount;
     }
 
     /** R52: the reserve account and mode of the version before. */

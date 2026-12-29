@@ -239,7 +239,7 @@ export function ImportWizard({
                 startDate: s.startDate,
                 amount: s.amount,
                 description: s.description,
-                ...(planned === SAVING ? { saving: true } : { categoryId: Number(planned) }),
+                ...(planned === SAVING ? { saving: true, ...(s.targetAccountId != null ? { targetAccountId: s.targetAccountId } : {}) } : { categoryId: Number(planned) }),
                 source: s.source,
               }
             }),

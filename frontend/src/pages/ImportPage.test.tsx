@@ -712,7 +712,7 @@ describe('ImportPage', () => {
 
   describe('saving (decision 67)', () => {
     it('saves an expense series as a saving rate and sends its rows as the kind Sparen', async () => {
-      const fetchMock = renderPage(() => json({ ...preview, series: [spielSeries] }))
+      const fetchMock = renderPage(() => json({ ...preview, series: [{ ...spielSeries, targetAccountId: 2 }] }))
       await upload({ step: 'recurring' })
 
       const card = screen.getByRole('group', { name: 'Fixkosten „Spiele Shop“' })
@@ -725,7 +725,7 @@ describe('ImportPage', () => {
 
       await waitFor(() => expect(sent(fetchMock, '/api/imports')).toBeDefined())
       expect(body(fetchMock).series).toEqual([
-        { startDate: '2026-08-01', amount: -4.99, description: 'Spiele Shop', saving: true, source: 'C24:Ausgabenkonto' },
+        { startDate: '2026-08-01', amount: -4.99, description: 'Spiele Shop', saving: true, targetAccountId: 2, source: 'C24:Ausgabenkonto' },
       ])
       expect(body(fetchMock).rows.filter((r: { series?: number }) => r.series === 0)).toEqual([
         expect.objectContaining({ categoryId: null, transfer: false, saving: true, series: 0 }),

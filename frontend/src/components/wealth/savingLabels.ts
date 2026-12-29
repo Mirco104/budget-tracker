@@ -1,5 +1,5 @@
 import type { WealthLevel } from '../../api/types'
-import type { NextState, PlanRun, SavingsPlan } from '../../api/wealth'
+import type { AsideRate, NextState, PlanRun, SavingsPlan } from '../../api/wealth'
 import { formatEuro } from '../../format'
 import { rhythmLabel } from '../../labels'
 import { dayOfAnchor, weekdayOf } from '../../planning'
@@ -48,6 +48,11 @@ export function nextLabel(plan: SavingsPlan, next: NextState, showsSplit: boolea
     parts.push(next.depotName ? `${next.accountName} → ${next.depotName}` : next.accountName)
   }
   return parts.length > 0 ? parts.join(' · ') : showsSplit ? 'andere Aufteilung' : null
+}
+
+/** R69: how often and between which accounts a Sparrate that is only set aside moves its money. */
+export function asideLabel(rate: AsideRate): string {
+  return `${rhythmLabel(rate.rhythmUnit, rate.rhythmCount)} · ${rate.accountName} → ${rate.targetAccountName ?? 'nicht in der App'}`
 }
 
 function dayLabel({ rhythmUnit, anchorDate }: Pick<NextState, 'rhythmUnit' | 'anchorDate'>): string {

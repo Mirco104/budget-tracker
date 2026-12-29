@@ -72,7 +72,7 @@ const plan: Plan = {
       rhythmCount: null, anchorDate: null, entryMode: 'MANUAL', group: 'BUDGET', monthlyShare: 400,
     }),
     item({
-      id: 4, name: 'Notgroschen', amount: -300, saving: true, categoryId: null, categoryName: null, entryMode: 'TICK',
+      id: 4, name: 'Notgroschen', amount: -300, saving: true, targetAccountId: 5, categoryId: null, categoryName: null, entryMode: 'TICK',
       group: 'SAVING', monthlyShare: 300,
     }),
   ],
@@ -301,7 +301,7 @@ describe('PlanningPage', () => {
       workdaysOnly: false,
       validFrom: month,
       savingGoalId: null,
-      depotAccountId: null,
+      targetAccountId: null,
     })
   })
 
@@ -350,7 +350,7 @@ describe('PlanningPage', () => {
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/planned-items/4' && init?.method === 'PUT')).toBe(true))
     const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/planned-items/4' && init?.method === 'PUT')
-    expect(JSON.parse(call![1]!.body as string)).toMatchObject({ amount: -1100, saving: true, validFrom: currentMonth() })
+    expect(JSON.parse(call![1]!.body as string)).toMatchObject({ amount: -1100, saving: true, targetAccountId: 5, validFrom: currentMonth() })
   })
 
   // 27f3: the budget of "Sonstiges" is named in the head

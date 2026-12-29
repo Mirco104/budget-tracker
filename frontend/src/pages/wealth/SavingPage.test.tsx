@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SavingPage } from './SavingPage'
 
@@ -43,6 +43,7 @@ const rate = {
   rhythmCount: 1,
   anchorDate: '2026-10-05',
   goalName: null,
+  targetAccountName: 'Tagesgeld A' as string | null,
   changesFrom: null,
   next: null,
 }
@@ -93,12 +94,13 @@ type Handler = (url: string, init?: RequestInit) => [number, unknown] | undefine
 
 const due = { due: true, lastDate: '2026-11-30' }
 
-function renderPage({ level = 'TRADES', states = { due: false, lastDate: null }, assets = [asset], plans = [plan], rates = flow.rateList, handler }: {
+function renderPage({ level = 'TRADES', states = { due: false, lastDate: null }, assets = [asset], plans = [plan], rates = flow.rateList, ownAccounts = accounts, handler }: {
   level?: 'TOTAL' | 'HOLDINGS' | 'TRADES'
   states?: { due: boolean; lastDate: string | null }
   assets?: unknown[]
   plans?: unknown[]
   rates?: unknown[]
+  ownAccounts?: unknown[]
   handler?: Handler
 } = {}) {
   const known = [...assets]
@@ -108,7 +110,7 @@ function renderPage({ level = 'TRADES', states = { due: false, lastDate: null },
     if (!own) {
       if (url === '/api/savings-plans/flow') body = { ...flow, rateList: rates }
       else if (url.startsWith('/api/savings-plans')) body = plans
-      else if (url === '/api/bank-accounts') body = accounts
+      else if (url === '/api/bank-accounts') body = ownAccounts
       else if (url === '/api/auth/me') body = { id: 1, displayName: 'Person A', wealthLevel: level, wealthSetupDone: true }
       else if (url.startsWith('/api/depots/state')) body = { ...states, depots: [depotState] }
       else if (url === '/api/quote-sources') body = { crypto: false, securities: false }
@@ -253,6 +255,41 @@ describe('SavingPage', () => {
 
     expect(await screen.findByText('Die Sparrate bleibt im Plan.')).toBeInTheDocument()
     expect(sent('DELETE', '/api/savings-plans/k-1')).toHaveLength(1)
+  })
+
+  it('puts it back to the savings account, and asks which one with several', async () => {
+    const savings = { id: 4, name: 'Tagesgeld A', role: 'SAVINGS', defaultAccount: false, archived: false }
+    const one = renderPage({ ownAccounts: [...accounts, savings] })
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
+    await screen.findByLabelText('In Depot')
+    fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
+    await waitFor(() => expect(one.sent('DELETE', '/api/savings-plans/k-1?targetAccountId=4')).toHaveLength(1))
+    cleanup()
+
+    const several = renderPage({ ownAccounts: [...accounts, savings, { ...savings, id: 5, name: 'Festgeld' }] })
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
+    await screen.findByLabelText('In Depot')
+    const amount = (screen.getByLabelText('Betrag') as HTMLInputElement).value
+    fireEvent.change(screen.getByLabelText('Betrag'), { target: { value: '999' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
+    expect(screen.getByLabelText('Betrag')).toHaveValue(amount)
+    const question = screen.getByRole('group', { name: 'Nur zur Seite legen' })
+    // It acts on the saved savings plan, so no other change can get lost while it asks
+    expect(screen.getByLabelText('Name')).toBeDisabled()
+    expect(screen.getByLabelText('In Depot')).toBeDisabled()
+    fireEvent.click(within(question).getByRole('button', { name: 'Zurück' }))
+    expect(screen.getByLabelText('Name')).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
+    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
+    await waitFor(() => expect(several.sent('DELETE', '/api/savings-plans/k-1?targetAccountId=5')).toHaveLength(1))
+  })
+
+  it('shows between which accounts a Sparrate moves the money', async () => {
+    renderPage({ rates: [rate, { ...rate, itemKey: 'k-4', name: 'Urlaub', targetAccountName: null }] })
+
+    expect(await screen.findByText('monatlich · Girokonto → Tagesgeld A')).toBeInTheDocument()
+    expect(screen.getByText('monatlich · Girokonto → nicht in der App')).toBeInTheDocument()
   })
 
   it('offers the Sparraten of the plan first and then a new one', async () => {
