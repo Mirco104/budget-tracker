@@ -30,4 +30,16 @@ describe('BookingList', () => {
     renderList(4, [entry])
     expect(screen.getByText(/Wohnen/)).toHaveTextContent(/^Wohnen · Girokonto$/)
   })
+
+  // R90, R91
+  it('names what paid an expense and what a transfer is for', () => {
+    renderList(4, [
+      { ...entry, paidFrom: { kind: 'GOAL', name: 'Urlaub', amount: 480 } },
+      { ...entry, id: 2, description: 'Auf Tagesgeld', transfer: true, saving: true, purpose: { kind: 'GOAL', name: 'Auto' } },
+      { ...entry, id: 3, description: 'Für die Kfz', transfer: true, saving: true, purpose: { kind: 'RESERVE', name: 'Kfz-Versicherung' } },
+    ])
+    expect(screen.getByRole('button', { name: /^Miete/ })).toHaveTextContent('Urlaub 480,00 €')
+    expect(screen.getByRole('button', { name: /^Auf Tagesgeld/ })).toHaveTextContent('Sparen für Auto')
+    expect(screen.getByRole('button', { name: /^Für die Kfz/ })).toHaveTextContent('Rücklage Kfz-Versicherung')
+  })
 })
