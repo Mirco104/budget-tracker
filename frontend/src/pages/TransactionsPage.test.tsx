@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BankAccount, Category, ReserveData, Transaction } from '../api/types'
+import type { BankAccount, Category, Transaction } from '../api/types'
 import { TransactionsPage, TransactionsRoute } from './TransactionsPage'
 
 // Fictional values, shaped like the backend responses.
@@ -11,21 +11,11 @@ const categories: Category[] = [
 ]
 
 const transactions: Transaction[] = [
-  { id: 3, amount: -15, description: 'Streaming', date: '2026-10-05', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, auto: true, fix: true },
-  { id: 8, amount: 3000, description: 'Lohn', date: '2026-10-20', categoryId: 20, categoryName: 'Gehalt', accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: false },
-  { id: 7, amount: -12.1, description: 'Kino', date: '2026-10-20', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: false },
-  { id: 9, amount: -40, description: 'Konzert', date: '2026-10-28', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: false },
+  { id: 3, amount: -15, description: 'Streaming', date: '2026-10-05', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 6, auto: true, fix: true },
+  { id: 8, amount: 3000, description: 'Lohn', date: '2026-10-20', categoryId: 20, categoryName: 'Gehalt', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 20, auto: false, fix: false },
+  { id: 7, amount: -12.1, description: 'Kino', date: '2026-10-20', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 6, auto: false, fix: false },
+  { id: 9, amount: -40, description: 'Konzert', date: '2026-10-28', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 6, auto: false, fix: false },
 ]
-
-
-// Only the fields the reserve summary uses.
-const reserves: Pick<ReserveData, 'monthlyReserve' | 'reserveBalance' | 'reserves'> = {
-  monthlyReserve: 20,
-  reserveBalance: 100,
-  reserves: [
-    { itemId: 4, description: 'Haftpflicht', categoryName: 'Versicherungen', amount: 240, rhythmUnit: 'MONTH', rhythmCount: 12, nextDate: '2027-10-15', monthly: 20, saved: 100, ratesLeft: 7 },
-  ],
-}
 
 function renderPage(entries: Transaction[] = transactions, bankAccounts: BankAccount[] = []) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -40,11 +30,9 @@ function renderPage(entries: Transaction[] = transactions, bankAccounts: BankAcc
         ? entries
         : url.startsWith('/api/categories')
           ? categories
-          : url.startsWith('/api/reserves')
-            ? reserves
-            : url.startsWith('/api/bank-accounts')
-              ? bankAccounts
-              : []
+          : url.startsWith('/api/bank-accounts')
+            ? bankAccounts
+            : []
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -74,7 +62,7 @@ describe('TransactionsPage', () => {
   it('marks transfers, leaves them out of the sums and filters them as a category', async () => {
     const transfer: Transaction = {
       id: 99, amount: -500, description: 'Aufs Tagesgeld',
-      date: '2026-10-05', categoryId: null, categoryName: null, accountId: 1, accountName: 'Girokonto', transfer: true,
+      date: '2026-10-05', categoryId: null, categoryName: null, accountId: 1, accountName: 'Girokonto', transfer: true, counted: false, calculationCategoryId: null,
       auto: false, fix: false,
     }
     renderPage([...transactions, transfer])
@@ -98,10 +86,10 @@ describe('TransactionsPage', () => {
   it('filters the bookings without category', async () => {
     const without: Transaction = {
       id: 98, amount: -42, description: 'Flohmarkt',
-      date: '2026-10-06', categoryId: null, categoryName: null, accountId: 1, accountName: 'Girokonto', transfer: false,
+      date: '2026-10-06', categoryId: null, categoryName: null, accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: null,
       auto: false, fix: false,
     }
-    const transfer: Transaction = { ...without, id: 99, description: 'Aufs Tagesgeld', transfer: true }
+    const transfer: Transaction = { ...without, id: 99, description: 'Aufs Tagesgeld', transfer: true, counted: false }
     renderPage([...transactions, without, transfer])
 
     fireEvent.click(await screen.findByRole('button', { name: /^Filter( \(\d+\))?$/ }))
@@ -116,7 +104,7 @@ describe('TransactionsPage', () => {
   it('links to the import and starts with the period from the address bar', async () => {
     window.location.hash = '#/transaktionen?von=2026-10-05&bis=2026-10-20'
     const fetchMock = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(
-      url.startsWith('/api/categories') ? categories : url.startsWith('/api/reserves') ? reserves : [],
+      url.startsWith('/api/categories') ? categories : [],
     ), { status: 200 })))
     vi.stubGlobal('fetch', fetchMock)
     render(
@@ -139,11 +127,11 @@ describe('TransactionsPage', () => {
     window.location.hash = '#/transaktionen?von=2026-10-01&bis=2026-10-31&kategorie=ohne&art=ausgaben'
     const without: Transaction = {
       ...transactions[0], id: 98, amount: -42, description: 'Flohmarkt', categoryId: null, categoryName: null,
-      date: '2026-10-06', transfer: false,
+      date: '2026-10-06', transfer: false, counted: true, calculationCategoryId: null,
     }
     const income: Transaction = { ...without, id: 97, amount: 50, description: 'Rückzahlung' }
     const fetchMock = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(
-      url.startsWith('/api/categories') ? categories : url.startsWith('/api/reserves') ? reserves
+      url.startsWith('/api/categories') ? categories
         : url.startsWith('/api/transactions?') ? [...transactions, without, income] : [],
     ), { status: 200 })))
     vi.stubGlobal('fetch', fetchMock)
@@ -218,12 +206,23 @@ describe('TransactionsPage', () => {
     expect(within(day('Montag, 5. Oktober 2026')).getByRole('heading')).toHaveTextContent('−15,00 €')
   })
 
-  it('shows the monthly reserve and what should be saved by now', async () => {
-    renderPage()
+  // #301 (P1, R2, R59): the same sums as on the Übersicht
+  it('lowers the expenses by a refund and leaves interest on savings out of the income', async () => {
+    const refund: Transaction = { ...transactions[2], id: 95, amount: 10, description: 'Erstattung' }
+    const interest: Transaction = {
+      ...transactions[1], id: 96, amount: 5.5, description: 'Zinsen', date: '2026-10-21', accountId: 2, accountName: 'Tagesgeld', counted: false,
+    }
+    renderPage([...transactions, refund, interest])
 
-    expect(
-      await screen.findByText('Rücklagen: monatlich 20,00 € zurücklegen, jetzt angespart 100,00 €.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/6 Einträge · Einnahmen 3\.000,00\s€ · Ausgaben 57,10\s€/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Zinsen/ })).toHaveTextContent('keine Einnahme')
+    expect(screen.getByRole('button', { name: /Lohn/ })).not.toHaveTextContent('keine Einnahme')
+    expect(within(day('Mittwoch, 21. Oktober 2026')).getByRole('heading')).toHaveTextContent(/0,00\s€$/)
+    expect(screen.queryByText(/jetzt angespart/)).not.toBeInTheDocument()
+
+    // Interest that does not count is no hit of the filter Einnahmen
+    fireEvent.click(screen.getByRole('button', { name: /^Filter/ }))
+    expect(screen.getByRole('option', { name: 'Einnahmen (2)' })).toBeInTheDocument()
   })
 
   it('says so when the period has no entries', async () => {
@@ -262,7 +261,7 @@ describe('TransactionsPage', () => {
   it('gives several chosen bookings one category in the selection mode', async () => {
     const transfer: Transaction = {
       id: 11, amount: -500, description: 'Aufs Tagesgeld', date: '2026-10-15', categoryId: null, categoryName: null,
-      accountId: 1, accountName: 'Girokonto', transfer: true, auto: false, fix: false,
+      accountId: 1, accountName: 'Girokonto', transfer: true, counted: false, calculationCategoryId: null, auto: false, fix: false,
     }
     const fetchMock = renderPage([...transactions, transfer])
     await screen.findByRole('button', { name: /Kino/ })
@@ -464,7 +463,7 @@ describe('TransactionsPage', () => {
   })
 
   it('separates the months with a heading and the sums of each month, newest month first', async () => {
-    const september: Transaction = { id: 11, amount: -20.5, description: 'Buch', date: '2026-09-30', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, auto: false, fix: false }
+    const september: Transaction = { id: 11, amount: -20.5, description: 'Buch', date: '2026-09-30', categoryId: 6, categoryName: 'Freizeit', accountId: 1, accountName: 'Girokonto', transfer: false, counted: true, calculationCategoryId: 6, auto: false, fix: false }
     renderPage([...transactions, september])
 
     await screen.findByText('Buch')

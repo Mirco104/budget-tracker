@@ -47,6 +47,10 @@ export interface Transaction {
   accountId: number
   accountName: string
   transfer: boolean
+  /** P1, R59: counts in income and expenses; no transfer and no income on a savings or depot account. */
+  counted: boolean
+  /** R2, R32: the category whose net the booking belongs to, the parent of a subcategory; null without one (R37). */
+  calculationCategoryId: number | null
   /** Entered by the app from the plan (P6). */
   auto: boolean
   /** Created by a bank import, also after it was edited (decision 75). */

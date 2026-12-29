@@ -1,20 +1,29 @@
 import type { Transaction } from './api/types'
 
-/** Sum in whole cents, so adding many amounts shows no float noise (display only). Transfers count nowhere (R27). */
+const cents = (entry: Transaction) => Math.round(entry.amount * 100)
+
+/** Sum in whole cents, so adding many amounts shows no float noise (display only); only what the backend counts. */
 export function sumOf(entries: Transaction[]): number {
-  return entries.reduce((sum, entry) => (entry.transfer ? sum : sum + Math.round(entry.amount * 100)), 0) / 100
+  return entries.reduce((sum, entry) => (entry.counted ? sum + cents(entry) : sum), 0) / 100
 }
 
-/** Income and expenses of the given entries without transfers (R27), added in whole cents (display only). */
+/**
+ * Income and expenses of the given entries, as on the Übersicht (P1, R2): the net per month and category, so a refund
+ * lowers the expenses. Which entries count and where comes from the backend (counted, calculationCategoryId).
+ */
 export function totals(entries: Transaction[]): { income: number; expenses: number } {
+  const nets = new Map<string, number>()
+  for (const entry of entries.filter((e) => e.counted)) {
+    const key = `${entry.date.slice(0, 7)}/${entry.calculationCategoryId}`
+    nets.set(key, (nets.get(key) ?? 0) + cents(entry))
+  }
   let income = 0
   let expenses = 0
-  for (const entry of entries.filter((e) => !e.transfer)) {
-    const cents = Math.round(entry.amount * 100)
-    if (cents > 0) {
-      income += cents
+  for (const net of nets.values()) {
+    if (net > 0) {
+      income += net
     } else {
-      expenses -= cents
+      expenses -= net
     }
   }
   return { income: income / 100, expenses: expenses / 100 }

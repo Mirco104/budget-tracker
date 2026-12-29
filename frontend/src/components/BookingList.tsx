@@ -85,12 +85,14 @@ export function BookingList({ entries, categories, today, showAccount = false, o
             )}
             {entry.reserveItemKey && <span className="badge">aus Rücklage</span>}
             {entry.savingGoalId != null && <span className="badge">aus Sparziel</span>}
+            {/* R59: interest and returns that stay set aside */}
+            {!entry.transfer && !entry.counted && <span className="badge">keine Einnahme</span>}
             {entry.auto && <span className="badge auto">automatisch</span>}
             {entry.date > today && <span className="badge planned">geplant</span>}
           </span>
         </span>
         <span
-          className={entry.transfer ? 'tx-amount transfer' : entry.amount > 0 ? 'tx-amount positive' : 'tx-amount'}
+          className={!entry.counted ? 'tx-amount transfer' : entry.amount > 0 ? 'tx-amount positive' : 'tx-amount'}
         >
           {formatSigned(entry.amount)}
         </span>
