@@ -120,6 +120,24 @@ class CategoryManagementControllerTest {
         mockMvc.perform(get("/api/categories")).andExpect(jsonPath("$", hasSize(26)));
     }
 
+    // Decision 142: a pasted name can end with a non-breaking space (U+00A0, U+202F)
+    @Test
+    void ignoresUnicodeBlanksAtTheEndsOfAName() throws Exception {
+        postCategory("{\"name\": \"\\u00a0Wohnen\\u202f \"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(category("Wohnen").getId()));
+        postCategory("{\"name\": \"\\u00a0Bad\\u00a0Homburg\\u00a0\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Bad\u00a0Homburg"));
+        postCategory("{\"name\": \"\\u00a0\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].message").value("Der Name ist Pflicht."));
+        putCategory(category("Urlaub").getId(), "Reisen\\u00a0", false)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Reisen"));
+        putCategory(category("Freizeit").getId(), "Wohnen\\u00a0", false).andExpect(status().isConflict());
+    }
+
     // Decision 142: like "Wiederherstellen" in the settings
     @Test
     void reactivatesAnArchivedCategoryOfThatName() throws Exception {

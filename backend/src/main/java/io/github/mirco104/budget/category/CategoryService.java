@@ -72,7 +72,7 @@ public class CategoryService {
      */
     @Transactional
     public Creation create(CreateCategoryRequest request) {
-        String name = request.name().trim();
+        String name = request.name();
         Category parent = parentFor(null, request.parentId());
         String icon = request.icon() != null ? knownIcon(request.icon())
                 : parent != null ? parent.getIcon() : CategoryIcons.DEFAULT;
@@ -107,7 +107,7 @@ public class CategoryService {
     @Transactional
     public CategoryResponse update(long id, UpdateCategoryRequest request) {
         Category category = find(id);
-        String name = request.name().trim();
+        String name = request.name();
         Category parent = parentFor(category, request.parentId());
         checkName(parent, name, id);
         String icon = request.icon() == null ? category.getIcon() : knownIcon(request.icon());
