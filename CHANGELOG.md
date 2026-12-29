@@ -7,7 +7,7 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 ### Änderungen
 
 - **Mehr Standardkategorien:** Neue Konten starten z. B. mit Bildung, Handy, Abos und Restaurant; dazu neue Icons.
-- **Keine doppelten Kategorien:** Legst du einen Namen an, den es schon gibt, nimmt die App die vorhandene Kategorie.
+- **Vorhandene Kategorie statt Fehler:** Gibt es den Namen auf derselben Ebene schon, nimmt die App die vorhandene.
 
 ## 0.10.1-alpha (28.12.2026)
 
