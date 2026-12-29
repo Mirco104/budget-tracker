@@ -51,4 +51,16 @@ class PeriodReturnTest {
 
         assertThat(r.returnRate()).isNull();
     }
+
+    /** Also when later deposits lift the capital above zero: a percent of a debt says nothing. */
+    @Test
+    void aNegativeStartHasNoRateButItsPerformance() {
+        PeriodReturn r = PeriodReturn.of(new BigDecimal("-10575"), new BigDecimal("5000"),
+                List.of(new Flow(LocalDate.parse("2026-01-02"), new BigDecimal("15345"))),
+                LocalDate.parse("2026-01-01"), LocalDate.parse("2027-01-01"));
+
+        assertThat(r.performance()).isEqualByComparingTo("230.00");
+        assertThat(r.returnRate()).isNull();
+        assertThat(r.perYear()).isNull();
+    }
 }

@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * R62: performance = value at the end − value at the start − Σ flows, where a flow is money paid in (+, a buy) or taken
  * out (−, a sale or paid income). Return = performance ÷ (start + Σ flow × share of the period left) (Modified Dietz),
- * in percent; from one year on also per year: (1 + return)^(12 / months) − 1. Null without capital.
+ * in percent; from one year on also per year: (1 + return)^(12 / months) − 1. Null without capital or when the start is negative.
  */
 public record PeriodReturn(BigDecimal performance, BigDecimal returnRate, BigDecimal perYear) {
 
@@ -28,7 +28,7 @@ public record PeriodReturn(BigDecimal performance, BigDecimal returnRate, BigDec
             long left = Math.max(0, Math.min(days, ChronoUnit.DAYS.between(flow.date(), to)));
             capital = capital.add(flow.amount().multiply(BigDecimal.valueOf(left)).divide(BigDecimal.valueOf(days), MC));
         }
-        if (capital.signum() <= 0) {
+        if (start.signum() < 0 || capital.signum() <= 0) {
             return new PeriodReturn(performance, null, null);
         }
         BigDecimal rate = performance.divide(capital, MC);

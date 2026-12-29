@@ -115,12 +115,8 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
             {view === 'history' && h && !nothing && (
               <>
                 <span className="hint">Wertentwicklung</span> <strong className={toneClass(h.performance)}>{formatSigned(h.performance)}</strong>
-                {h.returnRate !== null && (
-                  <>
-                    {' · '}
-                    <span className="hint">Rendite</span> <strong className={toneClass(h.returnRate)}>{formatSignedPercent(h.returnRate)}</strong>
-                  </>
-                )}
+                {' · '}
+                <span className="hint">Rendite</span> <strong className={h.returnRate === null ? undefined : toneClass(h.returnRate)}>{formatSignedPercent(h.returnRate)}</strong>
                 {h.perYear !== null && <span className="hint"> ({formatSignedPercent(h.perYear)} pro Jahr)</span>}{' '}
                 <button type="button" className="w-info" aria-label="Wie wird die Rendite gerechnet?" onClick={() => setExplain(true)}>
                   ⓘ

@@ -62,7 +62,7 @@ let allocation: AllocationData = {
   ],
 }
 
-const history = {
+let history: Record<string, unknown> = {
   period: 'Y1',
   subtractDebts: false,
   points: [
@@ -241,6 +241,17 @@ describe('WealthChartCard', () => {
     expect(await screen.findByText('im Verlauf 1 abgewählt')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Alles' })).toHaveAttribute('aria-pressed', 'false')
     allocation = before
+  })
+
+  // Decision 155: no percent on a negative start, the euros stay
+  it('shows a dash as return when there is none', async () => {
+    const before = history
+    history = { ...before, performance: 230, returnRate: null, perYear: null }
+    renderWith(<WealthOverviewPage />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Verlauf' }))
+    expect((await screen.findByText('Rendite')).parentElement).toHaveTextContent('Wertentwicklung +230,00 € · Rendite –')
+    history = before
   })
 
   // R86: sold assets only count in the history
