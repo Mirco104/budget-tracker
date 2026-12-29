@@ -412,6 +412,15 @@ describe('EvaluationPage', () => {
     expect(within(accounts).getByText('+1.400,00 €')).toBeInTheDocument()
   })
 
+  // Ticket #302: against a plan of 0 every month would count as reached
+  it('does not rate saving in months without a savings plan', async () => {
+    const plan = { ...evaluation.plan!, saving: { plan: 0, actual: 50, monthsInPlan: 2, missed: false, difference: 50 } }
+    renderPage(4, { evaluation: { ...evaluation, plan } })
+
+    expect(await screen.findByText('nichts geplant')).toBeInTheDocument()
+    expect(screen.queryByText(/wie geplant gespart/)).not.toBeInTheDocument()
+  })
+
   // E22
   it('shows the check of each account and opens the account window for one without a balance', async () => {
     renderPage(4)

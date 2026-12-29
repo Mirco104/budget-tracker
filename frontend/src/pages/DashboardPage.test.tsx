@@ -132,7 +132,7 @@ describe('DashboardPage', () => {
     // R23, decision 34: Ā over the same months as the Ø income
     expect(screen.getByText(/^Ø 912,50 €/)).toHaveTextContent('Oktober 2025 – September 2026, 12 Monate')
     // AP 27d: Sparen and Erwartet instead of the surplus tile
-    expect(tile('Sparen')).toHaveTextContent('0,00 €von 300,00 € geplant · Sparquote 12 %')
+    expect(tile('Sparen')).toHaveTextContent('0,00 €von 300,00 € geplant · geplante Sparquote 12 %')
     expect(screen.getByRole('link', { name: /3 Zahlungen im Oktober/ })).toHaveAttribute('href', '#/transaktionen/erwartet')
     expect(screen.queryByText('Monatlicher Überschuss')).not.toBeInTheDocument()
     expect(screen.getByText('Abgeschlossener Monat.')).toBeInTheDocument()
