@@ -226,17 +226,17 @@ class DepotStateControllerTest {
         transfer(today.minusDays(100), "200");
         save("holdings", holdings(today.minusDays(90), "20", line(etf, "6", "100", "110")));
         transfer(today.minusDays(60), "200");
-        // A balance without holdings, 80 less than the bookings say; holdings on its own day would take over this gap
+        // A balance without holdings, 80 less than the bookings say
         ok(mockMvc, post("/api/bank-accounts/{id}/balances", depot),
                 "{\"date\": \"%s\", \"amount\": 140}".formatted(today.minusDays(20)));
 
-        for (var cash : java.util.Map.of(180, 0, 150, 200, 126, 400, 125, 0, 95, 200, 90, 20, 70, -60, 40, 140).entrySet()) {
+        for (var cash : java.util.Map.of(180, 0, 150, 200, 126, 400, 125, 0, 95, 200, 90, 20, 70, 20, 40, 220).entrySet()) {
             assertThat(JsonPath.<Double>read(read("/api/depots/state?date=" + today.minusDays(cash.getKey())),
                     "$.depots[0].cash")).as("%d days ago", cash.getKey()).isEqualTo(cash.getValue().doubleValue());
         }
         String history = read("/api/wealth/history?period=MAX");
         List<String> before = numbersOfToday();
-        for (int days : List.of(165, 126, 125, 110, 95, 90, 70, 40, 5)) {
+        for (int days : List.of(165, 126, 125, 110, 95, 90, 70, 40, 20, 5)) {
             saveHoldingsUnchanged(today.minusDays(days));
             assertThat(read("/api/wealth/history?period=MAX")).as("saved %d days ago", days).isEqualTo(history);
             assertThat(numbersOfToday()).as("saved %d days ago", days).isEqualTo(before);

@@ -313,12 +313,12 @@ class EvaluationCalculatorTest {
                 .containsExactly(money("2025.00"), money("300.00"), money("300.00"));
     }
 
-    /** R43 (decision 153): the gap of holdings lies on their day, the first one too. */
+    /** R43 (decision 153): what the holdings bought is neither a gap nor a check. */
     @Test
-    void theGapToHoldingsLiesOnTheirDay() {
+    void thePurchasesOfHoldingsAreNoGap() {
         AccountSpan depot = new AccountSpan(7, "Depot A",
-                List.of(new AccountBalance.Statement(LocalDate.parse("2026-10-10"), money("0.00"), true),
-                        new AccountBalance.Statement(LocalDate.parse("2026-11-10"), money("0.00"), true)),
+                List.of(new AccountBalance.Statement(LocalDate.parse("2026-10-10"), money("0.00"), AccountBalance.Holdings.SAME_DAY),
+                        new AccountBalance.Statement(LocalDate.parse("2026-11-10"), money("0.00"), AccountBalance.Holdings.SAME_DAY)),
                 List.of(entry("2026-09-05", "200.00"), entry("2026-10-05", "200.00"), entry("2026-10-20", "200.00")));
         Input base = input(4, bookings(), OCTOBER);
         EvaluationResponse result = calculate(new Input(4, base.from(), base.to(), base.firstEntryMonth(),
@@ -327,10 +327,10 @@ class EvaluationCalculatorTest {
 
         // 200 at the end of September + 200 - 400 into the assets + 200, then again into the assets
         assertThat(result.accounts()).extracting(AccountLine::start, AccountLine::end, AccountLine::checks,
-                AccountLine::gaps, AccountLine::gapTotal)
-                .containsExactly(tuple(money("200.00"), money("0.00"), 2, 2, money("600.00")));
+                AccountLine::gaps, AccountLine::gapTotal, AccountLine::holdings)
+                .containsExactly(tuple(money("200.00"), money("0.00"), 0, 0, null, true));
         assertThat(result.accounts().get(0).months()).extracting(AccountMonth::balance, AccountMonth::gap)
-                .containsExactly(tuple(money("200.00"), money("-200.00")), tuple(money("0.00"), null));
+                .containsExactly(tuple(money("200.00"), null), tuple(money("0.00"), null));
     }
 
     @Test

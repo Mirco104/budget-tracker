@@ -24,7 +24,6 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -219,8 +218,6 @@ public class DepotStateService {
             throw new InvalidFieldException("level", "Bitte „Bestand“ oder „Käufe“ wählen.");
         }
         Set<Long> seen = new HashSet<>();
-        Map<Long, AccountHistory> histories = accountOverviewService.histories().stream()
-                .collect(Collectors.toMap(AccountHistory::id, h -> h));
         Map<Long, BigDecimal> prices = new HashMap<>();
         for (int i = 0; i < request.depots().size(); i++) {
             DepotHoldings input = request.depots().get(i);
@@ -252,8 +249,7 @@ public class DepotStateService {
                 }
             }
             changed.forEach((field, asset) -> checkSales(asset, depot, field));
-            if (input.cash() != null && (input.holdings().isEmpty()
-                    || !countedBack(histories.get(depot.getId()), request.date(), input.cash()))) {
+            if (input.cash() != null) {
                 accountOverviewService.reconcile(depot.getId(), request.date(), input.cash());
             }
         }
@@ -319,17 +315,6 @@ public class DepotStateService {
             }
         }
         return state(null);
-    }
-
-    /**
-     * Whether the cash is the one counted back from a later balance without holdings (R43). A balance with holdings on
-     * this day would move the gap before that balance to it, although nobody changed the cash (decision 153).
-     */
-    private static boolean countedBack(AccountHistory history, LocalDate day, BigDecimal cash) {
-        return history.statements().stream().filter(s -> !s.date().isBefore(day))
-                .min(Comparator.comparing(AccountBalance.Statement::date))
-                .filter(next -> next.date().isAfter(day) && !next.holdings()).isPresent()
-                && AccountBalance.inHistory(history.statements(), history.entries(), day).compareTo(cash) == 0;
     }
 
     /** The place of a holding in the request, as the validation names it, so the dialog finds the field. */

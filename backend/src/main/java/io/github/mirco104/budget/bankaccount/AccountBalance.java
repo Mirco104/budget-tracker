@@ -20,14 +20,16 @@ public final class AccountBalance {
     public record Entry(LocalDate date, BigDecimal amount) {
     }
 
-    /**
-     * A balance from the bank at the end of its day; holdings tells whether a holding (Bestand, R72) of the same depot
-     * has this day, so missing money went into its assets on that day (R43).
-     */
-    public record Statement(LocalDate date, BigDecimal amount, boolean holdings) {
+    /** Whether the account of a balance is a depot with holdings (Bestand, R72), and whether they have its day (R43). */
+    public enum Holdings {
+        NONE, OTHER_DAY, SAME_DAY
+    }
+
+    /** A balance from the bank at the end of its day. */
+    public record Statement(LocalDate date, BigDecimal amount, Holdings holdings) {
 
         public Statement(LocalDate date, BigDecimal amount) {
-            this(date, amount, false);
+            this(date, amount, Holdings.NONE);
         }
     }
 
@@ -88,7 +90,7 @@ public final class AccountBalance {
 
     /**
      * E22 (R43): two balances in a row whose bookings do not add up; amount = newer − (older + bookings between). It
-     * counts from day on: the day after the older balance, or the day of the newer one if that has holdings.
+     * counts from day on: the day after the older balance, in a depot with holdings the day of the newer one.
      */
     public record Gap(LocalDate day, LocalDate until, BigDecimal amount) {
     }
@@ -96,8 +98,8 @@ public final class AccountBalance {
     /**
      * E22 (R43, for the Auswertung and the history of the wealth, R63): the balance at the end of the day from the
      * nearest balance from the bank: the next one on or after the day minus the bookings after the day up to it; after
-     * the newest one that plus the bookings after it (P11). Before a balance with holdings it counts on from the one
-     * before (without one the sum of the bookings), because the app does not know what the money bought (decision 153).
+     * the newest one that plus the bookings after it (P11). A depot with holdings never counts back, always on from the
+     * balance before (without one the sum of the bookings): the app does not know what the money bought (decision 153).
      * Null without any balance.
      */
     public static BigDecimal fromNearest(List<Statement> statements, List<Entry> entries, LocalDate day) {
@@ -106,7 +108,7 @@ public final class AccountBalance {
         }
         List<Statement> sorted = sorted(statements);
         Statement next = sorted.stream().filter(s -> !s.date().isBefore(day)).findFirst().orElse(null);
-        if (next == null || (next.holdings() && next.date().isAfter(day))) {
+        if (next == null || (next.holdings() != Holdings.NONE && next.date().isAfter(day))) {
             Statement previous = sorted.stream().filter(s -> s.date().isBefore(day)).reduce((a, b) -> b).orElse(null);
             return balance(previous, entries, day);
         }
@@ -129,14 +131,14 @@ public final class AccountBalance {
 
     /**
      * E22 (R43): every balance that can be checked against the bookings, oldest first, with amount 0 where they add up:
-     * each one with a balance before it, and the first one if it has holdings (against the sum of the bookings).
+     * each one with a balance before it. The day of holdings is no check, its purchases are not booked (decision 153).
      */
     public static List<Gap> checks(List<Statement> statements, List<Entry> entries) {
         List<Gap> checks = new ArrayList<>();
         Statement previous = null;
         for (Statement statement : sorted(statements)) {
-            if (previous != null || statement.holdings()) {
-                checks.add(new Gap(statement.holdings() ? statement.date() : previous.date().plusDays(1),
+            if (previous != null && statement.holdings() != Holdings.SAME_DAY) {
+                checks.add(new Gap(statement.holdings() == Holdings.NONE ? previous.date().plusDays(1) : statement.date(),
                         statement.date(), difference(previous, entries, statement)));
             }
             previous = statement;

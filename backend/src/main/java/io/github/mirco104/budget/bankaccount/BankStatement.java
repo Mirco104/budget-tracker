@@ -73,7 +73,8 @@ public class BankStatement {
 
     /** holdingDays are the days with a holding per depot (R43). */
     public AccountBalance.Statement statement(Map<Long, Set<LocalDate>> holdingDays) {
-        return new AccountBalance.Statement(date, amount,
-                holdingDays.getOrDefault(account.getId(), Set.of()).contains(date));
+        Set<LocalDate> days = holdingDays.getOrDefault(account.getId(), Set.of());
+        return new AccountBalance.Statement(date, amount, days.isEmpty() ? AccountBalance.Holdings.NONE
+                : days.contains(date) ? AccountBalance.Holdings.SAME_DAY : AccountBalance.Holdings.OTHER_DAY);
     }
 }

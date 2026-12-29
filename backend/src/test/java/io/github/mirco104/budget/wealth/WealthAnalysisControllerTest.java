@@ -371,6 +371,42 @@ class WealthAnalysisControllerTest {
         }
     }
 
+    /** Decision 153: also a balance without holdings, before the first ones or between two, is never counted back. */
+    @Test
+    void aBalanceOfADepotWithHoldingsIsNeverCountedBack() throws Exception {
+        mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-w@example.test"));
+        long giro = account("Konto A", "EVERYDAY");
+        long before = account("Depot A", "DEPOT");
+        long between = account("Depot B", "DEPOT");
+        long etf = asset("Welt-ETF", "IE00B4L5Y983", "ETF", 4, account("Depot C", "DEPOT"), "0", today);
+        LocalDate first = today.minusMonths(4).withDayOfMonth(5);
+        book(giro, "5000", first.withDayOfMonth(1));
+        for (int i = 0; i < 4; i++) {
+            transfer(giro, before, "200", first.plusMonths(i));
+            transfer(giro, between, "200", first.plusMonths(i));
+        }
+        balance(before, "0", first.plusMonths(3).withDayOfMonth(20));
+        holdings(before, etf, today, 8);
+        holdings(between, etf, first.withDayOfMonth(10), 2);
+        balance(between, "0", first.plusMonths(3).withDayOfMonth(20));
+        holdings(between, etf, today, 8);
+
+        String history = history("MAX");
+        String evaluation = mockMvc.perform(get("/api/evaluation")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        for (int i = 0; i < 4; i++) {
+            String end = java.time.YearMonth.from(first.plusMonths(i)).atEndOfMonth().toString();
+            double cash = i == 3 ? 0 : 200.0 * i;
+            // The last balance of both says the money is gone, before the holdings say where it went
+            assertThat(JsonPath.<java.util.List<Double>>read(history, "$.points[?(@.date == '" + end + "')].value"))
+                    .as(end).containsExactly(i == 3 ? 3600.0 : 5000.0);
+            assertThat(JsonPath.<java.util.List<Double>>read(evaluation, "$.accounts[?(@.id == " + before + ")].months["
+                    + i + "].balance")).containsExactly(i == 3 ? 0.0 : 200.0 * (i + 1));
+            assertThat(JsonPath.<java.util.List<Double>>read(evaluation, "$.accounts[?(@.id == " + between + ")].months["
+                    + i + "].balance")).containsExactly(cash);
+        }
+    }
+
     @Test
     void aNewUserWithOnlyABalanceOfTodayHasNoInventedYear() throws Exception {
         mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-w@example.test"));

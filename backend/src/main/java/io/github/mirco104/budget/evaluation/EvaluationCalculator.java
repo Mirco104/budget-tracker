@@ -597,7 +597,8 @@ public final class EvaluationCalculator {
             lines.add(new AccountLine(span.id(), span.name(), startBalance == null ? null : money(startBalance),
                     endBalance == null ? null : money(endBalance),
                     startBalance == null ? null : money(endBalance.subtract(startBalance)), statements.size(), checks,
-                    gaps, gapTotal == null ? null : money(gapTotal), months));
+                    gaps, gapTotal == null ? null : money(gapTotal),
+                    statements.stream().anyMatch(s -> s.holdings() == AccountBalance.Holdings.SAME_DAY), months));
         }
         return lines;
     }

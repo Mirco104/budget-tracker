@@ -169,7 +169,7 @@ class DepotSeriesTest {
     void theCashOfTheHoldingsIsNeverCountedBackBelowZero() {
         for (WealthLevel level : List.of(WealthLevel.HOLDINGS, WealthLevel.TRADES)) {
             DepotSeries depot = depot(level, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1230"))),
-                    List.of(new AccountBalance.Statement(d("2026-02-10"), b("30"), true)),
+                    List.of(new AccountBalance.Statement(d("2026-02-10"), b("30"), AccountBalance.Holdings.SAME_DAY)),
                     List.of(new Booking(d("2026-01-15"), b("900"), true), new Booking(d("2026-02-10"), b("130"), true)));
 
             assertThat(depot.opening()).isEqualByComparingTo("0");

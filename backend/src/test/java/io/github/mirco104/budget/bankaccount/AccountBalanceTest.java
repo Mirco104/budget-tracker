@@ -206,7 +206,7 @@ class AccountBalanceTest {
     }
 
     private static Statement withHoldings(String date, String amount) {
-        return new Statement(LocalDate.parse(date), new BigDecimal(amount), true);
+        return new Statement(LocalDate.parse(date), new BigDecimal(amount), AccountBalance.Holdings.SAME_DAY);
     }
 
     private static AccountBalance.Entry booked(String date, String amount) {
@@ -225,27 +225,25 @@ class AccountBalanceTest {
             assertThat(AccountBalance.fromNearest(statements, entries, LocalDate.parse(day.getKey())))
                     .as(day.getKey()).isEqualByComparingTo(day.getValue());
         }
-        assertThat(AccountBalance.gaps(statements, entries)).containsExactly(new AccountBalance.Gap(
-                LocalDate.parse("2026-12-28"), LocalDate.parse("2026-12-28"), new BigDecimal("-570.00")));
+        // What was bought is neither a gap nor a check
+        assertThat(AccountBalance.checks(statements, entries)).isEmpty();
     }
 
     /** R43 (decision 153): with holdings every month the balance never falls below zero in between. */
     @Test
-    void aGapToHoldingsCountsOnTheirDayAndAnyOtherAfterTheOlderBalance() {
+    void aDepotWithHoldingsIsNeverCountedBackAndItsGapLiesOnTheDayOfTheBalance() {
         List<AccountBalance.Entry> entries = List.of(booked("2026-06-05", "200"), booked("2026-07-05", "200"),
                 booked("2026-08-05", "200"));
         List<Statement> statements = List.of(withHoldings("2026-06-10", "0"), withHoldings("2026-07-10", "0"),
-                statement("2026-08-10", "150"));
+                new Statement(LocalDate.parse("2026-08-10"), new BigDecimal("150"), AccountBalance.Holdings.OTHER_DAY));
 
         for (var day : java.util.Map.of("2026-06-30", "0", "2026-07-05", "200", "2026-07-09", "200", "2026-07-10", "0",
-                "2026-07-31", "-50", "2026-08-05", "150").entrySet()) {
+                "2026-07-31", "0", "2026-08-05", "200", "2026-08-10", "150").entrySet()) {
             assertThat(AccountBalance.inHistory(statements, entries, LocalDate.parse(day.getKey())))
                     .as(day.getKey()).isEqualByComparingTo(day.getValue());
         }
         assertThat(AccountBalance.gaps(statements, entries)).extracting(AccountBalance.Gap::day, AccountBalance.Gap::amount)
-                .containsExactly(tuple(LocalDate.parse("2026-06-10"), new BigDecimal("-200.00")),
-                        tuple(LocalDate.parse("2026-07-10"), new BigDecimal("-200.00")),
-                        tuple(LocalDate.parse("2026-07-11"), new BigDecimal("-50.00")));
+                .containsExactly(tuple(LocalDate.parse("2026-08-10"), new BigDecimal("-50.00")));
     }
 
     @Test
