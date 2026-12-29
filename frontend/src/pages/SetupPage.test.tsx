@@ -271,6 +271,45 @@ describe('SetupPage', () => {
     }
   })
 
+  // Decision 143: a user from before has no "Handy" and "Abos" yet
+  it.each([
+    ['Handy', { name: 'Handy', icon: 'phone' }],
+    ['Streaming', { name: 'Abos', icon: 'repeat' }],
+  ])('creates the category of the tile %s with its icon', async (tile, body) => {
+    const fetchMock = renderSetup('#/einrichtung/5')
+    fireEvent.click(await screen.findByRole('button', { name: `${tile} hinzufügen` }))
+
+    await screen.findByRole('dialog', { name: 'Neuer Posten' })
+    const post = fetchMock.mock.calls.find(([u, init]) => u === '/api/categories' && init?.method === 'POST')
+    expect(JSON.parse(post?.[1]?.body as string)).toEqual(body)
+  })
+
+  // Decision 143: no second "Miete" beside "Wohnen › Miete"; "Sonstiges" may stand on both levels
+  it.each([
+    ['one active subcategory', 'Miete', [{ id: 71, parentId: 1 }], 71],
+    ['a top-level category', 'Miete', [{ id: 71, parentId: 1 }, { id: 72, parentId: null }], 72],
+    ['two subcategories', 'Miete', [{ id: 71, parentId: 1 }, { id: 73, parentId: 3 }], 99],
+    ['an archived subcategory', 'Miete', [{ id: 71, parentId: 1, archived: true }], 99],
+    ['Sonstiges below another category', 'Sonstiges', [{ id: 71, parentId: 1 }], 99],
+  ])('takes a budget of a bank category with %s', async (_, name, existing, categoryId) => {
+    const fetchMock = renderSetup('#/einrichtung/6', {
+      plan: fullPlan,
+      suggestions: [{ ...budgetSuggestions[0], name, bankCategory: name }],
+      categoryList: [...categories, ...existing.map((c) => ({ ...categories[0], name, path: name, ...c }))],
+    })
+    const suggestions = await screen.findByRole('region', { name: 'Vorschläge aus deinen Buchungen' })
+    fireEvent.click(within(suggestions).getByRole('button', { name: 'Übernehmen' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([u, init]) => u === '/api/planned-items' && init?.method === 'POST')
+      expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ name, categoryId })
+    })
+    // 99 is the id of a category created here
+    expect(fetchMock.mock.calls.some(([u, init]) => u === '/api/categories' && init?.method === 'POST')).toBe(categoryId === 99)
+  })
+
   // Decision 89: in stage 1 the item window has no field "Eintragen" and saves "selbst anlegen"
   it('creates items without automatic entries in stage 1', async () => {
     const fetchMock = renderSetup('#/einrichtung/4', { me: { ...newUser, istStage: 1 } })

@@ -201,6 +201,9 @@ const TYPICAL: Record<PlanGroup, Typical[]> = {
   ],
 }
 
+/** Decision 143: the default icon of a category the tiles may have to create for a user from before. */
+const CATEGORY_ICONS: Record<string, string> = { Handy: 'phone', Abos: 'repeat' }
+
 const GOAL_SUGGESTIONS: { name: string; target: number | null }[] = [
   { name: 'Notgroschen', target: 5000 },
   { name: 'Urlaub', target: 1500 },
@@ -897,7 +900,7 @@ function PlanStep({
     if (found) {
       return found.id
     }
-    return (await createCategory.mutateAsync({ name })).id
+    return (await createCategory.mutateAsync({ name, icon: CATEGORY_ICONS[name] })).id
   }
 
   // Decision 143: "Nebenkosten" is a top-level category for users from before, a subcategory of "Wohnen" for new ones;
@@ -933,10 +936,23 @@ function PlanStep({
     }
   }
 
+  // Decision 143: a bank category named like exactly one subcategory (e.g. "Miete") uses it instead of creating a second
+  // category; "Sonstiges" may stand on both levels
+  function onlySubcategory(name: string): number | undefined {
+    const named = active.filter((c) => c.name.toLowerCase() === name.toLowerCase())
+    return name.toLowerCase() !== SONSTIGES.toLowerCase() && named.length === 1 && named[0].parentId !== null
+      ? named[0].id
+      : undefined
+  }
+
   async function takeBudget(name: string, categoryId: number | null, amount: number) {
     setError(null)
     try {
-      setDialog({ item: null, group: 'BUDGET', preset: { name, amount, categoryId: categoryId ?? (await categoryNamed(name)) } })
+      setDialog({
+        item: null,
+        group: 'BUDGET',
+        preset: { name, amount, categoryId: categoryId ?? onlySubcategory(name) ?? (await categoryNamed(name)) },
+      })
     } catch (e) {
       setError(errorText(e, 'Die Kategorie konnte nicht angelegt werden.'))
     }
