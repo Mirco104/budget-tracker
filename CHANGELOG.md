@@ -28,6 +28,15 @@ Der neue Bereich Vermögen.
 - **Automatische Buchungen:** Vermögen, Konten und Auswertung zählen sie sofort mit.
 - **Bedienung:** Fehler in Dialogen sind immer zu sehen, und neue Seiten beginnen oben.
 
+## 0.10.2-alpha (29.12.2026)
+
+### Änderungen
+
+- **Seltene Zahlungen:** Den Monat wählst du jetzt selbst; die App bucht keine Zahlung mehr, die es nie gab.
+- **Sparquote:** Neben dem Gesparten heißt sie „geplante Sparquote“; ohne Sparplan wertet der Rückblick nicht.
+- **Mehr Standardkategorien:** Neue Konten starten z. B. mit Bildung, Handy, Abos und Restaurant; dazu neue Icons.
+- **Vorhandene Kategorie statt Fehler:** Gibt es den Namen auf derselben Ebene schon, nimmt die App die vorhandene.
+
 ## 0.10.1-alpha (28.12.2026)
 
 ### Änderungen

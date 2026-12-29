@@ -67,9 +67,9 @@ class CategoryManagementControllerTest {
         result.andExpect(header().string("Location", endsWith("/api/categories/" + id)));
 
         mockMvc.perform(get("/api/categories").param("month", MONTH))
-                .andExpect(jsonPath("$", hasSize(21)))
-                .andExpect(jsonPath("$[4].name").value("Gesundheit"))
-                .andExpect(jsonPath("$[5].name").value("Haustier"));
+                .andExpect(jsonPath("$", hasSize(27)))
+                .andExpect(jsonPath("$[7].name").value("Handy"))
+                .andExpect(jsonPath("$[8].name").value("Haustier"));
     }
 
     // Umlauts sort like their base letter and case does not matter (German collation)
@@ -80,10 +80,12 @@ class CategoryManagementControllerTest {
         postCategory("{\"name\": \"bücher\"}").andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/categories").param("month", MONTH))
-                .andExpect(jsonPath("$[0].name").value("ärztliche Kosten"))
-                .andExpect(jsonPath("$[1].name").value("bücher"))
-                .andExpect(jsonPath("$[2].name").value("Einnahmen Selbstständigkeit"))
-                .andExpect(jsonPath("$[22].name").value("Zoo"));
+                .andExpect(jsonPath("$[0].name").value("Abos"))
+                .andExpect(jsonPath("$[1].name").value("ärztliche Kosten"))
+                .andExpect(jsonPath("$[2].name").value("Bildung"))
+                .andExpect(jsonPath("$[3].name").value("bücher"))
+                .andExpect(jsonPath("$[4].name").value("Einnahmen Selbstständigkeit"))
+                .andExpect(jsonPath("$[28].name").value("Zoo"));
     }
 
     @Test
@@ -103,12 +105,77 @@ class CategoryManagementControllerTest {
         postCategory("{\"name\": \"" + "x".repeat(50) + "\"}").andExpect(status().isCreated());
     }
 
+    // Decision 142: the existing category is used and stays as it is, whatever name spelling or icon comes with it
     @Test
-    void rejectsDuplicateNameIgnoringCase() throws Exception {
-        postCategory("{\"name\": \"wohnen\"}")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.title").value("Konflikt"))
-                .andExpect(jsonPath("$.detail").value("Eine Kategorie mit dem Namen \"wohnen\" gibt es schon."));
+    void usesTheExistingCategoryOfThatNameIgnoringCaseAndBlanks() throws Exception {
+        Category wohnen = category("Wohnen");
+
+        postCategory("{\"name\": \"  wohnen \", \"icon\": \"car\"}")
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Location"))
+                .andExpect(jsonPath("$.id").value(wohnen.getId()))
+                .andExpect(jsonPath("$.name").value("Wohnen"))
+                .andExpect(jsonPath("$.icon").value("home"));
+
+        mockMvc.perform(get("/api/categories")).andExpect(jsonPath("$", hasSize(26)));
+    }
+
+    // Decision 142: a pasted name can end with a non-breaking space (U+00A0, U+202F)
+    @Test
+    void ignoresUnicodeBlanksAtTheEndsOfAName() throws Exception {
+        postCategory("{\"name\": \"\\u00a0Wohnen\\u202f \"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(category("Wohnen").getId()));
+        postCategory("{\"name\": \"\\u00a0Bad\\u00a0Homburg\\u00a0\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Bad\u00a0Homburg"));
+        postCategory("{\"name\": \"\\u00a0\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].message").value("Der Name ist Pflicht."));
+        putCategory(category("Urlaub").getId(), "Reisen\\u00a0", false)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Reisen"));
+        putCategory(category("Freizeit").getId(), "Wohnen\\u00a0", false).andExpect(status().isConflict());
+    }
+
+    // Decision 142: like "Wiederherstellen" in the settings
+    @Test
+    void reactivatesAnArchivedCategoryOfThatName() throws Exception {
+        Category urlaub = category("Urlaub");
+        putCategory(urlaub.getId(), "Urlaub", true).andExpect(status().isOk());
+
+        postCategory("{\"name\": \"urlaub\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(urlaub.getId()))
+                .andExpect(jsonPath("$.name").value("Urlaub"))
+                .andExpect(jsonPath("$.archived").value(false));
+    }
+
+    // R24: the response of an existing category tells the truth about its entries
+    @Test
+    void theExistingCategoryKeepsIncomeOnly() throws Exception {
+        mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"amount": 100, "description": "Aushilfe", "date": "2026-10-01", "categoryId": %d}
+                        """.formatted(category("Nebenjob").getId())))
+                .andExpect(status().isCreated());
+
+        postCategory("{\"name\": \"Nebenjob\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.incomeOnly").value(true));
+    }
+
+    // R15: another user's category of that name is neither used nor changed
+    @Test
+    void doesNotUseAnotherUsersCategoryOfThatName() throws Exception {
+        User other = TestUsers.create(userService, "person-c@example.test");
+        Category foreign = categoryRepository.save(new Category(other, "Haustier", 500, "heart"));
+        foreign.setArchived(true);
+
+        postCategory("{\"name\": \"Haustier\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(org.hamcrest.Matchers.not(foreign.getId().intValue())))
+                .andExpect(jsonPath("$.icon").value("tag"));
+        assertThat(foreign.isArchived()).isTrue();
     }
 
     // --- PUT /api/categories/{id} ---
@@ -144,11 +211,11 @@ class CategoryManagementControllerTest {
     void movesARenamedCategoryToItsAlphabeticalPlace() throws Exception {
         Category wohnen = category("Wohnen");
 
-        putCategory(wohnen.getId(), "Abo und Miete", false).andExpect(status().isOk());
+        putCategory(wohnen.getId(), "Abfall", false).andExpect(status().isOk());
 
         mockMvc.perform(get("/api/categories").param("month", MONTH))
-                .andExpect(jsonPath("$[0].name").value("Abo und Miete"))
-                .andExpect(jsonPath("$[1].name").value("Einnahmen Selbstständigkeit"));
+                .andExpect(jsonPath("$[0].name").value("Abfall"))
+                .andExpect(jsonPath("$[3].name").value("Abos"));
     }
 
     // Older clients still send a sortOrder; it is ignored
@@ -161,8 +228,8 @@ class CategoryManagementControllerTest {
                 .andExpect(jsonPath("$.sortOrder").doesNotExist());
 
         mockMvc.perform(get("/api/categories").param("month", MONTH))
-                .andExpect(jsonPath("$[0].name").value("Einnahmen Selbstständigkeit"))
-                .andExpect(jsonPath("$[19].name").value("Wohnen"));
+                .andExpect(jsonPath("$[0].name").value("Abos"))
+                .andExpect(jsonPath("$[23].name").value("Wohnen"));
     }
 
     @Test
@@ -285,7 +352,7 @@ class CategoryManagementControllerTest {
 
         mockMvc.perform(delete("/api/categories/{id}", id)).andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/categories").param("month", MONTH)).andExpect(jsonPath("$", hasSize(19)));
+        mockMvc.perform(get("/api/categories").param("month", MONTH)).andExpect(jsonPath("$", hasSize(25)));
     }
 
     @Test

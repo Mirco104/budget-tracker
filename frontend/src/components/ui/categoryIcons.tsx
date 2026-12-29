@@ -115,6 +115,43 @@ export const ICONS = {
       </>
     ),
   },
+  graduation: {
+    label: 'Doktorhut',
+    path: <path d="M12 4 1.5 9 12 14l10.5-5zM6 11.5V17c2 2 10 2 12 0v-5.5M22.5 9v6" />,
+  },
+  phone: {
+    label: 'Handy',
+    path: (
+      <>
+        <rect x="6" y="2" width="12" height="20" rx="2" />
+        <path d="M11 18h2" />
+      </>
+    ),
+  },
+  repeat: {
+    label: 'Wiederholung',
+    path: <path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />,
+  },
+  cutlery: { label: 'Besteck', path: <path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18M19 21V3c-3 1.5-4 5-4 11h4" /> },
+  key: {
+    label: 'Schlüssel',
+    path: (
+      <>
+        <circle cx="7.5" cy="16.5" r="4.5" />
+        <path d="M10.7 13.3 21 3M15 9l3 3M18.5 5.5 21 8" />
+      </>
+    ),
+  },
+  dots: {
+    label: 'Drei Punkte',
+    path: (
+      <>
+        {/* The frame tells it from the menu "⋯" */}
+        <rect x="2" y="6" width="20" height="12" rx="3" />
+        <path d="M7.5 12h.01M12 12h.01M16.5 12h.01" />
+      </>
+    ),
+  },
   tag: {
     label: 'Etikett',
     path: (

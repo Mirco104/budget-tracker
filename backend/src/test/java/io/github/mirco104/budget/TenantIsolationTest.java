@@ -85,7 +85,7 @@ class TenantIsolationTest {
     @Test
     void listsAndCalculationsShowOnlyOwnData() throws Exception {
         asC.perform(get("/api/categories").param("month", MONTH))
-                .andExpect(jsonPath("$.length()").value(20))
+                .andExpect(jsonPath("$.length()").value(26))
                 .andExpect(jsonPath("$[*].id", not(hasItem((int) categoryOfB))));
         asC.perform(get("/api/transactions").param("month", MONTH))
                 .andExpect(status().isOk())

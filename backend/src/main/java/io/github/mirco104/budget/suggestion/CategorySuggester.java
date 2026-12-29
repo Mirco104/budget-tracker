@@ -110,7 +110,7 @@ public final class CategorySuggester {
             }
         }
         if (withBank) {
-            return byName(bankCategory, kindHints, categories).map(id -> new Suggestion(id, false));
+            return byName(bankCategory, income, kindHints, usable, categories).map(id -> new Suggestion(id, false));
         }
         return Optional.empty();
     }
@@ -134,9 +134,12 @@ public final class CategorySuggester {
                 .getKey();
     }
 
-    // The first kind hint of the profile whose keyword the kind contains, else a category whose first word is the first
-    // word of the bank category
-    private static Optional<Long> byName(String bankCategory, List<KindHint> kindHints, List<CategoryData> categories) {
+    // The first kind hint of the profile whose keyword the kind contains, else a category with the same words
+    // ("Sonstige Einnahmen" beside "Sonstige Ausgaben"), else one whose first word is the first word of the bank
+    // category. If several have that first word, the only one whose entries all have the sign of the booking, or none.
+    private static Optional<Long> byName(
+            String bankCategory, boolean income, List<KindHint> kindHints, List<Entry> history,
+            List<CategoryData> categories) {
         String kind = bankCategory.toUpperCase(Locale.ROOT);
         for (KindHint hint : kindHints) {
             if (kind.contains(hint.keyword().toUpperCase(Locale.ROOT))) {
@@ -147,10 +150,27 @@ public final class CategorySuggester {
         if (first.isEmpty()) {
             return Optional.empty();
         }
-        return categories.stream()
-                .filter(category -> firstWord(category.name()).equals(first))
+        List<String> all = words(bankCategory);
+        Optional<Long> sameWords = categories.stream()
+                .filter(category -> words(category.name()).equals(all))
                 .map(CategoryData::id)
                 .findFirst();
+        if (sameWords.isPresent()) {
+            return sameWords;
+        }
+        List<Long> sameFirst = categories.stream()
+                .filter(category -> firstWord(category.name()).equals(first))
+                .map(CategoryData::id)
+                .toList();
+        List<Long> matching = sameFirst.size() <= 1 ? sameFirst
+                : sameFirst.stream().filter(id -> onlySign(id, income, history)).toList();
+        return matching.size() == 1 ? Optional.of(matching.getFirst()) : Optional.empty();
+    }
+
+    // The category has entries and all of them have this sign
+    private static boolean onlySign(long categoryId, boolean income, List<Entry> history) {
+        List<Entry> entries = history.stream().filter(entry -> entry.categoryId() == categoryId).toList();
+        return !entries.isEmpty() && entries.stream().allMatch(entry -> entry.income() == income);
     }
 
     private static Optional<Long> named(String name, List<CategoryData> categories) {

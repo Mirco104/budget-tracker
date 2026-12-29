@@ -14,22 +14,42 @@ if ! cmp -s frontend/package-lock.json "$stamp"; then
   cp frontend/package-lock.json "$stamp"
 fi
 
-trap 'kill 0' EXIT
+# Git Bash on Windows: a signal does not reach Java and Node, so their process trees are ended by Windows itself
+stop() {
+  if command -v taskkill >/dev/null; then
+    for pid in "${backend:-}" "${frontend:-}"; do
+      [ -r "/proc/$pid/winpid" ] && taskkill //T //F //PID "$(cat "/proc/$pid/winpid")" >/dev/null 2>&1 || true
+    done
+  fi
+  kill 0
+}
+trap stop EXIT
 
 echo "Starte Backend ..."
 (cd backend && ./mvnw spring-boot:run) &
+backend=$!
 
 echo "Starte Frontend ..."
 (cd frontend && npm run dev) &
+frontend=$!
+
+# Waits for a URL, but not forever: ends when the process behind it has stopped, e.g. with a too old JDK.
+wait_for() {
+  until curl -s -o /dev/null "$1"; do
+    kill -0 "$2" 2>/dev/null || { echo "$3 ist beendet. Die Ursache steht oben."; exit 1; }
+    sleep 1
+  done
+}
 
 echo "Warte auf das Backend (http://localhost:8080) ..."
-until curl -s -o /dev/null http://localhost:8080/v3/api-docs; do sleep 2; done
+wait_for http://localhost:8080/v3/api-docs "$backend" "Das Backend"
 echo "Warte auf das Frontend (http://localhost:5173) ..."
-until curl -s -o /dev/null http://localhost:5173; do sleep 1; done
+wait_for http://localhost:5173 "$frontend" "Das Frontend"
 
 url=http://localhost:5173
 if command -v open >/dev/null; then open "$url"
 elif command -v xdg-open >/dev/null; then xdg-open "$url"
+elif command -v start >/dev/null; then start "$url" # Git Bash on Windows
 fi
 echo
 echo "Die App läuft unter $url. Beenden mit Strg+C."

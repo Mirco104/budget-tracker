@@ -65,7 +65,7 @@ const budgetSuggestions: BudgetSuggestion[] = [
 
 function renderSetup(
   hash: string,
-  { me = newUser, plan = emptyPlan, suggestions = [] as BudgetSuggestion[], range = { from: null, to: null } as { from: string | null; to: string | null }, more = [] as unknown[] } = {},
+  { me = newUser, plan = emptyPlan, suggestions = [] as BudgetSuggestion[], range = { from: null, to: null } as { from: string | null; to: string | null }, more = [] as unknown[], categoryList = categories } = {},
 ) {
   window.location.hash = hash
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -84,7 +84,7 @@ function renderSetup(
     } else if (url.startsWith('/api/plan')) {
       body = plan
     } else if (url.startsWith('/api/categories')) {
-      body = categories
+      body = init?.method === 'POST' ? { ...categories[0], id: 99, ...JSON.parse(init.body as string) } : categoryList
     } else if (url === '/api/accounts') {
       body = [{ role: 'EVERYDAY', total: 1500, accounts: [girokonto] }, { role: 'SAVINGS', total: 0, accounts: more }]
     } else if (url === '/api/bank-accounts') {
@@ -266,6 +266,69 @@ describe('SetupPage', () => {
       await waitFor(() => expect(within(dialog).getByLabelText('Auf Konto')).toHaveValue(target))
       fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
     }
+  })
+
+  // Decision 143: "Nebenkosten" stands below "Wohnen" for new users and on the top level for users from before
+  it('puts typical fixed costs on the default subcategories, on the old category or on "Wohnen"', async () => {
+    const wohnen = categories.find((c) => c.name === 'Wohnen')!
+    const sub = { ...wohnen, id: 71, name: 'Nebenkosten', icon: 'bolt', parentId: wohnen.id, path: 'Wohnen › Nebenkosten' }
+    const old = { ...wohnen, id: 72, name: 'Nebenkosten', icon: 'bolt', path: 'Nebenkosten' }
+
+    for (const [categoryList, id] of [
+      [[...categories, sub], 71],
+      [[...categories, old], 72],
+      [categories, wohnen.id],
+    ] as [Category[], number][]) {
+      const fetchMock = renderSetup('#/einrichtung/5', { categoryList })
+      fireEvent.click(await screen.findByRole('button', { name: 'Strom hinzufügen' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+      await waitFor(() => {
+        const post = fetchMock.mock.calls.find(([u, init]) => u === '/api/planned-items' && init?.method === 'POST')
+        expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ name: 'Strom', categoryId: id })
+      })
+      expect(fetchMock.mock.calls.some(([u, init]) => u === '/api/categories' && init?.method === 'POST')).toBe(false)
+      cleanup()
+    }
+  })
+
+  // Decision 143: a user from before has no "Handy" and "Abos" yet
+  it.each([
+    ['Handy', { name: 'Handy', icon: 'phone' }],
+    ['Streaming', { name: 'Abos', icon: 'repeat' }],
+  ])('creates the category of the tile %s with its icon', async (tile, body) => {
+    const fetchMock = renderSetup('#/einrichtung/5')
+    fireEvent.click(await screen.findByRole('button', { name: `${tile} hinzufügen` }))
+
+    await screen.findByRole('dialog', { name: 'Neuer Posten' })
+    const post = fetchMock.mock.calls.find(([u, init]) => u === '/api/categories' && init?.method === 'POST')
+    expect(JSON.parse(post?.[1]?.body as string)).toEqual(body)
+  })
+
+  // Decision 143: no second "Miete" beside "Wohnen › Miete"; "Sonstiges" may stand on both levels
+  it.each([
+    ['one active subcategory', 'Miete', [{ id: 71, parentId: 1 }], 71],
+    ['a top-level category', 'Miete', [{ id: 71, parentId: 1 }, { id: 72, parentId: null }], 72],
+    ['two subcategories', 'Miete', [{ id: 71, parentId: 1 }, { id: 73, parentId: 3 }], 99],
+    ['an archived subcategory', 'Miete', [{ id: 71, parentId: 1, archived: true }], 99],
+    ['Sonstiges below another category', 'Sonstiges', [{ id: 71, parentId: 1 }], 99],
+  ])('takes a budget of a bank category with %s', async (_, name, existing, categoryId) => {
+    const fetchMock = renderSetup('#/einrichtung/6', {
+      plan: fullPlan,
+      suggestions: [{ ...budgetSuggestions[0], name, bankCategory: name }],
+      categoryList: [...categories, ...existing.map((c) => ({ ...categories[0], name, path: name, ...c }))],
+    })
+    const suggestions = await screen.findByRole('region', { name: 'Vorschläge aus deinen Buchungen' })
+    fireEvent.click(within(suggestions).getByRole('button', { name: 'Übernehmen' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([u, init]) => u === '/api/planned-items' && init?.method === 'POST')
+      expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ name, categoryId })
+    })
+    // 99 is the id of a category created here
+    expect(fetchMock.mock.calls.some(([u, init]) => u === '/api/categories' && init?.method === 'POST')).toBe(categoryId === 99)
   })
 
   // Decision 89: in stage 1 the item window has no field "Eintragen" and saves "selbst anlegen"

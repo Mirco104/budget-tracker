@@ -32,14 +32,18 @@ public class CategoryController {
         return categoryService.findAll();
     }
 
+    // Decision 142: 201 for a new category, 200 when the existing one of that name is used
     @PostMapping
     public ResponseEntity<CategoryResponse> create(@Valid @RequestBody CreateCategoryRequest request) {
-        CategoryResponse created = categoryService.create(request);
+        CategoryService.Creation creation = categoryService.create(request);
+        if (!creation.isNew()) {
+            return ResponseEntity.ok(creation.category());
+        }
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
-                .buildAndExpand(created.id())
+                .buildAndExpand(creation.category().id())
                 .toUri();
-        return ResponseEntity.created(location).body(created);
+        return ResponseEntity.created(location).body(creation.category());
     }
 
     @PutMapping("/{id}")

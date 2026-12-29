@@ -54,10 +54,9 @@ Maven muss nicht installiert sein, das Backend bringt den Maven Wrapper mit.
 
 ## Schnellstart
 
-Ein Skript startet Backend und Frontend und öffnet die App im Browser (http://localhost:5173). Beim ersten Start installiert es die Frontend-Abhängigkeiten.
+`./start.sh` startet Backend und Frontend und öffnet die App im Browser (http://localhost:5173), unter Windows in Git Bash. Beim ersten Start installiert es die Frontend-Abhängigkeiten. Beenden mit Strg+C.
 
-- Windows: `start.cmd` doppelklicken. Backend und Frontend laufen in eigenen Fenstern; zum Beenden beide Fenster schließen.
-- macOS/Linux: `./start.sh` ausführen. Beenden mit Strg+C.
+Welches Skript wofür da ist (Entwicklung, Betrieb, Testumgebung, CI), steht in [scripts/README.md](scripts/README.md).
 
 ## Backend starten
 

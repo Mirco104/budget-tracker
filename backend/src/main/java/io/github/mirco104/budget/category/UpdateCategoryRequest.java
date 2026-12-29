@@ -19,4 +19,8 @@ public record UpdateCategoryRequest(
         String icon,
         /** R32: the parent category; null makes it a top-level category. */
         Long parentId) {
+
+    public UpdateCategoryRequest {
+        name = CategoryNames.strip(name);
+    }
 }

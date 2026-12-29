@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * US10: the name is trimmed before it is stored. Without an icon the category gets "tag" (US28), a subcategory the icon
+ * US10: blanks at the ends of the name are removed before it is checked. Without an icon the category gets "tag" (US28), a subcategory the icon
  * of its parent. parentId: the parent category (R32), null for a top-level category.
  */
 public record CreateCategoryRequest(
@@ -14,4 +14,8 @@ public record CreateCategoryRequest(
 
         String icon,
         Long parentId) {
+
+    public CreateCategoryRequest {
+        name = CategoryNames.strip(name);
+    }
 }
