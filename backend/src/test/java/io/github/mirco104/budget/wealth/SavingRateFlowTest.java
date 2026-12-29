@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** R65, R69: the Sparrate of the plan flows into savings plans, Spartöpfe (R51) and what is still free. */
+/** R65, R69: the Sparrate of the plan flows into savings plans, saving goals and reserves. */
 class SavingRateFlowTest {
 
     private static final UUID PLAN = UUID.randomUUID();

@@ -1,6 +1,7 @@
 package io.github.mirco104.budget.pot;
 
 import io.github.mirco104.budget.bankaccount.BankAccount;
+import io.github.mirco104.budget.bankaccount.Iban;
 import io.github.mirco104.budget.pot.PotLedger.Payment;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
@@ -68,7 +69,7 @@ public class PotRefundService {
 
     /**
      * A transfer over exactly the open sum brings the money back, however it was entered; one that counts as Sparen does
-     * not. Each booking is one side of a transfer or something else.
+     * not. An imported row whose other side is not in the app yet names it by its IBAN.
      */
     @Transactional
     public void settle(List<Transaction> bookings) {
@@ -76,21 +77,27 @@ public class PotRefundService {
         for (Transaction booking : bookings) {
             Transaction other = booking.getTransferPeer() != null ? booking.getTransferPeer()
                     : booking.getTransferCounterpart();
-            if (!booking.isTransfer() || other == null || booking.isSaving() || other.isSaving()) {
+            if (!booking.isTransfer() || booking.isSaving() || (other != null && other.isSaving())) {
                 continue;
             }
-            Transaction out = booking.getAmount().signum() < 0 ? booking : other;
-            Transaction in = out == booking ? other : booking;
             open = open == null ? open() : open;
-            Refund refund = open.stream()
-                    .filter(r -> r.between(out.getAccount().getId(), in.getAccount().getId())
-                            && r.amount().compareTo(out.getAmount().abs()) == 0)
-                    .findFirst().orElse(null);
+            Refund refund = open.stream().filter(r -> brings(booking, other, r)).findFirst().orElse(null);
             if (refund != null) {
-                refund.payments().forEach(p -> p.expense().setPotRefundId(out.getId()));
+                long carrier = other != null && booking.getAmount().signum() > 0 ? other.getId() : booking.getId();
+                refund.payments().forEach(p -> p.expense().setPotRefundId(carrier));
                 open = open.stream().filter(r -> r != refund).toList();
             }
         }
+    }
+
+    private static boolean brings(Transaction booking, Transaction other, Refund refund) {
+        boolean out = booking.getAmount().signum() < 0;
+        BankAccount own = out ? refund.from() : refund.to();
+        BankAccount peer = out ? refund.to() : refund.from();
+        return refund.amount().compareTo(booking.getAmount().abs()) == 0
+                && own.getId().equals(booking.getAccount().getId())
+                && (other != null ? peer.getId().equals(other.getAccount().getId())
+                        : peer.getIban() != null && peer.getIban().equals(Iban.normalize(booking.getCounterpartyIban())));
     }
 
     /** The transfer (one side of it) is gone or another one now: its expenses ask again. */

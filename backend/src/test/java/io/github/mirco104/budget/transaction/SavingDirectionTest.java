@@ -228,6 +228,45 @@ class SavingDirectionTest {
         mockMvc.perform(get("/api/month-closings/{month}", "2026-10")).andExpect(jsonPath("$.leftover").value(1000.0));
     }
 
+    // Decision E43: a transfer that counts as Sparen fulfils the term of a saving item chosen as "Geplante Sparrate"
+    @Test
+    void aSavingTransferFulfilsTheChosenTermOfASavingItem() throws Exception {
+        long item = id(mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
+                {"name": "Reise", "amount": 60, "saving": true, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "2026-10-08", "entryMode": "MANUAL", "validFrom": "2026-10"}"""))
+                .andExpect(status().isCreated()), "$.id");
+        String body = """
+                {"amount": -60, "description": "Reise", "date": "2026-10-14", "transfer": true%s}""";
+        String term = ", \"replaces\": {\"itemId\": %d, \"date\": \"2026-10-08\"}".formatted(item);
+        // A plain transfer cannot fulfil it
+        transfer(body.formatted(term)).andExpect(status().isBadRequest());
+
+        long saving = id(transfer(body.formatted(", \"saving\": true" + term)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.purpose.name").value("Reise")), "$.id");
+        term("FULFILLED");
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(60.0));
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
+                .andExpect(jsonPath("$.saving.lines[0].name").value("Reise"))
+                .andExpect(jsonPath("$.saving.lines[0].amount").value(60.0));
+
+        // Edited without a term the transfer keeps it while it counts as Sparen, and loses it as a plain transfer
+        edit(saving, body.formatted(", \"saving\": true"));
+        term("FULFILLED");
+        edit(saving, body.formatted(""));
+        term("MISSED");
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.0));
+    }
+
+    private void edit(long id, String body) throws Exception {
+        mockMvc.perform(put("/api/transactions/{id}", id).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+    }
+
+    private void term(String status) throws Exception {
+        mockMvc.perform(get("/api/terms").param("from", "2026-10-01").param("to", "2026-10-31"))
+                .andExpect(jsonPath("$[0].status").value(status));
+    }
+
     private long goal(String body) throws Exception {
         return id(mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()), "$.id");

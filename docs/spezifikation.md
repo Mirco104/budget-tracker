@@ -1925,3 +1925,4 @@ Beträge positiv, wo nichts anderes steht; Fehler wie überall (`ProblemDetail` 
 166. **Ein Hinweis zum Zurückholen je Konto (29.12.2026, eigene Entscheidung):** Geht das Geld eines Kontos an mehrere Konten zurück, erscheint der älteste zuerst, danach der nächste. Wird an einer Ausgabe Konto oder „Bezahlt aus“ geändert, stellt sich die Frage neu.
 167. **Rücklagen beendeter Posten (29.12.2026, eigene Entscheidung):** Sie stehen in keiner Liste mehr, ihr Geld ist frei.
 168. **Beginn einer neuen Sparrate (29.12.2026, eigene Entscheidung):** Sie gilt ab dem Monat, in dem ihr Tag als Nächstes kommt, damit kein vergangener Termin als offen erscheint.
+169. **Selbst eingetragenes Zurücklegen ohne Kontobewegung (29.12.2026, eigene Entscheidung zu R97):** Zählte eine solche Umbuchung als Sparen, fällt sie bei der Übernahme aus Gespart ihres Monats, und Übrig steigt dort entsprechend. Der Stand des Ziels bleibt, abgeschlossene Monate behalten ihren Betrag.
