@@ -34,11 +34,16 @@ export function usePotAccounts(enabled = true) {
   return useQuery({ enabled, queryKey: ['pots', 'accounts'], queryFn: () => request<PotAccount[]>('/pots/accounts') })
 }
 
-/** R93, R95: "Umbuchung eintragen" (TRANSFER) or "Nicht nötig" (KEEP), for a refund or money that still has to move. */
+/** R95: a refund goes from the account of the pots to the one that paid, a leftover to the account of its goal. */
+export type PotSettlement =
+  | { fromAccountId: number; toAccountId: number; book: boolean }
+  | { accountId: number; action: 'TRANSFER' | 'KEEP'; kind: 'LEFTOVER' }
+
+/** R95: "Umbuchung eintragen" or "Nicht nötig". */
 export function useSettleRefund() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { accountId: number; action: 'TRANSFER' | 'KEEP'; kind: 'REFUND' | 'LEFTOVER' }) =>
+    mutationFn: (input: PotSettlement) =>
       request<PotAccount[]>('/pots/refunds', { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: () =>
       Promise.all([

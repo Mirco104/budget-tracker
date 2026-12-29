@@ -369,8 +369,8 @@ describe('SavingPage', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Nicht nötig' }))
     await waitFor(() =>
       expect(sent('POST', '/api/pots/refunds')).toEqual([
-        { accountId: 4, action: 'TRANSFER', kind: 'REFUND' },
-        { accountId: 4, action: 'KEEP', kind: 'REFUND' },
+        { fromAccountId: 4, toAccountId: 1, book: true },
+        { fromAccountId: 4, toAccountId: 1, book: false },
       ]),
     )
   })

@@ -23,7 +23,8 @@ public final class PotCalculator {
 
     /**
      * One entry: amount with sign, for a payment what the expense costs, without sign. cap is the amount of one payment
-     * up to which a share fills the reserve, else null. transactionId names the booking, if any; order sorts the
+     * up to which a share fills the reserve, for a payment of before section 30 what was really paid (R97), else null.
+     * transactionId names the booking, if any; order sorts the
      * entries of one kind on one day.
      */
     public record Entry(LocalDate date, Kind kind, BigDecimal amount, BigDecimal cap, Long transactionId, long order) {
@@ -31,6 +32,11 @@ public final class PotCalculator {
         /** R89: the share of a month, on its first day. */
         public static Entry share(YearMonth month, BigDecimal monthly, BigDecimal payment) {
             return new Entry(month.atDay(1), Kind.SHARE, monthly, payment, null, 0);
+        }
+
+        // What a payment takes when there is enough
+        private BigDecimal wanted() {
+            return cap != null ? cap : amount;
         }
 
         // R88: on one day first what comes in, then the changes by hand, then what goes out, the expenses last
@@ -101,7 +107,7 @@ public final class PotCalculator {
             BigDecimal moved = switch (entry.kind()) {
                 case SHARE -> entry.amount().min(entry.cap().subtract(stand)).max(BigDecimal.ZERO);
                 // Rounded here, so an expense is paid in whole cents
-                case PAYMENT -> money(entry.amount().min(stand)).negate();
+                case PAYMENT -> money(entry.wanted().min(stand)).negate();
                 default -> entry.amount().max(stand.negate());
             };
             stand = stand.add(moved).max(BigDecimal.ZERO);
@@ -109,7 +115,8 @@ public final class PotCalculator {
                 shares.merge(YearMonth.from(entry.date()), moved, BigDecimal::add);
             }
             if (entry.kind() == Kind.PAYMENT) {
-                covered.put(entry.transactionId(), moved.negate());
+                // What was paid before stays paid, whatever the stand is now (R97)
+                covered.put(entry.transactionId(), entry.cap() != null ? money(entry.cap()) : moved.negate());
             }
             lines.add(new Line(entry, money(moved)));
             stands.add(stand);
@@ -129,7 +136,7 @@ public final class PotCalculator {
         List<Entry> before = new ArrayList<>();
         for (Entry entry : entries) {
             if (entry.date().equals(day) && entry.phase() > 1) {
-                out = out.add(entry.amount().abs());
+                out = out.add(entry.kind() == Kind.PAYMENT ? entry.wanted() : entry.amount().abs());
             } else {
                 before.add(entry);
             }
@@ -146,7 +153,7 @@ public final class PotCalculator {
         LocalDate first = day;
         for (Entry entry : entries) {
             if (!entry.date().isAfter(day)) {
-                start = entry.kind() == Kind.PAYMENT ? start.add(entry.amount()) : start.subtract(entry.amount());
+                start = entry.kind() == Kind.PAYMENT ? start.add(entry.wanted()) : start.subtract(entry.amount());
                 first = entry.date().isBefore(first) ? entry.date() : first;
             }
         }

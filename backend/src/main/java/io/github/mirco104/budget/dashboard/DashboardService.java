@@ -104,6 +104,7 @@ public class DashboardService {
         List<TransactionData> entries = new ArrayList<>();
         Map<UUID, BigDecimal> paid = new HashMap<>();
         Map<UUID, BigDecimal> covered = new HashMap<>();
+        BigDecimal variableFromPots = BigDecimal.ZERO;
         for (Transaction t : bookings) {
             PotLedger.Payment payment = ledger.payment(t);
             BigDecimal fromPot = payment == null ? BigDecimal.ZERO : payment.amount();
@@ -111,6 +112,9 @@ public class DashboardService {
                 UUID key = payment.pot().reserve().itemKey();
                 paid.merge(key, t.getAmount().negate(), BigDecimal::add);
                 covered.merge(key, fromPot, BigDecimal::add);
+            }
+            if (!fix.contains(t.getId())) {
+                variableFromPots = variableFromPots.add(fromPot);
             }
             BigDecimal rest = t.getAmount().add(fromPot);
             if (rest.signum() != 0) {
@@ -136,7 +140,8 @@ public class DashboardService {
         }
         DashboardResponse budget = calculator.calculate(
                 categoriesOf(month), entries, month, averages.income(), averages.expenses(), currentMonth);
-        return real.withBudget(budget.categories(), budget.expenses(), reserves, ledger.paidIn(month));
+        return real.withBudget(budget.categories(), budget.expenses(), reserves, ledger.paidIn(month),
+                variableFromPots);
     }
 
     // P9, R92: the planned saving and what was saved, per saving goal, savings plan and without both

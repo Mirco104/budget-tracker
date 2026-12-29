@@ -133,11 +133,12 @@ public class SavingsPlanService {
      * the saving item ("Auf Konto", R69), null without one; nextDate is the next run after today. changesFrom: the later
      * month from which a change of amount, rhythm, day, account or depot counts (R80), null when it counts at once; next:
      * how the plan goes on from the month of a coming change, null without one; until: its last month, null while it goes on.
+     * startsFrom: the later month from which the Sparrate is a savings plan, whose values these are then; null when it is one.
      */
     public record PlanResponse(UUID itemKey, String name, long accountId, String accountName, BigDecimal rate,
             BigDecimal monthly, RhythmUnit rhythmUnit, Integer rhythmCount, LocalDate anchorDate,
             List<ShareResponse> split, BigDecimal open, List<RunResponse> runs, Long depotAccountId, String depotName,
-            LocalDate nextDate, YearMonth changesFrom, NextState next, YearMonth until) {
+            LocalDate nextDate, YearMonth changesFrom, NextState next, YearMonth until, YearMonth startsFrom) {
     }
 
     /** A part of the split of a savings plan per month (flow). */
@@ -243,12 +244,15 @@ public class SavingsPlanService {
 
         List<PlanResponse> plans = new ArrayList<>();
         for (Map.Entry<UUID, List<PlannedItem>> entry : items.entrySet()) {
-            YearMonth shown = firstMonth(entry.getValue(), month);
-            PlannedItem current = versionAt(entry.getValue(), shown);
-            if (current.getValidTo() != null && current.getValidTo().isBefore(month)) {
+            YearMonth first = firstMonth(entry.getValue(), month);
+            PlannedItem now = versionAt(entry.getValue(), first);
+            if (now.getValidTo() != null && now.getValidTo().isBefore(month)) {
                 continue;
             }
             List<Version> versions = splits.getOrDefault(entry.getKey(), List.of());
+            // Still for its goal, but a savings plan later: shown at once as it will be
+            YearMonth shown = investedFrom(entry.getValue(), versions, first).orElse(first);
+            PlannedItem current = versionAt(entry.getValue(), shown);
             List<Share> split = SavingsPlan.fit(current.getAmount(), splitOf(current, versions, shown));
             if (!invests(current, split)) {
                 continue;
@@ -281,13 +285,20 @@ public class SavingsPlanService {
                     current.getRhythmCount(), current.getAnchorDate(), shares(split, prices),
                     SavingsPlan.open(current.getAmount(), split), runs,
                     idOf(current.targetDepot()), nameOf(current.targetDepot()),
-                    terms(entry.getValue(), today.plusDays(1), today.plusMonths(NEXT_MONTHS)).stream()
+                    terms(entry.getValue(), shown.isAfter(month) ? shown.atDay(1) : today.plusDays(1), today.plusMonths(NEXT_MONTHS)).stream()
                             // The Sparrate goes on after the last month of the savings plan, its purchases do not
                             .filter(term -> until == null || !YearMonth.from(term).isAfter(until)).findFirst().orElse(null),
                     changesFrom(entry.getValue(), versions, answered.getOrDefault(entry.getKey(), Set.of()), today),
-                    next, until));
+                    next, until, shown.isAfter(month) ? shown : null));
         }
         return plans;
+    }
+
+    /** The first month from the given one on in which the item is invested; empty without one. */
+    private static Optional<YearMonth> investedFrom(List<PlannedItem> items, List<Version> versions, YearMonth first) {
+        return Stream.concat(Stream.of(first), Stream.concat(items.stream().map(PlannedItem::getValidFrom),
+                        versions.stream().map(Version::validFrom)).filter(m -> m.isAfter(first))).sorted()
+                .filter(m -> covering(items, m).filter(v -> invests(v, versions, m)).isPresent()).findFirst();
     }
 
     /** R79: the runs without the open ones nobody has to answer: their purchase is already in the holdings of the depot. */
@@ -463,13 +474,16 @@ public class SavingsPlanService {
     public FlowResponse flow() {
         LocalDate today = LocalDate.now(clock);
         YearMonth month = YearMonth.from(today);
-        List<PlanResponse> plans = list();
+        // One that starts later is still for its goal this month
+        List<PlanResponse> plans = list().stream().filter(p -> p.startsFrom() == null).toList();
         Set<UUID> planKeys = plans.stream().map(PlanResponse::itemKey).collect(Collectors.toSet());
         List<SavingRateFlow.Item> flowItems = new ArrayList<>();
         Map<Long, String> goalNames = new HashMap<>();
         for (Map.Entry<UUID, List<PlannedItem>> entry : savingItemsByKey().entrySet()) {
             // Only the version valid in the month counts (P2)
-            covering(entry.getValue(), month).ifPresent(v -> {
+            // R96: what a deleted goal still gets this month is no plan any more
+            covering(entry.getValue(), month)
+                    .filter(v -> v.getSavingGoal() == null || !v.getSavingGoal().isArchived()).ifPresent(v -> {
                 SavingGoal goal = v.getSavingGoal();
                 if (goal != null) {
                     goalNames.put(goal.getId(), goal.getName());

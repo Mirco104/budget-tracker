@@ -206,7 +206,7 @@ export interface PotAccount {
   free: number
   /** What the balance lacks; 0 when it is enough. */
   missing: number
-  /** R93, R94: what is meant for a goal here but still lies on another account. */
+  /** R95: the assigned leftovers of goals here that still lie on another account. */
   toMove: { fromAccountId: number; fromAccountName: string; amount: number } | null
   /** R95: what the other account has paid from the parts here already. */
   refund: { toAccountId: number; toName: string; amount: number } | null

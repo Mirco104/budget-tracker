@@ -127,7 +127,7 @@ public class PotService {
             if (t.isTransfer() || t.getAmount().signum() >= 0) {
                 continue;
             }
-            Entry entry = new Entry(t.getDate(), Kind.PAYMENT, t.getAmount().abs(), null, t.getId(), t.getId());
+            Entry entry = new Entry(t.getDate(), Kind.PAYMENT, t.getAmount().abs(), t.getPotPaid(), t.getId(), t.getId());
             PlannedItem item = itemOf.get(t.getId());
             UUID key = t.reserveOf(item == null || !item.isRareExpense() ? null : item.getItemKey());
             if (key != null && reserveOf.containsKey(key)) {

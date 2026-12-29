@@ -1,5 +1,5 @@
 import { errorText } from '../../api/client'
-import { useSettleRefund } from '../../api/pots'
+import { useSettleRefund, type PotSettlement } from '../../api/pots'
 import type { PotAccount } from '../../api/types'
 import { formatEuro } from '../../format'
 import { ErrorMessage } from '../ui/ErrorMessage'
@@ -18,11 +18,11 @@ export function MoneyPlaces({ accounts, colorOf, onDone }: {
   const settle = useSettleRefund()
   const oneAtATime = useOneAtATime()
 
-  function answer(accountId: number, kind: 'REFUND' | 'LEFTOVER', amount: number, action: 'TRANSFER' | 'KEEP') {
+  function answer(input: PotSettlement, message: string) {
     void oneAtATime(async () => {
       try {
-        await settle.mutateAsync({ accountId, action, kind })
-        onDone(action === 'TRANSFER' ? `${formatEuro(amount)} umgebucht.` : 'Erledigt.')
+        await settle.mutateAsync(input)
+        onDone(message)
       } catch {
         // The error stands below the accounts
       }
@@ -34,9 +34,17 @@ export function MoneyPlaces({ accounts, colorOf, onDone }: {
       {accounts.map((account) => {
         const { refund, toMove, missing } = account
         const hints = [
-          ...(toMove === null ? [] : [{ kind: 'LEFTOVER' as const, amount: toMove.amount, text: `liegen noch auf dem ${toMove.fromAccountName}` }]),
-          ...(refund === null ? [] : [{ kind: 'REFUND' as const, amount: refund.amount, text: `sind schon vom ${refund.toName} bezahlt` }]),
-        ]
+          toMove && {
+            amount: toMove.amount,
+            text: `liegen noch auf dem ${toMove.fromAccountName}`,
+            input: (book: boolean): PotSettlement => ({ accountId: account.accountId, action: book ? 'TRANSFER' : 'KEEP', kind: 'LEFTOVER' }),
+          },
+          refund && {
+            amount: refund.amount,
+            text: `sind schon vom ${refund.toName} bezahlt`,
+            input: (book: boolean): PotSettlement => ({ fromAccountId: account.accountId, toAccountId: refund.toAccountId, book }),
+          },
+        ].filter((hint) => hint !== null)
         const parts = account.parts
           .filter((p) => p.amount > 0)
           .map((p) => ({ ...p, color: p.kind === 'GOAL' && p.id !== null ? colorOf(p.id) : RESERVE_COLOR }))
@@ -68,16 +76,16 @@ export function MoneyPlaces({ accounts, colorOf, onDone }: {
                 </span>
               )}
             </div>
-            {hints.map(({ kind, amount, text }) => (
-              <div key={kind} className="money-refund">
+            {hints.map(({ amount, text, input }) => (
+              <div key={text} className="money-refund">
                 <span>
                   {formatEuro(amount)} {text}
                 </span>
                 <span className="goal-actions">
-                  <button type="button" disabled={settle.isPending} onClick={() => answer(account.accountId, kind, amount, 'KEEP')}>
+                  <button type="button" disabled={settle.isPending} onClick={() => answer(input(false), 'Erledigt.')}>
                     Nicht nötig
                   </button>
-                  <button type="button" className="primary" disabled={settle.isPending} onClick={() => answer(account.accountId, kind, amount, 'TRANSFER')}>
+                  <button type="button" className="primary" disabled={settle.isPending} onClick={() => answer(input(true), `${formatEuro(amount)} umgebucht.`)}>
                     Umbuchung eintragen
                   </button>
                 </span>

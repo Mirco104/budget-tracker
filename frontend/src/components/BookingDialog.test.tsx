@@ -716,6 +716,19 @@ describe('BookingDialog', () => {
     await waitFor(() => expect(tick).not.toBeChecked())
   })
 
+  it('does not preselect Sparen for a transfer of an assigned leftover', async () => {
+    potAccounts = [{ accountId: 2, refund: null, toMove: { fromAccountId: 1, fromAccountName: 'Girokonto', amount: 90 } }]
+    renderDialog(null, () => json({}, 201), giroAndSavings)
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '80' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
+    await screen.findAllByRole('option', { name: 'Tagesgeld' })
+    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '2' } })
+    const tick = screen.getByRole('checkbox', { name: 'Zählt als Sparen' })
+    expect(tick).toBeChecked()
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '90' } })
+    await waitFor(() => expect(tick).not.toBeChecked())
+  })
+
   it('links a new expense to the chosen planned payment', async () => {
     choices = { ...noChoices, terms: [kfzChoice], reserves: [kfzReserve] }
     terms = [kfzTerm]

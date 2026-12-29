@@ -21,6 +21,7 @@ import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.wealth.SavingsPlanService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -52,6 +54,12 @@ import org.springframework.transaction.annotation.Transactional;
 /** Saving goals of the signed-in user with their Sparrate, stand and history (R87, R88, R96). */
 @Service
 public class SavingGoalService {
+
+    // What the columns hold
+    private static final String MOST = "9999999999.99";
+
+    // Decision 183: a month further away says nothing
+    private static final int MOST_MONTHS = 50 * 12;
 
     private static final DateTimeFormatter MONTH_NAME = DateTimeFormatter.ofPattern("LLLL yyyy", Locale.GERMAN);
 
@@ -86,7 +94,8 @@ public class SavingGoalService {
     public record RateRequest(
             @NotNull(message = "Bitte einen Betrag eintragen.")
             @Positive(message = "Der Betrag muss größer als 0 sein.")
-            @Digits(integer = 10, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
+            @DecimalMax(value = MOST, message = "Der Betrag ist zu groß.")
+            @Digits(integer = 100, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
             BigDecimal amount,
             @NotNull(message = "Bitte einen Tag wählen.")
             @Min(value = 1, message = "Der Tag liegt zwischen 1 und 31.")
@@ -101,12 +110,14 @@ public class SavingGoalService {
             @Size(max = 100, message = "Der Name darf höchstens 100 Zeichen lang sein.")
             String name,
             @PositiveOrZero(message = "Der Betrag darf nicht negativ sein.")
-            @Digits(integer = 10, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
+            @DecimalMax(value = MOST, message = "Der Betrag ist zu groß.")
+            @Digits(integer = 100, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
             BigDecimal targetAmount,
             LocalDate targetDate,
             Long accountId,
             @PositiveOrZero(message = "Der Betrag darf nicht negativ sein.")
-            @Digits(integer = 10, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
+            @DecimalMax(value = MOST, message = "Der Betrag ist zu groß.")
+            @Digits(integer = 100, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
             BigDecimal opening,
             @Valid RateRequest rate) {
     }
@@ -114,7 +125,8 @@ public class SavingGoalService {
     public record StandRequest(
             @NotNull(message = "Bitte einen Betrag eintragen.")
             @PositiveOrZero(message = "Der Betrag darf nicht negativ sein.")
-            @Digits(integer = 10, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
+            @DecimalMax(value = MOST, message = "Der Betrag ist zu groß.")
+            @Digits(integer = 100, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
             BigDecimal amount) {
     }
 
@@ -132,7 +144,8 @@ public class SavingGoalService {
 
     /**
      * saved is the stand today (R88); neededMonthly what the goal needs per month to be reached in time, null when the
-     * Sparrate is enough; reachedMonth when it is reached with the Sparrate; rateFrom, only after saving, the later month
+     * Sparrate is enough; reachedMonth when it is reached with the Sparrate, null after its end, when it is
+     * invested later or in more than 50 years; rateFrom, only after saving, the later month
      * from which the changed Sparrate counts (R80).
      */
     public record GoalResponse(
@@ -152,10 +165,10 @@ public class SavingGoalService {
 
     @Transactional(readOnly = true)
     public List<GoalResponse> findAll() {
-        PotLedger ledger = potService.load();
+        PotLedger ledger = ledger();
         Rates rates = rates();
         return ledger.goals().stream()
-                .map(pot -> response(pot, rates, null))
+                .map(pot -> response(pot, ledger, rates, null))
                 .toList();
     }
 
@@ -324,6 +337,13 @@ public class SavingGoalService {
                         rates.investedFrom().putIfAbsent(v.getItemKey(), v.getValidFrom());
                     }
                 });
+        // Decision 179: a Sparrate in its last month is over, unless it goes on as a savings plan
+        rates.byGoal().values().forEach(versions -> {
+            Map<UUID, PlannedItem> last = new HashMap<>();
+            versions.forEach(v -> last.put(v.getItemKey(), v));
+            versions.removeIf(v -> month.equals(last.get(v.getItemKey()).getValidTo())
+                    && !rates.investedFrom().containsKey(v.getItemKey()));
+        });
         return rates;
     }
 
@@ -332,13 +352,18 @@ public class SavingGoalService {
                 Collectors.toList())).values();
     }
 
-    /** From the next time its day comes; returns that month when it is a later one. */
+    /** From the next time its day comes, after a Sparrate that is over (decision 179); returns that month when it is a later one. */
     private YearMonth createRate(SavingGoal goal, RateRequest rate) {
         BankAccount from = bankAccountService.findBookable(rate.fromAccountId());
         checkTarget(from, goal.getAccount());
         LocalDate today = LocalDate.now(clock);
         YearMonth month = YearMonth.from(today);
-        YearMonth start = Math.min(rate.day(), month.lengthOfMonth()) >= today.getDayOfMonth() ? month : month.plusMonths(1);
+        YearMonth next = Math.min(rate.day(), month.lengthOfMonth()) >= today.getDayOfMonth() ? month : month.plusMonths(1);
+        YearMonth start = goal.getId() == null ? next : planService.findAll().stream()
+                .filter(v -> v.getSavingGoal() != null && v.getSavingGoal().getId().equals(goal.getId())
+                        && v.getValidTo() != null)
+                .map(v -> v.getValidTo().plusMonths(1)).filter(after -> after.isAfter(next))
+                .max(YearMonth::compareTo).orElse(next);
         planService.create(new PlannedItemRequest(goal.getName(), rate.amount(), true, null, from.getId(),
                 RhythmUnit.MONTH, 1, anchor(rate.day(), start),
                 // R35: in stage 1 the app enters nothing; null takes the default of a saving item
@@ -401,10 +426,27 @@ public class SavingGoalService {
     private GoalResponse response(long id, YearMonth rateFrom) {
         // The bulk loads read the database, so what was changed must be there
         goalRepository.flush();
-        return response(potService.load().goal(id), rates(), rateFrom);
+        PotLedger ledger = ledger();
+        return response(ledger.goal(id), ledger, rates(), rateFrom);
     }
 
-    private GoalResponse response(PotLedger.Pot pot, Rates rates, YearMonth rateFrom) {
+    // The whole month, for what it still brings
+    private PotLedger ledger() {
+        return potService.load(YearMonth.now(clock).atEndOfMonth(), null);
+    }
+
+    /** Decision 188: what the goal has at the end of the month: with the bookings and the open terms still to come. */
+    private BigDecimal standAtMonthEnd(PotLedger.Pot pot, PotLedger ledger, List<PlannedItem> versions) {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate end = YearMonth.from(today).atEndOfMonth();
+        Set<UUID> keys = versions.stream().map(PlannedItem::getItemKey).collect(Collectors.toSet());
+        return ledger.terms().stream()
+                .filter(e -> e.open() && keys.contains(e.item().getItemKey()) && !e.term().date().isBefore(today)
+                        && !e.term().date().isAfter(end))
+                .map(e -> e.item().getAmount().abs()).reduce(pot.standAt(end), BigDecimal::add);
+    }
+
+    private GoalResponse response(PotLedger.Pot pot, PotLedger ledger, Rates rates, YearMonth rateFrom) {
         SavingGoal goal = pot.goal();
         LocalDate today = LocalDate.now(clock);
         YearMonth month = YearMonth.from(today);
@@ -414,8 +456,9 @@ public class SavingGoalService {
         BigDecimal target = goal.getTargetAmount() == null || goal.getTargetAmount().signum() == 0 ? null
                 : goal.getTargetAmount();
         BigDecimal missing = target == null ? BigDecimal.ZERO : target.subtract(saved);
-        // What the Sparrate brings per month from now on, a waiting change included
-        BigDecimal monthly = byKey(versions).stream().map(v -> share(v.get(v.size() - 1)))
+        // What the Sparrate brings per month from now on, a waiting change included; an invested one leaves the goal
+        BigDecimal monthly = byKey(versions).stream()
+                .filter(v -> !rates.investedFrom().containsKey(v.get(0).getItemKey())).map(v -> share(v.get(v.size() - 1)))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal needed = null;
         YearMonth reachedMonth = null;
@@ -427,7 +470,12 @@ public class SavingGoalService {
                 needed = each.compareTo(monthly) > 0 ? each : null;
             }
             if (monthly.signum() > 0) {
-                reachedMonth = month.plusMonths(missing.divide(monthly, 0, RoundingMode.CEILING).longValueExact());
+                BigDecimal count = target.subtract(standAtMonthEnd(pot, ledger, versions)).max(BigDecimal.ZERO).divide(monthly, 0, RoundingMode.CEILING);
+                YearMonth reached = count.compareTo(BigDecimal.valueOf(MOST_MONTHS)) > 0 ? null
+                        : month.plusMonths(count.longValueExact());
+                // One that ends before does not reach it
+                reachedMonth = reached == null || byKey(versions).stream().map(v -> v.get(v.size() - 1).getValidTo())
+                        .anyMatch(end -> end != null && end.isBefore(reached)) ? null : reached;
             }
         }
         BankAccount account = goal.getAccount();
@@ -458,7 +506,12 @@ public class SavingGoalService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
-    private static void updateFields(SavingGoal goal, GoalRequest request) {
+    private void updateFields(SavingGoal goal, GoalRequest request) {
+        // Decision 189: an old date may stay
+        if (request.targetDate() != null && !request.targetDate().equals(goal.getTargetDate())
+                && request.targetDate().isBefore(LocalDate.now(clock))) {
+            throw new InvalidFieldException("targetDate", "Das Datum liegt in der Vergangenheit.");
+        }
         goal.update(request.name().trim(), scale(request.targetAmount()), request.targetDate());
     }
 

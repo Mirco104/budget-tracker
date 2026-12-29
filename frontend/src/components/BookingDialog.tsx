@@ -226,11 +226,16 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const fromSide = side(fromId)
   const toSide = side(toId)
   const typedAmount = parseAmountInput(amount)
-  // R95: a transfer over what the target has paid from the money on the source only brings it back
-  const refund = (usePotAccounts(newTransfer).data ?? []).find((a) => String(a.accountId) === fromId)?.refund
-  const settlesRefund = refund != null && String(refund.toAccountId) === toId && refund.amount === typedAmount
+  // R95: a transfer over what the target has paid from the money on the source only brings it back, one over the
+  // leftovers of the goals on the target was saved with them already
+  const places = usePotAccounts(newTransfer).data ?? []
+  const refund = places.find((a) => String(a.accountId) === fromId)?.refund
+  const toMove = places.find((a) => String(a.accountId) === toId)?.toMove
+  const settles =
+    (refund != null && String(refund.toAccountId) === toId && refund.amount === typedAmount) ||
+    (toMove != null && String(toMove.fromAccountId) === fromId && toMove.amount === typedAmount)
   const preselected =
-    !settlesRefund &&
+    !settles &&
     ((fromSide === 'available' && toSide === 'setAside') || (fromSide === 'setAside' && toSide === 'available'))
   const saving = transfer && (chosenSaving ?? preselected)
   // E31: Entsparen when the money goes to available money and does not come from it

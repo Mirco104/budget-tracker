@@ -59,6 +59,9 @@ class PotControllerTest {
     private long giro;
     private long tagesgeld;
 
+    @Autowired
+    private io.github.mirco104.budget.goal.SavingGoalRepository goalRepository;
+
     @BeforeEach
     void signIn() throws Exception {
         user = TestUsers.create(userService, "person-g@example.test");
@@ -81,9 +84,9 @@ class PotControllerTest {
                 .andExpect(jsonPath("$.rate.editable").value(true))
                 .andExpect(jsonPath("$.rate.changesFrom").isEmpty())
                 .andExpect(jsonPath("$.rateFrom").isEmpty())
-                // 900 in two months are 450 each; with 100 a month it takes nine
+                // 900 in two months are 450 each; with 100 a month it takes nine, the open one of this month included
                 .andExpect(jsonPath("$.neededMonthly").value(450.0))
-                .andExpect(jsonPath("$.reachedMonth").value("2027-08"))
+                .andExpect(jsonPath("$.reachedMonth").value("2027-07"))
                 .andExpect(jsonPath("$.reached").value(false)), "$.id");
         mockMvc.perform(get("/api/savings-plans/flow"))
                 .andExpect(jsonPath("$.rate").value(100.0))
@@ -116,6 +119,78 @@ class PotControllerTest {
         change(goal, "{\"name\": \"Reise\", \"accountId\": %d}".formatted(tagesgeld)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.saved").value(200.0));
         mockMvc.perform(get("/api/plan").param("month", "2026-12")).andExpect(jsonPath("$.saving").value(0.0));
+    }
+
+    // Decision 179: after its last month a Sparrate is gone from the goal; a new one, with the same or another amount, counts
+    // from the next free month and never twice in the month that had its term
+    @Test
+    void anEndedSparrateIsGoneAndANewOneContinuesAfterIt() throws Exception {
+        for (int amount : new int[] {100, 120}) {
+            String name = "Ziel " + amount;
+            String body = "{\"name\": \"%s\", \"targetAmount\": 1000, \"accountId\": %d, \"rate\": %s}";
+            String rate = "{\"amount\": %d, \"day\": 20, \"fromAccountId\": " + giro + "}";
+            String created = send("/api/saving-goals", body.formatted(name, tagesgeld, rate.formatted(100)))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+            long goal = ((Number) JsonPath.read(created, "$.id")).longValue();
+            send("/api/terms/paid", "{\"itemId\": %d, \"date\": \"2026-11-20\", \"bookingDate\": \"2026-11-14\"}"
+                    .formatted((int) JsonPath.read(created, "$.rate.itemId"))).andExpect(status().is2xxSuccessful());
+
+            change(goal, body.formatted(name, tagesgeld, "null")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.rate").isEmpty())
+                    .andExpect(jsonPath("$.reachedMonth").isEmpty())
+                    .andExpect(jsonPath("$.saved").value(100.0));
+            plannedFor(name, "2026-11", 100.0);
+            plannedFor(name, "2026-12");
+
+            change(goal, body.formatted(name, tagesgeld, rate.formatted(amount))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.rate.amount").value((double) amount))
+                    .andExpect(jsonPath("$.rate.editable").value(true))
+                    .andExpect(jsonPath("$.rateFrom").value("2026-12"));
+            plannedFor(name, "2026-11", 100.0);
+            plannedFor(name, "2026-12", amount);
+            plannedFor(name, "2027-06", amount);
+
+            // Ended before it began and started once more
+            change(goal, body.formatted(name, tagesgeld, "null")).andExpect(jsonPath("$.rate").isEmpty());
+            change(goal, body.formatted(name, tagesgeld, rate.formatted(90))).andExpect(status().isOk());
+            plannedFor(name, "2026-11", 100.0);
+            plannedFor(name, "2026-12", 90);
+        }
+    }
+
+    // An end set in the plan: the Sparrate goes on until then, another amount takes the end away
+    @Test
+    void aSparrateThatEndsLaterGoesOnWhenItIsChanged() throws Exception {
+        long goal = number(send("/api/saving-goals", """
+                {"name": "Urlaub", "targetAmount": 1000, "accountId": %d,
+                 "rate": {"amount": 100, "day": 20, "fromAccountId": %d}}""".formatted(tagesgeld, giro)), "$.id");
+        int item = JsonPath.read(goals().andReturn().getResponse().getContentAsString(), "$[0].rate.itemId");
+        mockMvc.perform(delete("/api/planned-items/{id}", item).param("from", "2027-02"))
+                .andExpect(status().is2xxSuccessful());
+        // Three months bring 300 of 1,000; with 200 the open one of November and four more
+        goals().andExpect(jsonPath("$[0].rate.amount").value(100.0)).andExpect(jsonPath("$[0].reachedMonth").isEmpty());
+        change(goal, """
+                {"name": "Urlaub", "targetAmount": 1000, "accountId": %d,
+                 "rate": {"amount": 200, "day": 20, "fromAccountId": %d}}""".formatted(tagesgeld, giro))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.reachedMonth").value("2027-03"));
+        plannedFor("Urlaub", "2027-06", 200);
+    }
+
+    private void plannedFor(String name, String month, double... amounts) throws Exception {
+        String plan = mockMvc.perform(get("/api/plan").param("month", month)).andReturn().getResponse().getContentAsString();
+        java.util.List<Double> found = JsonPath.read(plan, "$.items[?(@.name == '" + name + "')].amount");
+        org.assertj.core.api.Assertions.assertThat(found.stream().map(Math::abs).toList())
+                .isEqualTo(java.util.Arrays.stream(amounts).boxed().toList());
+    }
+
+    // Decision 183: a month in the far future says nothing
+    @Test
+    void aGoalThatIsNeverReachedHasNoMonth() throws Exception {
+        send("/api/saving-goals", """
+                {"name": "Insel", "targetAmount": 9999999999, "accountId": %d, "opening": 500,
+                 "rate": {"amount": 0.01, "day": 20, "fromAccountId": %d}}""".formatted(tagesgeld, giro))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reachedMonth").isEmpty());
     }
 
     // R87: with a Sparrate the money lies on another savings account or not in the app
@@ -179,6 +254,201 @@ class PotControllerTest {
         mockMvc.perform(get("/api/plan").param("month", "2026-12"))
                 .andExpect(jsonPath("$.saving").value(100.0))
                 .andExpect(jsonPath("$.items[0].savingGoalId").isEmpty());
+    }
+
+    // Decision 187: the coming savings plan is there at once, with its split; "Ändern" and "Nur zur Seite legen" work on it
+    @Test
+    void theComingSavingsPlanIsShownAtOnce() throws Exception {
+        long depot = number(send("/api/bank-accounts", "{\"name\": \"Depot\", \"role\": \"DEPOT\"}"), "$.id");
+        long etf = number(send("/api/assets", "{\"name\": \"Welt-ETF\", \"assetClass\": \"ETF\"}")
+                .andExpect(status().isCreated()), "$.position.id");
+        send("/api/saving-goals", """
+                {"name": "Urlaub", "targetAmount": 1000, "accountId": %d,
+                 "rate": {"amount": 100, "day": 20, "fromAccountId": %d}}""".formatted(tagesgeld, giro));
+        String rate = goals().andReturn().getResponse().getContentAsString();
+        String key = JsonPath.read(rate, "$[0].rate.itemKey");
+        send("/api/terms/paid", "{\"itemId\": %d, \"date\": \"2026-11-20\", \"bookingDate\": \"2026-11-14\"}"
+                .formatted((int) JsonPath.read(rate, "$[0].rate.itemId"))).andExpect(status().is2xxSuccessful());
+        String plan = """
+                {"itemKey": "%s", "name": "Urlaub", "amount": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "2026-11-20", "accountId": %d, "depotAccountId": %d,
+                 "shares": [{"assetId": %d, "amount": 60}]}""";
+        send("/api/savings-plans", plan.formatted(key, 100, giro, depot, etf)).andExpect(status().is2xxSuccessful());
+
+        mockMvc.perform(get("/api/savings-plans")).andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].startsFrom").value("2026-12"))
+                .andExpect(jsonPath("$[0].depotName").value("Depot"))
+                .andExpect(jsonPath("$[0].split[0].amount").value(60.0))
+                .andExpect(jsonPath("$[0].nextDate").value("2026-12-20"))
+                .andExpect(jsonPath("$[0].next").isEmpty())
+                .andExpect(jsonPath("$[0].runs", hasSize(0)));
+        // This month the money is still for the goal, and the goal is not reached with a rate that leaves it
+        mockMvc.perform(get("/api/savings-plans/flow")).andExpect(jsonPath("$.goals").value(100.0))
+                .andExpect(jsonPath("$.plans").value(0.0)).andExpect(jsonPath("$.planList", hasSize(0)));
+        goals().andExpect(jsonPath("$[0].reachedMonth").isEmpty());
+
+        mockMvc.perform(put("/api/savings-plans/{key}", key).contentType(MediaType.APPLICATION_JSON)
+                        .content(plan.formatted(key, 80, giro, depot, etf))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].rate").value(80.0))
+                .andExpect(jsonPath("$[0].startsFrom").value("2026-12"));
+        plannedFor("Urlaub", "2026-11", 100);
+        plannedFor("Urlaub", "2026-12", 80);
+
+        mockMvc.perform(delete("/api/savings-plans/{key}", key).param("targetAccountId", "" + tagesgeld))
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
+        goals().andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].rate.investedFrom").isEmpty())
+                .andExpect(jsonPath("$[0].rate.amount").value(80.0));
+    }
+
+    // Decision 188: a rate booked for a later day of the month still counts for the month the goal is reached in
+    @Test
+    void aRateBookedForALaterDayCountsForReached() throws Exception {
+        send("/api/saving-goals", """
+                {"name": "Urlaub", "targetAmount": 300, "accountId": %d,
+                 "rate": {"amount": 100, "day": 20, "fromAccountId": %d}}""".formatted(tagesgeld, giro))
+                .andExpect(jsonPath("$.reachedMonth").value("2027-01"));
+        int item = JsonPath.read(goals().andReturn().getResponse().getContentAsString(), "$[0].rate.itemId");
+        send("/api/terms/paid", "{\"itemId\": %d, \"date\": \"2026-11-20\", \"bookingDate\": \"2026-11-20\"}"
+                .formatted(item)).andExpect(status().is2xxSuccessful());
+        goals().andExpect(jsonPath("$[0].saved").value(0.0)).andExpect(jsonPath("$[0].reachedMonth").value("2027-01"));
+    }
+
+    // Decision 189
+    @Test
+    void aDateInThePastAndATooBigAmountSaySo() throws Exception {
+        String body = "{\"name\": \"Urlaub\", \"targetAmount\": %s, \"targetDate\": %s}";
+        send("/api/saving-goals", body.formatted("100", "\"2026-11-14\"")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == \'targetDate\')].message").value(contains("Das Datum liegt in der Vergangenheit.")));
+        send("/api/saving-goals", body.formatted("10000000000", "null")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == \'targetAmount\')].message").value(contains("Der Betrag ist zu groß.")));
+        send("/api/saving-goals", body.formatted("1.234", "null")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[?(@.field == \'targetAmount\')].message").value(contains("Der Betrag darf höchstens 2 Nachkommastellen haben.")));
+        long goal = number(send("/api/saving-goals", body.formatted("100", "\"2026-11-15\""))
+                .andExpect(status().isCreated()), "$.id");
+        goalRepository.findById(goal).orElseThrow().update("Urlaub", new java.math.BigDecimal("100.00"),
+                java.time.LocalDate.parse("2026-10-31"));
+        goalRepository.flush();
+        // The old date stays while something else changes
+        change(goal, body.formatted("200", "\"2026-10-31\"")).andExpect(status().isOk());
+        change(goal, body.formatted("200", "\"2026-10-30\"")).andExpect(status().isBadRequest());
+    }
+
+    // Decision 185: what the goal paid of the variable expenses is none of the budgets; the reserve pays a fixed one
+    @Test
+    void theVariableExpensesFromTheBudget() throws Exception {
+        book("-80", "Einkauf", "2026-11-02", "Lebensmittel", "");
+        reserve("2026-11-10");
+        book("-600", "Kfz-Versicherung", "2026-11-10", "Versicherungen", "");
+        pay(goal("Urlaub", "1060"), "1100");
+        dashboard().andExpect(jsonPath("$.expenses.recurring").value(600.0))
+                .andExpect(jsonPath("$.expenses.oneOff").value(1180.0))
+                // 80 and the 40 the goal lacks
+                .andExpect(jsonPath("$.expenses.oneOffFromBudget").value(120.0));
+    }
+
+    // R36: between two balances only what is not booked is variable, so a payment from a goal is no part of it
+    @Test
+    void theVariableCostsFromTheBalancesLeaveOutWhatAGoalPaid() throws Exception {
+        String balance = "{\"date\": \"%s\", \"amount\": %s}";
+        send("/api/bank-accounts/" + giro + "/balances", balance.formatted("2026-10-31", "2000"))
+                .andExpect(status().is2xxSuccessful());
+        pay(goal("Urlaub", "500"), "480");
+        // 2,000 - 480 for the journey - 120 not booked
+        send("/api/bank-accounts/" + giro + "/balances", balance.formatted("2026-11-15", "1400"))
+                .andExpect(status().is2xxSuccessful());
+        mockMvc.perform(get("/api/accounts/variable").param("month", "2026-11"))
+                .andExpect(jsonPath("$.amount").value(120.0));
+    }
+
+    // Decision 186: the assigned leftover still lies on the everyday account until it is moved to the one of the goal
+    @Test
+    void anAssignedLeftoverAsksForItsTransfer() throws Exception {
+        long goal = goal("Urlaub", "0");
+        book("900", "Gehalt", "2026-10-01", "Gehalt/Lohn (netto)", "");
+        book("300", "Gehalt", "2026-09-01", "Gehalt/Lohn (netto)", "");
+        assignLeftover("2026-10", goal);
+        move(900.0).andExpect(jsonPath("$[0].name").value("Tagesgeld"))
+                .andExpect(jsonPath("$[0].toMove.fromAccountId").value(giro))
+                .andExpect(jsonPath("$[0].toMove.fromAccountName").value("Girokonto"))
+                .andExpect(jsonPath("$[0].missing").value(900.0));
+        assignLeftover("2026-09", goal);
+        move(1200.0);
+
+        // By hand: another sum is something else, the open one settles it; without the transfer it is open again
+        out("900");
+        move(1200.0);
+        long moved = out("1200");
+        move(null);
+        // The same leftover assigned once more is still moved
+        assignLeftover("2026-10", goal);
+        move(null);
+        mockMvc.perform(delete("/api/transactions/{id}", moved)).andExpect(status().isNoContent());
+        move(1200.0);
+
+        // Undone nothing is to be moved for it
+        mockMvc.perform(delete("/api/month-closings/2026-09")).andExpect(status().is2xxSuccessful());
+        move(900.0);
+        answerMove("TRANSFER").andExpect(status().isOk()).andExpect(jsonPath("$[0].toMove").isEmpty());
+        answerMove("TRANSFER").andExpect(status().isBadRequest());
+        // No Sparen and for nothing: the goal does not count it twice
+        goals().andExpect(jsonPath("$[0].saved").value(900.0));
+        dashboard().andExpect(jsonPath("$.saving.actual").value(0.0));
+
+        assignLeftover("2026-09", goal);
+        move(300.0);
+        answerMove("KEEP").andExpect(status().isOk());
+        move(null);
+    }
+
+    @Test
+    void aLeftoverOnTheSameOrNoAccountAsksForNothing() throws Exception {
+        book("900", "Gehalt", "2026-10-01", "Gehalt/Lohn (netto)", "");
+        long goal = number(send("/api/saving-goals", "{\"name\": \"Urlaub\", \"accountId\": %d}".formatted(giro)), "$.id");
+        assignLeftover("2026-10", goal);
+        move(null);
+        change(goal, "{\"name\": \"Urlaub\"}").andExpect(status().isOk());
+        mockMvc.perform(get("/api/pots/accounts")).andExpect(jsonPath("$", hasSize(0)));
+        long other = number(send("/api/saving-goals", "{\"name\": \"Rad\", \"accountId\": %d}".formatted(tagesgeld)), "$.id");
+        assignLeftover("2026-10", other);
+        move(900.0);
+        // The money of a deleted goal is free, wherever it lies
+        mockMvc.perform(delete("/api/saving-goals/{id}", other)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/pots/accounts")).andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    private void assignLeftover(String month, long goal) throws Exception {
+        send("/api/month-closings/" + month, "{\"savingGoalId\": %d}".formatted(goal)).andExpect(status().isOk());
+    }
+
+    private ResultActions answerMove(String action) throws Exception {
+        return send("/api/pots/refunds", "{\"accountId\": %d, \"action\": \"%s\", \"kind\": \"LEFTOVER\"}"
+                .formatted(tagesgeld, action));
+    }
+
+    private ResultActions move(Double amount) throws Exception {
+        ResultActions result = mockMvc.perform(get("/api/pots/accounts")).andExpect(status().isOk());
+        return amount == null ? result.andExpect(jsonPath("$[0].toMove").isEmpty())
+                : result.andExpect(jsonPath("$[0].toMove.amount").value(amount));
+    }
+
+    private long out(String amount) throws Exception {
+        return number(send("/api/transactions", """
+                {"amount": %s, "description": "Umbuchung", "date": "2026-11-15", "transfer": true, "accountId": %d,
+                 "targetAccountId": %d}""".formatted("-" + amount, giro, tagesgeld)).andExpect(status().isCreated()), "$.id");
+    }
+
+    // Decision 190: the plan of the page is only for goals still there; what was booked for a deleted one stays Gespart
+    @Test
+    void theFlowLeavesOutADeletedGoal() throws Exception {
+        String created = send("/api/saving-goals", """
+                {"name": "Urlaub", "accountId": %d, "rate": {"amount": 100, "day": 20, "fromAccountId": %d}}"""
+                .formatted(tagesgeld, giro)).andReturn().getResponse().getContentAsString();
+        send("/api/terms/paid", "{\"itemId\": %d, \"date\": \"2026-11-20\", \"bookingDate\": \"2026-11-14\"}"
+                .formatted((int) JsonPath.read(created, "$.rate.itemId"))).andExpect(status().is2xxSuccessful());
+        mockMvc.perform(delete("/api/saving-goals/{id}", (int) JsonPath.read(created, "$.id"))).andExpect(status().isOk());
+        mockMvc.perform(get("/api/savings-plans/flow")).andExpect(jsonPath("$.goals").value(0.0))
+                .andExpect(jsonPath("$.rate").value(0.0)).andExpect(jsonPath("$.goalList", hasSize(0)));
+        dashboard().andExpect(jsonPath("$.saving.actual").value(100.0));
     }
 
     // R88: "Stand ändern" stores the difference, so an expense deleted later gives its money back
@@ -294,6 +564,58 @@ class PotControllerTest {
                     .formatted(category("Urlaub"), giro, more))).andExpect(status().isOk());
         }
         refund(50.0);
+    }
+
+    // Decision 182: the money for a paid expense still lies where the goal was then
+    @Test
+    void theRefundHintStaysWhereTheMoneyWasWhenTheGoalMoves() throws Exception {
+        long goal = goal("Urlaub", "680");
+        pay(goal, "480");
+        long second = savings("Zweitkonto");
+        change(goal, "{\"name\": \"Urlaub\", \"accountId\": %d}".formatted(second)).andExpect(status().isOk());
+        // Paid after the move, and moved once more: each from the account of its day
+        pay(goal, "50");
+        long third = savings("Drittkonto");
+        change(goal, "{\"name\": \"Urlaub\", \"accountId\": %d}".formatted(third)).andExpect(status().isOk());
+        refunds("Tagesgeld", 480.0);
+        refunds("Zweitkonto", 50.0);
+        refunds("Drittkonto");
+
+        // A merged account hands the hint over, a deleted one takes it with it
+        send("/api/bank-accounts/" + tagesgeld + "/merge", "{\"targetId\": %d}".formatted(third))
+                .andExpect(status().is2xxSuccessful());
+        refunds("Drittkonto", 480.0);
+        mockMvc.perform(delete("/api/bank-accounts/{id}", second)).andExpect(status().isNoContent());
+        refunds("Drittkonto", 480.0);
+        send("/api/pots/refunds", "{\"fromAccountId\": %d, \"toAccountId\": %d, \"book\": true}".formatted(third, giro))
+                .andExpect(status().isOk());
+        refunds("Drittkonto");
+    }
+
+    @Test
+    void theRefundHintOfAReserveStaysToo() throws Exception {
+        String key = reserve("2026-11-20");
+        String plan = mockMvc.perform(get("/api/plan").param("month", "2026-11")).andReturn().getResponse().getContentAsString();
+        int item = JsonPath.<java.util.List<Integer>>read(plan, "$.items[?(@.itemKey == '" + key + "')].id").get(0);
+        String on = "{\"mode\": \"ACCOUNT\", \"accountId\": %d}";
+        mockMvc.perform(put("/api/planned-items/{id}/reserve-account", item).contentType(MediaType.APPLICATION_JSON)
+                .content(on.formatted(tagesgeld))).andExpect(status().isOk());
+        book("-300", "Werkstatt", "2026-11-15", "Versicherungen", ", \"reserveItemKey\": \"" + key + "\"");
+        refunds("Tagesgeld", 300.0);
+        mockMvc.perform(put("/api/planned-items/{id}/reserve-account", item).contentType(MediaType.APPLICATION_JSON)
+                .content(on.formatted(savings("Zweitkonto")))).andExpect(status().isOk());
+        refunds("Tagesgeld", 300.0);
+        refunds("Zweitkonto");
+    }
+
+    private long savings(String name) throws Exception {
+        return number(send("/api/bank-accounts", "{\"name\": \"%s\", \"role\": \"SAVINGS\"}".formatted(name)), "$.id");
+    }
+
+    private void refunds(String account, Double... amounts) throws Exception {
+        String accounts = mockMvc.perform(get("/api/pots/accounts")).andReturn().getResponse().getContentAsString();
+        java.util.List<Double> found = JsonPath.read(accounts, "$[?(@.name == '" + account + "')].refund.amount");
+        org.assertj.core.api.Assertions.assertThat(found).as(account).containsExactly(amounts);
     }
 
     // R96: a goal without history is deleted, any other one hidden with its money free again
