@@ -6,15 +6,19 @@ import java.time.LocalDate;
 public enum HistoryPeriod {
     M1, M6, YTD, Y1, Y3, MAX;
 
-    /** The first day of the period; Max starts at the first entry. */
+    /** The first day of the period, never before the first entry (R63, decision 150); Max starts there. Today without an entry. */
     public LocalDate from(LocalDate today, LocalDate firstEntry) {
-        return switch (this) {
+        if (firstEntry == null || firstEntry.isAfter(today)) {
+            return today;
+        }
+        LocalDate start = switch (this) {
             case M1 -> today.minusMonths(1);
             case M6 -> today.minusMonths(6);
             case YTD -> today.withDayOfYear(1).minusDays(1);
             case Y1 -> today.minusYears(1);
             case Y3 -> today.minusYears(3);
-            case MAX -> firstEntry == null || !firstEntry.isBefore(today) ? today.minusMonths(1) : firstEntry;
+            case MAX -> firstEntry;
         };
+        return start.isBefore(firstEntry) ? firstEntry : start;
     }
 }

@@ -204,9 +204,9 @@ class DepotStateControllerTest {
                 .andExpect(jsonPath("$.depots[0].holdings[0].units").value(3))
                 .andExpect(jsonPath("$.depots[0].holdings[0].averagePrice").value(33.333333))
                 .andExpect(jsonPath("$.depots[0].holdings[0].price").value(90));
-        // Before the first entry there is nothing
+        // Before the first entry there are no holdings; the cash is counted back like in the history (R63)
         mockMvc.perform(get("/api/depots/state").param("date", today.minusDays(50).toString()))
-                .andExpect(jsonPath("$.depots[0].cash").value(0.00))
+                .andExpect(jsonPath("$.depots[0].cash").value(5000.00))
                 .andExpect(jsonPath("$.depots[0].total").isEmpty())
                 .andExpect(jsonPath("$.depots[0].holdings").isEmpty());
 

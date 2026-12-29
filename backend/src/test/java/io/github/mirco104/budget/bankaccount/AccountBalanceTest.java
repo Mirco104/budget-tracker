@@ -173,6 +173,18 @@ class AccountBalanceTest {
                 .isEqualByComparingTo("2000.00");
     }
 
+    /** R63 (decision 150): the wealth counts like the Auswertung; without a balance the bookings are summed up (P11). */
+    @Test
+    void theHistoryOfTheWealthCountsBackFromTheNearestBalance() {
+        List<Statement> statements = List.of(statement("2026-11-10", "2000"), statement("2026-11-02", "3000"));
+        for (String day : List.of("2026-10-01", "2026-10-31", "2026-11-02", "2026-11-05", "2026-11-30")) {
+            assertThat(AccountBalance.inHistory(statements, ENTRIES, LocalDate.parse(day)))
+                    .isEqualTo(AccountBalance.fromNearest(statements, ENTRIES, LocalDate.parse(day)));
+            assertThat(AccountBalance.inHistory(List.of(), ENTRIES, LocalDate.parse(day)))
+                    .isEqualTo(AccountBalance.balance(null, ENTRIES, LocalDate.parse(day)));
+        }
+    }
+
     @Test
     void withoutABalanceThereIsNothingToCountFrom() {
         assertThat(AccountBalance.fromNearest(List.of(), ENTRIES, LocalDate.parse("2026-11-30"))).isNull();

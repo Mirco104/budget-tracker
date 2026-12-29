@@ -127,8 +127,9 @@ public class WealthService {
             if (series != null && series.totalCounts(today)) {
                 BigDecimal whole = sum(List.of(series.valueOn(today)));
                 depots.add(whole(entry.getKey(), name, whole,
-                        sum(series.payments().stream().filter(f -> !f.date().isAfter(today))
-                                .map(PeriodReturn.Flow::amount).toList()), false, income));
+                        sum(java.util.stream.Stream.concat(java.util.stream.Stream.of(series.opening()),
+                                series.payments().stream().filter(f -> !f.date().isAfter(today))
+                                        .map(PeriodReturn.Flow::amount)).toList()), false, income));
                 continue;
             }
             if (owner.getWealthLevel() == WealthLevel.TOTAL) {

@@ -43,12 +43,6 @@ public final class AccountBalance {
         return sum.setScale(2, RoundingMode.HALF_UP);
     }
 
-    /** App balance at the end of the day from all balances from the bank. */
-    public static BigDecimal balanceOn(List<Statement> statements, List<Entry> entries, LocalDate day) {
-        return balance(statements.stream().filter(s -> !s.date().isAfter(day))
-                .max(Comparator.comparing(Statement::date)).orElse(null), entries, day);
-    }
-
     /**
      * R36 (stage 2): what was spent variably in a month, from the differences (P11) of the balances on its last day of
      * all everyday accounts: the negated sum. A positive sum means more was on the accounts than expected; then amount
@@ -90,7 +84,7 @@ public final class AccountBalance {
     }
 
     /**
-     * E22 (R43, only for the Auswertung): the balance at the end of the day from the nearest balance from the bank:
+     * E22 (R43, for the Auswertung and the history of the wealth, R63): the balance at the end of the day from the nearest balance from the bank:
      * the next one on or after the day minus the bookings after the day up to it; after the newest one that plus the
      * bookings after it (P11). Null without any balance.
      */
@@ -110,6 +104,14 @@ public final class AccountBalance {
             }
         }
         return sum.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * R63 (decision 150): the balance of a past day for the wealth, counted back like in the Auswertung (fromNearest); an
+     * account without any balance from the bank is the sum of its bookings (P11). Today it is the app balance.
+     */
+    public static BigDecimal inHistory(List<Statement> statements, List<Entry> entries, LocalDate day) {
+        return statements.isEmpty() ? balance(null, entries, day) : fromNearest(statements, entries, day);
     }
 
     /** E22 (R43): the gaps between each two balances in a row, oldest first; none where the bookings add up. */
