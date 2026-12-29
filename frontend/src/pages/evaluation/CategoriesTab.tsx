@@ -220,7 +220,7 @@ function CategoryChart({ line, side }: { line: EvaluationCategory; side: Side })
             {line.months.map((m) => (
               <Cell
                 key={m.month}
-                // R46: a month whose variable part is over its budget in orange
+                // R46: a month whose budget had to pay more than it has in orange
                 fill={m.budget !== null && m.variable !== null && m.variable > m.budget ? 'var(--warn)' : color}
               />
             ))}
@@ -240,7 +240,7 @@ function CategoryChart({ line, side }: { line: EvaluationCategory; side: Side })
           <>
             <span>
               <i style={{ background: 'var(--warn)' }} />
-              variabler Teil über dem Budget
+              über dem Budget
             </span>
             <span>– – Budget</span>
           </>

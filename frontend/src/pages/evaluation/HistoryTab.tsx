@@ -246,7 +246,7 @@ function PlanAndActual({ data, stage }: { data: EvaluationData; stage: IstStage 
     )
   }
   return (
-    <Card title="Plan und Ist" note="Wie nah du im Schnitt an deinem Plan liegst.">
+    <Card title="Plan und Ist" note="Wie nah du im Schnitt an deinem Plan liegst. Kosten nur aus dem Budget.">
       <ul className="plan-actual">
         {rows.map(({ label, area, color, text, higherIsBetter }) => {
           // Bar lengths relative to the larger of both values, display only
@@ -353,7 +353,7 @@ function insightText(i: Insight): InsightText {
         value: formatPercent(i.share),
         line: `deiner Budgets, Ø ${euro(i.amount)} von ${euro(i.amount2)} im Monat`,
         note: `in ${i.count} von ${i.count2} Monaten unter der Summe der Budgets`,
-        formula: 'Ø variable Kosten ÷ Ø Summe der Budgets',
+        formula: 'Ø variable Kosten aus dem Budget ÷ Ø Summe der Budgets',
       }
     case 'LARGEST_EXPENSE':
       return {
@@ -392,7 +392,7 @@ function insightText(i: Insight): InsightText {
         title: 'Budget am häufigsten überschritten',
         value: i.label,
         line: `nur in ${i.count} von ${i.count2} Monaten im Budget`,
-        note: `Budget Ø ${euro(i.amount)}, ausgegeben Ø ${euro(i.amount2)}`,
+        note: `Budget Ø ${euro(i.amount)}, daraus ausgegeben Ø ${euro(i.amount2)}`,
         formula: 'Kategorie mit den wenigsten Monaten im Budget',
       }
   }

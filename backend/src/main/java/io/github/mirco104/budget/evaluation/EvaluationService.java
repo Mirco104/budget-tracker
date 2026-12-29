@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -112,13 +113,15 @@ public class EvaluationService {
         List<YearMonth> counted = EvaluationCalculator.countedMonths(period.from(), period.to(), firstEntry);
         if (counted.isEmpty()) {
             return EvaluationCalculator.calculate(new EvaluationCalculator.Input(stage, period.from(), period.to(),
-                    firstEntry, List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of()));
+                    firstEntry, List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of(), List.of()));
         }
         // One query from the start of the months before the period (the comparison, R43) to its end
         YearMonth queryFrom = period.from().minusMonths(period.length());
         LocalDate start = queryFrom.atDay(1);
         LocalDate end = period.to().atEndOfMonth();
-        List<Booking> bookings = bookings(transactionRepository.findCountedBetween(user, start, end), start, end);
+        List<Transaction> transactions = transactionRepository.findCountedBetween(user, start, end);
+        Set<Long> fix = transactions.isEmpty() ? Set.of() : termService.fixIds(start, end);
+        List<Booking> bookings = transactions.stream().map(t -> booking(t, t.getAmount(), fix)).toList();
         // R92: Gespart, netto with sign, with the saving goals and without the reserves
         List<Saved> savings = savingService.savedBetween(user, start, end).stream()
                 .map(s -> new Saved(s.date(), s.amount()))
@@ -129,6 +132,17 @@ public class EvaluationService {
         Map<YearMonth, BigDecimal> setAside = new HashMap<>();
         for (YearMonth m = queryFrom; !m.isAfter(period.to()); m = m.plusMonths(1)) {
             setAside.put(m, ledger.setAsideFor(m).subtract(ledger.paidIn(m)));
+        }
+
+        // R90, decision 191: as on the Übersicht the rest of each booking and the shares of the reserves
+        List<Booking> budgetBookings = new ArrayList<>(transactions.stream()
+                .map(t -> booking(t, ledger.fromBudget(t), fix)).filter(b -> b.amount().signum() != 0).toList());
+        for (YearMonth m : counted) {
+            for (PotLedger.Pot pot : ledger.reservesIn(m)) {
+                Category category = pot.reserve().at(m).getCategory().getCalculationCategory();
+                budgetBookings.add(new Booking(m.atDay(1), pot.result().setAsideIn(m).negate(), category.getId(),
+                        category.getName(), category.getIcon(), true, pot.name()));
+            }
         }
 
         // R36 (stage 2 only): 0 without a balance or when more was spent than expected
@@ -160,7 +174,7 @@ public class EvaluationService {
                 .toList();
 
         return EvaluationCalculator.calculate(new EvaluationCalculator.Input(stage, period.from(), period.to(),
-                firstEntry, bookings, savings, setAside, fromBalance, plans, accounts,
+                firstEntry, bookings, budgetBookings, savings, setAside, fromBalance, plans, accounts,
                 fixedChanges(items, counted.get(0), counted.get(counted.size() - 1))));
     }
 
@@ -177,12 +191,16 @@ public class EvaluationService {
             throw new InvalidFieldException("compare", "Der Vergleichsmonat muss im Zeitraum liegen.");
         }
         List<SpendingCalculator.Expense> expenses = counted.isEmpty() ? List.of()
-                : expenses(user, counted.get(0).atDay(1), period.to().atEndOfMonth());
+                : expenses(user, counted.get(0).atDay(1), period.to().atEndOfMonth(), Transaction::getAmount);
         LocalDate compareEnd = compareMonth.equals(current) ? LocalDate.now(clock) : compareMonth.atEndOfMonth();
-        List<SpendingCalculator.Expense> compareExpenses = expenses(user, compareMonth.atDay(1), compareEnd);
+        PotLedger ledger = potService.load(period.to().atEndOfMonth(), null);
+        List<SpendingCalculator.Expense> fromBudget = counted.isEmpty() ? List.of()
+                : expenses(user, counted.get(0).atDay(1), period.to().atEndOfMonth(), ledger::fromBudget);
+        List<SpendingCalculator.Expense> compareExpenses = expenses(user, compareMonth.atDay(1), compareEnd,
+                ledger::fromBudget);
         BigDecimal budgets = PlanCalculator.of(planService.findAll().stream().map(PlannedItem::data).toList(),
                 compareMonth).budgets();
-        return SpendingCalculator.of(expenses, counted, compareMonth, compareExpenses, LocalDate.now(clock), budgets);
+        return SpendingCalculator.of(expenses, fromBudget, counted, compareMonth, compareExpenses, LocalDate.now(clock), budgets);
     }
 
     /** One booking of a category in the expanded row (R46). */
@@ -243,26 +261,23 @@ public class EvaluationService {
         return PlanYear.of(items, YearMonth.now(clock));
     }
 
-    // P1, P5, R32, R45: the counted bookings with their calculation category, fix flag and counterparty
-    private List<Booking> bookings(List<Transaction> transactions, LocalDate start, LocalDate end) {
-        Set<Long> fix = transactions.isEmpty() ? Set.of() : termService.fixIds(start, end);
-        return transactions.stream()
-                .map(t -> {
-                    Category category = t.getCategory() == null ? null : t.getCategory().getCalculationCategory();
-                    return new Booking(t.getDate(), t.getAmount(), category == null ? null : category.getId(),
-                            category == null ? null : category.getName(), category == null ? null : category.getIcon(),
-                            fix.contains(t.getId()), counterparty(t));
-                })
-                .toList();
+    // P1, P5, R32, R45: a counted booking with its calculation category, fix flag and counterparty
+    private static Booking booking(Transaction t, BigDecimal amount, Set<Long> fix) {
+        Category category = t.getCategory() == null ? null : t.getCategory().getCalculationCategory();
+        return new Booking(t.getDate(), amount, category == null ? null : category.getId(),
+                category == null ? null : category.getName(), category == null ? null : category.getIcon(),
+                fix.contains(t.getId()), counterparty(t));
     }
 
-    // R45: the variable expenses between the days: negative, no transfer, no saving, fulfilling no term
-    private List<SpendingCalculator.Expense> expenses(User user, LocalDate start, LocalDate end) {
+    // R45: the variable expenses between the days: negative, no transfer, no saving, fulfilling no term; amountOf with sign
+    private List<SpendingCalculator.Expense> expenses(User user, LocalDate start, LocalDate end,
+            Function<Transaction, BigDecimal> amountOf) {
         List<Transaction> transactions = transactionRepository.findCountedBetween(user, start, end);
         Set<Long> fix = transactions.isEmpty() ? Set.of() : termService.fixIds(start, end);
         return transactions.stream()
                 .filter(t -> t.getAmount().signum() < 0 && !fix.contains(t.getId()))
-                .map(t -> new SpendingCalculator.Expense(t.getId(), t.getDate(), t.getAmount().negate(),
+                .filter(t -> amountOf.apply(t).signum() < 0)
+                .map(t -> new SpendingCalculator.Expense(t.getId(), t.getDate(), amountOf.apply(t).negate(),
                         counterparty(t),
                         t.getCategory() == null ? null : t.getCategory().getCalculationCategory().getName()))
                 .toList();

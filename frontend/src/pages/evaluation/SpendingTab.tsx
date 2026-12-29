@@ -113,7 +113,7 @@ function SpendingContent({ data, stage, months, compare, onCompare }: {
         </Card>
         <Card
           title="Im Lauf des Monats"
-          note="Variable Kosten aufsummiert vom 1. bis zum Monatsende, ein Monat im Vergleich zum Ø."
+          note="Variable Kosten aus dem Budget, aufsummiert vom 1. bis zum Monatsende, ein Monat im Vergleich zum Ø."
           action={
             <label className="field compact">
               Vergleichen mit
@@ -157,7 +157,7 @@ function Course({ data }: { data: SpendingData }) {
   const course = data.course
   const name = `${formatMonth(course.month)}${course.running ? ' bis heute' : ''}`
   return (
-    <div className="history-chart small" role="img" aria-label={`Diagramm variable Kosten im Lauf des Monats, Ø und ${name}`}>
+    <div className="history-chart small" role="img" aria-label={`Diagramm variable Kosten aus dem Budget im Lauf des Monats, Ø und ${name}`}>
       <ResponsiveContainer width="100%" height={200}>
         <LineChart data={course.days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} />

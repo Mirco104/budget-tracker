@@ -54,7 +54,7 @@ public record EvaluationResponse(
 
     /**
      * Ø of the plans of the counted months, Ø actual, months in plan of the rated months (income and saving: only those
-     * with a plan, #302), whether the area is missed and by how much.
+     * with a plan, #302), fixed and variable as the budgets see them (R90, like budget of the dashboard), whether the area is missed and by how much.
      */
     public record Area(
             BigDecimal plan, BigDecimal actual, int monthsInPlan, int ratedMonths, boolean missed, BigDecimal difference) {
@@ -92,7 +92,10 @@ public record EvaluationResponse(
             Integer monthsWithBudget, BigDecimal averageBudget, List<CategoryMonth> months) {
     }
 
-    /** The amount of a category in a counted month, its variable part and its budget (null without one). */
+    /**
+     * The amount of a category in a counted month and its budget (null without one); variable is the variable part the
+     * budget has to pay, without what goals and reserves paid (R90).
+     */
     public record CategoryMonth(String month, BigDecimal amount, BigDecimal variable, BigDecimal budget) {
     }
 

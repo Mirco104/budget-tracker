@@ -49,15 +49,14 @@ public record DashboardResponse(
 
     /**
      * R89, R90: the budget lines count the monthly share of a reserve instead of what reserves and saving goals pay; the
-     * tiles (expenses, incomeTotal) keep the real bookings (P1). fromSetAside is that paid part of the expenses,
-     * variableFromSetAside the part of it that fulfils no term.
+     * tiles (expenses, incomeTotal) keep the real bookings (P1). fromSetAside is that paid part of the expenses.
      */
     public DashboardResponse withBudget(
             List<CategoryLine> categoryLines, Totals budgetTotals, List<ReserveMonth> reserveMonths,
-            BigDecimal fromSetAside, BigDecimal variableFromSetAside) {
+            BigDecimal fromSetAside) {
         Totals split = new Totals(expenses.target(), expenses.actual(), expenses.difference(), expenses.recurring(),
                 expenses.oneOff(), expenses.actual().subtract(fromSetAside), fromSetAside,
-                expenses.oneOff().subtract(variableFromSetAside));
+                budgetTotals.oneOff());
         return new DashboardResponse(month, monthState, incomeTotal, averageIncome, minimumIncome, averageExpenses,
                 averageIncomeMonths, averageIncomeFrom, averageIncomeTo, split, unplanned, unplannedLabel,
                 unplannedMinimum, unplannedMinimumLabel, surplus, surplusLabel, categoryLines, income, saving,
