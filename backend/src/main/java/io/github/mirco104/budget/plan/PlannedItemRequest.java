@@ -37,6 +37,6 @@ public record PlannedItemRequest(
         YearMonth validFrom,
         // Concept 3.6: the saving goal of a saving item, optional
         Long savingGoalId,
-        // R69: the depot of a saving item ("in Depot"), optional
-        Long depotAccountId) {
+        // R69: the savings or depot account a saving item goes to ("Auf Konto"); null for "nicht in der App"
+        Long targetAccountId) {
 }

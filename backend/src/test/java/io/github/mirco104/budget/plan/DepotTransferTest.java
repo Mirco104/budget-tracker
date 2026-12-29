@@ -106,7 +106,7 @@ class DepotTransferTest {
 
     private String item(String mode, long account, Long depotAccount) throws Exception {
         return json(post("/api/planned-items"), """
-                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "depotAccountId": %s,
+                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "targetAccountId": %s,
                  "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "%s"}"""
                 .formatted(account, depotAccount, today, today.toString().substring(0, 7), mode));
     }
@@ -151,7 +151,7 @@ class DepotTransferTest {
 
     private long item(String name, String mode, Long depotAccount, String amount) throws Exception {
         return id(json(post("/api/planned-items"), """
-                {"name": "%s", "amount": %s, "saving": true, "accountId": %d, "depotAccountId": %s,
+                {"name": "%s", "amount": %s, "saving": true, "accountId": %d, "targetAccountId": %s,
                  "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "%s"}"""
                 .formatted(name, amount, giro, depotAccount, today, today.toString().substring(0, 7), mode)));
     }
@@ -603,7 +603,7 @@ class DepotTransferTest {
 
         pay(Long.parseLong(plan[0]), "");
         assertThat(on(giro)).containsEntry("transferPeerId", null);
-        assertThat(termField("depotAccountId")).isNull();
+        assertThat(termField("targetAccountId")).isNull();
         assertThat(termField("inDepot")).isEqualTo(false);
 
         // R79: the depot of the term counts, so there is no purchase in another one
@@ -643,5 +643,218 @@ class DepotTransferTest {
             assertThat(bookings()).as(level).isEqualTo(bookings);
             assertThat(read(get("/api/accounts"))).as(level).isEqualTo(accounts);
         }
+    }
+
+    // --- decision 144: a savings account as target ---
+
+    private long savings() throws Exception {
+        return id(json(post("/api/bank-accounts"),
+                "{\"name\": \"N26 Tagesgeld\", \"role\": \"SAVINGS\", \"iban\": \"%s\"}".formatted(OTHER_IBAN)));
+    }
+
+    private double balance(long account) throws Exception {
+        return ((Number) JsonPath.<List<Object>>read(read(get("/api/accounts")),
+                "$..accounts[?(@.id == " + account + ")].balance").getFirst()).doubleValue();
+    }
+
+    @Test
+    void tickingOffASparrateToASavingsAccountBooksBothSidesAndUndoingRemovesThem() throws Exception {
+        long savings = savings();
+        long item = id(item("TICK", giro, savings));
+        double before = netWorth();
+
+        pay(item, "");
+
+        assertThat(on(giro)).containsEntry("amount", -250.0).containsEntry("savingAmount", 250.0);
+        assertThat(on(savings)).containsEntry("amount", 250.0).containsEntry("transfer", true)
+                .containsEntry("transferPeerId", on(giro).get("id"));
+        assertThat(balance(giro)).isEqualTo(-250);
+        assertThat(balance(savings)).isEqualTo(250);
+        assertThat(netWorth()).isEqualTo(before);
+        assertThat(saved()).isEqualTo(250);
+        assertThat(term()).isEqualTo("FULFILLED false null");
+        assertThat(termField("targetAccountId")).isEqualTo((int) savings);
+        assertThat(termField("inDepot")).isEqualTo(false);
+
+        read(delete("/api/terms/paid").param("itemId", "" + item).param("date", today.toString()));
+        assertThat(bookings()).isEmpty();
+        assertThat(balance(savings)).isZero();
+    }
+
+    @Test
+    void theOutgoingRowReplacesTheAutomaticEntryAndKeepsTheSideOfTheSavingsAccount() throws Exception {
+        long savings = savings();
+        item("AUTO", giro, savings);
+        Object savingsSide = on(savings).get("id");
+        double before = netWorth();
+
+        String preview = preview(row(today.minusDays(1), "Hauptkonto", "-240.00", OTHER_IBAN, "Sparplan Welt"));
+        String result = commit(preview, "NEW");
+
+        assertThat(JsonPath.<Integer>read(result, "$.replacedAuto")).isEqualTo(1);
+        assertThat(on(giro)).containsEntry("amount", -240.0).containsEntry("auto", false).containsEntry("transferPeerId", savingsSide);
+        assertThat(on(savings)).containsEntry("id", savingsSide).containsEntry("amount", 240.0);
+        assertThat(netWorth()).isEqualTo(before);
+        // The statement of the savings account brings the same money again
+        assertThat(statuses(preview(row(today.minusDays(1), "Tagesgeld", "240.00")))).containsExactly("POSSIBLE_DUPLICATE");
+
+        read(delete("/api/imports/{id}", JsonPath.<Integer>read(result, "$.batch.id")));
+        assertThat(on(giro)).containsEntry("amount", -250.0).containsEntry("auto", true);
+        assertThat(on(savings)).containsEntry("amount", 250.0);
+    }
+
+    @Test
+    void bothRowsInOneFileReplaceBothSidesOfTheSavingsAccount() throws Exception {
+        long savings = savings();
+        item("AUTO", giro, savings);
+        bookings();
+
+        commit(preview(row(today, "Hauptkonto", "-250.00") + row(today, "Tagesgeld", "250.00")), "NEW", "POSSIBLE_DUPLICATE");
+
+        assertThat(on(giro)).containsEntry("auto", false);
+        assertThat(on(savings)).containsEntry("auto", false);
+        assertThat(balance(savings)).isEqualTo(250);
+        assertThat(saved()).isEqualTo(250);
+    }
+
+    @Test
+    void aTransferToTheDepotDoesNotFulfilTheItemOfTheSavingsAccount() throws Exception {
+        item("AUTO", giro, savings());
+        bookings();
+
+        List<Map<String, Object>> entries = JsonPath.read(preview(row(today, "Hauptkonto", "-250.00", DEPOT_IBAN, "Sparplan Welt")
+                + row(today.plusDays(1), "Hauptkonto", "-250.00", OTHER_IBAN, "Rate")), "$.entries");
+
+        assertThat(entries.get(0)).containsEntry("replaces", null);
+        assertThat(entries.get(1).get("replaces")).isNotNull();
+    }
+
+    @Test
+    void theItemOfAnImportedSavingSeriesGoesToTheAccountOfItsRows() throws Exception {
+        long savings = savings();
+        String rows = row(today.minusMonths(3), "Hauptkonto", "-80.00", OTHER_IBAN, "Notgroschen")
+                + row(today.minusMonths(2), "Hauptkonto", "-80.00", OTHER_IBAN, "Notgroschen")
+                + row(today.minusMonths(1), "Hauptkonto", "-80.00", OTHER_IBAN, "Notgroschen");
+        String preview = preview(rows);
+        assertThat(JsonPath.<Object>read(preview, "$.series[0].saving")).isEqualTo(true);
+        assertThat(JsonPath.<Object>read(preview, "$.series[0].targetAccountId")).isEqualTo((int) savings);
+
+        String series = """
+                {"profile": "N26", "sources": [{"key": "%s", "accountId": %d}], "rows": [], "series": [{"startDate": "%s",
+                 "amount": -80, "description": "Notgroschen", "source": "%s", "saving": true, "targetAccountId": %s}]}""";
+        String source = JsonPath.read(preview, "$.series[0].source");
+        long foreign = foreignSavings();
+        mockMvc.perform(post("/api/imports").contentType(MediaType.APPLICATION_JSON)
+                .content(series.formatted(source, giro, today, source, foreign))).andExpect(status().isBadRequest());
+        entityManager.clear();
+        json(post("/api/imports"), series.formatted(source, giro, today, source, savings));
+
+        String plan = read(get("/api/plan").param("month", today.toString().substring(0, 7)));
+        assertThat(JsonPath.<List<Object>>read(plan, "$.items[?(@.name == 'Notgroschen')].targetAccountId"))
+                .containsExactly((int) savings);
+    }
+
+    private long foreignSavings() throws Exception {
+        User other = TestUsers.create(userService, "person-u@example.test");
+        MockMvc theirs = TestUsers.mockMvcFor(context, other);
+        String created = theirs.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Tagesgeld B\", \"role\": \"SAVINGS\"}")).andReturn().getResponse().getContentAsString();
+        return id(created);
+    }
+
+    @Test
+    void theTargetIsAnOwnSavingsOrDepotAccount() throws Exception {
+        long everyday = id(json(post("/api/bank-accounts"), "{\"name\": \"Zweitkonto\"}"));
+        for (long target : List.of(foreignSavings(), 999999L, everyday)) {
+            mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
+                            {"name": "Notgroschen", "amount": 50, "saving": true, "targetAccountId": %d, "validFrom": "%s"}"""
+                            .formatted(target, today.toString().substring(0, 7))))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("targetAccountId"));
+        }
+    }
+
+    @Test
+    void theBookingOfASparrateWithSavingGoalFillsThePotOnceAndMovesTheMoney() throws Exception {
+        long savings = savings();
+        long goal = id(json(post("/api/saving-goals"),
+                "{\"name\": \"Urlaub\", \"targetAmount\": 1000, \"accountId\": %d}".formatted(savings)));
+        read(get("/api/accounts"));
+        long item = id(json(post("/api/planned-items"), """
+                {"name": "Urlaub", "amount": 90, "saving": true, "accountId": %d, "targetAccountId": %d, "savingGoalId": %d,
+                 "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
+                .formatted(giro, savings, goal, today, today.toString().substring(0, 7))));
+        double before = netWorth();
+
+        pay(item, "");
+        bookings();
+
+        assertThat(JsonPath.<List<Double>>read(read(get("/api/saving-goals")), "$[*].saved")).containsExactly(90.0);
+        assertThat(balance(savings)).isEqualTo(90);
+        assertThat(balance(giro)).isEqualTo(-90);
+        assertThat(netWorth()).isEqualTo(before);
+        assertThat(saved()).isEqualTo(90);
+    }
+
+    @Test
+    void aNewTargetFromALaterMonthLeavesTheTermsBeforeAlone() throws Exception {
+        long savings = savings();
+        long second = id(json(post("/api/bank-accounts"), "{\"name\": \"Festgeld\", \"role\": \"SAVINGS\"}"));
+        long item = id(item("TICK", giro, savings));
+        LocalDate next = today.plusMonths(1);
+        json(put("/api/planned-items/{id}", item), """
+                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "targetAccountId": %d,
+                 "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
+                .formatted(giro, second, today, next.toString().substring(0, 7)));
+
+        pay(item, "");
+        assertThat(on(savings)).containsEntry("amount", 250.0);
+        List<Integer> targets = JsonPath.read(read(get("/api/terms").param("from", today.toString())
+                .param("to", next.plusDays(5).toString())), "$[*].targetAccountId");
+        assertThat(targets).containsExactly((int) savings, (int) second);
+    }
+
+    @Test
+    void theSplitOfAPlanThatGoesToASavingsAccountAsksForNoPurchase() throws Exception {
+        // The planning page changes the target only; what is left of the split buys nothing there
+        String[] plan = plan("TICK", savings());
+        assertThat(term()).isIn("EXPECTED true null", "MISSED true null");
+        pay(Long.parseLong(plan[0]), "");
+        assertThat(term()).isEqualTo("FULFILLED false null");
+        assertThat(read(get("/api/savings-plans"))).isEqualTo("[]");
+        mockMvc.perform(run(plan[1], "DONE")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void anArchivedSavingsAccountTakesNoBooking() throws Exception {
+        long savings = savings();
+        long item = id(item("TICK", giro, savings));
+        json(put("/api/bank-accounts/{id}", savings),
+                "{\"name\": \"N26 Tagesgeld\", \"role\": \"SAVINGS\", \"defaultAccount\": false, \"archived\": true}");
+        pay(item, "");
+        assertThat(bookings()).hasSize(1);
+        assertThat(JsonPath.<Object>read(read(get("/api/savings-plans/flow")), "$.rateList[0].targetAccountName")).isNull();
+    }
+
+    @Test
+    void mergingMovesTheTargetAndASparrateOntoItselfHasNone() throws Exception {
+        long savings = savings();
+        long second = id(json(post("/api/bank-accounts"), "{\"name\": \"Festgeld\", \"role\": \"SAVINGS\"}"));
+        item("TICK", giro, savings);
+
+        json(post("/api/bank-accounts/{id}/merge", savings), "{\"targetId\": %d}".formatted(second));
+        assertThat(termField("targetAccountId")).isEqualTo((int) second);
+
+        json(post("/api/bank-accounts/{id}/merge", giro), "{\"targetId\": %d}".formatted(second));
+        assertThat(termField("accountId")).isEqualTo((int) second);
+        String plan = read(get("/api/plan").param("month", today.toString().substring(0, 7)));
+        assertThat(JsonPath.<Object>read(plan, "$.items[0].targetAccountId")).isNull();
+    }
+
+    @Test
+    void deletingTheUnusedTargetLeavesTheSparrateWithoutOne() throws Exception {
+        long savings = savings();
+        item("TICK", giro, savings);
+        read(delete("/api/bank-accounts/{id}", savings));
+        assertThat(termField("targetAccountId")).isNull();
     }
 }

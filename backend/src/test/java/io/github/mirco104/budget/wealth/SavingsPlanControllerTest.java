@@ -146,8 +146,8 @@ class SavingsPlanControllerTest {
     void aSavingItemInADepotIsASavingsPlanAndItsRunsBuyThere() throws Exception {
         long depotB = id(body(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Depot B\", \"role\": \"DEPOT\"}")), "$.id");
-        String created = savingItem("Sparplan B", 100, ", \"depotAccountId\": " + depotB);
-        org.assertj.core.api.Assertions.assertThat((String) JsonPath.read(created, "$.depotAccountName")).isEqualTo("Depot B");
+        String created = savingItem("Sparplan B", 100, ", \"targetAccountId\": " + depotB);
+        org.assertj.core.api.Assertions.assertThat((String) JsonPath.read(created, "$.targetAccountName")).isEqualTo("Depot B");
         String keyB = JsonPath.read(created, "$.itemKey");
 
         // R69: only a saving item with a depot or a split is a savings plan; the item of setUp has neither yet
@@ -173,10 +173,10 @@ class SavingsPlanControllerTest {
         long giro = id(body(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Konto B\", \"role\": \"EVERYDAY\"}")), "$.id");
         mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content(
-                        "{\"name\": \"Sparen B\", \"amount\": 50, \"saving\": true, \"validFrom\": \"%s\", \"depotAccountId\": %d}"
+                        "{\"name\": \"Sparen B\", \"amount\": 50, \"saving\": true, \"validFrom\": \"%s\", \"targetAccountId\": %d}"
                                 .formatted(month, giro)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors[0].field").value("depotAccountId"));
+                .andExpect(jsonPath("$.errors[0].field").value("targetAccountId"));
     }
 
     @Test

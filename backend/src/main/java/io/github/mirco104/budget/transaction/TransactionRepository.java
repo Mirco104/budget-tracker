@@ -102,7 +102,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     /**
      * 27f3: the other side of a saved transfer: the amount of the outflow arrives on the target account. The one way to
-     * create a pair, for the booking dialog and for the terms of a saving item "in Depot" (R69).
+     * create a pair, for the booking dialog and for the terms of a saving item with a target account (R69).
      */
     default Transaction saveInflow(Transaction outflow, io.github.mirco104.budget.bankaccount.BankAccount target) {
         Transaction inflow = save(outflow.inflowOn(target));

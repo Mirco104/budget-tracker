@@ -42,7 +42,7 @@ public final class TermMatcher {
     /**
      * An open term with the values of its item version: date is the planned date (the key of the term), dueDate the
      * date after the working-day shift, toleranceDays from {@link TermSchedule#toleranceDays}, earlyDays (how far
-     * before the due date) from {@link TermSchedule#earlyDays}, targetAccountId the depot its transfer goes to (R69).
+     * before the due date) from {@link TermSchedule#earlyDays}, targetAccountId the account its transfer goes to (R69).
      */
     public record Planned(
             long itemId, UUID itemKey, LocalDate date, LocalDate dueDate, BigDecimal amount, String description,
@@ -96,7 +96,7 @@ public final class TermMatcher {
                 || (booking.transfer() && occurrence.categoryId() != null)) {
             return false;
         }
-        // R69: a transfer to another own account is not the one into the depot of the item
+        // R69: a transfer to another own account is not the one to the target of the item
         if (booking.peerAccountId() != null && occurrence.targetAccountId() != null
                 && !booking.peerAccountId().equals(occurrence.targetAccountId())) {
             return false;

@@ -122,7 +122,7 @@ public class SavingsPlanService {
             BigDecimal transferred, boolean inDepot, String depotName) {
     }
 
-    /** R80: a savings plan as it is from a later month on ("ab Januar 2027 in Depot …"). */
+    /** R80: a savings plan as it is from a later month on ("ab Januar 2027 in …"). */
     public record NextState(YearMonth from, String name, long accountId, String accountName, BigDecimal rate,
             RhythmUnit rhythmUnit, Integer rhythmCount, LocalDate anchorDate, Long depotAccountId, String depotName,
             List<ShareResponse> split, BigDecimal open) {
@@ -130,7 +130,7 @@ public class SavingsPlanService {
 
     /**
      * monthly is the monthly share of the rate (P2), for the forecast (R66); depotAccountId and depotName the depot of
-     * the saving item ("in Depot", R69), null without one; nextDate is the next run after today. changesFrom: the later
+     * the saving item ("Auf Konto", R69), null without one; nextDate is the next run after today. changesFrom: the later
      * month from which a change of amount, rhythm, day, account or depot counts (R80), null when it counts at once; next:
      * how the plan goes on from the month of a coming change, null without one; until: its last month, null while it goes on.
      */
@@ -158,11 +158,13 @@ public class SavingsPlanService {
     }
 
     /**
-     * A Sparrate that stays on an account (R80); goalName names the saving goal whose Spartopf it fills, else null.
+     * A Sparrate that is only set aside (R80); targetAccountName is the account its money arrives on (R69), null for
+     * "nicht in der App"; goalName names the saving goal whose Spartopf it fills, else null.
      * changesFrom as in PlanResponse; next is set when it is invested from a coming month on.
      */
-    public record RateResponse(UUID itemKey, String name, long accountId, String accountName, BigDecimal rate,
-            BigDecimal monthly, RhythmUnit rhythmUnit, Integer rhythmCount, LocalDate anchorDate, String goalName,
+    public record RateResponse(UUID itemKey, String name, long accountId, String accountName,
+            String targetAccountName, BigDecimal rate, BigDecimal monthly, RhythmUnit rhythmUnit, Integer rhythmCount,
+            LocalDate anchorDate, String goalName,
             YearMonth changesFrom, NextState next) {
     }
 
@@ -255,7 +257,7 @@ public class SavingsPlanService {
                 continue;
             }
             List<Version> versions = splits.getOrDefault(entry.getKey(), List.of());
-            List<Share> split = SavingsPlan.fit(current.getAmount(), SavingsPlan.splitAt(versions, shown));
+            List<Share> split = SavingsPlan.fit(current.getAmount(), splitOf(current, versions, shown));
             if (!invests(current, split)) {
                 continue;
             }
@@ -265,28 +267,28 @@ public class SavingsPlanService {
             if (!confirms()) {
                 // R83: the last terms stay visible, also without a split
                 List<LocalDate> terms = terms(entry.getValue(), LocalDate.MIN, today).stream()
-                        .filter(term -> invests(versionAt(entry.getValue(), YearMonth.from(term)),
-                                SavingsPlan.splitAt(versions, YearMonth.from(term)))).toList();
+                        .filter(term -> invests(versionAt(entry.getValue(), YearMonth.from(term)), versions,
+                                YearMonth.from(term))).toList();
                 runs = runs(SavingsPlan.terms(terms.subList(Math.max(0, terms.size() - RUNS_SHOWN), terms.size()), versions,
                                 given, skipped), entry.getKey(), entry.getValue(), prices, cash, today).stream()
                         .filter(run -> run.state() != RunState.OPEN || run.transferred() != null).toList();
             } else {
                 runs = versions.isEmpty() ? List.of() : runs(asked(entry.getValue(), holdings, SavingsPlan.runs(
-                                terms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions, given, skipped)),
+                                purchaseTerms(entry.getValue(), versions.get(0).validFrom().atDay(1), today), versions, given,
+                                skipped)),
                         entry.getKey(), entry.getValue(), prices, cash, today);
             }
             YearMonth held = held(entry.getValue(), answered.getOrDefault(entry.getKey(), Set.of()), today);
             NextState next = next(entry.getValue(), versions, coming(entry.getValue(), versions, shown, held), prices);
             YearMonth until = Stream.iterate(shown, m -> !m.isAfter(shown) || m.isBefore(held), m -> m.plusMonths(1))
                     .filter(m -> covering(entry.getValue(), m.plusMonths(1))
-                            .filter(v -> invests(v, SavingsPlan.splitAt(versions, m.plusMonths(1)))).isEmpty())
+                            .filter(v -> invests(v, versions, m.plusMonths(1))).isEmpty())
                     .findFirst().orElse(null);
             plans.add(new PlanResponse(entry.getKey(), current.getName(), current.getAccount().getId(),
                     current.getAccount().getName(), current.getAmount().abs(), monthly(current), current.getRhythmUnit(),
                     current.getRhythmCount(), current.getAnchorDate(), shares(split, prices),
                     SavingsPlan.open(current.getAmount(), split), runs,
-                    current.getDepotAccount() == null ? null : current.getDepotAccount().getId(),
-                    current.getDepotAccount() == null ? null : current.getDepotAccount().getName(),
+                    idOf(current.targetDepot()), nameOf(current.targetDepot()),
                     terms(entry.getValue(), today.plusDays(1), today.plusMonths(NEXT_MONTHS)).stream()
                             // The Sparrate goes on after the last month of the savings plan, its purchases do not
                             .filter(term -> until == null || !YearMonth.from(term).isAfter(until)).findFirst().orElse(null),
@@ -388,8 +390,8 @@ public class SavingsPlanService {
             return false;
         }
         PlannedItem now = versionAt(items, month);
-        List<Share> before = SavingsPlan.fit(now.getAmount(), SavingsPlan.splitAt(versions, month));
-        List<Share> after = SavingsPlan.fit(next.getAmount(), SavingsPlan.splitAt(versions, from));
+        List<Share> before = SavingsPlan.fit(now.getAmount(), splitOf(now, versions, month));
+        List<Share> after = SavingsPlan.fit(next.getAmount(), splitOf(next, versions, from));
         return (invests(now, before) || invests(next, after)) && !(next.getName().equals(now.getName())
                 && state(next).same(state(now), from) && Set.copyOf(after).equals(Set.copyOf(before)));
     }
@@ -400,26 +402,42 @@ public class SavingsPlanService {
             return null;
         }
         PlannedItem next = covering(items, from).orElseThrow();
-        List<Share> split = SavingsPlan.fit(next.getAmount(), SavingsPlan.splitAt(versions, from));
+        List<Share> split = SavingsPlan.fit(next.getAmount(), splitOf(next, versions, from));
         if (!invests(next, split)) {
             return null;
         }
-        BankAccount depot = next.getDepotAccount();
+        BankAccount depot = next.targetDepot();
         return new NextState(from, next.getName(), next.getAccount().getId(), next.getAccount().getName(),
                 next.getAmount().abs(), next.getRhythmUnit(), next.getRhythmCount(), next.getAnchorDate(),
-                depot == null ? null : depot.getId(), depot == null ? null : depot.getName(),
+                idOf(depot), nameOf(depot),
                 shares(split, prices), SavingsPlan.open(next.getAmount(), split));
     }
 
     private static SavingsPlanChange.State state(PlannedItem item) {
         return new SavingsPlanChange.State(item.getAmount(), item.getRhythmUnit(), item.getRhythmCount(),
-                item.getAnchorDate(), item.getAccount().getId(),
-                item.getDepotAccount() == null ? null : item.getDepotAccount().getId());
+                item.getAnchorDate(), item.getAccount().getId(), idOf(item.getTargetAccount()));
     }
 
-    /** R80: a Sparrate is invested when it goes to a depot, lies on one or has a split. */
+    /** R80: a Sparrate is invested when it goes to a depot, lies on one or has a split; never one to a savings account. */
     private static boolean invests(PlannedItem item, List<Share> split) {
-        return item.getDepotAccount() != null || onDepot(item.getAccount()) || !split.isEmpty();
+        return item.planDepot() != null || !split.isEmpty();
+    }
+
+    private static boolean invests(PlannedItem item, List<Version> versions, YearMonth month) {
+        return invests(item, splitOf(item, versions, month));
+    }
+
+    /** The split of the item version in the month; one that goes to a savings account buys nothing (decision 144). */
+    private static List<Share> splitOf(PlannedItem item, List<Version> versions, YearMonth month) {
+        return item.setsAside() ? List.of() : SavingsPlan.splitAt(versions, month);
+    }
+
+    private static Long idOf(BankAccount account) {
+        return account == null ? null : account.getId();
+    }
+
+    private static String nameOf(BankAccount account) {
+        return account == null ? null : account.getName();
     }
 
     private static boolean onDepot(BankAccount account) {
@@ -444,7 +462,7 @@ public class SavingsPlanService {
             return new RunResponse(run.date(), run.state(), shares(shares, prices),
                     run.state() == RunState.OPEN && confirms() ? shortfall(shares, items, run.date(), cash) : null,
                     term == null ? null : term.bookedAmount().abs(), term != null && term.inDepot(),
-                    item.getDepotAccount() == null ? null : item.getDepotAccount().getName());
+                    nameOf(item.targetDepot()));
         }).toList();
     }
 
@@ -470,7 +488,7 @@ public class SavingsPlanService {
                                 v.getSavingGoal() == null ? null : v.getSavingGoal().getId()));
                         if (!plan) {
                             rateList.add(new RateResponse(entry.getKey(), v.getName(), v.getAccount().getId(),
-                                    v.getAccount().getName(), v.getAmount().abs(),
+                                    v.getAccount().getName(), nameOf(v.transferTarget()), v.getAmount().abs(),
                                     monthly(v).setScale(2, RoundingMode.HALF_UP), v.getRhythmUnit(), v.getRhythmCount(),
                                     v.getAnchorDate(), v.getSavingGoal() == null ? null : v.getSavingGoal().getName(),
                                     changesFrom(entry.getValue(), splits.getOrDefault(entry.getKey(), List.of()),
@@ -594,11 +612,11 @@ public class SavingsPlanService {
                     newTerms ? request.rhythmCount() : old.rhythmCount(),
                     newTerms ? request.anchorDate() : old.anchorDate(), old.entryMode(), old.workdaysOnly(),
                     start, old.savingGoalId(),
-                    Objects.equals(request.depotAccountId(), shown.depotAccountId()) ? old.depotAccountId()
+                    Objects.equals(request.depotAccountId(), shown.targetAccountId()) ? old.targetAccountId()
                             : request.depotAccountId()));
             checkInvested(planService.update(at.getId(), mixed));
             carryOver(versions, old, before, new PlanRequest(null, mixed.name(), mixed.amount(), mixed.rhythmUnit(),
-                    mixed.rhythmCount(), mixed.anchorDate(), mixed.accountId(), mixed.depotAccountId(), null, List.of()),
+                    mixed.rhythmCount(), mixed.anchorDate(), mixed.accountId(), mixed.targetAccountId(), null, List.of()),
                     start);
         } else {
             PlannedItemRequest before = itemOf(at, from);
@@ -629,8 +647,8 @@ public class SavingsPlanService {
                     sameRhythm ? request.rhythmCount() : old.rhythmCount(),
                     sameRhythm ? request.anchorDate() : old.anchorDate(), old.entryMode(), old.workdaysOnly(),
                     old.validFrom(), old.savingGoalId(),
-                    Objects.equals(old.depotAccountId(), before.depotAccountId()) ? request.depotAccountId()
-                            : old.depotAccountId())));
+                    Objects.equals(old.targetAccountId(), before.targetAccountId()) ? request.depotAccountId()
+                            : old.targetAccountId())));
         }
     }
 
@@ -640,7 +658,7 @@ public class SavingsPlanService {
                 v.getCategory() == null ? null : v.getCategory().getId(), v.getAccount().getId(), v.getRhythmUnit(),
                 v.getRhythmCount(), v.getAnchorDate(), v.getEntryMode(), v.isWorkdaysOnly(), from,
                 v.getSavingGoal() == null ? null : v.getSavingGoal().getId(),
-                v.getDepotAccount() == null ? null : v.getDepotAccount().getId());
+                idOf(v.getTargetAccount()));
     }
 
     /** The version with the values of the dialog; category, saving goal and the way it is entered stay. */
@@ -659,7 +677,7 @@ public class SavingsPlanService {
     }
 
     private PlannedItemResponse checkInvested(PlannedItemResponse saved) {
-        if (saved.depotAccountId() == null && !onDepot(accountRepository.findById(saved.accountId()).orElseThrow())) {
+        if (saved.targetAccountId() == null && !onDepot(accountRepository.findById(saved.accountId()).orElseThrow())) {
             throw new InvalidFieldException("depotAccountId", "Bitte ein Depot wählen.");
         }
         return saved;
@@ -709,10 +727,18 @@ public class SavingsPlanService {
         split.forEach((asset, amount) -> splitRepository.save(new SavingsPlanSplit(owner, itemKey, start, asset, amount)));
     }
 
-    /** R80: "Nur zur Seite legen": without depot and split from the month a change counts; the item stays in the plan. */
+    /**
+     * R80: "Nur zur Seite legen": without split from the month a change counts, and to the savings account instead of the
+     * depot (null: "nicht in der App"); the item stays in the plan.
+     */
     @Transactional
-    public List<PlanResponse> remove(UUID itemKey) {
+    public List<PlanResponse> remove(UUID itemKey, Long targetAccountId) {
         LocalDate today = LocalDate.now(clock);
+        // R15: a savings account of the user that is still in use, or none
+        if (targetAccountId != null && accountRepository.findByIdAndOwner(targetAccountId, currentUser.get())
+                .filter(a -> a.getRole() == AccountRole.SAVINGS && !a.isArchived()).isEmpty()) {
+            throw new InvalidFieldException("targetAccountId", "Bitte ein Sparkonto wählen.");
+        }
         lockedItems(itemKey);
         List<PlannedItem> versions = items(itemKey);
         YearMonth later = changesFrom(versions, splitVersions(itemKey),
@@ -722,14 +748,18 @@ public class SavingsPlanService {
             if (v.getValidTo() != null && v.getValidTo().isBefore(from)) {
                 continue;
             }
+            // One that goes to a savings account from a later month on stays as it is
+            if (v.setsAside()) {
+                continue;
+            }
             if (onDepot(v.getAccount())) {
                 throw new ConflictException("Das Konto der Sparrate ist ein Depot.");
             }
-            if (v.getDepotAccount() != null) {
+            if (!Objects.equals(idOf(v.getTargetAccount()), targetAccountId)) {
                 PlannedItemRequest old = itemOf(v, v.getValidFrom().isAfter(from) ? v.getValidFrom() : from);
                 planService.update(v.getId(), new PlannedItemRequest(old.name(), old.amount(), true, old.categoryId(),
                         old.accountId(), old.rhythmUnit(), old.rhythmCount(), old.anchorDate(), old.entryMode(),
-                        old.workdaysOnly(), old.validFrom(), old.savingGoalId(), null));
+                        old.workdaysOnly(), old.validFrom(), old.savingGoalId(), targetAccountId));
             }
         }
         saveSplit(itemKey, from, Map.of());
@@ -743,7 +773,7 @@ public class SavingsPlanService {
         LocalDate date = request.date();
         List<PlannedItem> items = items(itemKey);
         List<Version> versions = splitVersions(itemKey);
-        List<LocalDate> term = date.isAfter(LocalDate.now(clock)) ? List.of() : terms(items, date, date);
+        List<LocalDate> term = date.isAfter(LocalDate.now(clock)) ? List.of() : purchaseTerms(items, date, date);
         SavingsPlan.Run run = SavingsPlan.runs(term, versions,
                         runRepository.find(owner, itemKey, date).map(SavingsPlanRun::toAnswer).stream().toList(),
                         termService.skippedDates(itemKey)).stream()
@@ -906,6 +936,12 @@ public class SavingsPlanService {
                     v.getValidTo()).termsBetween(from, to));
         }
         return terms.stream().distinct().sorted().toList();
+    }
+
+    /** The terms that can have purchases: not those of a version that goes to a savings account (decision 144). */
+    private static List<LocalDate> purchaseTerms(List<PlannedItem> versions, LocalDate from, LocalDate to) {
+        return terms(versions, from, to).stream()
+                .filter(term -> !versionAt(versions, YearMonth.from(term)).setsAside()).toList();
     }
 
     private static List<ShareResponse> shares(List<Share> shares, Prices prices) {
