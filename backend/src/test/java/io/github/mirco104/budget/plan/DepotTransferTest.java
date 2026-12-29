@@ -367,7 +367,8 @@ class DepotTransferTest {
     @ValueSource(strings = {"/api/accounts", "/api/accounts/variable?month=M", "/api/evaluation", "/api/evaluation/spending",
             "/api/evaluation/bookings?category=none", "/api/wealth", "/api/wealth/allocation", "/api/wealth/history",
             "/api/savings-plans", "/api/savings-plans/flow", "/api/depots/state", "/api/reserves", "/api/reserves/by-account",
-            "/api/history", "/api/saving-goals"})
+            "/api/history", "/api/saving-goals", "/api/plan?month=M", "/api/notifications", "/api/transactions/range",
+            "/api/account/export"})
     void everyPageWithBalancesEntersTheDueTermsFirst(String url) throws Exception {
         item("AUTO", giro, depot);
         read(get(url.replace("M", today.toString().substring(0, 7))));

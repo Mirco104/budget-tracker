@@ -23,14 +23,17 @@ public class PlanController {
 
     private final PlanService planService;
     private final DashboardService dashboardService;
+    private final DueEntries dueEntries;
 
-    public PlanController(PlanService planService, DashboardService dashboardService) {
+    public PlanController(PlanService planService, DashboardService dashboardService, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.planService = planService;
         this.dashboardService = dashboardService;
     }
 
     @GetMapping("/plan")
     public PlanResponse plan(@RequestParam @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
+        dueEntries.enter();
         return planService.plan(month, dashboardService.incomeAverage(month));
     }
 

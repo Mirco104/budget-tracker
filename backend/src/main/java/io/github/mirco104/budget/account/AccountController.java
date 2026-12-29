@@ -2,6 +2,7 @@ package io.github.mirco104.budget.account;
 
 import io.github.mirco104.budget.auth.AuthService;
 import io.github.mirco104.budget.auth.MeResponse;
+import io.github.mirco104.budget.plan.DueEntries;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -23,8 +24,10 @@ public class AccountController {
 
     private final AccountService accountService;
     private final AuthService authService;
+    private final DueEntries dueEntries;
 
-    public AccountController(AccountService accountService, AuthService authService) {
+    public AccountController(AccountService accountService, AuthService authService, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.accountService = accountService;
         this.authService = authService;
     }
@@ -67,6 +70,7 @@ public class AccountController {
 
     @GetMapping("/export")
     public ResponseEntity<AccountExport> export() {
+        dueEntries.enter();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"budget-export.json\"")
                 .body(accountService.export());

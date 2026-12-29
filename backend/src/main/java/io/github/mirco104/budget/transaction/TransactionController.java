@@ -38,6 +38,7 @@ public class TransactionController {
     /** 27f4: the first and the last day of the user's bookings, for the quick choice "Gesamt" (US26). */
     @GetMapping("/range")
     public TransactionService.Range range() {
+        dueEntries.enter();
         return transactionService.range();
     }
 

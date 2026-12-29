@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.notification;
 
+import io.github.mirco104.budget.plan.DueEntries;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
@@ -19,8 +20,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class NotificationController {
 
     private final NotificationService service;
+    private final DueEntries dueEntries;
 
-    public NotificationController(NotificationService service) {
+    public NotificationController(NotificationService service, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.service = service;
     }
 
@@ -36,6 +39,7 @@ public class NotificationController {
 
     @GetMapping
     public List<NotificationService.Notification> notifications() {
+        dueEntries.enter();
         return service.notifications();
     }
 
