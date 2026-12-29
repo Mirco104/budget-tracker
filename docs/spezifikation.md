@@ -1517,6 +1517,8 @@ Mit dem Nutzer abgestimmt am 05. und 06.12.2026 über ein klickbares Mockup (dre
 
 ## 27. Buchungsarten, Sparen und Spartöpfe ab 13.12.2026
 
+> **Ab AP 41 (Abschnitt 30):** R87 bis R97 ersetzen alles zu Spartöpfen (R51 bis R54, E23 bis E43 dazu).
+
 Mit dem Nutzer abgestimmt am 13.12.2026 über ein klickbares Mockup auf dem Stand der App 0.10.0-alpha (Kommentare im Mockup, Antworten auf sechs offene Fragen). Ziel: Der Buchungsdialog trennt fachlich sauber, **was** eine Buchung ist (Ausgabe, Einnahme, Umbuchung), von **wofür** sie ist (Kategorie). Sparen ist keine eigene Art mehr, sondern die Richtung einer Umbuchung zwischen verfügbarem und zurückgelegtem Geld. Rücklage und Sparziel werden **Spartöpfe**, deren Stand aus Buchungen kommt. Der Haken „aus Rücklage / Ersparnissen bezahlen“ entfällt. Grundsatz des Nutzers: Die App muss ohne Erklärungen bedienbar sein; der Dialog zeigt keine Erklärkästen. Löst Ticket #236 (Weg B, „Kategorie als Etikett“) und #212 in Teilen ab.
 
 ### 27.1 Regeln
@@ -1846,3 +1848,72 @@ depot_values     + confirms_holdings (boolean, false): unveränderter Wert aus d
 154. **Ohne Kategorie wird nichts verrechnet (29.12.2026, Prüfung von #301):** Die App verrechnete alle Buchungen ohne Kategorie eines Monats miteinander; in Stufe 2 und 3, wo Kategorien fehlen, standen dann 1.725 € Einnahmen und 0 € Ausgaben. Welche Erstattung zu welcher Ausgabe gehört, sagt nur eine Kategorie. In Monaten mit Einnahmen und Ausgaben ohne Kategorie steigen deshalb beide um denselben Betrag, auch rückwirkend und in den Durchschnitten (R23, R43); was übrig bleibt, ändert sich nicht.
 155. **Keine Rendite auf ein Minus (29.12.2026, Prüfung von #299):** Zählt ein Zeitraum von einem Minus zurück, z. B. weil frühere Buchungen fehlen, ergab Modified Dietz Werte wie +66,96 % bei 230 €. Ein Prozentsatz auf Schulden sagt nichts; die Karte zeigt „Rendite –“ (R62).
 156. **Fällige Buchungen auf jeder Seite (29.12.2026, Prüfung des Vermögensteils):** Nur Übersicht, Transaktionen und Erwartet trugen fällige Termine ein (P6). Wer nach einem Termin zuerst *Vermögen*, *Konten* oder die *Auswertung* öffnete, sah alte Stände. Jetzt trägt jede Seite mit Buchungen oder Ständen sie vorher ein. Weil eine Seite mehrere Abfragen gleichzeitig lädt, läuft das Eintragen je Nutzer nacheinander.
+
+## 30. Einfachere Sparziele ab 29.12.2026
+
+> Mit dem Nutzer am 29.12.2026 über das Mockup „Einfachere Sparziele“ (Version 2) abgestimmt (Issue #327, fasst #306, #311 und #326 zusammen). Für die Seite *Sparen*, die Fenster für Sparziel und Buchung, die Karten *Ausgaben* und *Sparen* der Übersicht und den Rest des Monats gilt dieses Mockup; es geht den früheren vor. Grundsatz: In den Transaktionen steht nur, was es wirklich gab. Der Stand eines Sparziels und einer Rücklage wird berechnet, nicht gebucht.
+
+### 30.1 Regeln
+
+R87 bis R97 ersetzen R51 bis R54, P8 (Stand und Zahlung), die Entscheidungen E23 bis E43, soweit sie Spartöpfe betreffen, den Spartopf in R48, R50 und R81 und die Buchung beim Monatsabschluss (E39). Das Wort „Spartopf“ gibt es in der App nicht mehr; Sparziel und Rücklage sind die beiden Arten von **zurückgelegtem Geld**.
+
+| Nr. | Regel |
+|---|---|
+| R87 | **Sparziel:** Name, Zielbetrag (freiwillig), „Bis wann“ (freiwillig), das Konto, auf dem das Geld liegt (oder „nicht in der App“), und höchstens eine **Sparrate**. Die Sparrate ist ein Sparposten der Planung (P5, R69) mit diesem Ziel; ihr „Auf Konto“ ist das Konto des Ziels. **Jede Sparrate, die nicht investiert wird (R80), gehört zu einem Sparziel;** eine ohne Ziel bekommt eins mit ihrem Namen, ohne Zielbetrag. Das gilt überall, wo eine Sparrate entsteht: Planung, Import, Einrichtung, „Nur zur Seite legen“. Wird die Sparrate investiert, verlässt sie das Ziel, und das Ziel behält seinen Stand. „Nur zur Seite legen“ gibt sie dem gleichnamigen Ziel ohne Sparrate zurück, sonst einem neuen. Ein Ziel ohne Sparrate darf auf jedem Konto liegen; mit Sparrate muss „Auf Konto“ ein Spar- oder Depotkonto außer dem „Von Konto“ oder „nicht in der App“ sein (R69). |
+| R88 | **Stand eines Sparziels** an einem Tag: die Einträge bis zu diesem Tag in ihrer Reihenfolge. **Hinein:** der Anfangsstand; jede Buchung, die einen Termin seiner Sparrate erfüllt; jede Umbuchung mit „Zählt als Sparen“ und diesem Sparziel (R91), beim Entsparen heraus; der Rest eines Monats (R93). **Von Hand:** „Stand ändern“ speichert den Unterschied zum heutigen Stand als Eintrag „Von Hand geändert“. **Heraus:** jede Ausgabe „Bezahlt aus“ diesem Ziel (R90) mit höchstens dem Stand, der dann da ist. Am selben Tag kommt erst hinein, was hinein geht, dann von Hand, dann die Ausgaben (nach `id`). Eine Buchung, die zwei dieser Gründe erfüllt, zählt einmal. Nichts davon ist eine Buchung; löscht oder ändert der Nutzer die Ausgabe, stimmt der Stand sofort wieder. Der Stand wird nie unter 0 gezeigt. |
+| R89 | **Stand einer Rücklage** (seltener Ausgabe-Posten, Einheit Monat, Anzahl ≥ 2, mit Zurücklegen): Am Ersten jedes Monats, in dem der Posten gilt, kommt sein Monatsanteil dazu, höchstens bis zum Betrag einer Zahlung; gerundet wird erst das Ergebnis. Jede Zahlung (R90) nimmt höchstens heraus, was da ist. Das gilt gleich, ob das Geld auf dem Konto des Postens bleibt oder auf ein Sparkonto überwiesen wird; das Konto sagt nur, wo es liegt (R94). „Nein, ich zahle es auf einmal“ heißt weiter: keine Rücklage. |
+| R90 | **Bezahlt aus** (ersetzt „Geplante Ausgabe“ und „Aus Sparziel“): Eine Ausgabe hat ein Feld mit „Budget des Monats“, **Geplante Zahlungen** (offene Termine wie in R53, mit dem Stand ihrer Rücklage), **Rücklagen** mit Stand über 0 ohne offenen Termin in der Liste und **Sparzielen** mit Stand über 0. Vorgewählt ist wie bisher der Termin, den die Buchung nach P5 erfüllt. Darunter steht in einer Zeile die Wirkung: „Urlaub zahlt 480,00 €, übrig 200,00 €“, und wenn es nicht reicht „… zählen im Budget“. Eine Zahlung, die einen Termin eines Postens mit Rücklage erfüllt, kommt aus der Rücklage, auch über Abhaken, automatischen Eintrag und Import. In der Liste der Transaktionen nennt die Ausgabe das Ziel oder die Rücklage und den bezahlten Betrag. |
+| R91 | **Umbuchung:** Statt „In/Aus Spartopf“ gibt es bei „Zählt als Sparen“ ein freiwilliges Feld **„Für“** mit Sparzielen und Rücklagen. Bei einem Sparziel ändert sie dessen Stand (R88); „Geplante Sparrate“ (E43) setzt das Ziel der Sparrate. Bei einer Rücklage ändert sie den Stand nicht, sie zeigt nur, dass das Geld überwiesen ist, und zählt nicht als „Gespart“ (R92). Vorgeschlagen wird die Rücklage wie in R52, wenn Konto und Monatsanteil passen. Eine Umbuchung ohne Kontobewegung (Von = Auf) gibt es nicht mehr. |
+| R92 | **Gespart und übrig, überall gleich:** **Gespart** in M = Sparbeträge der Umbuchungen netto (R49) ohne die für eine Rücklage + Käufe nach R58 + der Rest, der M einem Ziel zugeordnet wurde. Eine Zahlung aus einem Ziel mindert Gespart nicht. **Zurückgelegt für Rücklagen** in M = die Monatsanteile aus R89. **Aus Zurückgelegtem bezahlt** = was Sparziele und Rücklagen von den Ausgaben in M bezahlt haben. **Übrig** in M (P10, R43) = Einnahmen − Ausgaben − Gespart − zurückgelegt für Rücklagen + aus Zurückgelegtem bezahlt. Die **Sparquote** (P9, R43, R44) rechnet mit Gespart, also auch mit Sparzielen, aber ohne Rücklagen; das ersetzt E38. Von Hand geänderte Stände und Anfangsstände zählen nie als Gespart. |
+| R93 | **Rest des Monats (P10):** Ein zugeordneter Rest ist keine Buchung. Er zählt am Letzten seines Monats zum Ziel und als Gespart in diesem Monat; war der Monat im Minus, geht der Betrag heraus. „Rückgängig“ nimmt ihn zurück. Die Übersicht des laufenden Monats zeigt „Im November blieben 90,00 € übrig“ mit Auswahl des Ziels und „Zuordnen“, solange der Vormonat offen und sein Rest positiv ist; die Glocke fragt wie bisher. Die Frage nach dem Konto entfällt. |
+| R94 | **Wo das Geld liegt** (Seite *Sparen*): je Konto, auf dem Sparziele oder Rücklagen liegen, der Kontostand (P11), die Teile (je Ziel; die Rücklagen zusammen) und „frei“, oder „es fehlen …“, wenn der Kontostand nicht reicht. Eine Rücklage liegt auf ihrem Sparkonto, sonst auf dem Konto ihres Postens, ein Ziel ohne Konto auf keinem. *Konten* zeigt je Konto nur eine Zeile „davon … € zurückgelegt“ und verlinkt auf *Sparen*. |
+| R95 | **Geld zurückholen:** Zahlt eine Ausgabe von Konto B aus einem Ziel oder einer Rücklage, die auf Konto A liegt, steht bei A „480,00 € sind schon vom Girokonto bezahlt“ mit „Umbuchung eintragen“ und „Nicht nötig“. Die Umbuchung A → B über die Summe zählt nicht als Sparen; beides erledigt den Hinweis für diese Ausgaben. Eine von Hand oder im Import eingetragene Umbuchung A → B über genau diese Summe erledigt ihn auch, und „Zählt als Sparen“ ist dort nicht vorgewählt (Ausnahme zu R49). Wird die Umbuchung gelöscht, ist der Hinweis wieder da. |
+| R96 | **Löschen:** Ein Sparziel ohne Geschichte wird gelöscht. Sonst wird es ausgeblendet: Es fehlt in allen Listen und Auswahlen, sein Geld ist wieder frei und seine Sparrate endet; vergangene Monate bleiben, wie sie sind. Die App sagt „… € sind auf Tagesgeld wieder frei“. |
+| R97 | **Übernahme:** Die Migration liest je Sparziel und Rücklage mit Spartopf den bisherigen Stand (hinein − heraus bis heute; je Ausgabe zählt nur **eine** stille Umbuchung, #326), merkt ihn sich und löscht alle Umbuchungen ohne Kontobewegung, die in oder aus einem Spartopf gehen, mit beiden Seiten. Umbuchungen mit Kontobewegung bleiben: Ihr Ziel oder ihre Rücklage steht danach in „Für“. Beim ersten Eintragen fälliger Buchungen (P6) rechnet die App den Stand nach R88/R89 und speichert den Unterschied zum gemerkten als „Übernommen“ vom selben Tag; der heutige Stand ändert sich also nicht. Töpfe ohne gemerkten Stand rechnen nur nach R88/R89. **Sparraten ohne Ziel** bekommen ihr Ziel (R87); sein Stand ist die Summe seiner bisherigen Sparbuchungen, aber höchstens, was auf seinem Konto noch frei ist, mindestens 0. Ausgaben von früher lösen R95 nicht aus. Das Backup davor macht `scripts/update.sh`. |
+
+### 30.2 User Story
+
+- **US51 Sparziele:** Als Nutzer lege ich fest, wofür ich spare und wie viel im Monat, sehe jederzeit den Stand und bezahle daraus, ohne dass die App Buchungen erfindet. *AK:* R87 bis R97; die Abnahmekriterien aus #306, #311, #326 und #327.
+
+### 30.3 Datenmodell (ab V50)
+
+- `pot_adjustments` (`id`, `owner_id`, `saving_goal_id` oder `item_key`, `entry_date`, `amount` mit Vorzeichen, `kind` `OPENING`, `MANUAL`, `TAKEN_OVER`) mit Indizes auf den Fremdschlüsseln; für die Übernahme kann `amount` leer sein und der gemerkte Stand in `pending_stand` stehen.
+- `transactions.saving_goal_id` und `transactions.reserve_item_key` sagen an einer Ausgabe, woraus sie bezahlt ist, und an der tragenden Buchung einer Umbuchung, wofür sie ist. Neu `pot_settled` (R95 erledigt) und `pot_refund_id` (die Umbuchung, die ihn erledigt hat, `on delete set null`). Es entfallen `pot_from_*`, `pot_to_*`, `pot_source_id` sowie die Tabellen `reserve_rates` und `pot_openings` und `month_closings.transaction_id`.
+- `saving_goals.archived` (R96).
+- Rechenklasse `PotCalculator` (ohne Spring, Tests zuerst): Stand, Verlauf und Anteil je Ausgabe für Ziele und Rücklagen (R88, R89); sie ersetzt `ReserveRates` und den Stand in `ReserveCalculator`. `ReserveSync` und `PotTakeOver` entfallen.
+
+### 30.4 REST
+
+Beträge positiv, wo nichts anderes steht; Fehler wie überall (`ProblemDetail` am Feld).
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/saving-goals` | `[{id, name, targetAmount, targetDate, accountId, accountName, saved, rate, neededMonthly, reachedMonth, reached}]`, `rate` leer oder `{itemId, itemKey, amount, monthly, rhythmUnit, rhythmCount, day, fromAccountId, editable}` (`editable` nur bei einem einzigen monatlichen Posten), `neededMonthly` nur mit Datum und wenn die Rate dafür nicht reicht, `reachedMonth` `JJJJ-MM` nach der Rate |
+| POST, PUT | `/api/saving-goals`, `/{id}` | `{name, targetAmount, targetDate, accountId, opening (nur POST), rate {amount, day, fromAccountId} oder leer}`; Ziel und Sparposten zusammen, alles oder nichts; eine geänderte Rate gilt ab wann wie in R80, Antwort dazu `rateFrom` |
+| GET | `/api/saving-goals/{id}/history` | `[{date, kind, text, amount (mit Vorzeichen), transactionId}]`, neueste zuerst; `kind` `OPENING`, `RATE`, `TRANSFER`, `LEFTOVER`, `PAYMENT`, `MANUAL`, `TAKEN_OVER` |
+| PUT | `/api/saving-goals/{id}/stand` | `{amount}` („Stand ändern“) |
+| DELETE | `/api/saving-goals/{id}` | R96, Antwort `{freed, accountName}` |
+| GET | `/api/pots/choices?date=&transactionId=` | für „Bezahlt aus“ und „Für“: `{terms[{itemId, date, name, amount, reserve}], reserves[{itemKey, name, available, monthly, accountId}], goals[{id, name, available, accountId}]}`; `available` ohne die Wirkung der genannten Buchung |
+| GET | `/api/pots/accounts` | R94, R95: `[{accountId, name, balance, parts[{kind (`GOAL`, `RESERVES`), id, name, amount}], setAside, free, missing, refund {toAccountId, toName, amount} oder leer}]` |
+| POST | `/api/pots/refunds` | `{fromAccountId, toAccountId, book}`: `book` trägt die Umbuchung ein, sonst „Nicht nötig“ |
+| GET | `/api/savings-plans/flow` | `{rate, plans, goals, reserves, goalList[{id, name, monthly}], reserveList[{itemKey, name, amount, monthly, saved, nextDue, rhythmUnit, rhythmCount}]}` statt `aside`, `rateList`, `potList`; die Beträge `rate`, `plans`, `goals`, `reserves` sind je Monat |
+| GET | `/api/dashboard` | in `expenses`: `fromBudget`, `fromSetAside`; in der Karte Sparen: `actual` (Gespart), `lines[{name, amount}]` je Ziel, Sparplan und „Ohne Ziel“, `reserves` (zurückgelegt); `openLeftover {month, amount}` oder leer (R93) |
+| — | Buchungen | Anfrage: Ausgabe `savingGoalId`, `reserveItemKey` oder `replaces` wie bisher, Umbuchung `savingGoalId` oder `reserveItemKey`; `potFrom` und `potTo` entfallen. Antwort: `paidFrom {kind, name, amount}` bzw. `purpose {kind, name}` |
+
+### 30.5 Arbeitspakete
+
+| AP | Inhalt | Abnahme |
+|---|---|---|
+| 41·0 | Dieser Abschnitt | im selben PR wie 41a |
+| 41a | Backend: Rechenklasse, Migration und Übernahme, REST (R87 bis R97) | Tests zuerst; Übernahme mit doppelten Umbuchungen, mit beiden Datenbanken |
+| 41b | Oberfläche nach dem Mockup | Tests grün, Mockup, 375 px und Desktop |
+
+### 30.6 Entscheidungen
+
+157. **Stand berechnen statt buchen (29.12.2026, mit dem Nutzer abgestimmt):** Die App legte je Rücklage und Monat zwei Zeilen an und je Zahlung aus einem Ziel zwei weitere. Ein Drittel der Liste war kein echtes Geld, und doppelt angelegte Zeilen machten den Stand falsch (#326).
+158. **Zahlungen aus einem Ziel mindern Gespart nicht (29.12.2026, mit dem Nutzer abgestimmt).** Damit Übrig trotzdem stimmt, kommt das aus Zurückgelegtem Bezahlte dort dazu (R92).
+159. **Eine Sparquote mit Sparzielen (29.12.2026, eigene Entscheidung):** E38 ließ alles in Spartöpfen weg. Jetzt gehört jede Sparrate zu einem Ziel; ohne diese Änderung fiele die Sparquote auf das Investierte. Rücklagen bleiben draußen. Im Rückblick steigen dadurch Gespart und Sparquote vergangener Monate, wenn für Ziele gespart wurde.
+160. **Unterschied statt fester Stand (29.12.2026, eigene Entscheidung):** „Stand ändern“ und die Übernahme speichern den Unterschied. So wirkt es sich noch aus, wenn der Nutzer später eine ältere Ausgabe nachträgt oder löscht.
+161. **Ausblenden statt löschen (29.12.2026, eigene Entscheidung):** Bisher ließ sich ein benutztes Ziel nicht löschen. Verschwände es ganz, zählten seine Ausgaben rückwirkend im Budget.
+162. **Übernommene Sparraten ohne Ziel höchstens bis zum freien Geld (29.12.2026, eigene Entscheidung):** Wer lange aufs Tagesgeld spart und davon schon etwas ausgegeben hat, bekäme sonst ein Ziel mit mehr Geld, als da ist.
+163. **Kein „Investieren“ am Sparziel (29.12.2026, mit dem Nutzer abgestimmt):** Zum Sparplan wird eine Sparrate über „+ Sparplan“, dort stehen die Sparraten der Ziele zur Auswahl (R80).
