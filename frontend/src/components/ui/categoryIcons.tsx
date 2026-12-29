@@ -138,7 +138,7 @@ export const ICONS = {
     path: (
       <>
         <circle cx="7.5" cy="16.5" r="4.5" />
-        <path d="M10.7 13.3 20 4M16 8l3.5 3.5" />
+        <path d="M10.7 13.3 21 3M15 9l3 3M18.5 5.5 21 8" />
       </>
     ),
   },
@@ -146,9 +146,9 @@ export const ICONS = {
     label: 'Drei Punkte',
     path: (
       <>
-        <circle cx="5" cy="12" r="1.5" />
-        <circle cx="12" cy="12" r="1.5" />
-        <circle cx="19" cy="12" r="1.5" />
+        {/* The frame tells it from the menu "⋯" */}
+        <rect x="2" y="6" width="20" height="12" rx="3" />
+        <path d="M7.5 12h.01M12 12h.01M16.5 12h.01" />
       </>
     ),
   },
