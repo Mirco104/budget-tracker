@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { useSavingGoals } from '../api/goals'
+import type { SavingGoal } from '../api/types'
 import { SavingGoalDialog } from './SavingGoalDialog'
 
 const NEW_GOAL = 'new'
 
 interface Props {
-  /** The chosen goal id as text; '' is "ohne Sparziel" when noneLabel is given. */
+  /** The chosen goal id as text; '' is the option noneLabel when it is given. */
   value: string
   onChange: (value: string) => void
-  /** With this first option for no goal (planned item); without it a goal must be chosen (month closing). */
+  /** With this first option for no stored goal (planned item); without it a goal must be chosen (month closing). */
   noneLabel?: string
+  /** Only these goals can be chosen; all without it. */
+  offers?: (goal: SavingGoal) => boolean
   /** Accessible name, unless labelledBy points to a visible label. */
   label?: string
   labelledBy?: string
@@ -20,13 +23,20 @@ interface Props {
  * "Neues Sparziel" (decision 66) and chooses the new goal. Without goals and without noneLabel it offers "Sparziel
  * erstellen" instead.
  */
-export function SavingGoalSelect({ value, onChange, noneLabel, label = 'Sparziel', labelledBy }: Props) {
+export function SavingGoalSelect({ value, onChange, noneLabel, offers = () => true, label = 'Sparziel', labelledBy }: Props) {
   const goalsQuery = useSavingGoals()
-  const goals = goalsQuery.data ?? []
+  const goals = (goalsQuery.data ?? []).filter(offers)
   const [creating, setCreating] = useState(false)
 
   const dialog = creating && (
-    <SavingGoalDialog goal={null} onCreated={(goal) => onChange(String(goal.id))} onClose={() => setCreating(false)} />
+    <SavingGoalDialog
+      goal={null}
+      onSaved={(goal) => {
+        onChange(String(goal.id))
+        setCreating(false)
+      }}
+      onClose={() => setCreating(false)}
+    />
   )
 
   if (noneLabel === undefined && goals.length === 0) {

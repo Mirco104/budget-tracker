@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SavingsFlow, SavingsPlan } from '../../api/wealth'
 import { formatEuro } from '../../format'
 import { useWealthLevel } from '../../useWealthLevel'
+import { RESERVE_COLOR } from './savingLabels'
 import { flowLayout, NODE_WIDTH, type FlowBand, type FlowNode } from './savingFlowLayout'
 
 function bandPath({ from: [xa, ya], to: [xb, yb], height: h }: FlowBand): string {
@@ -24,7 +25,7 @@ function Label({ node }: { node: FlowNode }) {
 }
 
 /**
- * R81: Sparen → each savings plan and "Zur Seite legen" → assets, Sparraten and Spartöpfe. With Gesamtwert a savings plan
+ * R81: Sparen → each savings plan, Sparziele and Rücklagen → assets, goals and reserves. With Gesamtwert a savings plan
  * ends in its depot.
  */
 export function SavingFlowChart({ flow, plans, colorOf }: {
@@ -66,13 +67,14 @@ export function SavingFlowChart({ flow, plans, colorOf }: {
           ],
     })),
     {
-      name: 'Zur Seite legen',
+      name: 'Sparziele',
       color: saving,
-      leaves: [
-        // A Sparrate with a saving goal fills its Spartopf and stands there
-        ...flow.rateList.filter((r) => r.goalName === null).map((r) => ({ name: r.name, value: r.monthly, color: saving })),
-        ...flow.potList.map((p) => ({ name: p.name, value: p.monthly, color: saving })),
-      ],
+      leaves: flow.goalList.map((g) => ({ name: g.name, value: g.monthly, color: saving })),
+    },
+    {
+      name: 'Rücklagen',
+      color: RESERVE_COLOR,
+      leaves: flow.reserveList.map((r) => ({ name: r.name, value: r.monthly, color: RESERVE_COLOR })),
     },
   ]
   const layout = width > 0 ? flowLayout(groups, width) : null

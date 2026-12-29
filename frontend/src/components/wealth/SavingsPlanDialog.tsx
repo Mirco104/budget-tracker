@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../../api/bankAccounts'
 import { errorText } from '../../api/client'
 import type { RhythmUnit } from '../../api/types'
-import { useRemoveSavingsPlan, useSaveSavingsPlan, type AsideRate, type SavingRate, type SavingsPlan } from '../../api/wealth'
+import { useRemoveSavingsPlan, useSaveSavingsPlan, type SavingRate, type SavingsPlan } from '../../api/wealth'
 import { formatAmount, formatEuro, formatMonth, todayIso, parseDecimal } from '../../format'
 import { rhythmLabel } from '../../labels'
 import { dayOfAnchor, nextTerm, weekdayOf } from '../../planning'
@@ -47,13 +47,12 @@ function dayOf(rate: SavingRate | null): string {
 
 /**
  * R80: name, amount, rhythm, day, account, depot and split of a savings plan in one dialog, saved together. With plan it
- * changes that one, with rate it invests a Sparrate, else it asks for a Sparrate of the plan (rates) or a new one. With
+ * changes that one, else it asks for a Sparrate of the saving goals (rates, decision 163) or a new one. With
  * Gesamtwert there is no split (R83); a stored one stays.
  */
-export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, onDone }: {
+export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
   plan?: SavingsPlan | null
-  rate?: SavingRate | null
-  rates: AsideRate[]
+  rates: SavingRate[]
   onClose: () => void
   onDone: (message: string) => void
 }) {
@@ -62,16 +61,11 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
   const remove = useRemoveSavingsPlan()
   const oneAtATime = useOneAtATime()
   const showsSplit = useWealthLevel() !== 'TOTAL'
-  const fresh = plan === null && rate === null
-  const isPlan = plan !== null || (rate !== null && rate.next !== null)
-  // One that is invested from the next month on is a savings plan already
-  const offered = rates.filter((r) => r.next === null)
-  const opened = plan ?? rate
   // R80: only a single Sparrate is chosen already; undefined until the user has chosen
   const [source, setSource] = useState<SavingRate | null | undefined>(() =>
-    opened ? stateOf(opened) : offered.length > 1 ? undefined : (offered[0] ?? null),
+    plan ? stateOf(plan) : rates.length > 1 ? undefined : (rates[0] ?? null),
   )
-  const starts = opened ? stateOf(opened) : null
+  const starts = plan ? stateOf(plan) : null
   const [name, setName] = useState(source?.name ?? 'Sparplan')
   const [amount, setAmount] = useState(source ? formatAmount(source.rate) : '')
   const [rhythm, setRhythm] = useState(rhythmOf(source ?? null))
@@ -92,7 +86,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
   const fromAccounts = accounts.filter((a) => a.id === account?.id || (!a.archived && a.role !== 'DEPOT'))
   const depots = accounts.filter((a) => a.role === 'DEPOT' && !a.archived)
   const depot = depots.some((d) => String(d.id) === depotId) ? depotId : depots.length === 1 ? String(depots[0].id) : ''
-  const savings = accounts.filter((a) => a.role === 'SAVINGS' && !a.archived && a.id !== opened?.accountId)
+  const savings = accounts.filter((a) => a.role === 'SAVINGS' && !a.archived && a.id !== plan?.accountId)
   const rhythms = [...new Set(['MONTH:1', 'WEEK:1', rhythmOf(source ?? null)])]
   // R80: the backend says from when a change counts; another split or name counts at once
   const from = source?.changesFrom ?? null
@@ -166,7 +160,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
     await oneAtATime(async () => {
       try {
         await save.mutateAsync({
-          change: isPlan,
+          change: plan !== null,
           itemKey: source?.itemKey ?? null,
           input: {
             name: name.trim(),
@@ -190,7 +184,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
     await oneAtATime(async () => {
       try {
         await remove.mutateAsync({ itemKey, targetAccountId })
-        onDone('Die Sparrate bleibt im Plan.')
+        onDone('Die Sparrate gehört wieder zu einem Sparziel.')
       } catch (e) {
         setError(errorText(e, 'Der Sparplan konnte nicht geändert werden.'))
       }
@@ -198,12 +192,12 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
   }
 
   return (
-    <Dialog title={isPlan ? 'Sparplan ändern' : rate ? 'Sparrate investieren' : 'Neuer Sparplan'} onClose={onClose}>
+    <Dialog title={plan ? 'Sparplan ändern' : 'Neuer Sparplan'} onClose={onClose}>
       <form onSubmit={(e) => void submit(e)} className="booking-form" noValidate>
-        {fresh && offered.length > 0 && (
+        {plan === null && rates.length > 0 && (
           <fieldset className="radio-group w-rates">
             <legend>Welche Sparrate?</legend>
-            {offered.map((r, i) => (
+            {rates.map((r, i) => (
               <label key={r.itemKey}>
                 <input
                   type="radio"
@@ -308,7 +302,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
             {from !== null && changed && <span className="hint">Gilt ab {formatMonth(from)}</span>}
           </fieldset>
         )}
-        {opened !== null && asideTo !== null ? (
+        {plan !== null && asideTo !== null ? (
           <div className="dialog-actions" role="group" aria-label="Nur zur Seite legen">
             <ErrorMessage>{error}</ErrorMessage>
             <div className="field">
@@ -318,7 +312,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
                 value={asideTo}
                 onChange={setAsideTo}
                 empty="nicht in der App"
-                exclude={String(opened.accountId)}
+                exclude={String(plan.accountId)}
                 roles={['SAVINGS']}
               />
             </div>
@@ -330,7 +324,7 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
                 type="button"
                 className="primary"
                 disabled={remove.isPending}
-                onClick={() => void onlyAside(opened.itemKey, asideTo === '' ? null : Number(asideTo))}
+                onClick={() => void onlyAside(plan.itemKey, asideTo === '' ? null : Number(asideTo))}
               >
                 Nur zur Seite legen
               </button>
@@ -339,18 +333,18 @@ export function SavingsPlanDialog({ plan = null, rate = null, rates, onClose, on
         ) : (
           <div className="dialog-actions">
             <ErrorMessage>{error}</ErrorMessage>
-            {opened !== null && isPlan && plan?.until == null && !onDepot ? (
+            {plan !== null && plan.until == null && !onDepot ? (
               <button
                 type="button"
                 disabled={remove.isPending}
                 onClick={() => {
                   if (savings.length > 1) {
                     // The saved values, not what was typed: only they stay
-                    choose(stateOf(opened))
+                    choose(stateOf(plan))
                     setDepotId(starts?.depotAccountId ? String(starts.depotAccountId) : '')
                     setAsideTo(String(savings[0].id))
                   } else {
-                    void onlyAside(opened.itemKey, savings[0]?.id ?? null)
+                    void onlyAside(plan.itemKey, savings[0]?.id ?? null)
                   }
                 }}
               >

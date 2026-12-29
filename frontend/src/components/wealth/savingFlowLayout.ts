@@ -1,4 +1,4 @@
-// R81: the places of the flow "Sparen → savings plans and Zur Seite legen → assets, Sparraten and Spartöpfe". Groups and
+// R81: the places of the flow "Sparen → savings plans, Sparziele and Rücklagen → assets, goals and reserves". Groups and
 // their targets stand in the same order in every column, so no band crosses another. Display only.
 
 export interface FlowLeaf {

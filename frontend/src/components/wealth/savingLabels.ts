@@ -1,5 +1,5 @@
-import type { WealthLevel } from '../../api/types'
-import type { AsideRate, NextState, PlanRun, SavingsPlan } from '../../api/wealth'
+import type { SavingGoal, WealthLevel } from '../../api/types'
+import type { NextState, PlanRun, SavingsPlan } from '../../api/wealth'
 import { formatEuro } from '../../format'
 import { rhythmLabel } from '../../labels'
 import { dayOfAnchor, weekdayOf } from '../../planning'
@@ -50,9 +50,13 @@ export function nextLabel(plan: SavingsPlan, next: NextState, showsSplit: boolea
   return parts.length > 0 ? parts.join(' · ') : showsSplit ? 'andere Aufteilung' : null
 }
 
-/** R69: how often and between which accounts a Sparrate that is only set aside moves its money. */
-export function asideLabel(rate: AsideRate): string {
-  return `${rhythmLabel(rate.rhythmUnit, rate.rhythmCount)} · ${rate.accountName} → ${rate.targetAccountName ?? 'nicht in der App'}`
+/** The reserves are grey next to the colors of the saving goals and savings plans. */
+export const RESERVE_COLOR = 'var(--alloc-10)'
+
+/** R87: "150,00 € im Monat · Tagesgeld". */
+export function goalHint(goal: SavingGoal): string {
+  const place = goal.accountName ?? 'nicht in der App'
+  return goal.rate === null ? place : `${formatEuro(goal.rate.monthly)} im Monat · ${place}`
 }
 
 function dayLabel({ rhythmUnit, anchorDate }: Pick<NextState, 'rhythmUnit' | 'anchorDate'>): string {

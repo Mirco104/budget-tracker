@@ -7,7 +7,7 @@ const GROUPS: FlowGroup[] = [
   { name: 'Sparplan ETF', color: 'var(--primary)', leaves: [leaf('Welt-ETF', 250), leaf('Anleihen', 5), leaf('offen', 0)] },
   { name: 'Sparplan Krypto', color: 'var(--primary)', leaves: [leaf('Bitcoin', 108.33)] },
   { name: 'Ohne Betrag', color: 'var(--primary)', leaves: [leaf('nichts', 0)] },
-  { name: 'Zur Seite legen', color: 'var(--saving)', leaves: [leaf('Tagesgeld', 150), leaf('Notgroschen', 100)] },
+  { name: 'Sparziele', color: 'var(--saving)', leaves: [leaf('Urlaub', 150), leaf('Notgroschen', 100)] },
 ]
 
 describe('flowLayout', () => {
@@ -26,8 +26,8 @@ describe('flowLayout', () => {
   it('leaves out what has no amount and keeps the order', () => {
     const layout = flowLayout(GROUPS, 1000)
 
-    expect(layout.groups.map((g) => g.name)).toEqual(['Sparplan ETF', 'Sparplan Krypto', 'Zur Seite legen'])
-    expect(layout.leaves.map((l) => l.name)).toEqual(['Welt-ETF', 'Anleihen', 'Bitcoin', 'Tagesgeld', 'Notgroschen'])
+    expect(layout.groups.map((g) => g.name)).toEqual(['Sparplan ETF', 'Sparplan Krypto', 'Sparziele'])
+    expect(layout.leaves.map((l) => l.name)).toEqual(['Welt-ETF', 'Anleihen', 'Bitcoin', 'Urlaub', 'Notgroschen'])
     expect(layout.root.value).toBeCloseTo(613.33)
   })
 

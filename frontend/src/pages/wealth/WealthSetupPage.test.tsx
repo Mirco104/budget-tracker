@@ -7,7 +7,8 @@ const holding = { assetId: 7, name: 'Welt-ETF', assetClass: 'ETF', priceMode: 'M
 const depot = { accountId: 3, name: 'Depot A', cash: 120, stateDate: null, total: 1345, totalDate: null, holdings: [holding] }
 const account = { id: 3, name: 'Depot A', role: 'DEPOT', bank: 'Musterbank', archived: false, balance: 120 }
 const share = { assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 250, aboutUnits: null }
-const rate = { itemKey: 'k-2', name: 'Notgroschen', accountId: 1, accountName: 'Girokonto', rate: 150, monthly: 150, rhythmUnit: 'MONTH', rhythmCount: 1, anchorDate: '2026-01-01', changesFrom: null, next: null, goalName: null }
+const rate = { itemKey: 'k-2', name: 'Notgroschen', accountId: 1, accountName: 'Girokonto', rate: 150, monthly: 150, rhythmUnit: 'MONTH', rhythmCount: 1, anchorDate: '2026-01-01', changesFrom: null, next: null }
+const goal = { id: 1, name: 'Notgroschen', targetAmount: null, targetDate: null, accountId: 4, accountName: 'Tagesgeld A', saved: 0, rate: { itemId: 2, itemKey: 'k-2', amount: 150, monthly: 150, rhythmUnit: 'MONTH', rhythmCount: 1, day: 1, fromAccountId: 1, editable: true }, neededMonthly: null, reachedMonth: null, reached: false }
 const plan = { ...rate, itemKey: 'k-1', name: 'Sparplan Welt', rate: 250, monthly: 250, split: [share], open: 0, runs: [], depotAccountId: 3, depotName: 'Depot A', nextDate: null, until: null }
 const bank = { bankId: 5, bank: 'Musterbank', order: 400, broker: 12, brokerDate: '2026-12-01' }
 
@@ -33,7 +34,9 @@ function renderSetup(hash: string, { level = 'HOLDINGS', empty = false, handler 
       else if (url.startsWith('/api/depots/state')) body = { due: true, lastDate: null, depots: empty ? [] : [depot] }
       else if (url.startsWith('/api/tax')) body = { year: 2026, allowance: 1000, banks: empty ? [] : [bank], orders: empty ? 0 : 400, aboveAllowance: false, accountsWithoutBank: false }
       else if (url === '/api/accounts') body = empty ? [] : [{ role: 'DEPOT', total: 120, accounts: [account] }]
-      else if (url === '/api/savings-plans/flow') body = { rate: 400, plans: 250, aside: 150, pots: 0, planList: empty ? [] : [{}], rateList: empty ? [] : [rate], potList: [] }
+      else if (url === '/api/savings-plans/flow') body = { rate: 400, plans: 250, goals: 150, reserves: 0, planList: empty ? [] : [{}], goalList: [], reserveList: [] }
+      else if (url === '/api/saving-goals') body = empty ? [] : [goal]
+      else if (url.startsWith('/api/plan?')) body = { items: [rate] }
       else if (url === '/api/savings-plans') body = empty ? [] : [plan]
       else if (url === '/api/quote-sources') body = { crypto: false, securities: false }
     }
@@ -89,7 +92,7 @@ describe('WealthSetupPage (R85, US50)', () => {
     next('Weiter ohne')
     await title('Was davon investierst du?')
     expect(await screen.findByRole('button', { name: 'Sparplan Welt ändern' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Notgroschen investieren' })).toBeInTheDocument()
+    expect(screen.getByText('Notgroschen').closest('li')).toHaveTextContent('150,00 € im Monat · Tagesgeld A')
     next()
     await title(`Freistellungsaufträge ${new Date().getFullYear()}`)
     next()
