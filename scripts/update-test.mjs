@@ -209,7 +209,8 @@ async function snapshot(model) {
       const accounts = await client.request('GET', '/api/accounts')
       const goals = await client.request('GET', '/api/saving-goals')
       Object.assign(person, {
-        budget: dashboard.budget?.actual ?? null,
+        // Before section 30 missing when nothing was set aside: then all expenses count in the budget
+        budget: dashboard.budget?.actual ?? dashboard.expenses.actual,
         // Section 30: 0 instead of nothing
         fromSetAside: dashboard.expenses.fromSetAside ?? dashboard.fromReserves ?? 0,
         saved: dashboard.saving?.actual ?? null,
