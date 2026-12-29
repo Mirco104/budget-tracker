@@ -8257,6 +8257,11 @@ button.goal:hover {
   background: var(--primary-soft);
 }
 
+.money-direction {
+  display: block;
+  color: var(--muted);
+}
+
 .leftover-card {
   display: flex;
   flex-wrap: wrap;

@@ -37,11 +37,13 @@ export function MoneyPlaces({ accounts, colorOf, onDone }: {
           toMove && {
             amount: toMove.amount,
             text: `liegen noch auf dem ${toMove.fromAccountName}`,
+            direction: `${toMove.fromAccountName} → ${account.name}`,
             input: (book: boolean): PotSettlement => ({ accountId: account.accountId, action: book ? 'TRANSFER' : 'KEEP', kind: 'LEFTOVER' }),
           },
           refund && {
             amount: refund.amount,
             text: `sind schon vom ${refund.toName} bezahlt`,
+            direction: `${account.name} → ${refund.toName}`,
             input: (book: boolean): PotSettlement => ({ fromAccountId: account.accountId, toAccountId: refund.toAccountId, book }),
           },
         ].filter((hint) => hint !== null)
@@ -76,10 +78,11 @@ export function MoneyPlaces({ accounts, colorOf, onDone }: {
                 </span>
               )}
             </div>
-            {hints.map(({ amount, text, input }) => (
+            {hints.map(({ amount, text, direction, input }) => (
               <div key={text} className="money-refund">
                 <span>
                   {formatEuro(amount)} {text}
+                  <small className="money-direction">{direction}</small>
                 </span>
                 <span className="goal-actions">
                   <button type="button" disabled={settle.isPending} onClick={() => answer(input(false), 'Erledigt.')}>

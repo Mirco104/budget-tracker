@@ -363,7 +363,7 @@ describe('SavingPage', () => {
     const row = await screen.findByRole('region', { name: 'Sparkonto A' })
     expect(textOf(row)).toContain('Tagesgeld 900,00 €Urlaub 680,00 €Rücklagen 300,00 €frei 120,00 €')
     expect(textOf(screen.getByRole('region', { name: 'Festgeld A' }))).toContain('es fehlen 30,00 €')
-    expect(textOf(row)).toContain('480,00 € sind schon vom Girokonto bezahlt')
+    expect(textOf(row)).toContain('480,00 € sind schon vom Girokonto bezahltSparkonto A → Girokonto')
     fireEvent.click(within(row).getByRole('button', { name: 'Umbuchung eintragen' }))
     expect(textOf(await screen.findByText(/umgebucht\.$/))).toBe('480,00 € umgebucht.')
     fireEvent.click(within(row).getByRole('button', { name: 'Nicht nötig' }))
@@ -379,7 +379,7 @@ describe('SavingPage', () => {
     const { sent } = renderPage({ places: [{ ...place, toMove: { fromAccountId: 1, fromAccountName: 'Girokonto', amount: 1896.64 } }] })
 
     const row = await screen.findByRole('region', { name: 'Sparkonto A' })
-    expect(textOf(row)).toContain('1.896,64 € liegen noch auf dem Girokonto')
+    expect(textOf(row)).toContain('1.896,64 € liegen noch auf dem GirokontoGirokonto → Sparkonto A')
     fireEvent.click(within(row).getByRole('button', { name: 'Umbuchung eintragen' }))
     await waitFor(() => expect(sent('POST', '/api/pots/refunds')).toEqual([{ accountId: 4, action: 'TRANSFER', kind: 'LEFTOVER' }]))
   })
