@@ -288,7 +288,7 @@ class SavingsPlanFlowTest {
         assertThat(JsonPath.<String>read(plans, "$[0].depotName")).isEqualTo("Depot A");
         // The months before keep their plan; what the dialog does not show stays
         assertThat(item(month.minusMonths(1), key, "name")).isEqualTo("Sparrate");
-        assertThat(item(month.minusMonths(1), key, "depotAccountId")).isEqualTo("null");
+        assertThat(item(month.minusMonths(1), key, "targetAccountId")).isEqualTo("null");
         assertThat(item(month, key, "savingGoalName")).isEqualTo("Ziel Sparrate");
         assertThat(item(month, key, "entryMode")).isEqualTo("MANUAL");
         assertThat(item(month, key, "workdaysOnly")).isEqualTo("true");
@@ -300,7 +300,7 @@ class SavingsPlanFlowTest {
 
         assertThat(ok(delete("/api/savings-plans/" + key), "")).isEqualTo("[]");
         assertThat(item(month, key, "name")).isEqualTo("Sparplan ETF");
-        assertThat(item(month, key, "depotAccountId")).isEqualTo("null");
+        assertThat(item(month, key, "targetAccountId")).isEqualTo("null");
         assertThat(JsonPath.<List<String>>read(read("/api/savings-plans/flow"), "$.rateList[*].name")).containsExactly("Sparplan ETF");
     }
 
@@ -517,7 +517,7 @@ class SavingsPlanFlowTest {
         String key = planSince("MONTH", LocalDate.of(2026, 11, 30), 250);
         ok(put("/api/planned-items/" + itemId(key)), """
                 {"name": "Sparplan", "amount": 300, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
-                 "anchorDate": "2026-11-30", "validFrom": "2027-01", "entryMode": "MANUAL", "depotAccountId": %d}"""
+                 "anchorDate": "2026-11-30", "validFrom": "2027-01", "entryMode": "MANUAL", "targetAccountId": %d}"""
                 .formatted(giro, depot));
         assertThat(JsonPath.<String>read(read("/api/savings-plans"), "$[0].changesFrom")).isEqualTo("2027-01");
 
@@ -590,7 +590,7 @@ class SavingsPlanFlowTest {
         assertThat(JsonPath.<String>read(flow, "$.rateList[0].next.from")).isEqualTo("2027-01");
         assertThat(JsonPath.<String>read(flow, "$.rateList[0].next.depotName")).isEqualTo("Depot A");
         assertThat(JsonPath.<List<Double>>read(flow, "$.rateList[0].next.split[*].amount")).containsExactly(500.0);
-        assertThat(item(DECEMBER, key, "depotAccountId")).isEqualTo("null");
+        assertThat(item(DECEMBER, key, "targetAccountId")).isEqualTo("null");
 
         // Changing it before it starts replaces the future version, and it can be taken back
         ok(post("/api/savings-plans"), plan(itemKey, "Sparrate", 500, "MONTH", LocalDate.of(2026, 11, 1), share(bond, 400)));
@@ -615,7 +615,7 @@ class SavingsPlanFlowTest {
         assertThat(JsonPath.<Object>read(plans, "$[0].next")).isNull();
         assertThat(JsonPath.<List<Double>>read(plans, "$[0].split[*].amount")).containsExactly(250.0);
         assertThat(runs("2026-12-01")).containsExactly("2026-12-01 OPEN");
-        assertThat(item(JANUARY, key, "depotAccountId")).isEqualTo("null");
+        assertThat(item(JANUARY, key, "targetAccountId")).isEqualTo("null");
         // Twice changes nothing more, and saving it goes on with it
         ok(delete("/api/savings-plans/" + key), "");
         assertThat(versions(key)).isEqualTo(2);
@@ -651,7 +651,7 @@ class SavingsPlanFlowTest {
         send(201, post("/api/savings-plans"), plan("\"itemKey\": \"%s\",".formatted(key), "Sparrate", 500, "MONTH",
                 LocalDate.of(2026, 11, 30), share(etf, 500)));
 
-        assertThat(item(YearMonth.of(2027, 3), key, "depotAccountId")).isEqualTo(String.valueOf(depot));
+        assertThat(item(YearMonth.of(2027, 3), key, "targetAccountId")).isEqualTo(String.valueOf(depot));
         assertThat(item(YearMonth.of(2027, 3), key, "amount")).contains("600");
     }
 
@@ -676,8 +676,8 @@ class SavingsPlanFlowTest {
             // Only an amount that was not changed in the dialog leaves the planned one
             assertThat(item(JANUARY, key, "amount")).contains(typed == 300 ? "300" : "400");
             assertThat(item(YearMonth.of(2027, 3), key, "amount")).contains("450");
-            assertThat(item(JANUARY, key, "depotAccountId")).isEqualTo(String.valueOf(depot));
-            assertThat(item(YearMonth.of(2027, 3), key, "depotAccountId")).isEqualTo(String.valueOf(depot));
+            assertThat(item(JANUARY, key, "targetAccountId")).isEqualTo(String.valueOf(depot));
+            assertThat(item(YearMonth.of(2027, 3), key, "targetAccountId")).isEqualTo(String.valueOf(depot));
         }
     }
 
@@ -708,7 +708,7 @@ class SavingsPlanFlowTest {
         assertThat(JsonPath.<String>read(read("/api/terms?from=2026-12-01&to=2026-12-31"), "$[0].status")).isEqualTo("TRANSFERRED");
         String change = """
                 {"name": "Sparplan", "amount": 250, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
-                 "anchorDate": "2026-12-28", "validFrom": "2026-12", "entryMode": "AUTO", "depotAccountId": %d}""".formatted(giro, depot);
+                 "anchorDate": "2026-12-28", "validFrom": "2026-12", "entryMode": "AUTO", "targetAccountId": %d}""".formatted(giro, depot);
 
         String preview = ok(post("/api/planned-items/past-terms?itemId=" + id), change);
         assertThat(JsonPath.<String>read(preview, "$.validFrom")).isEqualTo("2027-01");
@@ -791,7 +791,7 @@ class SavingsPlanFlowTest {
         String key = planSince("MONTH", LocalDate.of(2026, 11, 1), 250);
         ok(put("/api/planned-items/" + itemId(key)), """
                 {"name": "Sparplan", "amount": 250, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
-                 "anchorDate": "2026-11-01", "validFrom": "2027-01", "entryMode": "MANUAL", "depotAccountId": %d}""".formatted(giro, depot));
+                 "anchorDate": "2026-11-01", "validFrom": "2027-01", "entryMode": "MANUAL", "targetAccountId": %d}""".formatted(giro, depot));
         int january = jdbc.queryForObject("select id from planned_items where item_key = ? order by valid_from desc limit 1",
                 Integer.class, UUID.fromString(key));
         ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2027-01-01\", \"bookingDate\": \"2026-12-28\"}".formatted(january));
@@ -817,7 +817,7 @@ class SavingsPlanFlowTest {
         ok(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"2026-11-30\"}".formatted(id));
         ok(put("/api/planned-items/" + id), """
                 {"name": "Sparrate", "amount": 500, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
-                 "anchorDate": "2026-11-30", "validFrom": "2026-11", "entryMode": "MANUAL", "depotAccountId": %d}""".formatted(giro, depot));
+                 "anchorDate": "2026-11-30", "validFrom": "2026-11", "entryMode": "MANUAL", "targetAccountId": %d}""".formatted(giro, depot));
         jdbc.update("insert into savings_plan_splits (owner_id, item_key, valid_from, asset_id, amount) values (?, ?, ?, ?, 500)",
                 user.getId(), UUID.fromString(key), LocalDate.of(2026, 11, 1), etf);
 
@@ -1053,5 +1053,81 @@ class SavingsPlanFlowTest {
         // Paid from the cash of the depot
         assertThat(JsonPath.<Double>read(wealth, "$.depotList[0].cash")).isEqualTo(-500);
         assertThat(JsonPath.<Double>read(wealth, "$.depotList[0].cost")).isEqualTo(500);
+    }
+
+    // --- decision 144: the role of the target account decides ---
+
+    private long savings(String name) throws Exception {
+        return number(ok(post("/api/bank-accounts"), "{\"name\": \"%s\", \"role\": \"SAVINGS\"}".formatted(name)), "$.id");
+    }
+
+    private String rateTo(long target, int day) throws Exception {
+        return JsonPath.read(ok(post("/api/planned-items"), """
+                {"name": "Notgroschen", "amount": 100, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "%s", "validFrom": "%s", "entryMode": "MANUAL", "targetAccountId": %d}"""
+                .formatted(giro, YearMonth.from(today).atDay(day), YearMonth.from(today), target)), "$.itemKey");
+    }
+
+    @Test
+    void aSparrateToASavingsAccountIsSetAside() throws Exception {
+        rateTo(savings("Tagesgeld"), 28);
+
+        assertThat(read("/api/savings-plans")).isEqualTo("[]");
+        String flow = read("/api/savings-plans/flow");
+        assertThat(JsonPath.<Double>read(flow, "$.aside")).isEqualTo(100);
+        assertThat(JsonPath.<Double>read(flow, "$.plans")).isZero();
+        assertThat(JsonPath.<String>read(flow, "$.rateList[0].targetAccountName")).isEqualTo("Tagesgeld");
+    }
+
+    @Test
+    void theRoleOfTheTargetDecidesNotItsPresence() throws Exception {
+        long account = savings("Konto X");
+        rateTo(account, 28);
+        ok(put("/api/bank-accounts/" + account),
+                "{\"name\": \"Konto X\", \"role\": \"DEPOT\", \"defaultAccount\": false, \"archived\": false}");
+        assertThat(JsonPath.<String>read(read("/api/savings-plans"), "$[0].depotName")).isEqualTo("Konto X");
+        assertThat(JsonPath.<Double>read(read("/api/savings-plans/flow"), "$.plans")).isEqualTo(100);
+    }
+
+    @Test
+    void investingASetAsideSparrateAndPuttingItBackChangesOnlyTheTarget() throws Exception {
+        long savings = savings("Tagesgeld");
+        String key = rateTo(savings, 28);
+        YearMonth month = YearMonth.from(today);
+        // Whether the change waits for the next month depends on the terms so far (R80), so the last version is looked at
+        YearMonth later = month.plusMonths(3);
+
+        ok(post("/api/savings-plans"), plan("\"itemKey\": \"%s\",".formatted(key), "Notgroschen", 100, "MONTH",
+                month.atDay(28), share(etf, 100)));
+        assertThat(item(later, key, "targetAccountId")).isEqualTo(String.valueOf(depot));
+
+        for (long wrong : List.of(giro, depot, 999999L)) {
+            String refused = send(400, delete("/api/savings-plans/" + key + "?targetAccountId=" + wrong), "");
+            assertThat(JsonPath.<String>read(refused, "$.errors[0].field")).isEqualTo("targetAccountId");
+        }
+        ok(delete("/api/savings-plans/" + key + "?targetAccountId=" + savings), "");
+        assertThat(item(later, key, "targetAccountId")).isEqualTo(String.valueOf(savings));
+        assertThat(JsonPath.<Double>read(read("/api/savings-plans/flow"), "$.aside")).isEqualTo(100);
+    }
+
+    @Test
+    void aSavingsPlanEndsWhereTheSparrateGoesToASavingsAccount() throws Exception {
+        long savings = savings("Tagesgeld");
+        YearMonth month = YearMonth.from(today);
+        String plans = ok(post("/api/savings-plans"), plan("", "Sparplan Welt", 100, "MONTH", month.atDay(28), share(etf, 100)));
+        String key = JsonPath.read(plans, "$[0].itemKey");
+        YearMonth next = month.plusMonths(1);
+        int id = Integer.parseInt(item(month, key, "id"));
+        ok(put("/api/planned-items/" + id), """
+                {"name": "Sparplan Welt", "amount": 100, "saving": true, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "%s", "validFrom": "%s", "entryMode": "MANUAL", "targetAccountId": %d}"""
+                .formatted(giro, month.atDay(28), next, savings));
+
+        String list = read("/api/savings-plans");
+        assertThat(JsonPath.<String>read(list, "$[0].until")).isEqualTo(month.toString());
+        assertThat(JsonPath.<Object>read(list, "$[0].next")).isNull();
+        setToday(next.atEndOfMonth());
+        assertThat(read("/api/savings-plans")).doesNotContain("\"date\":\"" + next.atDay(28));
+        assertThat(JsonPath.<Double>read(read("/api/savings-plans/flow"), "$.plans")).isZero();
     }
 }

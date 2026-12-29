@@ -55,7 +55,10 @@ public record ImportRequest(
             @NotBlank(message = "Die Quelle ist Pflicht.")
             String source,
 
-            Boolean saving) {
+            Boolean saving,
+
+            // R69: the own account a saving series goes to, null when unknown
+            Long targetAccountId) {
 
         public boolean isSaving() {
             return Boolean.TRUE.equals(saving);

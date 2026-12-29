@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.plan;
 
+import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.bankaccount.BankAccountService;
 import io.github.mirco104.budget.category.Category;
@@ -175,14 +176,16 @@ public class PlanService {
 
     /**
      * Decision 67: a monthly saving item created by the import, without category and entered when ticked off (decision
-     * 51; in stage 1 by the user, decision 106); the rows of the import fulfil its terms.
+     * 51; in stage 1 by the user, decision 106); the rows of the import fulfil its terms, and their other side is its target.
      */
     @Transactional
     public PlannedItem createMonthlySavingForImport(
-            String name, BigDecimal amount, BankAccount account, LocalDate anchor, ImportBatch batch) {
+            String name, BigDecimal amount, BankAccount account, Long targetAccountId, LocalDate anchor,
+            ImportBatch batch) {
         PlannedItem item = new PlannedItem(currentUser.get(), UUID.randomUUID(), LocalDate.now(clock));
         item.update(name.trim(), amount.setScale(2, RoundingMode.HALF_UP), true, null, account, RhythmUnit.MONTH, 1,
                 anchor, importEntryMode(), false, YearMonth.from(anchor));
+        item.setTargetAccount(target(targetAccountId, true, account));
         if (batch != null) {
             item.markImported(batch);
         }
@@ -312,18 +315,27 @@ public class PlanService {
         item.setSavingGoal(request.savingGoalId() == null ? null
                 : goalRepository.findByIdAndOwner(request.savingGoalId(), currentUser.get())
                         .orElseThrow(() -> new InvalidFieldException("savingGoalId", "Das Sparziel gibt es nicht.")));
-        // R69: only a saving item goes to a depot, and only to an account of the role Depot
-        BankAccount depot = null;
-        if (request.depotAccountId() != null) {
-            if (!saving) {
-                throw new InvalidFieldException("depotAccountId", "Nur ein Sparposten geht in ein Depot.");
-            }
-            depot = bankAccountService.findBookable(request.depotAccountId());
-            if (depot.getRole() != io.github.mirco104.budget.bankaccount.AccountRole.DEPOT) {
-                throw new InvalidFieldException("depotAccountId", "Bitte ein Depot wählen.");
-            }
+        item.setTargetAccount(target(request.targetAccountId(), saving, item.getAccount()));
+    }
+
+    // R69: only a saving item has a target account, one of the role Sparen or Depot; on its own account nothing moves
+    private BankAccount target(Long id, boolean saving, BankAccount source) {
+        if (id == null) {
+            return null;
         }
-        item.setDepotAccount(depot);
+        if (!saving) {
+            throw new InvalidFieldException("targetAccountId", "Nur ein Sparposten hat ein Zielkonto.");
+        }
+        BankAccount target;
+        try {
+            target = bankAccountService.findBookable(id);
+        } catch (InvalidFieldException e) {
+            throw new InvalidFieldException("targetAccountId", e.getMessage());
+        }
+        if (target.getRole() != AccountRole.SAVINGS && target.getRole() != AccountRole.DEPOT) {
+            throw new InvalidFieldException("targetAccountId", "Bitte ein Spar- oder Depotkonto wählen.");
+        }
+        return target.getId().equals(source.getId()) ? null : target;
     }
 
     /** P8: links the pot of a rare item (all versions) to an account (27f4: of any role), or unlinks it. */

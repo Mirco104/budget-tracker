@@ -205,7 +205,7 @@ export function ExpectedSection({ from, to, categories, focus = false }: Props) 
             amount: other.amount,
             categoryId: other.categoryId,
             accountId: other.accountId,
-            depotAccountId: other.depotAccountId,
+            targetAccountId: other.targetAccountId,
           }}
           onClose={() => setOther(null)}
           onDone={(text) => {

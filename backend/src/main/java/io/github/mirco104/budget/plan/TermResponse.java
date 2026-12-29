@@ -8,7 +8,7 @@ import java.util.UUID;
 /**
  * A term of a planned item (P5): date is the planned date (with itemId the key for tick-off and skip), dueDate the
  * date after the working-day shift. transactionId is the booking that fulfils it, linked or matched. open: the money is
- * not booked yet; bookedAmount: the amount of that booking. depotAccountId: where the transfer arrives (R69), else null; inDepot: the
+ * not booked yet; bookedAmount: the amount of that booking. targetAccountId: where the transfer arrives (R69), else null; inDepot: the
  * booked money is in a depot of the app; run: the run of a savings plan with a split, else null (decision 132).
  */
 public record TermResponse(
@@ -28,7 +28,7 @@ public record TermResponse(
         boolean linked,
         boolean open,
         BigDecimal bookedAmount,
-        Long depotAccountId,
+        Long targetAccountId,
         boolean inDepot,
         SavingsPlan.RunState run) {
 

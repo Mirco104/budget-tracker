@@ -104,6 +104,8 @@ export interface ImportSeries {
   categoryId: number | null
   /** Decision 67: all its rows are suggested as the kind Sparen; then there is no category. */
   saving?: boolean
+  /** R69: the own account the rows of a saving series go to; null when unknown. */
+  targetAccountId?: number | null
 }
 
 export interface ImportPreview {

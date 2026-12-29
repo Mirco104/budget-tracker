@@ -717,7 +717,7 @@ export interface SavingsPlan extends SavingRate {
   split: PlanShare[]
   open: number
   runs: PlanRun[]
-  /** R69: the depot of the saving item ("in Depot"); null without one. */
+  /** R69: the depot of the saving item; null without one. */
   depotAccountId: number | null
   depotName: string | null
   nextDate: string | null
@@ -728,6 +728,8 @@ export interface SavingsPlan extends SavingRate {
 /** A Sparrate that is only set aside; goalName names the saving goal whose Spartopf it fills. */
 export interface AsideRate extends SavingRate {
   goalName: string | null
+  /** R69: the account its money arrives on; null for "nicht in der App". */
+  targetAccountName: string | null
 }
 
 export interface SavingsPlanInput {
@@ -820,11 +822,14 @@ export function useSaveSavingsPlan() {
   })
 }
 
-/** R80: "Nur zur Seite legen"; the Sparrate stays in the plan. */
+/** R80: "Nur zur Seite legen"; the Sparrate stays in the plan and goes to the savings account (null: "nicht in der App"). */
 export function useRemoveSavingsPlan() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (itemKey: string) => request<SavingsPlan[]>(`/savings-plans/${itemKey}`, { method: 'DELETE' }),
+    mutationFn: ({ itemKey, targetAccountId }: { itemKey: string; targetAccountId: number | null }) =>
+      request<SavingsPlan[]>(`/savings-plans/${itemKey}${targetAccountId === null ? '' : `?targetAccountId=${targetAccountId}`}`, {
+        method: 'DELETE',
+      }),
     onSuccess: (plans) => savingsPlansChanged(queryClient, plans),
   })
 }

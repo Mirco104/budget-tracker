@@ -44,14 +44,14 @@ class TermsOutsideTransactionTest {
         int giro = create(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Giro\"}");
         int depot = create(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Depot\", \"role\": \"DEPOT\"}");
         create(mockMvc, post("/api/planned-items"), """
-                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "depotAccountId": %d,
+                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "targetAccountId": %d,
                  "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
                 .formatted(giro, depot, today, today.toString().substring(0, 7)));
 
         String terms = mockMvc.perform(get("/api/terms").param("from", today.toString()).param("to", today.toString()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
 
-        assertThat((Integer) JsonPath.read(terms, "$[0].depotAccountId")).isEqualTo(depot);
+        assertThat((Integer) JsonPath.read(terms, "$[0].targetAccountId")).isEqualTo(depot);
     }
 
     private static int create(MockMvc mockMvc, MockHttpServletRequestBuilder request, String body) throws Exception {

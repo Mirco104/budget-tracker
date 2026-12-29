@@ -1,7 +1,7 @@
 import type { AsideRate, SavingsFlow } from '../../api/wealth'
 import { formatEuro, formatMonth } from '../../format'
-import { rhythmLabel } from '../../labels'
 import { ROUTES } from '../../router'
+import { asideLabel } from './savingLabels'
 
 const POT_KINDS = { RESERVE: 'Rücklage', GOAL: 'Sparziel' } as const
 
@@ -19,7 +19,7 @@ export function AsideCard({ flow, onInvest }: { flow: SavingsFlow; onInvest: (ra
               <span className="main">
                 <strong>{r.name}</strong>
                 <span className="hint">
-                  {rhythmLabel(r.rhythmUnit, r.rhythmCount)} vom {r.accountName}
+                  {asideLabel(r)}
                 </span>
                 {r.next !== null && (
                   <span className="hint">

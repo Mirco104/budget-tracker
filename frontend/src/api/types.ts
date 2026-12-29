@@ -208,9 +208,9 @@ export interface PlannedItem {
   reserveAccountId?: number | null
   /** R52: how a rare expense item sets its share aside; null for other items. */
   reserveMode?: ReserveMode | null
-  /** R69: the depot of a saving item ("in Depot"); null without one. */
-  depotAccountId?: number | null
-  depotAccountName?: string | null
+  /** R69: the savings or depot account of a saving item ("Auf Konto"); null for "nicht in der App". */
+  targetAccountId?: number | null
+  targetAccountName?: string | null
 }
 
 /** Create or change a planned item; validFrom is the month from which the item or the change applies. */
@@ -227,8 +227,8 @@ export interface PlannedItemInput {
   workdaysOnly?: boolean
   validFrom: string
   savingGoalId?: number | null
-  /** R69: the depot of a saving item ("in Depot"). */
-  depotAccountId?: number | null
+  /** R69: the savings or depot account of a saving item ("Auf Konto"); null for "nicht in der App". */
+  targetAccountId?: number | null
 }
 
 /** Status of a term (P5); TRANSFERRED: transferred for a savings plan, but not bought with yet (decision 132). */
@@ -237,7 +237,7 @@ export type TermStatus = 'EXPECTED' | 'FULFILLED' | 'MISSED' | 'SKIPPED' | 'TRAN
 /**
  * A term of a planned item: date is the planned date (with itemId the key for tick-off and skip), dueDate the date
  * after the working-day shift. transactionId is the booking that fulfils it; linked when ticked off or entered.
- * open: its money is not booked yet; bookedAmount: the amount of its booking; depotAccountId: where the transfer arrives (R69), else null; inDepot: the booked money is in a depot of the app; run: the run of a savings plan with a split, else null (decision 132).
+ * open: its money is not booked yet; bookedAmount: the amount of its booking; targetAccountId: where the transfer arrives (R69), else null; inDepot: the booked money is in a depot of the app; run: the run of a savings plan with a split, else null (decision 132).
  */
 export interface Term {
   itemId: number
@@ -256,7 +256,7 @@ export interface Term {
   linked: boolean
   open: boolean
   bookedAmount: number | null
-  depotAccountId: number | null
+  targetAccountId: number | null
   inDepot: boolean
   run: 'OPEN' | 'DONE' | 'SKIPPED' | null
 }

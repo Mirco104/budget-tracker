@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useBankAccounts } from '../api/bankAccounts'
+import type { AccountRole } from '../api/types'
 import { AccountDialog } from './AccountDialog'
 
 const NEW = 'new'
@@ -14,6 +15,8 @@ interface Props {
   emptyValue?: string
   /** An account that may not be chosen here, e.g. the source of a transfer. */
   exclude?: string
+  /** Only accounts of these kinds (and the chosen one); a new account starts with the first of them. */
+  roles?: AccountRole[]
   ariaLabel?: string
   labelledBy?: string
   invalid?: boolean
@@ -29,6 +32,7 @@ export function AccountSelect({
   empty,
   emptyValue = '',
   exclude,
+  roles,
   ariaLabel,
   labelledBy,
   invalid,
@@ -37,7 +41,11 @@ export function AccountSelect({
   const [creating, setCreating] = useState(false)
   const defaultAccount = accounts.find((a) => a.defaultAccount)
   const shown = value === '' && (empty === undefined || emptyValue !== '') ? String(defaultAccount?.id ?? '') : value
-  const options = accounts.filter((a) => (!a.archived || String(a.id) === shown) && String(a.id) !== exclude)
+  const options = accounts.filter(
+    (a) =>
+      String(a.id) !== exclude &&
+      (String(a.id) === shown || (!a.archived && (roles === undefined || (a.role !== undefined && roles.includes(a.role))))),
+  )
 
   return (
     <>
@@ -51,7 +59,7 @@ export function AccountSelect({
         {empty !== undefined && <option value={emptyValue}>{empty}</option>}
         {options.map((a) => (
           <option key={a.id} value={a.id}>
-            {a.name}
+            {a.archived ? `${a.name} (archiviert)` : a.name}
           </option>
         ))}
         <option value={NEW}>+ Neues Konto …</option>
@@ -59,6 +67,7 @@ export function AccountSelect({
       {creating && (
         <AccountDialog
           account={null}
+          initialRole={roles?.[0]}
           onCreated={(id) => onChange(String(id))}
           onClose={() => setCreating(false)}
         />

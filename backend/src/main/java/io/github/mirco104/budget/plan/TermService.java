@@ -205,7 +205,7 @@ public class TermService {
             Map<Long, Map<Long, LocalDate>> holdings) {
 
         List<SavingsPlan.Share> split(PlannedItem item, LocalDate term) {
-            return !item.isSaving() ? List.of()
+            return !item.isSaving() || item.setsAside() ? List.of()
                     : SavingsPlan.splitAt(splits.getOrDefault(item.getItemKey(), List.of()), YearMonth.from(term));
         }
 
@@ -501,26 +501,26 @@ public class TermService {
         }
         row.link(transaction);
         termRepository.flush();
-        keepDepotSide(previous, transaction);
+        keepTargetSide(previous, transaction);
         transactionRepository.deleteWithPeer(previous);
         return true;
     }
 
-    // R69: the bank file brings only its own side, so an imported outflow takes over the depot side of the automatic
-    // entry with its amount and date; unless the depot side came with the same file
-    private static void keepDepotSide(Transaction previous, Transaction imported) {
-        Transaction depotSide = previous.getTransferPeer();
-        if (depotSide == null || imported.getImportBatch() == null || !imported.isTransfer()
-                || imported.getAmount().signum() > 0 || imported.getAccount().getId().equals(depotSide.getAccount().getId())
+    // R69: the bank file brings only its own side, so an imported outflow takes over the target side of the automatic
+    // entry with its amount and date; unless the target side came with the same file
+    private static void keepTargetSide(Transaction previous, Transaction imported) {
+        Transaction targetSide = previous.getTransferPeer();
+        if (targetSide == null || imported.getImportBatch() == null || !imported.isTransfer()
+                || imported.getAmount().signum() > 0 || imported.getAccount().getId().equals(targetSide.getAccount().getId())
                 || (imported.getTransferCounterpart() != null
-                        && imported.getTransferCounterpart().getAccount().getId().equals(depotSide.getAccount().getId()))) {
+                        && imported.getTransferCounterpart().getAccount().getId().equals(targetSide.getAccount().getId()))) {
             return;
         }
         previous.setTransferPeer(null);
-        depotSide.update(imported.getAmount().negate(), depotSide.getDescription(), imported.getDate(), null,
-                depotSide.getAccount(), true);
-        depotSide.setTransferPeer(imported);
-        imported.setTransferPeer(depotSide);
+        targetSide.update(imported.getAmount().negate(), targetSide.getDescription(), imported.getDate(), null,
+                targetSide.getAccount(), true);
+        targetSide.setTransferPeer(imported);
+        imported.setTransferPeer(targetSide);
     }
 
     /** Links without checks, for terms just calculated by the caller. */
@@ -548,7 +548,7 @@ public class TermService {
         // P1: a saving item is booked as the kind Sparen
         booking.markSaving(item.isSaving());
         Transaction saved = transactionRepository.save(booking);
-        // R69: a saving item "in Depot" is a transfer with both sides, like one of the booking dialog
+        // R69: a saving item with a target account is a transfer with both sides, like one of the booking dialog
         if (item.transferTarget() != null) {
             saved.setSavingWithdrawal(false);
             transactionRepository.saveInflow(saved, item.transferTarget());

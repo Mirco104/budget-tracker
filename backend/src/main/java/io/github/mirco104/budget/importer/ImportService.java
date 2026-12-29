@@ -277,7 +277,8 @@ public class ImportService {
 
         int duplicateCount = (int) ordered.stream().filter(e -> e.status() == Status.DUPLICATE).count();
         int skipped = (int) ordered.stream().filter(e -> e.status() == Status.SKIPPED).count();
-        List<ImportPreviewResponse.SeriesSuggestion> series = seriesSuggestions(fresh, transfers, savingRows, matches, suggestions);
+        List<ImportPreviewResponse.SeriesSuggestion> series = seriesSuggestions(fresh, transfers, peers, savingRows,
+                matches, suggestions);
 
         // Decision 91: what the setup wizard suggests from the file: budgets from the expenses that are no series, no
         // term, no transfer and no saving; the income from all income rows that are no transfer
@@ -414,8 +415,8 @@ public class ImportService {
 
     // R31: monthly series among the new rows that are no transfer (except saving, decision 67) and fulfil no term
     private static List<ImportPreviewResponse.SeriesSuggestion> seriesSuggestions(List<Candidate> fresh,
-            Map<Integer, ImportMatcher.Transfer> transfers, Set<Integer> savingRows, Map<Integer, Planned> matches,
-            Map<Integer, Suggestion> suggestions) {
+            Map<Integer, ImportMatcher.Transfer> transfers, Map<Integer, BankAccount> peers, Set<Integer> savingRows,
+            Map<Integer, Planned> matches, Map<Integer, Suggestion> suggestions) {
         Map<Integer, Candidate> byIndex = new HashMap<>();
         List<SeriesDetector.Row> rows = new ArrayList<>();
         for (Candidate c : fresh) {
@@ -438,8 +439,14 @@ public class ImportService {
             return new ImportPreviewResponse.SeriesSuggestion(
                     covered.stream().map(c -> c.line().number()).toList(), series.startDate(), series.amount(),
                     series.lowest(), series.highest(), series.description(), covered.getLast().source(),
-                    saving ? null : category, saving);
+                    saving ? null : category, saving, saving ? commonTarget(covered, peers) : null);
         }).toList();
+    }
+
+    // R69: the one account all rows of a saving series go to; null when they go to several
+    private static Long commonTarget(List<Candidate> covered, Map<Integer, BankAccount> peers) {
+        List<Long> targets = covered.stream().map(c -> peers.get(c.index()).getId()).distinct().toList();
+        return targets.size() == 1 ? targets.getFirst() : null;
     }
 
     // P5: open terms around the dates of the file that the rows fulfil; since decision 67 also the terms of saving items,
@@ -790,7 +797,7 @@ public class ImportService {
         List<ImportResultResponse.MissingAuto> missing = transactionRepository
                 .findByOwnerAndDateBetweenOrderByDateDescIdDesc(owner, first, last).stream()
                 .filter(t -> t.isAuto() && accountIds.contains(t.getAccount().getId()))
-                // R69: the depot side of a transfer belongs to the entry on the other account
+                // R69: the target side of a transfer belongs to the entry on the other account
                 .filter(t -> t.getAmount().signum() < 0 || t.getTransferPeer() == null
                         || t.getAccount().getId().equals(t.getTransferPeer().getAccount().getId()))
                 .map(t -> new ImportResultResponse.MissingAuto(t.getId(), t.getDate(), t.getDescription(),
@@ -832,7 +839,7 @@ public class ImportService {
     private PlannedItem createSeries(ImportRequest.NewSeries series, Map<String, BankAccount> accounts, ImportBatch batch) {
         return series.isSaving()
                 ? planService.createMonthlySavingForImport(series.description(), series.amount(),
-                        accounts.get(series.source()), series.startDate(), batch)
+                        accounts.get(series.source()), series.targetAccountId(), series.startDate(), batch)
                 : planService.createMonthlyForImport(series.description(), series.amount(),
                         series.categoryId(), accounts.get(series.source()), series.startDate(), batch);
     }
