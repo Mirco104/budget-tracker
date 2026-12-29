@@ -1,6 +1,7 @@
 package io.github.mirco104.budget.evaluation;
 
 import io.github.mirco104.budget.common.InvalidFieldException;
+import io.github.mirco104.budget.plan.DueEntries;
 import java.time.YearMonth;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -13,8 +14,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class EvaluationController {
 
     private final EvaluationService evaluationService;
+    private final DueEntries dueEntries;
 
-    public EvaluationController(EvaluationService evaluationService) {
+    public EvaluationController(EvaluationService evaluationService, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.evaluationService = evaluationService;
     }
 
@@ -23,6 +26,7 @@ public class EvaluationController {
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth from,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth to)
             throws MissingServletRequestParameterException {
+        dueEntries.enter();
         requireBoth(from, to);
         return evaluationService.evaluation(from, to);
     }
@@ -33,6 +37,7 @@ public class EvaluationController {
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth to,
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth compare)
             throws MissingServletRequestParameterException {
+        dueEntries.enter();
         requireBoth(from, to);
         return evaluationService.spending(from, to, compare);
     }
@@ -45,6 +50,7 @@ public class EvaluationController {
             @RequestParam String category,
             @RequestParam(defaultValue = "expense") String kind)
             throws MissingServletRequestParameterException {
+        dueEntries.enter();
         requireBoth(from, to);
         Long categoryId;
         if ("none".equals(category)) {

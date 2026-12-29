@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.closing;
 
+import io.github.mirco104.budget.plan.DueEntries;
 import java.time.YearMonth;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -18,8 +19,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class MonthClosingController {
 
     private final MonthClosingService service;
+    private final DueEntries dueEntries;
 
-    public MonthClosingController(MonthClosingService service) {
+    public MonthClosingController(MonthClosingService service, DueEntries dueEntries) {
+        this.dueEntries = dueEntries;
         this.service = service;
     }
 
@@ -29,6 +32,7 @@ public class MonthClosingController {
 
     @GetMapping("/{month}")
     public MonthClosingService.MonthView view(@PathVariable @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
+        dueEntries.enter();
         return service.view(month);
     }
 
