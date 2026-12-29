@@ -71,10 +71,10 @@ class SubcategoryControllerTest {
         postCategory("{\"name\": \"Haftpflicht\", \"parentId\": " + parent + "}").andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/categories"))
-                .andExpect(jsonPath("$[18].name").value("Versicherungen"))
-                .andExpect(jsonPath("$[19].path").value("Versicherungen › Haftpflicht"))
-                .andExpect(jsonPath("$[20].path").value("Versicherungen › Rente"))
-                .andExpect(jsonPath("$[21].name").value("Wohnen"));
+                .andExpect(jsonPath("$[22].name").value("Versicherungen"))
+                .andExpect(jsonPath("$[23].path").value("Versicherungen › Haftpflicht"))
+                .andExpect(jsonPath("$[24].path").value("Versicherungen › Rente"))
+                .andExpect(jsonPath("$[25].name").value("Wohnen"));
     }
 
     // R32: the combination of parent and name is unique, a top-level name may come back as a subcategory
@@ -87,14 +87,37 @@ class SubcategoryControllerTest {
                 .andExpect(status().isCreated());
     }
 
+    // Decision 142: the same name counts per parent, so "Kino" on the top level is a new category
     @Test
-    void rejectsDuplicateNameUnderTheSameParentIgnoringCase() throws Exception {
+    void usesTheExistingSubcategoryOfTheSameParentIgnoringCase() throws Exception {
         long parent = id("Freizeit");
-        postCategory("{\"name\": \"Kino\", \"parentId\": " + parent + "}").andExpect(status().isCreated());
+        long kino = created(postCategory("{\"name\": \"Kino\", \"parentId\": " + parent + "}"));
 
-        postCategory("{\"name\": \"kino\", \"parentId\": " + parent + "}")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("Eine Kategorie mit dem Namen \"kino\" gibt es schon."));
+        postCategory("{\"name\": \" kino \", \"parentId\": " + parent + "}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(kino))
+                .andExpect(jsonPath("$.path").value("Freizeit › Kino"));
+        postCategory("{\"name\": \"Kino\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.parentId").doesNotExist());
+    }
+
+    // Decision 142: only the category itself comes back, as with "Wiederherstellen"
+    @Test
+    void reactivatesAnArchivedParentWithoutItsSubcategories() throws Exception {
+        long freizeit = id("Freizeit");
+        long kino = created(postCategory("{\"name\": \"Kino\", \"parentId\": " + freizeit + "}"));
+        putCategory(freizeit, "{\"name\": \"Freizeit\", \"archived\": true}").andExpect(status().isOk());
+
+        postCategory("{\"name\": \"Freizeit\"}").andExpect(status().isOk());
+        mockMvc.perform(get("/api/categories"))
+                .andExpect(jsonPath("$[?(@.id == " + freizeit + ")].archived").value(false))
+                .andExpect(jsonPath("$[?(@.id == " + kino + ")].archived").value(true));
+
+        postCategory("{\"name\": \"Kino\", \"parentId\": " + freizeit + "}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(kino))
+                .andExpect(jsonPath("$.archived").value(false));
     }
 
     @Test

@@ -105,7 +105,8 @@ function renderPage(previewAnswer: () => Promise<Response> = () => json(preview)
     if (url === '/api/categories' && init?.method === 'POST') {
       const { name, parentId = null } = JSON.parse(String(init.body)) as { name: string; parentId?: number | null }
       if (name.toLowerCase() === 'wohnen') {
-        return json({ status: 409, detail: 'Eine Kategorie mit dem Namen "Wohnen" gibt es schon.' }, 409)
+        // Decision 142: the existing category
+        return json(currentCategories.find((c) => c.name === 'Wohnen'))
       }
       const parent = currentCategories.find((c) => c.id === parentId)
       const created: Category = {
@@ -918,7 +919,8 @@ describe('ImportPage', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ name: 'Spiele', icon: 'tag', parentId: null })
   })
 
-  it('shows why a new category cannot be created and keeps the window open', async () => {
+  // Decision 142: a name that exists chooses the existing category
+  it('asks for a name and chooses the existing category of that name', async () => {
     renderPage()
     await upload()
     const [first] = row('Spiele Shop')
@@ -930,8 +932,8 @@ describe('ImportPage', () => {
 
     fireEvent.change(within(created).getByRole('textbox', { name: 'Name' }), { target: { value: 'Wohnen' } })
     fireEvent.click(within(created).getByRole('button', { name: 'Anlegen' }))
-    expect(await within(created).findByText(/gibt es schon/)).toBeInTheDocument()
-    expect(within(first).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('')
+    await waitFor(() => expect(within(first).getByLabelText('Kategorie für Spiele Shop')).toHaveValue('1'))
+    expect(within(first).getByText('„Wohnen“ gibt es schon.')).toBeInTheDocument()
   })
 
   // After the test (07.11.2026): a chosen category only suggests itself to the rows with the same key
