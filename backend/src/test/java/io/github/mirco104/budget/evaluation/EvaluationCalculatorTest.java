@@ -214,6 +214,35 @@ class EvaluationCalculatorTest {
         assertThat(plan.saving().missed()).isFalse();
     }
 
+    // Ticket #302: a month without a plan would always count as reached
+    @Test
+    void incomeAndSavingAreRatedOnlyInMonthsWithAPlan() {
+        Input input = new Input(4, OCTOBER, NOVEMBER, OCTOBER, bookings(),
+                List.of(new Saved(LocalDate.parse("2026-11-28"), money("100.00"))), Map.of(),
+                Map.of(NOVEMBER, plan("3000.00", "1000.00", "400.00", "150.00", null)), ACCOUNTS, List.of());
+
+        EvaluationResponse.PlanVsActual plan = calculate(input).plan();
+
+        assertThat(plan.income().ratedMonths()).isEqualTo(1);
+        assertThat(plan.income().monthsInPlan()).isEqualTo(1);
+        assertThat(plan.saving().ratedMonths()).isEqualTo(1);
+        assertThat(plan.saving().monthsInPlan()).isZero();
+        // Costs against no plan stay rated
+        assertThat(plan.fixed().ratedMonths()).isEqualTo(2);
+    }
+
+    @Test
+    void savingWithoutAnyPlanIsNeverMissed() {
+        Input input = new Input(4, OCTOBER, NOVEMBER, OCTOBER, bookings(),
+                List.of(new Saved(LocalDate.parse("2026-10-28"), money("-600.00"))), Map.of(), Map.of(), ACCOUNTS, List.of());
+
+        EvaluationResponse.Area saving = calculate(input).plan().saving();
+
+        assertThat(saving.actual()).isEqualByComparingTo("-300.00");
+        assertThat(saving.ratedMonths()).isZero();
+        assertThat(saving.missed()).isFalse();
+    }
+
     @Test
     void aMissedAreaHasItsDifference() {
         List<Booking> list = new ArrayList<>(bookings());

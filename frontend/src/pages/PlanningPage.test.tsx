@@ -260,6 +260,26 @@ describe('PlanningPage', () => {
     expect(pastTermCalls()).toBe(1)
   })
 
+  // Ticket #298: a preset month entered a payment that never happened
+  it('asks for the due month of a yearly item instead of presetting one', async () => {
+    const fetchMock = renderPage()
+    const fixed = await screen.findByRole('region', { name: 'Fixkosten' })
+    fireEvent.click(within(fixed).getByRole('button', { name: '+ Posten' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Versicherung' } })
+    fireEvent.change(within(dialog).getByLabelText('Wie oft'), { target: { value: 'MONTH:12' } })
+    fireEvent.change(within(dialog).getByLabelText('Betrag pro Zahlung'), { target: { value: '60' } })
+    fireEvent.change(within(dialog).getByLabelText('Kategorie'), { target: { value: '1' } })
+    fireEvent.change(within(dialog).getByLabelText('Eintragen'), { target: { value: 'AUTO' } })
+    expect(within(dialog).getByLabelText('Fällig im')).toHaveValue('')
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+
+    expect(await within(dialog).findByText('Bitte den Monat wählen.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/planned-items' && init?.method === 'POST')).toBe(false)
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('past-terms'))).toBe(false)
+  })
+
   it('creates a yearly item with its due month and the month "Gilt ab"', async () => {
     const fetchMock = renderPage()
     const fixed = await screen.findByRole('region', { name: 'Fixkosten' })

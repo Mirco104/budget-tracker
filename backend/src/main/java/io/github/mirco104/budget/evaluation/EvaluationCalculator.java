@@ -245,22 +245,30 @@ public final class EvaluationCalculator {
         BigDecimal planBudgets = average(months, m -> planOf.apply(m).budgets(), n);
         BigDecimal planSaving = average(months, m -> planOf.apply(m).saving(), n);
         return new PlanVsActual(
-                area(planIncome, averages.income(),
-                        (int) months.stream().filter(m -> m.income().compareTo(planOf.apply(m).income()) >= 0).count(), true),
+                target(planIncome, averages.income(), months, MonthData::income, m -> planOf.apply(m).income()),
                 area(planFixed, averages.fixed(),
-                        (int) months.stream().filter(m -> m.fixed().compareTo(planOf.apply(m).fixed()) <= 0).count(), false),
+                        (int) months.stream().filter(m -> m.fixed().compareTo(planOf.apply(m).fixed()) <= 0).count(), n, false),
                 area(planBudgets, averages.variable(),
-                        (int) months.stream().filter(m -> m.variable().compareTo(planOf.apply(m).budgets()) <= 0).count(), false),
-                area(planSaving, averages.saving(),
-                        (int) months.stream().filter(m -> m.saving().compareTo(planOf.apply(m).saving()) >= 0).count(), true));
+                        (int) months.stream().filter(m -> m.variable().compareTo(planOf.apply(m).budgets()) <= 0).count(), n, false),
+                target(planSaving, averages.saving(), months, MonthData::saving, m -> planOf.apply(m).saving()));
+    }
+
+    // Income and saving reach their plan; a month without one is not rated, it would always count as reached (#302)
+    private static Area target(BigDecimal plan, BigDecimal actual, List<MonthData> months,
+            Function<MonthData, BigDecimal> actualOf, Function<MonthData, BigDecimal> planOf) {
+        List<MonthData> planned = months.stream().filter(m -> planOf.apply(m).signum() > 0).toList();
+        return area(plan, actual,
+                (int) planned.stream().filter(m -> actualOf.apply(m).compareTo(planOf.apply(m)) >= 0).count(),
+                planned.size(), true);
     }
 
     // Income and saving are missed below the plan, fixed and variable costs above it
-    private static Area area(BigDecimal plan, BigDecimal actual, int monthsInPlan, boolean higherIsBetter) {
+    private static Area area(BigDecimal plan, BigDecimal actual, int monthsInPlan, int ratedMonths,
+            boolean higherIsBetter) {
         BigDecimal difference = actual.subtract(plan).abs();
-        boolean missed = difference.compareTo(TOLERANCE) > 0
+        boolean missed = ratedMonths > 0 && difference.compareTo(TOLERANCE) > 0
                 && (higherIsBetter ? actual.compareTo(plan) < 0 : actual.compareTo(plan) > 0);
-        return new Area(plan, actual, monthsInPlan, missed, money(difference));
+        return new Area(plan, actual, monthsInPlan, ratedMonths, missed, money(difference));
     }
 
     // R34, R46: the expense categories with their parts, change, budget months and months
