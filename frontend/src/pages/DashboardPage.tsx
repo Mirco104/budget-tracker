@@ -310,7 +310,7 @@ function SavingCard({
         <span className="summary-value saving">{formatEuro(actual)}</span>
         <span className="summary-note">
           von {formatEuro(saving.planned)} geplant
-          {saving.rate !== null && ` · Sparquote ${saving.rate.toLocaleString('de-DE')} %`}
+          {saving.rate !== null && ` · geplante Sparquote ${saving.rate.toLocaleString('de-DE')} %`}
         </span>
         <span className="summary-chevron" aria-hidden="true">
           {open ? '▴' : '▾'}

@@ -49,8 +49,12 @@ public record EvaluationResponse(
     public record PlanVsActual(Area income, Area fixed, Area variable, Area saving) {
     }
 
-    /** Ø of the plans of the counted months, Ø actual, months in plan, whether the area is missed and by how much. */
-    public record Area(BigDecimal plan, BigDecimal actual, int monthsInPlan, boolean missed, BigDecimal difference) {
+    /**
+     * Ø of the plans of the counted months, Ø actual, months in plan of the rated months (income and saving: only those
+     * with a plan, #302), whether the area is missed and by how much.
+     */
+    public record Area(
+            BigDecimal plan, BigDecimal actual, int monthsInPlan, int ratedMonths, boolean missed, BigDecimal difference) {
     }
 
     /**

@@ -741,6 +741,8 @@ export interface PlanArea {
   plan: number
   actual: number
   monthsInPlan: number
+  /** Months that count for monthsInPlan; income and saving only those with a plan (0: nothing planned). */
+  ratedMonths: number
   missed: boolean
   difference: number
 }

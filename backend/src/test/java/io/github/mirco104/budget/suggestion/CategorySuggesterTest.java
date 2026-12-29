@@ -133,6 +133,37 @@ class CategorySuggesterTest {
                 .contains(new Suggestion(FREIZEIT, false));
     }
 
+    // Decision 143: two default categories start with "Sonstige"
+    @Test
+    void aCategoryWithTheSameWordsAsTheBankCategoryGoesBeforeTheFirstWord() {
+        List<CategoryData> categories = List.of(
+                new CategoryData(1, "Sonstige Ausgaben"), new CategoryData(2, "Sonstige Einnahmen"));
+
+        assertThat(CategorySuggester.suggest("Person A", true, "Sonstige Einnahmen", List.of(), List.of(), categories))
+                .contains(new Suggestion(2, false));
+        assertThat(CategorySuggester.suggest("Kiosk", false, "Sonstige Ausgaben", List.of(), List.of(), categories))
+                .contains(new Suggestion(1, false));
+    }
+
+    // Decision 143: with several categories of that first word only the sign of their entries decides, or nothing does
+    @Test
+    void severalCategoriesWithTheFirstWordNeedAClearSign() {
+        List<CategoryData> categories = List.of(
+                new CategoryData(1, "Sonstige Ausgaben"), new CategoryData(2, "Sonstige Einnahmen"));
+        List<Entry> clear = List.of(expense("Kiosk", 1, "2026-10-01"), income("Flohmarkt", 2, "2026-10-02"));
+        List<Entry> refund = List.of(expense("Kiosk", 1, "2026-10-01"), income("Kiosk", 1, "2026-10-02"));
+
+        for (String bank : List.of("Sonstige Einkünfte", "Sonstige Gutschriften", "Sonstige")) {
+            assertThat(CategorySuggester.suggest("Person A", true, bank, List.of(), List.of(), categories)).isEmpty();
+            assertThat(CategorySuggester.suggest("Person A", true, bank, List.of(), refund, categories)).isEmpty();
+            assertThat(CategorySuggester.suggest("Person A", true, bank, List.of(), clear, categories))
+                    .contains(new Suggestion(2, false));
+        }
+        assertThat(CategorySuggester.suggest("Laden", false, "Sonstige Kosten", List.of(), List.of(), categories)).isEmpty();
+        assertThat(CategorySuggester.suggest("Laden", false, "Sonstige Kosten", List.of(), clear, categories))
+                .contains(new Suggestion(1, false));
+    }
+
     @Test
     void kindHintsOfTheProfilePointToInvestitionenAndKapitalertraege() {
         assertThat(withHints("Kauf Welt-ETF", false, "BUY")).contains(new Suggestion(INVESTITIONEN, false));

@@ -106,10 +106,10 @@ const evaluation: EvaluationData = {
   previous: null,
   history: [month('2026-10', { balanceGap: 140 }), month('2026-11', { expenses: 2000, variable: 800, rest: 700, balance: 5700 })],
   plan: {
-    income: { plan: 3000, actual: 3000, monthsInPlan: 2, missed: false, difference: 0 },
-    fixed: { plan: 1200, actual: 1200, monthsInPlan: 2, missed: false, difference: 0 },
-    variable: { plan: 608, actual: 700, monthsInPlan: 1, missed: true, difference: 92 },
-    saving: { plan: 300, actual: 300, monthsInPlan: 2, missed: false, difference: 0 },
+    income: { plan: 3000, actual: 3000, monthsInPlan: 2, ratedMonths: 2, missed: false, difference: 0 },
+    fixed: { plan: 1200, actual: 1200, monthsInPlan: 2, ratedMonths: 2, missed: false, difference: 0 },
+    variable: { plan: 608, actual: 700, monthsInPlan: 1, ratedMonths: 2, missed: true, difference: 92 },
+    saving: { plan: 300, actual: 300, monthsInPlan: 2, ratedMonths: 2, missed: false, difference: 0 },
   },
   accounts: [
     {
@@ -412,6 +412,15 @@ describe('EvaluationPage', () => {
     expect(screen.getByText('1 von 2 Monaten unter den Budgets')).toBeInTheDocument()
     const accounts = screen.getByRole('table', { name: 'Konten' })
     expect(within(accounts).getByText('+1.400,00 €')).toBeInTheDocument()
+  })
+
+  // Ticket #302: against a plan of 0 every month would count as reached
+  it('does not rate saving in months without a savings plan', async () => {
+    const plan = { ...evaluation.plan!, saving: { plan: 0, actual: 50, monthsInPlan: 0, ratedMonths: 0, missed: false, difference: 50 } }
+    renderPage(4, { evaluation: { ...evaluation, plan } })
+
+    expect(await screen.findByText('nichts geplant')).toBeInTheDocument()
+    expect(screen.queryByText(/wie geplant gespart/)).not.toBeInTheDocument()
   })
 
   // E22

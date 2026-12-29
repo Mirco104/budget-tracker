@@ -280,14 +280,27 @@ describe('BookingDialog', () => {
     expect(JSON.parse(String((posts[1][1] as RequestInit).body))).toMatchObject({ accountId: 5 })
   })
 
-  it('shows the error of a category name that exists', async () => {
-    renderDialog(null, () => json({ status: 409, detail: 'Eine Kategorie „Wohnen“ gibt es schon.' }, 409))
+  // Decision 142
+  it('chooses the existing category when a new one gets its name', async () => {
+    renderDialog(null, () => json(categories[0]))
+    fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'new' } })
+    const created = screen.getByRole('dialog', { name: 'Neue Kategorie' })
+    fireEvent.change(within(created).getByRole('textbox', { name: 'Name' }), { target: { value: categories[0].name.toLowerCase() } })
+    fireEvent.click(within(created).getByRole('button', { name: 'Anlegen' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Kategorie')).toHaveValue(String(categories[0].id)))
+    expect(screen.getByRole('status')).toHaveTextContent(`„${categories[0].name}“ gibt es schon.`)
+    expect(screen.queryByRole('dialog', { name: 'Neue Kategorie' })).not.toBeInTheDocument()
+  })
+
+  it('shows the error of a category that cannot be created', async () => {
+    renderDialog(null, () => json({ status: 409, detail: 'Speichern nicht möglich.' }, 409))
     fireEvent.change(screen.getByLabelText('Kategorie'), { target: { value: 'new' } })
     const created = screen.getByRole('dialog', { name: 'Neue Kategorie' })
     fireEvent.change(within(created).getByRole('textbox', { name: 'Name' }), { target: { value: 'Wohnen' } })
     fireEvent.click(within(created).getByRole('button', { name: 'Anlegen' }))
 
-    expect(await within(created).findByRole('alert')).toHaveTextContent('Eine Kategorie „Wohnen“ gibt es schon.')
+    expect(await within(created).findByRole('alert')).toHaveTextContent('Speichern nicht möglich.')
     expect(screen.getByLabelText('Kategorie')).toHaveValue('')
   })
 

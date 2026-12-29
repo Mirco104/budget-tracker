@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Category, PlannedItem } from '../api/types'
 import { PlannedItemDialog } from './PlannedItemDialog'
@@ -74,6 +74,19 @@ describe('PlannedItemDialog in a month without the day', () => {
     const body = await save(item({ anchorDate: '2026-01-15' }), '2026-02', { 'Tag im Monat': String(day) })
 
     expect(body).toMatchObject({ validFrom: '2026-02', anchorDate: `2026-01-${day}` })
+  })
+
+  // Ticket #298
+  it('keeps the due month of a rare item and asks for one when a monthly item becomes rare', async () => {
+    const yearly = await save(item({ rhythmCount: 12, anchorDate: '2026-03-10' }), '2026-04', { Name: 'Beitrag' })
+    expect(yearly).toMatchObject({ anchorDate: '2026-03-10' })
+    cleanup()
+
+    const body = await save(item({ anchorDate: '2026-01-15' }), '2026-02', {
+      'Wie oft': 'MONTH:12',
+      'Fällig im': '6',
+    })
+    expect(body).toMatchObject({ rhythmCount: 12, anchorDate: '2026-06-15' })
   })
 
   it('keeps the terms of a quarterly item when only the amount changes', async () => {
