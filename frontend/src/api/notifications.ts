@@ -41,7 +41,7 @@ function useInvalidateAfterBell() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['notifications', 'month-closing', 'saving-goals', 'plan', 'dashboard'].map((key) =>
+      ['notifications', 'month-closing', 'saving-goals', 'pots', 'plan', 'dashboard', 'evaluation'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     )
@@ -74,15 +74,12 @@ export function useMonthView(month: string, enabled: boolean) {
   })
 }
 
-/**
- * P10: closes the month with its leftover; savingGoalId null closes it without a goal ("Nicht zuordnen"). E39: accountId
- * is the account of the transfer for a goal without an account; null is the default account.
- */
+/** R93: closes the month with its leftover; savingGoalId null closes it without a goal ("Nicht zuordnen"). */
 export function useCloseMonth() {
   const onSuccess = useInvalidateAfterBell()
   return useMutation({
-    mutationFn: ({ month, savingGoalId, accountId = null }: { month: string; savingGoalId: number | null; accountId?: number | null }) =>
-      request<MonthView>(`/month-closings/${month}`, { method: 'POST', body: JSON.stringify({ savingGoalId, accountId }) }),
+    mutationFn: ({ month, savingGoalId }: { month: string; savingGoalId: number | null }) =>
+      request<MonthView>(`/month-closings/${month}`, { method: 'POST', body: JSON.stringify({ savingGoalId }) }),
     onSuccess,
   })
 }

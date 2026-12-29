@@ -2,6 +2,7 @@ import type { SavingsFlow, SavingsPlan } from '../../api/wealth'
 import { formatEuro } from '../../format'
 import { Segmented } from '../ui/Segmented'
 import { SavingFlowChart } from './SavingFlowChart'
+import { RESERVE_COLOR } from './savingLabels'
 
 export type SavingView = 'bars' | 'flow'
 
@@ -10,7 +11,7 @@ const VIEWS: { value: SavingView; label: string }[] = [
   { value: 'flow', label: 'Fluss' },
 ]
 
-/** R81: what is saved in the month, as a bar (Investieren and Zur Seite legen) or as a flow. */
+/** R81: what is saved in the month, as a bar (Investieren, Sparziele and Rücklagen) or as a flow. */
 export function SavingSummary({ flow, plans, colorOf, view, onView }: {
   flow: SavingsFlow
   plans: SavingsPlan[]
@@ -20,7 +21,8 @@ export function SavingSummary({ flow, plans, colorOf, view, onView }: {
 }) {
   const parts = [
     { name: 'Investieren', value: flow.plans, color: 'var(--primary)' },
-    { name: 'Zur Seite legen', value: flow.aside, color: 'var(--saving)' },
+    { name: 'Sparziele', value: flow.goals, color: 'var(--saving)' },
+    { name: 'Rücklagen', value: flow.reserves, color: RESERVE_COLOR },
   ].filter((p) => p.value > 0)
   return (
     <section className="card">

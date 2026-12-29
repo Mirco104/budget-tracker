@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useChangeSetup, useChangeStage } from '../api/account'
 import { useAccounts } from '../api/accounts'
+import { useBankAccounts } from '../api/bankAccounts'
 import { useTransactionRange } from '../api/transactions'
 import { useCategories, useCreateCategory } from '../api/categories'
 import { errorText } from '../api/client'
 import { useCreateSavingGoal, useSavingGoals } from '../api/goals'
 import { useDismissNotification } from '../api/notifications'
 import { useBudgetSuggestions, usePlan, usePlanSuggestions, type PlanSuggestion } from '../api/plan'
-import type { AccountLine, BudgetSuggestion, Category, EntryMode, IstStage, Me, Plan, PlanGroup, PlannedItem } from '../api/types'
+import type { AccountLine, BudgetSuggestion, Category, EntryMode, IstStage, Me, Plan, PlanGroup, PlannedItem, SavingGoal } from '../api/types'
 import { AccountDialog } from '../components/AccountDialog'
 import { BufferDone } from '../components/BufferDone'
 import { useBufferToOther } from '../components/useBufferToOther'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
+import { defaultGoalAccount } from '../components/goalChoice'
 import { SavingGoalDialog } from '../components/SavingGoalDialog'
 import { SetupLead, SetupOutline, SetupStepper } from '../components/SetupParts'
 import { StageChoice } from '../components/StageChoice'
@@ -210,7 +212,7 @@ const CATEGORY_ICONS: Record<string, string> = { Handy: 'phone', Abos: 'repeat' 
 const GOAL_SUGGESTIONS: { name: string; target: number | null }[] = [
   { name: 'Notgroschen', target: 5000 },
   { name: 'Urlaub', target: 1500 },
-  { name: 'Neues Auto', target: null },
+  { name: 'Auto', target: null },
 ]
 
 const RHYTHM_LABEL: Record<string, string> = { 'MONTH:3': 'vierteljährlich', 'MONTH:12': 'jährlich' }
@@ -923,8 +925,10 @@ function PlanStep({
     }
   }
 
+  // Without a depot the money would not be invested but set aside for a goal of that name (R87)
+  const hasDepot = (useBankAccounts().data ?? []).some((a) => a.role === 'DEPOT' && !a.archived)
   const names = new Set(plan.items.map((item) => item.name.trim().toLowerCase()))
-  const typical = TYPICAL[group].filter((t) => !names.has(t.name.toLowerCase()))
+  const typical = TYPICAL[group].filter((t) => !names.has(t.name.toLowerCase()) && (!t.depot || hasDepot))
   // Decision 91: in the setup a file's series (R31) are the suggestions; a series of saving belongs to no group here
   const fileSuggestions: PlanSuggestion[] =
     fromFile === null
@@ -1205,14 +1209,18 @@ function PlanFillBar({ plan, step }: { plan: Plan; step: number }) {
 function GoalsStep() {
   const goals = useSavingGoals()
   const create = useCreateSavingGoal()
-  const [open, setOpen] = useState(false)
+  const accounts = useBankAccounts()
+  const own = accounts.data ?? []
+  const account = defaultGoalAccount(own, String(own.find((a) => a.defaultAccount)?.id ?? ''))
+  // The goal in the window, 'new' for a new one
+  const [open, setOpen] = useState<SavingGoal | 'new' | null>(null)
   const list = goals.data ?? []
   const suggestions = GOAL_SUGGESTIONS.filter((s) => !list.some((g) => g.name.toLowerCase() === s.name.toLowerCase()))
   return (
     <>
       <Lead step={8} title="Hast du Sparziele?" info="Wofür du sparst. Freiwillig.">
-        Ein Sparziel ist das, wofür du sparst, z. B. ein Notgroschen oder ein Urlaub. Sparziele sind freiwillig und unabhängig von
-        deinen Sparraten. Bleibt am Ende eines Monats Geld übrig, kannst du es einem Sparziel zuordnen und siehst, wie weit du bist.
+        Ein Sparziel ist das, wofür du sparst, z. B. ein Notgroschen oder ein Urlaub. Jede Sparrate, die nicht investiert wird,
+        hat schon eins. Bleibt am Ende eines Monats Geld übrig, kannst du es einem Sparziel zuordnen und siehst, wie weit du bist.
       </Lead>
       <section className="card plan-group" aria-label="Deine Sparziele">
         <div className="plan-group-head">
@@ -1226,14 +1234,20 @@ function GoalsStep() {
               <li key={g.id} className="suggestion-row">
                 <span className="item-main">
                   <span className="item-name">{g.name}</span>
+                  {g.rate !== null && <span className="tx-meta">{formatEuro(g.rate.monthly)} im Monat</span>}
                 </span>
                 <span className="item-amount">{g.targetAmount !== null ? `Ziel ${formatEuro(g.targetAmount)}` : 'ohne Zielbetrag'}</span>
+                <span className="suggestion-actions">
+                  <button type="button" className="link-button" aria-label={`${g.name} ändern`} onClick={() => setOpen(g)}>
+                    Ändern
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
         )}
         <div>
-          <button type="button" className="primary" onClick={() => setOpen(true)}>
+          <button type="button" className="primary" onClick={() => setOpen('new')}>
             + Eigenes Sparziel anlegen
           </button>
         </div>
@@ -1241,7 +1255,7 @@ function GoalsStep() {
       {suggestions.length > 0 && (
         <section className="card plan-suggestions" aria-label="Vorschläge">
           <h3>Vorschläge</h3>
-          <p className="tx-meta">Häufige Sparziele. Ein Klick legt sie an; Name und Betrag kannst du auf der Seite Konten ändern.</p>
+          <p className="tx-meta">Häufige Sparziele. Ein Klick legt sie an.</p>
           <ul className="item-list">
             {suggestions.map((s) => (
               <li key={s.name} className="suggestion-row">
@@ -1253,8 +1267,8 @@ function GoalsStep() {
                   <button
                     type="button"
                     className="link-button"
-                    disabled={create.isPending}
-                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target })}
+                    disabled={create.isPending || accounts.isPending}
+                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target, targetDate: null, accountId: account === '' ? null : Number(account), rate: null })}
                   >
                     Übernehmen
                   </button>
@@ -1264,7 +1278,14 @@ function GoalsStep() {
           </ul>
         </section>
       )}
-      {open && <SavingGoalDialog goal={null} onClose={() => setOpen(false)} />}
+      {open !== null && (
+        <SavingGoalDialog
+          goal={open === 'new' ? null : open}
+          onClose={() => setOpen(null)}
+          onSaved={() => setOpen(null)}
+          onDeleted={() => setOpen(null)}
+        />
+      )}
     </>
   )
 }

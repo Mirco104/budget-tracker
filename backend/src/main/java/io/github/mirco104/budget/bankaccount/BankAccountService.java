@@ -3,6 +3,7 @@ package io.github.mirco104.budget.bankaccount;
 import io.github.mirco104.budget.common.ConflictException;
 import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.common.NotFoundException;
+import io.github.mirco104.budget.closing.LeftoverMoveRepository;
 import io.github.mirco104.budget.goal.SavingGoalRepository;
 import io.github.mirco104.budget.notification.DismissedNotificationRepository;
 import io.github.mirco104.budget.notification.NotificationService;
@@ -28,6 +29,7 @@ public class BankAccountService {
     private final DismissedNotificationRepository dismissedRepository;
     private final ItemTermRepository termRepository;
     private final SavingGoalRepository goalRepository;
+    private final LeftoverMoveRepository leftoverMoveRepository;
     private final io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository;
     private final BankService bankService;
     private final io.github.mirco104.budget.wealth.DepotValueRepository depotValueRepository;
@@ -38,6 +40,7 @@ public class BankAccountService {
             PlannedItemRepository itemRepository, BankStatementRepository statementRepository, BankAccountSourceRepository sourceRepository,
             CurrentUser currentUser, DismissedNotificationRepository dismissedRepository,
             ItemTermRepository termRepository, SavingGoalRepository goalRepository,
+            LeftoverMoveRepository leftoverMoveRepository,
             io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository, BankService bankService,
             io.github.mirco104.budget.wealth.DepotValueRepository depotValueRepository,
             io.github.mirco104.budget.wealth.DepotMerge depotMerge) {
@@ -46,6 +49,7 @@ public class BankAccountService {
         this.tradeRepository = tradeRepository;
         this.bankService = bankService;
         this.goalRepository = goalRepository;
+        this.leftoverMoveRepository = leftoverMoveRepository;
         this.termRepository = termRepository;
         this.dismissedRepository = dismissedRepository;
         this.sourceRepository = sourceRepository;
@@ -134,6 +138,7 @@ public class BankAccountService {
             throw new ConflictException(
                     "Auf diesem Konto gibt es Buchungen. Das Konto kann nur archiviert werden.");
         }
+        transactionRepository.settlePotAccount(account);
         sourceRepository.deleteByAccount(account);
         // Ticket #145: a goal on the account stays, without account; so does a reserve linked to it (P8)
         goalRepository.clearAccount(account);
@@ -174,6 +179,8 @@ public class BankAccountService {
             transactionRepository.deleteByIds(transfers);
         }
         int moved = transactionRepository.moveAccount(source, target);
+        transactionRepository.movePotAccount(source, target);
+        leftoverMoveRepository.moveAccount(id, targetId);
         itemRepository.moveAccount(source, target);
         itemRepository.moveReserveAccount(source, target);
         itemRepository.moveTargetAccount(source, target);

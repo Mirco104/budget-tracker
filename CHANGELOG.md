@@ -12,20 +12,20 @@ Der neue Bereich Vermögen.
 - **Meine Finanzen:** Die neue Startseite zeigt Budget und Vermögen auf einen Blick.
 - **Genauigkeit:** Du verfolgst dein Vermögen als Gesamtwert, Bestand oder mit jedem Kauf.
 - **Einrichtung:** Beim ersten Öffnen führt dich die App Schritt für Schritt durch dein Vermögen.
-- **Sparen:** Zeigt, was du investierst und zur Seite legst, mit Sparplänen und Einmalanlage.
+- **Sparen:** Sparpläne und Sparziele mit Sparrate, Stand und Verlauf; dazu, auf welchem Konto das Geld liegt.
 - **Kurse:** Von Hand oder für Krypto automatisch; den Namen findet die App über ISIN oder WKN.
 - **Prognose:** Rechnet aus, wie sich dein Vermögen mit deinen Sparplänen entwickeln kann.
 - **Steuern:** Zeigt, wie viel von deinen Freistellungsaufträgen genutzt ist.
 
 ### Änderungen
 
-- **Zinsen und Erträge:** Auf Tagesgeld und Depot zählen sie nicht mehr als Einnahme, auch rückwirkend.
+- **Sparziele und Rücklagen:** Die App rechnet den Stand aus und trägt dafür keine Umbuchungen mehr ein.
+- **Bezahlt aus:** Bei einer Ausgabe wählst du Budget, Rücklage oder Sparziel und siehst, was übrig bleibt.
+- **Einnahmen:** Zinsen auf Tagesgeld und Depot zählen nicht mehr, Erstattungen ohne Kategorie schon.
 - **Sparrate mit Zielkonto:** Du wählst „Von Konto“ und „Auf Konto“, und das Geld kommt dort auch an.
 - **Umbuchungen im Import:** Der Import erkennt Umbuchungen, die schon gebucht sind.
-- **Gleiche Summen:** Übersicht und Transaktionen zeigen für einen Monat dieselben Einnahmen und Ausgaben.
-- **Ohne Kategorie:** Eine Erstattung ohne Kategorie zählt als Einnahme, auch rückwirkend.
+- **Gleiche Summen:** Alle Seiten zeigen dieselben Einnahmen und Ausgaben, auch mit automatischen Buchungen.
 - **Verlauf und Kurse:** Kontostände stimmen mit dem Rückblick überein; ohne Kurs steht „Kurs fehlt“.
-- **Automatische Buchungen:** Vermögen, Konten und Auswertung zählen sie sofort mit.
 - **Bedienung:** Fehler in Dialogen sind immer zu sehen, und neue Seiten beginnen oben.
 
 ## 0.10.2-alpha (29.12.2026)

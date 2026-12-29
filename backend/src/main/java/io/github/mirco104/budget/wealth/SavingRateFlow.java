@@ -8,9 +8,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * R80, R81: what is saved in a month is the monthly share of every saving item (P2) plus the monthly rate of every
- * reserve (R51, R52). A saving item that is a savings plan is invested, everything else is set aside ("Zur Seite
- * legen"); of that the reserves and the items with a saving goal are the Spartöpfe. All amounts per month, scale 2.
+ * R80, R81: what is saved in a month is the monthly share of every saving item (P2) plus the monthly share of every
+ * reserve (R89). A saving item that is a savings plan is invested, every other one fills a saving goal (R87). All
+ * amounts per month, scale 2.
  */
 public final class SavingRateFlow {
 
@@ -18,8 +18,8 @@ public final class SavingRateFlow {
     public record Item(UUID itemKey, BigDecimal monthly, boolean plan, Long goalId) {
     }
 
-    /** rate = plans + aside; pots is the part of aside in the Spartöpfe. */
-    public record Flow(BigDecimal rate, BigDecimal plans, BigDecimal aside, BigDecimal pots) {
+    /** rate = plans + goals + reserves. */
+    public record Flow(BigDecimal rate, BigDecimal plans, BigDecimal goals, BigDecimal reserves) {
     }
 
     private SavingRateFlow() {
@@ -28,19 +28,15 @@ public final class SavingRateFlow {
     public static Flow of(List<Item> items, List<BigDecimal> reserveRates) {
         BigDecimal plans = BigDecimal.ZERO;
         BigDecimal goals = BigDecimal.ZERO;
-        BigDecimal rates = BigDecimal.ZERO;
         for (Item item : items) {
             if (item.plan()) {
                 plans = plans.add(item.monthly());
-            } else if (item.goalId() != null) {
-                goals = goals.add(item.monthly());
             } else {
-                rates = rates.add(item.monthly());
+                goals = goals.add(item.monthly());
             }
         }
-        BigDecimal pots = reserveRates.stream().reduce(goals, BigDecimal::add);
-        BigDecimal aside = pots.add(rates);
-        return new Flow(money(plans.add(aside)), money(plans), money(aside), money(pots));
+        BigDecimal reserves = reserveRates.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new Flow(money(plans.add(goals).add(reserves)), money(plans), money(goals), money(reserves));
     }
 
     /** The monthly share per saving goal from its items that are no savings plan. */

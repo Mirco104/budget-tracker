@@ -9,12 +9,13 @@ import org.junit.jupiter.api.Test;
 /** P10 and decision 65: what is left of a month and whether the bell asks about it. */
 class MonthClosingTest {
 
+    // R92
     @Test
-    void leftoverIsIncomeMinusExpensesMinusSaving() {
-        assertThat(MonthClosing.leftover(new BigDecimal("3000"), new BigDecimal("2100.5"), new BigDecimal("300")))
-                .isEqualByComparingTo("599.50");
-        assertThat(MonthClosing.leftover(new BigDecimal("1000"), new BigDecimal("1200"), BigDecimal.ZERO))
-                .isEqualByComparingTo("-200.00");
+    void leftoverIsIncomeMinusExpensesSavingAndReservesPlusWhatTheyPaid() {
+        assertThat(MonthClosing.leftover(new BigDecimal("3000"), new BigDecimal("2100.5"), new BigDecimal("300"),
+                BigDecimal.ZERO, BigDecimal.ZERO)).isEqualByComparingTo("599.50");
+        assertThat(MonthClosing.leftover(new BigDecimal("1000"), new BigDecimal("1200"), BigDecimal.ZERO,
+                new BigDecimal("40"), new BigDecimal("500"))).isEqualByComparingTo("260.00");
     }
 
     @Test

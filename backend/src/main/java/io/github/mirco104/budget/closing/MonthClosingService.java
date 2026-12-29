@@ -4,11 +4,9 @@ import io.github.mirco104.budget.bankaccount.AccountOverviewService;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.bankaccount.BankAccountService;
 import io.github.mirco104.budget.common.BadRequestException;
-import io.github.mirco104.budget.dashboard.DashboardResponse;
 import io.github.mirco104.budget.dashboard.DashboardService;
 import io.github.mirco104.budget.goal.SavingGoal;
 import io.github.mirco104.budget.goal.SavingGoalService;
-import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -25,27 +23,19 @@ public class MonthClosingService {
 
     private final ClosedMonthRepository closedMonthRepository;
     private final DashboardService dashboardService;
-    private final TransactionRepository transactionRepository;
-    private final io.github.mirco104.budget.transaction.SavingService savingService;
     private final SavingGoalService savingGoalService;
     private final BankAccountService bankAccountService;
     private final AccountOverviewService accountOverviewService;
     private final CurrentUser currentUser;
     private final Clock clock;
-    private final io.github.mirco104.budget.transaction.TransactionService transactionService;
 
     public MonthClosingService(
             ClosedMonthRepository closedMonthRepository, DashboardService dashboardService,
-            TransactionRepository transactionRepository, SavingGoalService savingGoalService,
+            SavingGoalService savingGoalService,
             BankAccountService bankAccountService, AccountOverviewService accountOverviewService,
-            CurrentUser currentUser, Clock clock,
-            io.github.mirco104.budget.transaction.SavingService savingService,
-            io.github.mirco104.budget.transaction.TransactionService transactionService) {
-        this.savingService = savingService;
-        this.transactionService = transactionService;
+            CurrentUser currentUser, Clock clock) {
         this.closedMonthRepository = closedMonthRepository;
         this.dashboardService = dashboardService;
-        this.transactionRepository = transactionRepository;
         this.savingGoalService = savingGoalService;
         this.bankAccountService = bankAccountService;
         this.accountOverviewService = accountOverviewService;
@@ -66,13 +56,10 @@ public class MonthClosingService {
             List<AccountChange> accounts) {
     }
 
-    /** P10: income − expenses − saving of the month (actuals, P1). */
+    /** P10, R92: what is left of the month. */
     @Transactional(readOnly = true)
     public BigDecimal leftover(YearMonth month) {
-        DashboardResponse actuals = dashboardService.actuals(month);
-        // R49: Sparen netto
-        BigDecimal saving = savingService.totalBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth());
-        return MonthClosing.leftover(actuals.incomeTotal(), actuals.expenses().actual(), saving);
+        return dashboardService.leftover(month);
     }
 
     @Transactional(readOnly = true)
@@ -88,7 +75,7 @@ public class MonthClosingService {
                 .filter(account -> !account.isArchived())
                 .map(account -> new AccountChange(account.getId(), account.getName(), change(account, month)))
                 .toList();
-        // Section 27: a closed month shows the amount it was closed with; its transfer into the goal leaves 0 € over
+        // Section 27: a closed month shows the amount it was closed with; assigned to a goal nothing is over
         return new MonthView(month.toString(), closed.map(ClosedMonth::getAmount).orElseGet(() -> leftover(month)),
                 closed.isPresent(),
                 closed.map(c -> c.getSavingGoal() == null ? null : c.getSavingGoal().getId()).orElse(null),
@@ -96,51 +83,29 @@ public class MonthClosingService {
                 accounts);
     }
 
-    /** P10: closes a past month with its leftover; with a goal the amount counts to it. A second close replaces. */
+    /**
+     * P10, R93: closes a past month with its leftover; with a goal the amount counts there on the last day of the month
+     * and as Gespart, nothing is booked. A second close replaces.
+     */
     @Transactional
-    public MonthView close(YearMonth month, Long savingGoalId, Long accountId) {
+    public MonthView close(YearMonth month, Long savingGoalId) {
         checkPast(month);
         SavingGoal goal = savingGoalService.findUsable(savingGoalId, "savingGoalId");
-        // A second close replaces the first, with its transfer, before the leftover is calculated again
-        find(month).ifPresent(this::remove);
+        // A second close replaces the first before the leftover is calculated again
+        undo(month);
         BigDecimal amount = leftover(month);
-        ClosedMonth closed = new ClosedMonth(currentUser.get(), month.atDay(1), amount, goal);
-        // Section 27 (P10 changed): the leftover goes into the goal by a transfer without account movement on the
-        // account at the end of the month, as Sparen (Entsparen out of the goal when it is negative). E39: the account
-        // of the goal; a goal without one takes the chosen account, else the default account
-        if (goal != null && amount.signum() != 0) {
-            long account = goal.getAccount() != null ? goal.getAccount().getId()
-                    : bankAccountService.findBookable(accountId).getId();
-            String pot = "G:" + goal.getId();
-            boolean out = amount.signum() < 0;
-            long id = transactionService.create(new io.github.mirco104.budget.transaction.TransactionRequest(
-                    amount.abs().negate(), "Übrig " + MONTH_NAME.format(month), month.atEndOfMonth(), null, account,
-                    true, null, null, null, true, account, null, out ? pot : null, out ? null : pot, out)).id();
-            closed.setTransaction(transactionRepository.findById(id).orElseThrow());
-        }
-        closedMonthRepository.save(closed);
+        closedMonthRepository.save(new ClosedMonth(currentUser.get(), month.atDay(1), amount, goal));
         return view(month);
     }
 
     /** P10: "Rückgängig"; the month is open again. */
     @Transactional
     public void undo(YearMonth month) {
-        find(month).ifPresent(this::remove);
+        find(month).ifPresent(closed -> {
+            closedMonthRepository.delete(closed);
+            closedMonthRepository.flush();
+        });
     }
-
-    // P10: a closing goes with its transfer into the goal
-    private void remove(ClosedMonth closed) {
-        io.github.mirco104.budget.transaction.Transaction transfer = closed.getTransaction();
-        closed.setTransaction(null);
-        closedMonthRepository.delete(closed);
-        closedMonthRepository.flush();
-        if (transfer != null && transactionRepository.existsById(transfer.getId())) {
-            transactionService.delete(transfer.getId());
-        }
-    }
-
-    private static final java.time.format.DateTimeFormatter MONTH_NAME =
-            java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale.GERMAN);
 
     private BigDecimal change(BankAccount account, YearMonth month) {
         return accountOverviewService.balance(account, month.atEndOfMonth())

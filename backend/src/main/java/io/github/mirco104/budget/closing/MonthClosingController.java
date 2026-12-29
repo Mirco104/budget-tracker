@@ -27,7 +27,7 @@ public class MonthClosingController {
     }
 
     /** The goal of the leftover; null closes the month without a goal ("Nicht zuordnen"). */
-    public record CloseRequest(Long savingGoalId, Long accountId) {
+    public record CloseRequest(Long savingGoalId) {
     }
 
     @GetMapping("/{month}")
@@ -40,13 +40,15 @@ public class MonthClosingController {
     public MonthClosingService.MonthView close(
             @PathVariable @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
             @RequestBody(required = false) CloseRequest request) {
-        return service.close(month, request == null ? null : request.savingGoalId(),
-                request == null ? null : request.accountId());
+        return dueEntries.locked(() -> service.close(month, request == null ? null : request.savingGoalId()));
     }
 
     @DeleteMapping("/{month}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void undo(@PathVariable @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        service.undo(month);
+        dueEntries.locked(() -> {
+            service.undo(month);
+            return null;
+        });
     }
 }

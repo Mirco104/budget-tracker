@@ -1,20 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useMe } from '../../api/auth'
+import { useCategories } from '../../api/categories'
 import { errorText } from '../../api/client'
-import { useAssets, useDepotStates, useSavingsFlow, useSavingsPlans, type PlanRun, type SavingRate, type SavingsPlan } from '../../api/wealth'
+import { useSavingGoals } from '../../api/goals'
+import { usePotAccounts } from '../../api/pots'
+import { useAssets, useDepotStates, useSavingsFlow, useSavingsPlans, type PlanRun, type SavingsPlan } from '../../api/wealth'
+import { SavingGoalDialog } from '../../components/SavingGoalDialog'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Toast } from '../../components/ui/Toast'
-import { AsideCard } from '../../components/wealth/AsideCard'
 import { DepotStateDialog } from '../../components/wealth/DepotStateDialog'
+import { GoalCards, NoGoals } from '../../components/wealth/GoalCards'
+import { GoalDetailsDialog, GoalStandDialog } from '../../components/wealth/GoalDetails'
+import { MoneyPlaces } from '../../components/wealth/MoneyPlaces'
 import { OnceDialog } from '../../components/wealth/OnceDialog'
 import { OpenTasks } from '../../components/wealth/OpenTasks'
+import { ReservesCard } from '../../components/wealth/ReservesCard'
 import { RunDialog } from '../../components/wealth/RunDialog'
 import { SavingsPlanCard } from '../../components/wealth/SavingsPlanCard'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
 import { SavingSummary, type SavingView } from '../../components/wealth/SavingSummary'
 import { seriesColor } from '../../components/wealth/wealthHelpers'
-import { formatEuro } from '../../format'
+import { useGoalRates } from '../../components/wealth/useGoalRates'
+import { useBookingDialog } from '../../components/useBookingDialog'
+import { currentMonth, formatEuro, todayIso } from '../../format'
 import { FORMER_SAVING_ROUTE, ROUTES } from '../../router'
+import { hiddenPages } from '../../stages'
 import { useWealthLevel } from '../../useWealthLevel'
 import { STATE_ACTIONS } from '../../wealthLevels'
 
@@ -41,18 +52,27 @@ function loadView(): View {
 }
 
 type Open =
-  | { dialog: 'plan'; plan?: SavingsPlan; rate?: SavingRate }
+  | { dialog: 'plan'; plan?: SavingsPlan }
   | { dialog: 'run'; plan: SavingsPlan; run: PlanRun }
   | { dialog: 'once' }
   | { dialog: 'state' }
+  | { dialog: 'newGoal'; name?: string }
+  | { dialog: 'goal' | 'goalStand' | 'goalEdit'; goalId: number }
 
-/** Section 29 (R78 to R82): what is saved in the month, invested in savings plans or set aside. */
+/** Section 29 (R78 to R82) and 30 (R87 to R96): what is saved in the month, invested or set aside, and where it lies. */
 export function SavingPage() {
   const plans = useSavingsPlans()
   const flow = useSavingsFlow()
+  const goals = useSavingGoals()
+  const places = usePotAccounts()
+  const goalRates = useGoalRates()
   const assets = useAssets().data ?? []
+  const booking = useBookingDialog({ categories: useCategories(currentMonth()).data, defaultDate: todayIso() })
+  const newGoal = useRef<HTMLButtonElement>(null)
   const states = useDepotStates().data
   const level = useWealthLevel()
+  // Stage 1 has no page Transaktionen, so nothing is booked there
+  const bookings = !hiddenPages(useMe().data?.istStage ?? 4).includes('transactions')
   const [open, setOpen] = useState<Open | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [view, setView] = useState(loadView)
@@ -78,24 +98,22 @@ export function SavingPage() {
     setToast(message)
   }
 
+  const goalList = goals.data ?? []
+  const goalColor = (id: number) => seriesColor(Math.max(0, goalList.findIndex((g) => g.id === id)))
+  const openGoal = open !== null && 'goalId' in open ? goalList.find((g) => g.id === open.goalId) : undefined
+  const error = plans.error ?? flow.error ?? goals.error ?? places.error
+
   return (
     <section className="w-saving">
       <PageHeader title="Sparen">
-        <div className="w-head-actions">
-          {level !== 'TOTAL' && (
-            <button type="button" onClick={() => setOpen({ dialog: 'once' })}>
-              Einmalanlage planen
-            </button>
-          )}
-          <button type="button" className="primary" onClick={() => setOpen({ dialog: 'plan' })}>
-            + Sparplan
+        {level !== 'TOTAL' && (
+          <button type="button" onClick={() => setOpen({ dialog: 'once' })}>
+            Einmalanlage planen
           </button>
-        </div>
+        )}
       </PageHeader>
       {plans.isPending && <Loading text="Lade Sparen …" />}
-      {(plans.error ?? flow.error) && (
-        <p className="error">{errorText(plans.error ?? flow.error, 'Sparen konnte nicht geladen werden.')}</p>
-      )}
+      {error && <p className="error">{errorText(error, 'Sparen konnte nicht geladen werden.')}</p>}
       {flow.data && flow.data.rate > 0 && (
         <SavingSummary flow={flow.data} plans={list} colorOf={colorOf} view={view.summary} onView={(summary) => changeView({ summary })} />
       )}
@@ -117,12 +135,19 @@ export function SavingPage() {
               Investieren{' '}
               {flow.data && flow.data.plans > 0 && <span className="hint num">{formatEuro(flow.data.plans)} im Monat</span>}
             </h2>
-            {/* While it is due it stands in "Noch offen" */}
-            {states && states.depots.length > 0 && !states.due && (
-              <button type="button" className="mini" onClick={() => setOpen({ dialog: 'state' })}>
-                {STATE_ACTIONS[level]}
-              </button>
-            )}
+            <span className="goal-actions">
+              {/* While it is due it stands in "Noch offen" */}
+              {states && states.depots.length > 0 && !states.due && (
+                <button type="button" onClick={() => setOpen({ dialog: 'state' })}>
+                  {STATE_ACTIONS[level]}
+                </button>
+              )}
+              {list.length > 0 && (
+                <button type="button" onClick={() => setOpen({ dialog: 'plan' })}>
+                  + Sparplan
+                </button>
+              )}
+            </span>
           </div>
           {list.length === 0 ? (
             <div className="card empty">
@@ -138,18 +163,74 @@ export function SavingPage() {
           )}
         </>
       )}
-      {flow.data && flow.data.rateList.length + flow.data.potList.length > 0 && (
+      {goals.data && (
         <>
-          <h2 className="w-section">
-            Zur Seite legen{' '}
-            <span className="hint num">{formatEuro(flow.data.aside)} im Monat</span>
-          </h2>
-          <AsideCard flow={flow.data} onInvest={(rate) => setOpen({ dialog: 'plan', rate })} />
+          <div className="w-section-head">
+            <h2 className="w-section">
+              Sparziele{' '}
+              {flow.data && flow.data.goals > 0 && <span className="hint num">{formatEuro(flow.data.goals)} im Monat</span>}
+            </h2>
+            <button ref={newGoal} type="button" onClick={() => setOpen({ dialog: 'newGoal' })}>
+              + Sparziel
+            </button>
+          </div>
+          {goalList.length === 0 ? (
+            <NoGoals onCreate={(name) => setOpen({ dialog: 'newGoal', name })} />
+          ) : (
+            <GoalCards goals={goalList} onOpen={(goal) => setOpen({ dialog: 'goal', goalId: goal.id })} />
+          )}
         </>
       )}
-      {open?.dialog === 'plan' && (
-        <SavingsPlanDialog plan={open.plan} rate={open.rate} rates={flow.data?.rateList ?? []} onClose={close} onDone={done} />
+      {flow.data && flow.data.reserveList.length > 0 && (
+        <>
+          <div className="w-section-head">
+            <h2 className="w-section">
+              Rücklagen <span className="hint num">{formatEuro(flow.data.reserves)} im Monat</span>
+            </h2>
+          </div>
+          <ReservesCard reserves={flow.data.reserveList} />
+        </>
       )}
+      {places.data && places.data.length > 0 && (
+        <>
+          <h2 className="w-section">Wo das Geld liegt</h2>
+          <MoneyPlaces accounts={places.data} colorOf={goalColor} onDone={setToast} />
+        </>
+      )}
+      {open?.dialog === 'plan' && goalRates && <SavingsPlanDialog plan={open.plan} rates={goalRates} onClose={close} onDone={done} />}
+      {open?.dialog === 'newGoal' && (
+        <SavingGoalDialog goal={null} initialName={open.name} onClose={close} onSaved={(_, message) => done(message)} />
+      )}
+      {openGoal && open?.dialog === 'goal' && (
+        <GoalDetailsDialog
+          goal={openGoal}
+          onPay={
+            bookings
+              ? () => {
+                  close()
+                  booking.openPayment(openGoal.id)
+                }
+              : undefined
+          }
+          onStand={() => setOpen({ dialog: 'goalStand', goalId: openGoal.id })}
+          onEdit={() => setOpen({ dialog: 'goalEdit', goalId: openGoal.id })}
+          onClose={close}
+        />
+      )}
+      {openGoal && open?.dialog === 'goalStand' && <GoalStandDialog goal={openGoal} onClose={close} onDone={done} />}
+      {openGoal && open?.dialog === 'goalEdit' && (
+        <SavingGoalDialog
+          goal={openGoal}
+          onClose={close}
+          onSaved={(_, message) => done(message)}
+          onDeleted={(message) => {
+            done(message)
+            // Its card is gone, so the focus cannot go back there
+            newGoal.current?.focus()
+          }}
+        />
+      )}
+      {booking.element}
       {open?.dialog === 'run' && <RunDialog plan={open.plan} run={open.run} onClose={close} onDone={done} />}
       {open?.dialog === 'once' && <OnceDialog onClose={close} onDone={done} />}
       {open?.dialog === 'state' && <DepotStateDialog level={level} onClose={close} onDone={done} />}

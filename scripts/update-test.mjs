@@ -138,7 +138,9 @@ async function seedPlan(a) {
     item('Kfz-Versicherung', -1200, await categoryId(a, 'Versicherungen'), 'MONTH', 12, '2026-10-15'))
   await a.request('PUT', `/api/planned-items/${kfz.id}/reserve-account`, { accountId: tagesgeld.id })
   await a.request('POST', '/api/planned-items', item('Lebensmittel', -400, await categoryId(a, 'Lebensmittel'), null, null, null))
-  const goal = await a.request('POST', '/api/saving-goals', { name: 'Notgroschen', targetAmount: 3000, targetDate: null })
+  const goal = await a.request('POST', '/api/saving-goals', {
+    name: 'Notgroschen', targetAmount: 3000, targetDate: null, accountId: tagesgeld.id,
+  })
 
   for (const [amount, description, date, category] of singles) {
     await a.request('POST', '/api/transactions', { amount, description, date, categoryId: await categoryId(a, category) })
@@ -151,10 +153,12 @@ async function seedPlan(a) {
     amount: -1200, description: 'Kfz-Versicherung', date: '2026-10-15', categoryId: await categoryId(a, 'Versicherungen'),
     accountId: tagesgeld.id, reserveItemKey: kfz.itemKey,
   })
-  // P1: Sparen from the everyday account to the savings account; a payment from the saving goal
+  // P1: Sparen from the everyday account to the savings account for the saving goal (before section 30 its pot), and a
+  // payment from it
+  const calculated = (await a.send('GET', '/api/pots/accounts')).ok
   await a.request('POST', '/api/transactions', {
     amount: -300, description: 'Auf Tagesgeld', date: '2026-10-02', saving: true, accountId: giro.id,
-    targetAccountId: tagesgeld.id,
+    targetAccountId: tagesgeld.id, ...(calculated ? { savingGoalId: goal.id } : { potTo: `G:${goal.id}` }),
   })
   await a.request('POST', '/api/transactions', {
     amount: -80, description: 'Reparatur', date: '2026-10-22', categoryId: await categoryId(a, 'Mobilität'),
@@ -168,6 +172,18 @@ async function seed() {
   const model = await modelOf(a)
   await (model === 'plan' ? seedPlan(a) : seedLegacy(a))
   return { model, ...(await snapshot(model)) }
+}
+
+/**
+ * What saving goals and reserves hold per account. Section 30 (migration V50) calculates it instead of booking it;
+ * the amounts must stay the same.
+ */
+async function setAside(client) {
+  const response = await client.send('GET', '/api/pots/accounts')
+  const accounts = response.ok
+    ? (await response.json()).map((account) => [account.name, account.setAside])
+    : (await client.request('GET', '/api/reserves/by-account')).map((group) => [group.accountName, group.needed])
+  return accounts.map(([name, amount]) => `${name} ${amount}`).sort()
 }
 
 const entriesOf = (entries) =>
@@ -191,11 +207,12 @@ async function snapshot(model) {
     if (model === 'plan') {
       const plan = await client.request('GET', `/api/plan?month=${month}`)
       const accounts = await client.request('GET', '/api/accounts')
-      const reserves = await client.request('GET', '/api/reserves/by-account')
       const goals = await client.request('GET', '/api/saving-goals')
       Object.assign(person, {
-        budget: dashboard.budget?.actual ?? null,
-        fromReserves: dashboard.fromReserves ?? null,
+        // Before section 30 missing when nothing was set aside: then all expenses count in the budget
+        budget: dashboard.budget?.actual ?? dashboard.expenses.actual,
+        // Section 30: 0 instead of nothing
+        fromSetAside: dashboard.expenses.fromSetAside ?? dashboard.fromReserves ?? 0,
         saved: dashboard.saving?.actual ?? null,
         fix: dashboard.expenses.recurring,
         plan: [plan.income, plan.fixed, plan.budgets, plan.saving],
@@ -203,8 +220,8 @@ async function snapshot(model) {
         transfers: entries.filter((entry) => entry.transfer).map((entry) => `${entry.date} ${entry.amount} ${entry.accountName}`).sort(),
         accounts: accounts.flatMap((group) => group.accounts.map((account) =>
           `${account.name} ${account.role} ${account.defaultAccount} ${account.statementAmount} ${account.lowerLimitMode === 'CUSTOM' || account.comfortAmount != null ? (account.lowerLimit ?? account.comfortAmount) : '-'}`)).sort(),
-        reserves: reserves.map((group) => `${group.accountName} ${group.target}`).sort(),
-        goals: goals.map((goal) => `${goal.name} ${goal.targetAmount}`).sort(),
+        setAside: await setAside(client),
+        goals: goals.map((goal) => `${goal.name} ${goal.targetAmount} ${goal.saved}`).sort(),
       })
     }
     result[name] = person

@@ -68,10 +68,10 @@ class EvaluationCalculatorTest {
     }
 
     private static Input input(int stage, List<Booking> bookings, YearMonth firstEntry) {
-        return new Input(stage, OCTOBER, NOVEMBER, firstEntry, bookings,
+        return new Input(stage, OCTOBER, NOVEMBER, firstEntry, bookings, bookings,
                 List.of(new Saved(LocalDate.parse("2026-10-28"), money("200.00")),
                         new Saved(LocalDate.parse("2026-11-28"), money("100.00"))),
-                Map.of(),
+                Map.of(), Map.of(),
                 Map.of(OCTOBER, plan("3000.00", "1000.00", "400.00", "150.00", "350.00"),
                         NOVEMBER, plan("3000.00", "1000.00", "400.00", "150.00", "400.00")),
                 ACCOUNTS,
@@ -146,8 +146,8 @@ class EvaluationCalculatorTest {
     @Test
     void stageTwoAddsTheVariableSpendingFromTheBalances() {
         Input base = input(2, bookings(), OCTOBER);
-        Input stageTwo = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
-                Map.of(OCTOBER, money("700.00")), base.plans(), base.accounts(), base.fixedChanges());
+        Input stageTwo = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.budgetBookings(), base.savings(),
+                Map.of(), Map.of(OCTOBER, money("700.00")), base.plans(), base.accounts(), base.fixedChanges());
 
         EvaluationResponse result = calculate(stageTwo);
 
@@ -217,8 +217,8 @@ class EvaluationCalculatorTest {
     // Ticket #302: a month without a plan would always count as reached
     @Test
     void incomeAndSavingAreRatedOnlyInMonthsWithAPlan() {
-        Input input = new Input(4, OCTOBER, NOVEMBER, OCTOBER, bookings(),
-                List.of(new Saved(LocalDate.parse("2026-11-28"), money("100.00"))), Map.of(),
+        Input input = new Input(4, OCTOBER, NOVEMBER, OCTOBER, bookings(), bookings(),
+                List.of(new Saved(LocalDate.parse("2026-11-28"), money("100.00"))), Map.of(), Map.of(),
                 Map.of(NOVEMBER, plan("3000.00", "1000.00", "400.00", "150.00", null)), ACCOUNTS, List.of());
 
         EvaluationResponse.PlanVsActual plan = calculate(input).plan();
@@ -233,8 +233,8 @@ class EvaluationCalculatorTest {
 
     @Test
     void savingWithoutAnyPlanIsNeverMissed() {
-        Input input = new Input(4, OCTOBER, NOVEMBER, OCTOBER, bookings(),
-                List.of(new Saved(LocalDate.parse("2026-10-28"), money("-600.00"))), Map.of(), Map.of(), ACCOUNTS, List.of());
+        Input input = new Input(4, OCTOBER, NOVEMBER, OCTOBER, bookings(), bookings(),
+                List.of(new Saved(LocalDate.parse("2026-10-28"), money("-600.00"))), Map.of(), Map.of(), Map.of(), ACCOUNTS, List.of());
 
         EvaluationResponse.Area saving = calculate(input).plan().saving();
 
@@ -320,8 +320,8 @@ class EvaluationCalculatorTest {
                         statement("2026-11-20", "130.00")),
                 List.of());
         Input base = input(4, bookings(), OCTOBER);
-        Input withGaps = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
-                base.variableFromBalance(), base.plans(), List.of(two), base.fixedChanges());
+        Input withGaps = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.budgetBookings(), base.savings(),
+                base.setAside(), base.variableFromBalance(), base.plans(), List.of(two), base.fixedChanges());
 
         EvaluationResponse result = calculate(withGaps);
 
@@ -351,7 +351,7 @@ class EvaluationCalculatorTest {
                 List.of(entry("2026-09-05", "200.00"), entry("2026-10-05", "200.00"), entry("2026-10-20", "200.00")));
         Input base = input(4, bookings(), OCTOBER);
         EvaluationResponse result = calculate(new Input(4, base.from(), base.to(), base.firstEntryMonth(),
-                base.bookings(), base.savings(), base.variableFromBalance(), base.plans(), List.of(depot),
+                base.bookings(), base.budgetBookings(), base.savings(), base.setAside(), base.variableFromBalance(), base.plans(), List.of(depot),
                 base.fixedChanges()));
 
         // 200 at the end of September + 200 - 400 into the assets + 200, then again into the assets
@@ -365,10 +365,27 @@ class EvaluationCalculatorTest {
     @Test
     void withoutAnyBalanceTheMonthsHaveNoSum() {
         Input base = input(4, bookings(), OCTOBER);
-        Input none = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.savings(),
-                base.variableFromBalance(), base.plans(), List.of(ACCOUNTS.get(1)), base.fixedChanges());
+        Input none = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.budgetBookings(), base.savings(),
+                base.setAside(), base.variableFromBalance(), base.plans(), List.of(ACCOUNTS.get(1)), base.fixedChanges());
 
         assertThat(calculate(none).history()).extracting(Month::balance).containsOnlyNulls();
+    }
+
+    // R92: what reserves got minus what reserves and saving goals paid lies between the saving and what is left
+    @Test
+    void theRestLeavesOutWhatWasSetAside() {
+        Input base = input(4, bookings(), OCTOBER);
+        Input with = new Input(4, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.budgetBookings(), base.savings(),
+                Map.of(OCTOBER, money("40.00"), NOVEMBER, money("-440.00")), base.variableFromBalance(), base.plans(),
+                base.accounts(), base.fixedChanges());
+
+        EvaluationResponse before = calculate(base);
+        EvaluationResponse after = calculate(with);
+
+        assertThat(after.history().get(0).rest()).isEqualByComparingTo(before.history().get(0).rest().subtract(money("40.00")));
+        assertThat(after.history().get(1).rest()).isEqualByComparingTo(before.history().get(1).rest().add(money("440.00")));
+        assertThat(after.averages().setAside()).isEqualByComparingTo("-200.00");
+        assertThat(after.averages().savingRate()).isEqualByComparingTo(before.averages().savingRate());
     }
 
     @Test
@@ -407,8 +424,8 @@ class EvaluationCalculatorTest {
     @Test
     void insightsOfStageTwo() {
         Input base = input(2, bookings(), OCTOBER);
-        Input withChange = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(),
-                base.savings(), base.variableFromBalance(), base.plans(), base.accounts(),
+        Input withChange = new Input(2, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), base.budgetBookings(),
+                base.savings(), base.setAside(), base.variableFromBalance(), base.plans(), base.accounts(),
                 List.of(new FixedChange("Miete", money("950.00"), money("1000.00")),
                         new FixedChange("Musik-Abo", BigDecimal.ZERO, money("13.00")),
                         new FixedChange("Zeitung", money("20.00"), BigDecimal.ZERO),
@@ -489,5 +506,32 @@ class EvaluationCalculatorTest {
         assertThat(result.history()).isEmpty();
         assertThat(result.averages()).isNull();
         assertThat(result.insights()).isEmpty();
+    }
+
+    // Decision 191: a goal paid 400 of the 500 in November; only the comparisons leave it out
+    @Test
+    void theComparisonsWithTheBudgetsUseTheRest() {
+        for (int stage : new int[] {2, 4}) {
+            Input base = input(stage, bookings(), OCTOBER);
+            List<Booking> rest = new ArrayList<>(bookings());
+            rest.set(6, booking("2026-11-05", "-100.00", FOOD, false, "Supermarkt"));
+            Input paid = new Input(stage, base.from(), base.to(), base.firstEntryMonth(), base.bookings(), rest,
+                    base.savings(), base.setAside(), base.variableFromBalance(), base.plans(), base.accounts(),
+                    base.fixedChanges());
+
+            EvaluationResponse result = calculate(paid);
+
+            // (305 + 50) / 2 instead of (305 + 450) / 2
+            assertThat(result.plan().variable().actual()).isEqualByComparingTo("177.50");
+            assertThat(result.plan().variable().monthsInPlan()).isEqualTo(2);
+            assertThat(result.averages().variable()).isEqualByComparingTo("377.50");
+            CategoryLine food = result.expenses().stream().filter(l -> Long.valueOf(FOOD).equals(l.id())).findFirst().orElseThrow();
+            assertThat(food.budgetMonths()).isEqualTo(2);
+            assertThat(food.averageVariable()).isEqualByComparingTo("377.50");
+            if (stage == 2) {
+                assertThat(result.insights()).filteredOn(i -> i.type().equals("VARIABLE_VS_BUDGETS"))
+                        .extracting(Insight::amount).containsExactly(money("177.50"));
+            }
+        }
     }
 }

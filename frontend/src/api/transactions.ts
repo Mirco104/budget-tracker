@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
+import { invalidatePots } from './pots'
 import type { Transaction, TransactionInput } from './types'
 
 export function fetchTransactions(month: string): Promise<Transaction[]> {
@@ -56,10 +57,9 @@ function useInvalidateAfterChange() {
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ['transactions'] }),
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
-      // A booking may fulfil a term or bring money to a depot
+      // A booking may fulfil a term, bring money to a depot or change the stand of a goal or reserve
       queryClient.invalidateQueries({ queryKey: ['terms'] }),
-      queryClient.invalidateQueries({ queryKey: ['savings-plans'] }),
+      invalidatePots(queryClient),
     ])
 }
 

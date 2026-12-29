@@ -132,9 +132,6 @@ class NotificationControllerTest {
                 .andExpect(jsonPath("$[*].kind", not(hasItem("MONTH_CLOSING"))));
         mockMvc.perform(get("/api/saving-goals"))
                 .andExpect(jsonPath("$[0].saved").value(700.00));
-        // A goal with a closed month cannot be deleted
-        mockMvc.perform(delete("/api/saving-goals/{id}", goalId)).andExpect(status().isConflict());
-
         // "Rückgängig" opens the month again
         mockMvc.perform(delete("/api/month-closings/{month}", previous)).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.00));

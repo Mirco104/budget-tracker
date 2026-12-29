@@ -268,6 +268,27 @@ describe('SetupPage', () => {
     }
   })
 
+  it('offers no savings plan without a depot', async () => {
+    renderSetup('#/einrichtung/7', { plan: { ...fullPlan, items: [] } })
+
+    expect(await screen.findByRole('button', { name: 'Notgroschen hinzufügen' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'ETF-Sparplan hinzufügen' })).not.toBeInTheDocument()
+  })
+
+  it('puts a suggested saving goal on the savings account', async () => {
+    const fetchMock = renderSetup('#/einrichtung/8', { plan: fullPlan, more: [{ ...girokonto, id: 2, name: 'Tagesgeld', role: 'SAVINGS', defaultAccount: false }] })
+
+    const suggestions = await screen.findByRole('region', { name: 'Vorschläge' })
+    const row = within(suggestions).getByText('Auto').closest('li') as HTMLElement
+    const take = within(row).getByRole('button', { name: 'Übernehmen' })
+    await waitFor(() => expect(take).toBeEnabled())
+    fireEvent.click(take)
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([u, init]) => u === '/api/saving-goals' && init?.method === 'POST')
+      expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ name: 'Auto', accountId: 2 })
+    })
+  })
+
   // Decision 143: "Nebenkosten" stands below "Wohnen" for new users and on the top level for users from before
   it('puts typical fixed costs on the default subcategories, on the old category or on "Wohnen"', async () => {
     const wohnen = categories.find((c) => c.name === 'Wohnen')!

@@ -1,4 +1,5 @@
 import { ClosedMonthCard } from '../components/ClosedMonthCard'
+import { OpenLeftoverCard } from '../components/OpenLeftoverCard'
 import { useState } from 'react'
 import { Icon } from '../components/ui/Icon'
 import { InfoTip } from '../components/ui/InfoTip'
@@ -121,6 +122,7 @@ function DashboardContent({
       <div className="summary-rows">
         {/* 27h, decision 59: a past month shows its surplus or shortfall first */}
         {data.monthState === 'PAST' && <ClosedMonthCard month={month} />}
+        {data.monthState === 'CURRENT' && <OpenLeftoverCard leftover={data.openLeftover ?? null} />}
         <section className={incomeOpen ? 'summary-row open' : 'summary-row'} aria-label="Einnahmen">
           <button type="button" className="summary-head" aria-expanded={incomeOpen} onClick={() => setIncomeOpen((v) => !v)}>
             <span className="summary-label">Einnahmen</span>
@@ -182,14 +184,18 @@ function DashboardContent({
               Alles andere ist variabel.
             </InfoTip>
           </p>
-          {data.fromReserves != null && (
-            <p className="breakdown">
-              <span>davon aus Rücklagen und Sparzielen bezahlt {formatEuro(data.fromReserves)}</span>{' '}
-              <InfoTip label="Warum zählt das Budget weniger?">
-                Die Budgets zählen für eine Zahlung aus der Rücklage nur die Monatsrate und für eine Zahlung aus einem
-                Sparziel nur, was das Sparziel nicht gedeckt hat; die Ausgaben oben zählen die ganze Zahlung.
-              </InfoTip>
-            </p>
+          {/* R92: the sum stands above, here what pays it */}
+          {data.expenses.fromSetAside > 0 && (
+            <dl className="summary-split">
+              <div>
+                <dt>aus dem Budget</dt>
+                <dd className="num">{formatEuro(data.expenses.fromBudget)}</dd>
+              </div>
+              <div>
+                <dt>aus Sparzielen und Rücklagen</dt>
+                <dd className="num">{formatEuro(data.expenses.fromSetAside)}</dd>
+              </div>
+            </dl>
           )}
           {expensesOpen && stage === 2 && (
             <div className="summary-body">
@@ -202,11 +208,11 @@ function DashboardContent({
                 <li className="budget-item budget-total">
                   <div className="budget-head">
                     <span className="budget-name">Alle Budgets zusammen</span>
-                    <BudgetNumbers line={allBudgets(data.expenses.oneOff, plan.data?.budgets ?? null)} />
+                    <BudgetNumbers line={allBudgets(data.expenses.oneOffFromBudget, plan.data?.budgets ?? null)} />
                   </div>
                   <ProgressBar
-                    value={plan.data?.budgets ? data.expenses.oneOff / plan.data.budgets : 0}
-                    over={plan.data !== undefined && data.expenses.oneOff > plan.data.budgets}
+                    value={plan.data?.budgets ? data.expenses.oneOffFromBudget / plan.data.budgets : 0}
+                    over={plan.data !== undefined && data.expenses.oneOffFromBudget > plan.data.budgets}
                   />
                 </li>
               </ul>
@@ -256,7 +262,7 @@ function DashboardContent({
             </div>
           )}
         </section>
-        {data.saving && <SavingCard saving={data.saving} onOpenItem={openItem} />}
+        {data.saving && <SavingCard saving={data.saving} />}
       </div>
 
       {showOnboarding && <Onboarding />}
@@ -290,73 +296,48 @@ function DashboardContent({
   )
 }
 
-/**
- * P9, 27f3: what was saved in the month. 27f4: a card like Einnahmen and Ausgaben; its head shows saved of planned,
- * open one row per saving item with what its bookings brought this month and a bar. A row opens the saving item.
- */
-function SavingCard({
-  saving,
-  onOpenItem,
-}: {
-  saving: NonNullable<DashboardData['saving']>
-  onOpenItem: (itemId: number) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const actual = saving.actual ?? 0
+/** R92: what was saved in the month, per saving goal and savings plan, and what was set aside for reserves next to it. */
+function SavingCard({ saving }: { saving: NonNullable<DashboardData['saving']> }) {
+  const [unfolded, setOpen] = useState(true)
+  // Without a line there is nothing to fold
+  const folds = saving.lines.length > 0
+  const open = folds && unfolded
+  const head = (
+    <>
+      <span className="summary-label">Gespart</span>
+      <span className="summary-value saving">{formatEuro(saving.actual)}</span>
+      <span className="summary-note">
+        von {formatEuro(saving.planned)} geplant
+        {saving.rate !== null && ` · geplante Sparquote ${saving.rate.toLocaleString('de-DE')} %`}
+      </span>
+    </>
+  )
   return (
-    <section className={open ? 'summary-row open' : 'summary-row'} aria-label="Sparen">
-      <button type="button" className="summary-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span className="summary-label">Sparen</span>
-        <span className="summary-value saving">{formatEuro(actual)}</span>
-        <span className="summary-note">
-          von {formatEuro(saving.planned)} geplant
-          {saving.rate !== null && ` · geplante Sparquote ${saving.rate.toLocaleString('de-DE')} %`}
-        </span>
-        <span className="summary-chevron" aria-hidden="true">
-          {open ? '▴' : '▾'}
-        </span>
-      </button>
+    <section className={open ? 'summary-row open' : 'summary-row'} aria-label="Gespart">
+      {folds ? (
+        <button type="button" className="summary-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {head}
+          <span className="summary-chevron" aria-hidden="true">
+            {open ? '▴' : '▾'}
+          </span>
+        </button>
+      ) : (
+        <div className="summary-head">{head}</div>
+      )}
       {open && (
-        <div className="summary-body">
-          {/* R54: Sparen split into Vermögensaufbau and the pots */}
-          {saving.pots !== undefined && saving.pots !== 0 && (
-            <ul className="budget-list" aria-label="Aufteilung">
-              <li className="budget-item">
-                <div className="budget-head">
-                  <span className="budget-name">Vermögensaufbau</span>
-                  <span className="budget-amount saving">{formatEuro(saving.wealth ?? actual - saving.pots)}</span>
-                </div>
-              </li>
-              <li className="budget-item">
-                <div className="budget-head">
-                  <span className="budget-name">Rücklagen und Sparziele</span>
-                  <span className="budget-amount saving">{formatEuro(saving.pots)}</span>
-                </div>
-              </li>
-            </ul>
-          )}
-          {saving.items.length === 0 ? (
-            <p className="hint">Noch keine Sparposten in der Planung.</p>
-          ) : (
-            <ul className="budget-list">
-              {saving.items.map((item) => (
-                <li key={item.itemId} className="budget-item">
-                  <button type="button" className="budget-head budget-toggle" onClick={() => onOpenItem(item.itemId)}>
-                    <span className="budget-name">{item.name}</span>
-                    <span className="budget-amount">
-                      <span className="saving">
-                        {formatEuro(item.actual ?? 0)} von {formatEuro(item.monthly)}
-                      </span>
-                    </span>
-                  </button>
-                  <div className="saving-progress">
-                    <ProgressBar value={item.monthly > 0 ? (item.actual ?? 0) / item.monthly : 0} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <dl className="summary-split">
+          {saving.lines.map((line) => (
+            <div key={line.name}>
+              <dt>{line.name}</dt>
+              <dd className="num">{formatEuro(line.amount)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {saving.reserves > 0 && (
+        <p className="breakdown">
+          <span>dazu für Rücklagen {formatEuro(saving.reserves)}</span>
+        </p>
       )}
     </section>
   )
@@ -469,9 +450,12 @@ function CategoryBookings({
           <span className="booking-description">
             {entry.description}
             {entry.fix && <span className="badge">fix</span>}
-            {/* 27f4 (decision 60): the payment itself says where its money came from */}
-            {entry.reserveItemKey && <span className="badge">aus Rücklage</span>}
-            {entry.savingGoalId != null && <span className="badge">gedeckt aus Sparziel</span>}
+            {/* R90: the payment itself says where its money came from */}
+            {entry.paidFrom && entry.paidFrom.amount > 0 && (
+              <span className="badge">
+                {entry.paidFrom.name} {formatEuro(entry.paidFrom.amount)}
+              </span>
+            )}
           </span>
           <span className={`booking-amount${entry.amount < 0 ? '' : ' positive'}`}>{formatEuro(entry.amount)}</span>
           </button>

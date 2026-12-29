@@ -111,10 +111,10 @@ describe('PlannedItemDialog of a Sparrate', () => {
   const depot = { id: 3, name: 'Depot A', role: 'DEPOT', defaultAccount: false, archived: false }
   const old = { ...savings, id: 4, name: 'Altes Sparbuch', archived: true }
 
-  function open(accounts: unknown[], edited: PlannedItem | null = null, preset = {}) {
+  function open(accounts: unknown[], edited: PlannedItem | null = null, preset = {}, goals: unknown[] = []) {
     const fetchMock = vi.fn((url: string, init?: RequestInit) =>
       Promise.resolve(
-        new Response(JSON.stringify(init?.method === 'POST' || init?.method === 'PUT' ? item({}) : url === '/api/bank-accounts' ? accounts : url === '/api/me' ? {} : []), { status: 200 }),
+        new Response(JSON.stringify(init?.method === 'POST' || init?.method === 'PUT' ? item({}) : url === '/api/bank-accounts' ? accounts : url === '/api/saving-goals' ? goals : url === '/api/me' ? {} : []), { status: 200 }),
       ),
     )
     vi.stubGlobal('fetch', fetchMock)
@@ -153,6 +153,34 @@ describe('PlannedItemDialog of a Sparrate', () => {
     const target = await screen.findByLabelText('Auf Konto')
     await waitFor(() => expect(target.querySelectorAll('option')).toHaveLength(others.length + 2))
     expect(target).toHaveValue(expected)
+  })
+
+  // R87: a Sparrate that is not invested belongs to a goal, without a choice to a new one with its name
+  it('belongs to a goal, whose account is its target', async () => {
+    const other = { ...savings, id: 5, name: 'Festgeld' }
+    const goals = [
+      { id: 7, name: 'Urlaub', accountId: 5, rate: null },
+      { id: 8, name: 'Auto', accountId: 2, rate: { itemKey: 'other' } },
+    ]
+    const submit = open([giro, savings, other, depot], null, {}, goals)
+
+    const goal = await screen.findByLabelText('Sparziel')
+    await waitFor(() => expect(goal).toHaveTextContent('Urlaub'))
+    expect(goal).toHaveDisplayValue('Neues Sparziel „Notgroschen“')
+    expect(goal).not.toHaveTextContent('+ Neues Sparziel')
+    // A goal has at most one Sparrate
+    expect(goal).not.toHaveTextContent('Auto')
+    fireEvent.change(goal, { target: { value: '7' } })
+    expect(screen.getByLabelText('Auf Konto')).toHaveValue('5')
+    expect(await submit()).toMatchObject({ savingGoalId: 7, targetAccountId: 5 })
+  })
+
+  it('has no goal when it is invested', async () => {
+    const submit = open([giro, savings, depot], null, { depot: true, savingGoalId: 7 }, [{ id: 7, name: 'Urlaub', accountId: 2, rate: null }])
+
+    await waitFor(() => expect(screen.getByLabelText('Auf Konto')).toHaveValue('3'))
+    expect(screen.queryByLabelText('Sparziel')).not.toBeInTheDocument()
+    expect(await submit()).toMatchObject({ savingGoalId: null, targetAccountId: 3 })
   })
 
   it('never offers the source', async () => {

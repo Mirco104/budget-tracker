@@ -1,7 +1,11 @@
 package io.github.mirco104.budget.account;
 
+import io.github.mirco104.budget.pot.PotAdjustment;
+import io.github.mirco104.budget.pot.PotAdjustmentRepository;
 import io.github.mirco104.budget.account.AccountExport.Account;
+import io.github.mirco104.budget.account.AccountExport.AdjustmentExport;
 import io.github.mirco104.budget.account.AccountExport.BankAccountExport;
+import io.github.mirco104.budget.account.AccountExport.SavingGoalExport;
 import io.github.mirco104.budget.account.AccountExport.CategoryExport;
 import io.github.mirco104.budget.account.AccountExport.TransactionExport;
 import io.github.mirco104.budget.bankaccount.BankAccountRepository;
@@ -59,9 +63,11 @@ public class AccountService {
     private final io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository;
     private final io.github.mirco104.budget.device.DeviceTokenService deviceTokenService;
     private final io.github.mirco104.budget.wealth.WealthCleanup wealthCleanup;
+    private final PotAdjustmentRepository adjustmentRepository;
 
     // 27h: the month closings and the dismissed notifications of the bell
     private final io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository;
+    private final io.github.mirco104.budget.closing.LeftoverMoveRepository leftoverMoveRepository;
     private final io.github.mirco104.budget.notification.DismissedNotificationRepository dismissedNotificationRepository;
 
     public AccountService(
@@ -74,18 +80,22 @@ public class AccountService {
             BankAccountRepository bankAccountRepository, BankAccountSourceRepository sourceRepository,
             ImportBatchRepository importBatchRepository, PasswordResetRepository passwordResetRepository,
             Clock clock, io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository,
+            io.github.mirco104.budget.closing.LeftoverMoveRepository leftoverMoveRepository,
             io.github.mirco104.budget.notification.DismissedNotificationRepository dismissedNotificationRepository,
             io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository,
             io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository,
             io.github.mirco104.budget.device.DeviceTokenService deviceTokenService,
             io.github.mirco104.budget.wealth.WealthCleanup wealthCleanup,
-            io.github.mirco104.budget.bankaccount.BankRepository bankRepository) {
+            io.github.mirco104.budget.bankaccount.BankRepository bankRepository,
+            PotAdjustmentRepository adjustmentRepository) {
+        this.adjustmentRepository = adjustmentRepository;
         this.wealthCleanup = wealthCleanup;
         this.bankRepository = bankRepository;
         this.passkeyRepository = passkeyRepository;
         this.deviceTokenRepository = deviceTokenRepository;
         this.deviceTokenService = deviceTokenService;
         this.closedMonthRepository = closedMonthRepository;
+        this.leftoverMoveRepository = leftoverMoveRepository;
         this.dismissedNotificationRepository = dismissedNotificationRepository;
         this.passwordResetRepository = passwordResetRepository;
         this.bankAccountRepository = bankAccountRepository;
@@ -226,11 +236,19 @@ public class AccountService {
                         i.getRhythmUnit(), i.getRhythmCount(), i.getAnchorDate(), i.getEntryMode(), i.isWorkdaysOnly(),
                         i.getValidFrom(), i.getValidTo(), terms.getOrDefault(i.getItemKey(), List.of())))
                 .toList();
+        List<PotAdjustment> adjustments = adjustmentRepository.findByOwnerOrderById(user);
+        List<SavingGoalExport> goals = goalRepository.findByOwnerOrderByNameAsc(user).stream()
+                .map(g -> new SavingGoalExport(g.getName(), g.getTargetAmount(), g.getTargetDate(),
+                        g.getAccount() == null ? null : g.getAccount().getName(), g.isArchived(),
+                        adjustments.stream().filter(a -> a.getSavingGoal() != null
+                                        && a.getSavingGoal().getId().equals(g.getId()) && a.getAmount() != null)
+                                .map(a -> new AdjustmentExport(a.getDate(), a.getKind(), a.getAmount())).toList()))
+                .toList();
         return new AccountExport(
                 Instant.now(clock),
                 new Account(user.getEmail(), user.getDisplayName(), user.getRole(), user.getCreatedAt()),
                 bankAccounts,
-                categories, transactions, items);
+                categories, transactions, items, goals);
     }
 
     /** Afterwards no data of the user exists any more (US16). The caller ends the session. */
@@ -246,9 +264,11 @@ public class AccountService {
         wealthCleanup.deleteAllOf(user);
         dismissedNotificationRepository.deleteByOwner(user);
         closedMonthRepository.deleteByOwner(user);
+        leftoverMoveRepository.deleteByOwner(user);
         termRepository.deleteByOwner(user);
         itemRepository.deleteByOwner(user);
         transactionRepository.deleteByOwner(user);
+        adjustmentRepository.deleteByOwner(user);
         goalRepository.deleteByOwner(user);
         statementRepository.deleteByOwner(user);
         transactionRepository.deleteByOwner(user);

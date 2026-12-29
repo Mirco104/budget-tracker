@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.mirco104.budget.pot.PotConversion;
 import io.github.mirco104.budget.user.AppUserDetails;
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.user.Role;
@@ -36,8 +37,7 @@ class DueEntriesTest {
             inside.decrementAndGet();
             return 0;
         });
-        DueEntries dueEntries = new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class),
-                mock(io.github.mirco104.budget.reserve.PotTakeOver.class), USER);
+        DueEntries dueEntries = new DueEntries(termService, mock(PotConversion.class), USER);
 
         try (var pool = Executors.newFixedThreadPool(4)) {
             for (int i = 0; i < 4; i++) {
@@ -53,8 +53,7 @@ class DueEntriesTest {
     void entersTheDueTerms() {
         TermService termService = mock(TermService.class);
 
-        new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class),
-                mock(io.github.mirco104.budget.reserve.PotTakeOver.class), USER).enter();
+        new DueEntries(termService, mock(PotConversion.class), USER).enter();
 
         verify(termService).enterDue();
     }
@@ -64,8 +63,7 @@ class DueEntriesTest {
         TermService termService = mock(TermService.class);
         when(termService.enterDue()).thenThrow(new DataIntegrityViolationException("uk_item_terms_key_date"));
 
-        assertThatCode(() -> new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class),
-                mock(io.github.mirco104.budget.reserve.PotTakeOver.class), USER).enter()).doesNotThrowAnyException();
+        assertThatCode(() -> new DueEntries(termService, mock(PotConversion.class), USER).enter()).doesNotThrowAnyException();
     }
 
     @Test
@@ -73,7 +71,6 @@ class DueEntriesTest {
         TermService termService = mock(TermService.class);
         when(termService.enterDue()).thenThrow(new IllegalStateException("something else"));
 
-        assertThatThrownBy(() -> new DueEntries(termService, mock(io.github.mirco104.budget.reserve.ReserveSync.class),
-                mock(io.github.mirco104.budget.reserve.PotTakeOver.class), USER).enter()).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new DueEntries(termService, mock(PotConversion.class), USER).enter()).isInstanceOf(IllegalStateException.class);
     }
 }

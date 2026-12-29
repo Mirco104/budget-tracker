@@ -23,12 +23,12 @@ function renderWith(ui: React.ReactNode, items: AppNotification[] = notification
       ? url.startsWith('/api/month-closings')
         ? { month: '2026-10', leftover: 180, closed: true, savingGoalId: 4, savingGoalName: 'Urlaub', accounts: [] }
         : url === '/api/saving-goals'
-          ? { id: 5, name: 'Auto', targetAmount: null, targetDate: null, saved: 0, monthly: 0 }
+          ? { id: 5, name: 'Auto', targetAmount: null, targetDate: null, accountId: null, accountName: null, saved: 0, rate: null, neededMonthly: null, reachedMonth: null, reached: false }
           : null
       : url === '/api/notifications'
         ? items
         : url === '/api/saving-goals'
-          ? [{ id: 4, name: 'Urlaub', targetAmount: null, targetDate: null, saved: 0, monthly: 0 }]
+          ? [{ id: 4, name: 'Urlaub', targetAmount: null, targetDate: null, accountId: null, accountName: null, saved: 0, rate: null, neededMonthly: null, reachedMonth: null, reached: false }]
           : url === '/api/bank-accounts'
             ? [
                 { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true },
@@ -77,24 +77,13 @@ describe('Bell', () => {
     expect(panel).toHaveTextContent('Deine Planung für November 2026 ist um 189,93 € überplant.')
   })
 
-  // E39: for a goal without an account the closing asks where the money lies
-  it('sends the chosen account for a goal without an account', async () => {
-    const fetchMock = renderWith(<Bell />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Benachrichtigungen (4)' }))
-    const panel = screen.getByRole('region', { name: 'Benachrichtigungen' })
-    await within(panel).findByRole('option', { name: 'Tagesgeld' })
-    fireEvent.change(within(panel).getByLabelText('Auf welchem Konto liegt das Geld?'), { target: { value: '2' } })
-    fireEvent.click(within(panel).getByRole('button', { name: 'Zuordnen' }))
-    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 4, accountId: 2 }))
-  })
-
   it('assigns the leftover to a saving goal or closes the month without one', async () => {
     const fetchMock = renderWith(<Bell />)
     fireEvent.click(await screen.findByRole('button', { name: 'Benachrichtigungen (4)' }))
     const panel = screen.getByRole('region', { name: 'Benachrichtigungen' })
     await within(panel).findByRole('option', { name: 'Urlaub' })
     fireEvent.click(within(panel).getByRole('button', { name: 'Zuordnen' }))
-    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 4, accountId: null }))
+    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 4 }))
 
     fireEvent.click(within(panel).getByRole('button', { name: /Nicht zuordnen/ }))
     await waitFor(() =>
@@ -114,10 +103,10 @@ describe('Bell', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     // The bell stays open
     expect(screen.getByRole('region', { name: 'Benachrichtigungen' })).toBeInTheDocument()
-    expect(sent(fetchMock, '/api/saving-goals')).toEqual({ name: 'Auto', targetAmount: null, targetDate: null, accountId: null })
+    expect(sent(fetchMock, '/api/saving-goals')).toMatchObject({ name: 'Auto', targetAmount: null, targetDate: null, rate: null })
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Zuordnen' }))
-    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 5, accountId: null }))
+    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 5 }))
   })
 
   it('marks a notification as done and takes over a price change', async () => {
@@ -165,6 +154,6 @@ describe('ClosedMonthCard', () => {
     fireEvent.click(within(created).getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     fireEvent.click(within(card).getByRole('button', { name: 'Zuordnen' }))
-    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 5, accountId: null }))
+    await waitFor(() => expect(sent(fetchMock, '/api/month-closings/2026-10')).toEqual({ savingGoalId: 5 }))
   })
 })

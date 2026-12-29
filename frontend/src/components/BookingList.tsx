@@ -57,7 +57,7 @@ export function BookingList({ entries, categories, today, showAccount = false, o
   const iconOf = (id: number | null) => categories.find((category) => category.id === id)?.icon ?? 'tag'
 
   function rowContent(entry: Transaction) {
-    const kind = entry.saving ? 'Sparen' : entry.transfer ? 'Umbuchung' : withCategories ? (entry.categoryName ?? 'Ohne Kategorie') : null
+    const kind = entry.purpose ? `${entry.purpose.kind === 'RESERVE' ? 'Rücklage' : 'Sparen für'} ${entry.purpose.name}` : entry.saving ? 'Sparen' : entry.transfer ? 'Umbuchung' : withCategories ? (entry.categoryName ?? 'Ohne Kategorie') : null
     return (
       <>
         {entry.transfer ? (
@@ -83,8 +83,12 @@ export function BookingList({ entries, categories, today, showAccount = false, o
                 fix
               </span>
             )}
-            {entry.reserveItemKey && <span className="badge">aus Rücklage</span>}
-            {entry.savingGoalId != null && <span className="badge">aus Sparziel</span>}
+            {/* R90: what paid the expense and how much of it; R91: what a transfer is for */}
+            {entry.paidFrom && entry.paidFrom.amount > 0 && (
+              <span className="badge">
+                {entry.paidFrom.name} {formatEuro(entry.paidFrom.amount)}
+              </span>
+            )}
             {/* R59: interest and returns that stay set aside */}
             {!entry.transfer && !entry.counted && <span className="badge">keine Einnahme</span>}
             {entry.auto && <span className="badge auto">automatisch</span>}

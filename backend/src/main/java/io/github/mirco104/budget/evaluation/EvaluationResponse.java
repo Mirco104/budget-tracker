@@ -23,10 +23,13 @@ public record EvaluationResponse(
         List<CategoryLine> expenses,
         List<Insight> insights) {
 
-    /** Ø per month of each figure (R43); savingRate null without income. */
+    /**
+     * Ø per month of each figure (R43); savingRate null without income. setAside is what was set aside for reserves minus
+     * what reserves and saving goals paid (R92), with sign: rest = income − expenses − saving − setAside.
+     */
     public record Averages(
             BigDecimal income, BigDecimal expenses, BigDecimal fixed, BigDecimal variable, BigDecimal saving,
-            BigDecimal rest, BigDecimal savingRate) {
+            BigDecimal setAside, BigDecimal rest, BigDecimal savingRate) {
     }
 
     /** The months before the period (R43): their averages and the changes in whole percent, null when not defined. */
@@ -42,7 +45,7 @@ public record EvaluationResponse(
      */
     public record Month(
             String month, BigDecimal income, BigDecimal expenses, BigDecimal fixed, BigDecimal variable,
-            BigDecimal saving, BigDecimal rest, BigDecimal balance, BigDecimal balanceGap) {
+            BigDecimal saving, BigDecimal setAside, BigDecimal rest, BigDecimal balance, BigDecimal balanceGap) {
     }
 
     /** Plan und Ist per area (R43). */
@@ -51,7 +54,7 @@ public record EvaluationResponse(
 
     /**
      * Ø of the plans of the counted months, Ø actual, months in plan of the rated months (income and saving: only those
-     * with a plan, #302), whether the area is missed and by how much.
+     * with a plan, #302), fixed and variable as the budgets see them (R90, like budget of the dashboard), whether the area is missed and by how much.
      */
     public record Area(
             BigDecimal plan, BigDecimal actual, int monthsInPlan, int ratedMonths, boolean missed, BigDecimal difference) {
@@ -89,7 +92,10 @@ public record EvaluationResponse(
             Integer monthsWithBudget, BigDecimal averageBudget, List<CategoryMonth> months) {
     }
 
-    /** The amount of a category in a counted month, its variable part and its budget (null without one). */
+    /**
+     * The amount of a category in a counted month and its budget (null without one); variable is the variable part the
+     * budget has to pay, without what goals and reserves paid (R90).
+     */
     public record CategoryMonth(String month, BigDecimal amount, BigDecimal variable, BigDecimal budget) {
     }
 

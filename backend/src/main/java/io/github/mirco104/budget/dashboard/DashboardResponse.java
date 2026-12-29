@@ -1,7 +1,7 @@
 package io.github.mirco104.budget.dashboard;
 
-import io.github.mirco104.budget.reserve.ReserveCalculator;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -11,7 +11,8 @@ import java.util.List;
  * is Ā(M), all over averageIncomeMonths months from averageIncomeFrom to averageIncomeTo (R23), all null (months 0)
  * when no month counts. monthState tells past, current and future
  * months apart (R7). categories[].actual is the expense actual I(k), income[].actual is the net N(k) (R2, R9).
- * expenses.recurring is W, expenses.oneOff is A - W (R10). All amounts are in euros (decision 34).
+ * expenses.recurring is W, expenses.oneOff is A - W (R10), oneOffFromBudget without what
+ * saving goals and reserves paid of it (R90). All amounts are in euros (decision 34).
  */
 public record DashboardResponse(
         String month,
@@ -35,43 +36,56 @@ public record DashboardResponse(
         SavingCard saving,
         ExpectedCard expected,
         Totals budget,
-        List<ReserveCalculator.Pot> reserves,
-        BigDecimal fromReserves) {
+        List<ReserveMonth> reserves,
+        OpenLeftover openLeftover) {
 
-    /** The cards Sparen and Erwartet (section 19, AP 27d); the calculator leaves them empty. */
-    public DashboardResponse withCards(SavingCard savingCard, ExpectedCard expectedCard) {
+    /** The cards Sparen and Erwartet (section 19, AP 27d) and the leftover to assign (R93); the calculator leaves them empty. */
+    public DashboardResponse withCards(SavingCard savingCard, ExpectedCard expectedCard, OpenLeftover leftover) {
         return new DashboardResponse(month, monthState, incomeTotal, averageIncome, minimumIncome, averageExpenses,
                 averageIncomeMonths, averageIncomeFrom, averageIncomeTo, expenses, unplanned, unplannedLabel,
                 unplannedMinimum, unplannedMinimumLabel, surplus, surplusLabel, categories, income, savingCard,
-                expectedCard, budget, reserves, fromReserves);
+                expectedCard, budget, reserves, leftover);
     }
 
     /**
-     * P8: the budget lines with the reserve pots: categoryLines and budgetTotals count the monthly share of a rare
-     * item instead of its payment; the tiles (expenses, incomeTotal) keep the real bookings (P1). paidFromReserves is
-     * the part of the expenses of the month paid from reserve pots or saving goals (27f4, null when nothing).
+     * R89, R90: the budget lines count the monthly share of a reserve instead of what reserves and saving goals pay; the
+     * tiles (expenses, incomeTotal) keep the real bookings (P1). fromSetAside is that paid part of the expenses.
      */
     public DashboardResponse withBudget(
-            List<CategoryLine> categoryLines, Totals budgetTotals, List<ReserveCalculator.Pot> pots,
-            BigDecimal paidFromReserves) {
+            List<CategoryLine> categoryLines, Totals budgetTotals, List<ReserveMonth> reserveMonths,
+            BigDecimal fromSetAside) {
+        Totals split = new Totals(expenses.target(), expenses.actual(), expenses.difference(), expenses.recurring(),
+                expenses.oneOff(), expenses.actual().subtract(fromSetAside), fromSetAside,
+                budgetTotals.oneOff());
         return new DashboardResponse(month, monthState, incomeTotal, averageIncome, minimumIncome, averageExpenses,
-                averageIncomeMonths, averageIncomeFrom, averageIncomeTo, expenses, unplanned, unplannedLabel,
+                averageIncomeMonths, averageIncomeFrom, averageIncomeTo, split, unplanned, unplannedLabel,
                 unplannedMinimum, unplannedMinimumLabel, surplus, surplusLabel, categoryLines, income, saving,
-                expected, budgetTotals, pots, paidFromReserves);
+                expected, budgetTotals, reserveMonths, openLeftover);
     }
 
-    /** P9: planned saving of the month (monthly shares), saving rate in percent (null without planned income). */
-    public record SavingCard(BigDecimal planned, BigDecimal rate, List<SavingLine> items, BigDecimal actual,
-            BigDecimal wealth, BigDecimal pots) {
-
-        public SavingCard(BigDecimal planned, BigDecimal rate, List<SavingLine> items, BigDecimal actual) {
-            this(planned, rate, items, actual, actual, BigDecimal.ZERO.setScale(2));
-        }
+    /**
+     * planned and rate: the planned saving of the month (P9), the rate null without planned income. actual is Gespart
+     * (R92) with its lines per saving goal, savings plan and "Ohne Ziel", reserves what was set aside for reserves (R89).
+     */
+    public record SavingCard(BigDecimal planned, BigDecimal rate, BigDecimal actual, List<SavingLine> lines,
+            BigDecimal reserves) {
     }
 
-    // R54: wealth is Sparen without a pot (Vermögensaufbau), pots the part into or out of reserves and saving goals
-    /** A saving item: its monthly share and what its bookings brought in the month (27f3). */
-    public record SavingLine(long itemId, String name, BigDecimal monthly, BigDecimal actual) {
+    public record SavingLine(String name, BigDecimal amount) {
+    }
+
+    /** R93: the previous month is still open and something is left of it. */
+    public record OpenLeftover(String month, BigDecimal amount) {
+    }
+
+    /**
+     * R89: a reserve in the month: amount of one payment, monthly what the month set aside, balance the stand before the
+     * payments of the month, paid the payments, fromPot what the reserve paid of them and shortfall the rest, which
+     * counts in the budget; nextDue is the next term from the month on, due whether it lies in the month.
+     */
+    public record ReserveMonth(
+            long itemId, String name, Long categoryId, BigDecimal amount, BigDecimal monthly, BigDecimal balance,
+            boolean due, LocalDate nextDue, BigDecimal paid, BigDecimal fromPot, BigDecimal shortfall, int months) {
     }
 
     /** P5: terms of the month without a booking yet (expected or missed) and their sum with sign. */
@@ -85,7 +99,14 @@ public record DashboardResponse(
     }
 
     public record Totals(
-            BigDecimal target, BigDecimal actual, BigDecimal difference, BigDecimal recurring, BigDecimal oneOff) {
+            BigDecimal target, BigDecimal actual, BigDecimal difference, BigDecimal recurring, BigDecimal oneOff,
+            BigDecimal fromBudget, BigDecimal fromSetAside, BigDecimal oneOffFromBudget) {
+
+        /** Without the split of R90, which only the expenses of the dashboard have. */
+        public Totals(BigDecimal target, BigDecimal actual, BigDecimal difference, BigDecimal recurring,
+                BigDecimal oneOff) {
+            this(target, actual, difference, recurring, oneOff, null, null, null);
+        }
     }
 
     public record CategoryLine(Long id, String name, BigDecimal target, BigDecimal actual, BigDecimal difference) {

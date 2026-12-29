@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** R65, R69: the Sparrate of the plan flows into savings plans, Spartöpfe (R51) and what is still free. */
+/** R65, R69: the Sparrate of the plan flows into savings plans, saving goals and reserves. */
 class SavingRateFlowTest {
 
     private static final UUID PLAN = UUID.randomUUID();
@@ -35,9 +35,8 @@ class SavingRateFlowTest {
 
         assertThat(flow.rate()).isEqualByComparingTo("650.00");
         assertThat(flow.plans()).isEqualByComparingTo("450.00");
-        assertThat(flow.pots()).isEqualByComparingTo("120.00");
-        // Reserves, the goal and the rate without either
-        assertThat(flow.aside()).isEqualByComparingTo("200.00");
+        assertThat(flow.goals()).isEqualByComparingTo("140.00");
+        assertThat(flow.reserves()).isEqualByComparingTo("60.00");
     }
 
     @Test
@@ -88,6 +87,6 @@ class SavingRateFlowTest {
         Flow flow = SavingRateFlow.of(List.of(), List.of());
 
         assertThat(flow.rate()).isEqualByComparingTo("0.00");
-        assertThat(flow.aside()).isEqualByComparingTo("0.00");
+        assertThat(flow.goals()).isEqualByComparingTo("0.00");
     }
 }

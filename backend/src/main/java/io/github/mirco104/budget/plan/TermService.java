@@ -92,25 +92,6 @@ public class TermService {
     }
 
     /**
-     * 27f4 (decision 60): per booking from and to inclusive that fulfils a term of a rare item (P8) the key of that
-     * item; its reserve pays the booking unless the user took it out.
-     */
-    @Transactional(readOnly = true)
-    public Map<Long, java.util.UUID> reserveTerms(LocalDate from, LocalDate to) {
-        Map<Long, java.util.UUID> result = new HashMap<>();
-        evaluate(from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS)).terms().stream()
-                .filter(e -> e.transactionId() != null && rare(e.item()))
-                .forEach(e -> result.put(e.transactionId(), e.item().getItemKey()));
-        return result;
-    }
-
-    /** P8: an expense item with a spacing over one month has a reserve pot. */
-    public static boolean rare(PlannedItem item) {
-        return item.getRhythmUnit() == RhythmUnit.MONTH && item.getRhythmCount() > 1 && !item.isSaving()
-                && item.getAmount().signum() < 0;
-    }
-
-    /**
      * R53 (E37): the term a new booking with these values would fulfil (P5), for the preselection of "Geplante Ausgabe";
      * empty without one. Only the open terms of the month of the date and the month before are looked at.
      */
@@ -160,8 +141,8 @@ public class TermService {
                 currentUser.get(), from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS));
         around.forEach(t -> saved.put(t.getId(), t));
         List<Fulfillment.Booking> bookings = around.stream()
-                // R52, R53: a transfer into or out of a reserve (a rate, a silent transfer) fulfils no term
-                .filter(t -> t.getPotToItemKey() == null && t.getPotFromItemKey() == null)
+                // R91: a transfer for a reserve only says where the money lies, it fulfils no term
+                .filter(t -> !t.isTransfer() || t.getReserveItemKey() == null)
                 .map(t -> new Fulfillment.Booking(t.getId(), t.getDate(), t.getAmount(),
                         t.getCounterparty() != null ? t.getCounterparty() + " " + t.getDescription() : t.getDescription(),
                         t.getCategory() == null ? null : t.getCategory().getId()))
@@ -322,9 +303,9 @@ public class TermService {
                 .filter(e -> e.status() != Fulfillment.Status.EXPECTED && e.status() != Fulfillment.Status.MISSED);
     }
 
-    /** P7 "Ist bezahlt": books the term with the planned or the given amount and date and links it. */
+    /** P7 "Ist bezahlt": books the term with the planned or the given amount and date and links it; returns the booking's id. */
     @Transactional
-    public io.github.mirco104.budget.transaction.TransactionResponse pay(
+    public long pay(
             long itemId, LocalDate date, BigDecimal amount, LocalDate bookingDate) {
         PlannedItem item = termItem(itemId, date, "date");
         ItemTerm handled = termRepository.findByOwnerAndItemKeyAndTermDate(currentUser.get(), item.getItemKey(), date)
@@ -344,8 +325,7 @@ public class TermService {
         } else {
             link(item.getItemKey(), date, booking);
         }
-        // The response is built here, while account and category can still be loaded (open-in-view is off)
-        return io.github.mirco104.budget.transaction.TransactionResponse.from(booking, booking.getAmount().signum() < 0);
+        return booking.getId();
     }
 
     /** P7 "Rückgängig": deletes the booking of a paid term (both sides of a transfer) and the link; the term is expected again. */

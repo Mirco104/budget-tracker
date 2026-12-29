@@ -56,7 +56,7 @@ public final class EvaluationCalculator {
             String counterparty) {
     }
 
-    /** A booking of the kind Sparen (P1), amount without sign. */
+    /** What was saved at once (R92), with sign. */
     public record Saved(LocalDate date, BigDecimal amount) {
     }
 
@@ -79,23 +79,28 @@ public final class EvaluationCalculator {
     }
 
     /**
-     * Everything the rules need. bookings and savings cover the period and the months before it (for the
-     * comparison); variableFromBalance is R36 per month (stage 2 only); plans per counted month.
+     * Everything the rules need. budgetBookings are the bookings as the budgets see them (R90): without what goals and
+     * reserves paid, with the shares set aside for reserves as fixed expenses. bookings and savings cover the period and the months before it (for the
+     * comparison); setAside is what reserves got in a month minus what reserves and saving goals paid (R92);
+     * variableFromBalance is R36 per month (stage 2 only); plans per counted month.
      */
     public record Input(
             int stage, YearMonth from, YearMonth to, YearMonth firstEntryMonth, List<Booking> bookings,
-            List<Saved> savings, Map<YearMonth, BigDecimal> variableFromBalance, Map<YearMonth, PlanMonth> plans,
+            List<Booking> budgetBookings,
+            List<Saved> savings, Map<YearMonth, BigDecimal> setAside, Map<YearMonth, BigDecimal> variableFromBalance,
+            Map<YearMonth, PlanMonth> plans,
             List<AccountSpan> accounts, List<FixedChange> fixedChanges) {
     }
 
     /** One month calculated from the bookings (R43): per category its expenses, fixed part and income. */
     private record MonthData(
             YearMonth month, BigDecimal income, BigDecimal expenses, BigDecimal fixed, BigDecimal variable,
-            BigDecimal saving, Map<Long, BigDecimal> expenseByCategory, Map<Long, BigDecimal> fixedByCategory,
+            BigDecimal saving, BigDecimal setAside, Map<Long, BigDecimal> expenseByCategory, Map<Long, BigDecimal> fixedByCategory,
             Map<Long, BigDecimal> incomeByCategory) {
 
+        // R92: Übrig
         BigDecimal rest() {
-            return income.subtract(expenses).subtract(saving);
+            return income.subtract(expenses).subtract(saving).subtract(setAside);
         }
     }
 
@@ -114,6 +119,8 @@ public final class EvaluationCalculator {
         }
         Names names = new Names(input.bookings());
         List<MonthData> months = counted.stream().map(month -> monthData(input, month)).toList();
+        // Every comparison with the plan, as on the Übersicht (decision 191)
+        List<MonthData> budgetMonths = counted.stream().map(month -> monthData(input, input.budgetBookings(), month)).toList();
         Averages averages = averages(months);
 
         YearMonth previousFrom = input.from().minusMonths(requested);
@@ -140,12 +147,12 @@ public final class EvaluationCalculator {
             BigDecimal gap = ofMonth.stream().map(AccountMonth::gap).filter(Objects::nonNull)
                     .reduce(BigDecimal::add).orElse(null);
             history.add(new Month(m.month().toString(), money(m.income()), money(m.expenses()), money(m.fixed()),
-                    money(m.variable()), money(m.saving()), money(m.rest()), balance == null ? null : money(balance),
+                    money(m.variable()), money(m.saving()), money(m.setAside()), money(m.rest()), balance == null ? null : money(balance),
                     gap == null ? null : money(gap)));
         }
-        PlanVsActual plan = planVsActual(input, months, averages);
+        PlanVsActual plan = planVsActual(input, months, budgetMonths, averages);
 
-        List<CategoryLine> expenseLines = expenseLines(input, months, previousMonths, names);
+        List<CategoryLine> expenseLines = expenseLines(input, months, budgetMonths, previousMonths, names);
         List<CategoryLine> incomeLines = incomeLines(months, previousMonths, names);
         List<SpendingCalculator.Expense> variableExpenses = variableExpenses(input.bookings(), counted);
         Flows flows = flows(input.stage(), incomeLines, expenseLines, averages, variableExpenses, n);
@@ -183,13 +190,17 @@ public final class EvaluationCalculator {
 
     // R43: E and A from the net per calculation category (R2), the fixed part min(I(k), V(k)), stage 2 with R36
     private static MonthData monthData(Input input, YearMonth month) {
+        return monthData(input, input.bookings(), month);
+    }
+
+    private static MonthData monthData(Input input, List<Booking> bookings, YearMonth month) {
         Map<Long, BigDecimal> nets = new LinkedHashMap<>();
         Map<Long, BigDecimal> fixedSpent = new HashMap<>();
         // R37: without a category every booking counts by its sign, nothing is netted
         List<Map.Entry<Long, BigDecimal>> counted = new ArrayList<>();
         BigDecimal incomeWithout = BigDecimal.ZERO;
         BigDecimal expensesWithout = BigDecimal.ZERO;
-        for (Booking b : input.bookings()) {
+        for (Booking b : bookings) {
             if (!YearMonth.from(b.date()).equals(month)) {
                 continue;
             }
@@ -236,7 +247,8 @@ public final class EvaluationCalculator {
                 .filter(s -> YearMonth.from(s.date()).equals(month))
                 .map(Saved::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return new MonthData(month, income, expenses, fixed, variable, saving, expenseByCategory, fixedByCategory,
+        return new MonthData(month, income, expenses, fixed, variable, saving,
+                input.setAside().getOrDefault(month, BigDecimal.ZERO), expenseByCategory, fixedByCategory,
                 incomeByCategory);
     }
 
@@ -246,12 +258,14 @@ public final class EvaluationCalculator {
         BigDecimal saving = average(months, MonthData::saving, n);
         BigDecimal incomeSum = sum(months, MonthData::income);
         return new Averages(income, average(months, MonthData::expenses, n), average(months, MonthData::fixed, n),
-                average(months, MonthData::variable, n), saving, average(months, MonthData::rest, n),
+                average(months, MonthData::variable, n), saving,
+                average(months, MonthData::setAside, n), average(months, MonthData::rest, n),
                 SpendingCalculator.share(sum(months, MonthData::saving), incomeSum.signum() > 0 ? incomeSum : null));
     }
 
     // R43: every month against the plan valid in it; the bar shows the Ø of these plans
-    private static PlanVsActual planVsActual(Input input, List<MonthData> months, Averages averages) {
+    private static PlanVsActual planVsActual(Input input, List<MonthData> months, List<MonthData> budgetMonths,
+            Averages averages) {
         int n = months.size();
         Function<MonthData, PlanMonth> planOf = m -> input.plans().getOrDefault(m.month(), PlanMonth.EMPTY);
         BigDecimal planIncome = average(months, m -> planOf.apply(m).income(), n);
@@ -260,10 +274,10 @@ public final class EvaluationCalculator {
         BigDecimal planSaving = average(months, m -> planOf.apply(m).saving(), n);
         return new PlanVsActual(
                 target(planIncome, averages.income(), months, MonthData::income, m -> planOf.apply(m).income()),
-                area(planFixed, averages.fixed(),
-                        (int) months.stream().filter(m -> m.fixed().compareTo(planOf.apply(m).fixed()) <= 0).count(), n, false),
-                area(planBudgets, averages.variable(),
-                        (int) months.stream().filter(m -> m.variable().compareTo(planOf.apply(m).budgets()) <= 0).count(), n, false),
+                area(planFixed, average(budgetMonths, MonthData::fixed, n),
+                        (int) budgetMonths.stream().filter(m -> m.fixed().compareTo(planOf.apply(m).fixed()) <= 0).count(), n, false),
+                area(planBudgets, average(budgetMonths, MonthData::variable, n),
+                        (int) budgetMonths.stream().filter(m -> m.variable().compareTo(planOf.apply(m).budgets()) <= 0).count(), n, false),
                 target(planSaving, averages.saving(), months, MonthData::saving, m -> planOf.apply(m).saving()));
     }
 
@@ -287,7 +301,8 @@ public final class EvaluationCalculator {
 
     // R34, R46: the expense categories with their parts, change, budget months and months
     private static List<CategoryLine> expenseLines(
-            Input input, List<MonthData> months, List<MonthData> previousMonths, Names names) {
+            Input input, List<MonthData> months, List<MonthData> budgetViews, List<MonthData> previousMonths,
+            Names names) {
         int n = months.size();
         Set<Long> ids = new LinkedHashSet<>();
         months.forEach(m -> ids.addAll(m.expenseByCategory().keySet()));
@@ -303,9 +318,12 @@ public final class EvaluationCalculator {
             int budgetMonths = 0;
             int withBudget = 0;
             BigDecimal budgetSum = BigDecimal.ZERO;
-            for (MonthData m : months) {
+            for (int i = 0; i < n; i++) {
+                MonthData m = months.get(i);
                 BigDecimal amount = m.expenseByCategory().getOrDefault(id, BigDecimal.ZERO);
-                BigDecimal variablePart = amount.subtract(m.fixedByCategory().getOrDefault(id, BigDecimal.ZERO));
+                MonthData view = budgetViews.get(i);
+                BigDecimal variablePart = view.expenseByCategory().getOrDefault(id, BigDecimal.ZERO)
+                        .subtract(view.fixedByCategory().getOrDefault(id, BigDecimal.ZERO));
                 BigDecimal budget = id == null ? null
                         : input.plans().getOrDefault(m.month(), PlanMonth.EMPTY).budgetByCategory().get(id);
                 if (budget != null && budget.signum() > 0) {
@@ -437,8 +455,8 @@ public final class EvaluationCalculator {
                     null, raised.size(), null, null, null, null, raised.subList(0, Math.min(3, raised.size()))));
         }
         if (stage == 2 && plan.variable().plan().signum() > 0) {
-            cards.add(card("VARIABLE_VS_BUDGETS", null, averages.variable(), plan.variable().plan(),
-                    SpendingCalculator.share(averages.variable(), plan.variable().plan()),
+            cards.add(card("VARIABLE_VS_BUDGETS", null, plan.variable().actual(), plan.variable().plan(),
+                    SpendingCalculator.share(plan.variable().actual(), plan.variable().plan()),
                     plan.variable().monthsInPlan(), n, null, null, null, null));
         }
         if (stage >= 3 && !variableExpenses.isEmpty()) {
@@ -468,7 +486,8 @@ public final class EvaluationCalculator {
                     .min(Comparator.comparing(CategoryLine::budgetMonths)
                             .thenComparing(CategoryLine::average, Comparator.reverseOrder()))
                     .ifPresent(line -> cards.add(card("BUDGET_MISSED_MOST", line.name(), line.averageBudget(),
-                            line.averageVariable(), null, line.budgetMonths(), line.monthsWithBudget(), null, null,
+                            divide(line.months().stream().map(CategoryMonth::variable)
+                                    .reduce(BigDecimal.ZERO, BigDecimal::add), n), null, line.budgetMonths(), line.monthsWithBudget(), null, null,
                             null, null)));
         }
         return cards;

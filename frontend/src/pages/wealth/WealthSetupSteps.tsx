@@ -2,18 +2,20 @@ import { useState, type ReactNode } from 'react'
 import { useChangeWealthLevel } from '../../api/account'
 import { useAccounts } from '../../api/accounts'
 import { useBankAccounts } from '../../api/bankAccounts'
+import { useSavingGoals } from '../../api/goals'
 import { errorText } from '../../api/client'
 import type { AccountLine, WealthLevel } from '../../api/types'
-import { useSavingsFlow, useSavingsPlans, type DepotState, type SavingRate, type SavingsPlan, type TaxData, type Wealth, type WealthItem } from '../../api/wealth'
+import { useSavingsFlow, useSavingsPlans, type DepotState, type SavingsPlan, type TaxData, type Wealth, type WealthItem } from '../../api/wealth'
 import { AccountDialog } from '../../components/AccountDialog'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
 import { Loading } from '../../components/ui/Loading'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { HoldingsDialog } from '../../components/wealth/HoldingsDialog'
 import { formatPrice, formatUnits, itemClassLabel } from '../../components/wealth/labels'
-import { asideLabel, nextLabel } from '../../components/wealth/savingLabels'
+import { goalHint, nextLabel, rateLater } from '../../components/wealth/savingLabels'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
+import { useGoalRates } from '../../components/wealth/useGoalRates'
 import type { SetupTax, SetupTotals } from '../../components/wealth/useSetupInput'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
 import { WealthLevelChoice } from '../../components/wealth/WealthLevelChoice'
@@ -198,19 +200,20 @@ function planHint(plan: SavingsPlan, level: WealthLevel): string {
 
 export function PlansStep({ level }: { level: WealthLevel }) {
   const plans = useSavingsPlans()
-  const flow = useSavingsFlow()
-  const [open, setOpen] = useState<{ plan?: SavingsPlan; rate?: SavingRate } | null>(null)
-  const error = plans.error ?? flow.error
+  const goals = useSavingGoals()
+  const rates = useGoalRates()
+  const [open, setOpen] = useState<{ plan?: SavingsPlan } | null>(null)
+  const error = plans.error ?? goals.error
   if (error) {
     return <p className="error">{errorText(error, 'Die Sparpläne konnten nicht geladen werden.')}</p>
   }
-  if (!plans.data || !flow.data) {
+  if (!plans.data || !goals.data || !rates) {
     return <Loading text="Lade Sparpläne …" />
   }
-  const rates = flow.data.rateList
+  const aside = goals.data.filter((g) => g.rate !== null)
   return (
     <section className="card">
-      {plans.data.length + rates.length === 0 ? (
+      {plans.data.length + aside.length === 0 ? (
         <p className="hint">Noch keine Sparrate im Plan.</p>
       ) : (
         <ul className="w-saving-list">
@@ -236,19 +239,8 @@ export function PlansStep({ level }: { level: WealthLevel }) {
               </Row>
             )
           })}
-          {rates.map((rate) => (
-            <Row
-              key={rate.itemKey}
-              name={rate.name}
-              hint={
-                rate.next === null
-                  ? asideLabel(rate)
-                  : `ab ${formatMonth(rate.next.from)} in ${rate.next.depotName ?? rate.next.accountName}`
-              }
-              amount={formatEuro(rate.rate)}
-            >
-              <ChangeButton name={rate.name} label={rate.next === null ? 'Investieren' : 'Ändern'} onClick={() => setOpen({ rate })} />
-            </Row>
+          {aside.map((goal) => (
+            <Row key={goal.id} name={goal.name} hint={[goalHint(goal), rateLater(goal)].filter(Boolean).join(' · ')} amount={formatEuro(goal.rate?.amount ?? 0)} />
           ))}
         </ul>
       )}
@@ -256,7 +248,7 @@ export function PlansStep({ level }: { level: WealthLevel }) {
         + Sparplan
       </button>
       {open !== null && (
-        <SavingsPlanDialog plan={open.plan} rate={open.rate} rates={rates} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />
+        <SavingsPlanDialog plan={open.plan} rates={rates} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />
       )}
     </section>
   )

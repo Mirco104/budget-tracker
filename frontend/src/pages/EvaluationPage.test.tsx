@@ -94,7 +94,7 @@ const reserves: ReserveData = {
 }
 
 function month(m: string, values: Partial<EvaluationMonth> = {}): EvaluationMonth {
-  return { month: m, income: 3000, expenses: 1800, fixed: 1200, variable: 600, saving: 300, rest: 900, balance: 5000, balanceGap: null, ...values }
+  return { month: m, income: 3000, expenses: 1800, fixed: 1200, variable: 600, saving: 300, setAside: 0, rest: 900, balance: 5000, balanceGap: null, ...values }
 }
 
 const evaluation: EvaluationData = {
@@ -102,7 +102,7 @@ const evaluation: EvaluationData = {
   to: '2026-11',
   months: 2,
   requestedMonths: 12,
-  averages: { income: 3000, expenses: 1900, fixed: 1200, variable: 700, saving: 300, rest: 800, savingRate: 10 },
+  averages: { income: 3000, expenses: 1900, fixed: 1200, variable: 700, saving: 300, setAside: 0, rest: 800, savingRate: 10 },
   previous: null,
   history: [month('2026-10', { balanceGap: 140 }), month('2026-11', { expenses: 2000, variable: 800, rest: 700, balance: 5700 })],
   plan: {
@@ -407,11 +407,28 @@ describe('EvaluationPage', () => {
     // Without the months before there is no comparison line
     expect(screen.queryByText(/ggü\./)).not.toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Monat für Monat' })).toBeInTheDocument()
+    expect(screen.queryByText('Zurückgelegt (€)')).not.toBeInTheDocument()
     const missed = screen.getByText('92,00 € über Plan')
     expect(missed).toHaveClass('negative')
     expect(screen.getByText('1 von 2 Monaten unter den Budgets')).toBeInTheDocument()
     const accounts = screen.getByRole('table', { name: 'Konten' })
     expect(within(accounts).getByText('+1.400,00 €')).toBeInTheDocument()
+  })
+
+  // R92: income − expenses − saved − set aside = left
+  it('shows what was set aside or paid from it, so the numbers add up', async () => {
+    renderPage(4, {
+      evaluation: {
+        ...evaluation,
+        averages: { ...evaluation.averages!, setAside: -40, rest: 840 },
+        history: [month('2026-10', { setAside: 47, rest: 853 }), month('2026-11', { setAside: -127, rest: 1027 })],
+      },
+    })
+
+    expect(await screen.findByText(/^mit 40,00\s€ aus Zurückgelegtem$/)).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: 'Monat für Monat' })
+    expect(within(table).getByRole('columnheader', { name: 'Zurückgelegt (€)' })).toBeInTheDocument()
+    expect(within(table).getByRole('cell', { name: '47,00' })).toBeInTheDocument()
   })
 
   // Ticket #302: against a plan of 0 every month would count as reached

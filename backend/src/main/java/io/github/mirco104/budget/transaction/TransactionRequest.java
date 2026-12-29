@@ -35,15 +35,15 @@ public record TransactionRequest(
         Boolean transfer,
 
 
-
-        // P5: optional, the term of a planned item this booking fulfils (only when it is created)
+        // P5, R90: optional, the open term of a planned item this booking fulfils ("Geplante Zahlung"); for a transfer
+        // that counts as Sparen the term of a Sparrate
         @Valid
         TermRef replaces,
 
-        // P8: optional, "aus Rücklage bezahlen": the item key of a rare planned item whose reserve pot pays
+        // R90, R91: optional, the item key of the reserve an expense is paid from or a transfer is for
         java.util.UUID reserveItemKey,
 
-        // P8: optional, "aus Ersparnissen bezahlen": the saving goal that pays
+        // R90, R91: optional, the saving goal an expense is paid from or a transfer is for
         Long savingGoalId,
 
         // P1: optional, the kind Sparen: a transfer to a savings or depot account, without category
@@ -56,14 +56,6 @@ public record TransactionRequest(
         // 27f4 (decision 60): optional, true takes an expense that fulfils the term of a rare item out of its reserve;
         // it then counts fully in the budget
         Boolean noReserve,
-
-        // R48: optional for a transfer, the pot it takes money out of and the pot it puts money into: "R:<item key>"
-        // for the reserve of a rare item, "G:<id>" for a saving goal
-        @Size(max = 40)
-        String potFrom,
-
-        @Size(max = 40)
-        String potTo,
 
         // E31: optional with saving: true is Entsparen, false Sparen; without it the accounts decide (R49)
         Boolean withdrawal) {

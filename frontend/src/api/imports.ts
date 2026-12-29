@@ -219,7 +219,7 @@ function useInvalidateAfterImport() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['imports', 'transactions', 'dashboard', 'reserves', 'history', 'evaluation', 'categories', 'bank-accounts', 'booking-suggestion', 'terms', 'savings-plans', 'wealth'].map(
+      ['imports', 'transactions', 'dashboard', 'reserves', 'history', 'evaluation', 'categories', 'bank-accounts', 'booking-suggestion', 'terms', 'savings-plans', 'wealth', 'saving-goals', 'pots'].map(
         (key) => queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     )

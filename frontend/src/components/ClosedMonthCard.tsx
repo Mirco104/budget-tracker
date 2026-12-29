@@ -3,8 +3,7 @@ import { errorText } from '../api/client'
 import { useSavingGoals } from '../api/goals'
 import { useCloseMonth, useMonthView, useUndoClosing } from '../api/notifications'
 import { formatMonthName, formatSigned } from '../format'
-import { closingAccountId, goalOrFirst } from './goalChoice'
-import { ClosingAccountSelect } from './ClosingAccountSelect'
+import { goalOrFirst } from './goalChoice'
 import { SavingGoalSelect } from './SavingGoalSelect'
 
 /**
@@ -18,7 +17,6 @@ export function ClosedMonthCard({ month }: { month: string }) {
   const undo = useUndoClosing()
   const [open, setOpen] = useState(false)
   const [goalId, setGoalId] = useState('')
-  const [accountId, setAccountId] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   if (!view.data) {
@@ -80,17 +78,12 @@ export function ClosedMonthCard({ month }: { month: string }) {
               data.leftover > 0 && (
                 <>
                   <SavingGoalSelect value={chosen} onChange={setGoalId} />
-                  <ClosingAccountSelect goalId={chosen} goals={goals} value={accountId} onChange={setAccountId} />
                   {chosen !== '' && (
                     <button
                       type="button"
                       className="primary"
                       disabled={close.isPending}
-                      onClick={() => void run(() => close.mutateAsync({
-                            month,
-                            savingGoalId: Number(chosen),
-                            accountId: closingAccountId(chosen, goals, accountId),
-                          }))}
+                      onClick={() => void run(() => close.mutateAsync({ month, savingGoalId: Number(chosen) }))}
                     >
                       Zuordnen
                     </button>

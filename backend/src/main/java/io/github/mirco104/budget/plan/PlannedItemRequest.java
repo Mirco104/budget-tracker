@@ -39,4 +39,10 @@ public record PlannedItemRequest(
         Long savingGoalId,
         // R69: the savings or depot account a saving item goes to ("Auf Konto"); null for "nicht in der App"
         Long targetAccountId) {
+
+    /** The same values from another month on. */
+    PlannedItemRequest from(YearMonth month) {
+        return new PlannedItemRequest(name, amount, saving, categoryId, accountId, rhythmUnit, rhythmCount, anchorDate,
+                entryMode, workdaysOnly, month, savingGoalId, targetAccountId);
+    }
 }

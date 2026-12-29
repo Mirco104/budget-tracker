@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { fetchTransaction } from '../api/transactions'
 import type { Category, Transaction } from '../api/types'
 import { BookingDialog } from './BookingDialog'
+import { goalValue } from './potValue'
 import { Toast } from './ui/Toast'
 
 interface Options {
@@ -13,6 +14,8 @@ interface Options {
 export function useBookingDialog({ categories, defaultDate }: Options) {
   // undefined: closed; null: new booking
   const [entry, setEntry] = useState<Transaction | null | undefined>(undefined)
+  // R90: what a new booking is paid from, e.g. "Daraus bezahlen" of a saving goal
+  const [payFrom, setPayFrom] = useState<string | undefined>(undefined)
   const [toast, setToast] = useState<string | null>(null)
 
   // Ticket #238: the counterpart of a transfer opens in place of the booking (it may lie in another month)
@@ -33,6 +36,7 @@ export function useBookingDialog({ categories, defaultDate }: Options) {
           categories={categories}
           entry={entry}
           defaultDate={defaultDate}
+          payFrom={payFrom}
           onClose={() => setEntry(undefined)}
           onDone={(message) => {
             setEntry(undefined)
@@ -46,7 +50,15 @@ export function useBookingDialog({ categories, defaultDate }: Options) {
   )
 
   return {
-    openNew: () => setEntry(null),
+    openNew: () => {
+      setPayFrom(undefined)
+      setEntry(null)
+    },
+    /** "Neue Buchung" with this saving goal at "Bezahlt aus". */
+    openPayment: (goalId: number) => {
+      setPayFrom(goalValue(goalId))
+      setEntry(null)
+    },
     openEdit: (selected: Transaction) => setEntry(selected),
     element,
   }

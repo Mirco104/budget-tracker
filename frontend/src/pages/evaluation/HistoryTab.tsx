@@ -33,6 +33,8 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
     return null
   }
   const previous = data.previous
+  // R92: more was paid from what is set aside than was set aside for reserves
+  const fromSetAside = Math.max(0, -a.setAside)
   const first = data.history[0].month
   const last = data.history[data.history.length - 1].month
   return (
@@ -50,6 +52,9 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
             ` · in ${monthsBefore(previous.months)} ${formatPercent(previous.averages.savingRate)}`}
         </Tile>
         <Tile label="Ø übrig" value={formatEuro(a.rest)} color="var(--plan-rest)">
+          {a.setAside > 0 && `dazu ${formatEuro(a.setAside)} zurückgelegt`}
+          {a.setAside < 0 && `mit ${formatEuro(-a.setAside)} aus Zurückgelegtem`}
+          {a.setAside !== 0 && previous?.changes.rest != null && ' · '}
           <Change value={previous?.changes.rest ?? null} months={previous?.months ?? 0} badWhen="down" />
         </Tile>
       </dl>
@@ -59,8 +64,11 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
         note={`Ø pro Monat aus ${data.months === 1 ? '1 Monat' : `${data.months} Monaten`} (${formatMonth(first)} bis ${formatMonth(last)}), nur echte Buchungen. Den geplanten Monat zeigt die Seite Plan. ${SANKEY_NOTE[stage]}`}
       >
         <FlowSankey
-          total={{ name: 'Einnahmen', value: a.income }}
-          sources={data.flows.income.map((f) => ({ name: f.name, value: f.average }))}
+          total={{ name: fromSetAside > 0 ? 'Zusammen' : 'Einnahmen', value: a.income + fromSetAside }}
+          sources={[
+            ...data.flows.income.map((f) => ({ name: f.name, value: f.average })),
+            ...(fromSetAside > 0 ? [{ name: 'Aus Zurückgelegtem', value: fromSetAside }] : []),
+          ]}
           groups={groupsOf(data, stage)}
           label="Wohin dein Geld im Schnitt geflossen ist"
           empty="In diesem Zeitraum gibt es keine Ausgaben."
@@ -111,6 +119,9 @@ function groupsOf(data: EvaluationData, stage: IstStage): SankeyGroup[] {
     },
     { name: 'Gespart', kind: 'saving', value: a.saving, children: [] },
   ]
+  if (a.setAside > 0) {
+    groups.push({ name: 'Zurückgelegt', kind: 'reserve', value: a.setAside, children: [] })
+  }
   if (a.rest > 0) {
     groups.push({ name: 'Übrig', kind: 'rest', value: a.rest, children: [] })
   }
@@ -141,6 +152,8 @@ function Change({ value, months, badWhen }: { value: number | null; months: numb
 /** R43: income and expenses per month as a chart, with saving and rest in the table. */
 function MonthByMonth({ data }: { data: EvaluationData }) {
   const a = data.averages!
+  // R92: only when something was set aside or paid from it; then the row adds up with it
+  const withSetAside = data.history.some((m) => m.setAside !== 0)
   return (
     <Card title="Monat für Monat" note="Einnahmen und Ausgaben je Monat. Fahr über einen Monat für Details.">
       <div className="history-chart" role="img" aria-label="Diagramm Einnahmen und Ausgaben je Monat">
@@ -163,39 +176,44 @@ function MonthByMonth({ data }: { data: EvaluationData }) {
       </div>
       <details className="eval-details">
         <summary>Als Tabelle</summary>
-        <table className="history" aria-label="Monat für Monat">
-          <thead>
-            <tr>
-              <th>Monat</th>
-              <th className="number">Einnahmen (€)</th>
-              <th className="number">Ausgaben (€)</th>
-              <th className="number">Gespart (€)</th>
-              <th className="number">Übrig (€)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.history.map((m) => (
-              <tr key={m.month}>
-                <th scope="row">
-                  <MonthLabel month={m.month} />
-                </th>
-                <td className="number">{formatAmount(m.income)}</td>
-                <td className="number">{formatAmount(m.expenses)}</td>
-                <td className="number">{formatAmount(m.saving)}</td>
-                <td className={`number${m.rest < 0 ? ' negative' : ''}`}>{formatAmount(m.rest)}</td>
+        <div className="table-scroll">
+          <table className="history" aria-label="Monat für Monat">
+            <thead>
+              <tr>
+                <th>Monat</th>
+                <th className="number">Einnahmen (€)</th>
+                <th className="number">Ausgaben (€)</th>
+                <th className="number">Gespart (€)</th>
+                {withSetAside && <th className="number">Zurückgelegt (€)</th>}
+                <th className="number">Übrig (€)</th>
               </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">Ø</th>
-              <td className="number">{formatAmount(a.income)}</td>
-              <td className="number">{formatAmount(a.expenses)}</td>
-              <td className="number">{formatAmount(a.saving)}</td>
-              <td className={`number${a.rest < 0 ? ' negative' : ''}`}>{formatAmount(a.rest)}</td>
-            </tr>
-          </tfoot>
-        </table>
+            </thead>
+            <tbody>
+              {data.history.map((m) => (
+                <tr key={m.month}>
+                  <th scope="row">
+                    <MonthLabel month={m.month} />
+                  </th>
+                  <td className="number">{formatAmount(m.income)}</td>
+                  <td className="number">{formatAmount(m.expenses)}</td>
+                  <td className="number">{formatAmount(m.saving)}</td>
+                  {withSetAside && <td className="number">{formatAmount(m.setAside)}</td>}
+                  <td className={`number${m.rest < 0 ? ' negative' : ''}`}>{formatAmount(m.rest)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Ø</th>
+                <td className="number">{formatAmount(a.income)}</td>
+                <td className="number">{formatAmount(a.expenses)}</td>
+                <td className="number">{formatAmount(a.saving)}</td>
+                {withSetAside && <td className="number">{formatAmount(a.setAside)}</td>}
+                <td className={`number${a.rest < 0 ? ' negative' : ''}`}>{formatAmount(a.rest)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       </details>
     </Card>
   )
@@ -228,7 +246,7 @@ function PlanAndActual({ data, stage }: { data: EvaluationData; stage: IstStage 
     )
   }
   return (
-    <Card title="Plan und Ist" note="Wie nah du im Schnitt an deinem Plan liegst.">
+    <Card title="Plan und Ist" note="Wie nah du im Schnitt an deinem Plan liegst. Kosten nur aus dem Budget.">
       <ul className="plan-actual">
         {rows.map(({ label, area, color, text, higherIsBetter }) => {
           // Bar lengths relative to the larger of both values, display only
@@ -335,7 +353,7 @@ function insightText(i: Insight): InsightText {
         value: formatPercent(i.share),
         line: `deiner Budgets, Ø ${euro(i.amount)} von ${euro(i.amount2)} im Monat`,
         note: `in ${i.count} von ${i.count2} Monaten unter der Summe der Budgets`,
-        formula: 'Ø variable Kosten ÷ Ø Summe der Budgets',
+        formula: 'Ø variable Kosten aus dem Budget ÷ Ø Summe der Budgets',
       }
     case 'LARGEST_EXPENSE':
       return {
@@ -374,7 +392,7 @@ function insightText(i: Insight): InsightText {
         title: 'Budget am häufigsten überschritten',
         value: i.label,
         line: `nur in ${i.count} von ${i.count2} Monaten im Budget`,
-        note: `Budget Ø ${euro(i.amount)}, ausgegeben Ø ${euro(i.amount2)}`,
+        note: `Budget Ø ${euro(i.amount)}, daraus ausgegeben Ø ${euro(i.amount2)}`,
         formula: 'Kategorie mit den wenigsten Monaten im Budget',
       }
   }

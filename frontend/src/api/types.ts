@@ -57,12 +57,13 @@ export interface Transaction {
   imported?: boolean
   /** An expense that fulfils a term of a planned item (P5). */
   fix: boolean
-  /**
-   * P8: the reserve pot that pays the booking (chosen, or by the term of the rare item it fulfils, decision 60), or the
-   * saving goal.
-   */
+  /** R90, R91: the reserve or the saving goal an expense is paid from, or a transfer is for. */
   reserveItemKey?: string | null
   savingGoalId?: number | null
+  /** R90: what pays the expense and how much of it. */
+  paidFrom?: { kind: PotKind; name: string; amount: number } | null
+  /** R91: what a transfer is for. */
+  purpose?: { kind: PotKind; name: string } | null
   /** P1: the kind Sparen. */
   saving?: boolean
   /** 27f3: the other side of a transfer pair. */
@@ -73,13 +74,8 @@ export interface Transaction {
   /** Ticket #238: the other side of an imported transfer as the bank names it, for a transfer without counterpart. */
   counterparty?: string | null
   counterpartyIban?: string | null
-  /** R48: the pots of the transfer, "R:<item key>" (reserve) or "G:<id>" (saving goal); on both sides of a pair. */
-  potFrom?: string | null
-  potTo?: string | null
   /** R49: the saving amount of the whole transfer with sign (Entsparen negative), null when it does not count. */
   savingAmount?: number | null
-  /** R53: the expense a silent transfer out of a reserve belongs to. */
-  potSourceId?: number | null
   /** Section 28 (R59, R70): the asset the booking belongs to and, for the money side of a trade, its units. */
   assetId?: number | null
   assetName?: string | null
@@ -111,7 +107,7 @@ export interface TransactionInput {
   transfer?: boolean
   /** Only when created: the term of a planned item the booking fulfils (P5, P7). */
   replaces?: TermRef
-  /** P8: "aus Rücklage / Ersparnissen bezahlen": the pot of a rare item or a saving goal. */
+  /** R90 "Bezahlt aus" of an expense, R91 "Für" of a transfer: a reserve or a saving goal. */
   reserveItemKey?: string | null
   savingGoalId?: number | null
   /** P1: the kind Sparen, a transfer to a savings or depot account without category. */
@@ -120,31 +116,100 @@ export interface TransactionInput {
   targetAccountId?: number
   /** 27f4: takes an expense that fulfils the term of a rare item out of its reserve (decision 60). */
   noReserve?: boolean
-  /** R48: the pots of a transfer, "R:<item key>" or "G:<id>". */
-  potFrom?: string
-  potTo?: string
   /** E31: with saving, true is Entsparen; without it the accounts decide. */
   withdrawal?: boolean
 }
 
-/** A saving goal (concept 3.6): saved is what its saving bookings brought minus what was paid from it. */
+/** Section 30: the two kinds of money set aside. */
+export type PotKind = 'GOAL' | 'RESERVE'
+
+/**
+ * R87: the Sparrate of a goal, a saving item of the plan; editable only for a single monthly item that stays with the
+ * goal. amount, day and fromAccountId are the last state, which counts from changesFrom on.
+ */
+export interface GoalRate {
+  itemId: number
+  itemKey: string
+  amount: number
+  /** Monthly share in the current month (P2). */
+  monthly: number
+  rhythmUnit: RhythmUnit | null
+  rhythmCount: number | null
+  day: number | null
+  fromAccountId: number
+  editable: boolean
+  /** R80: the later month ("YYYY-MM") from which a waiting change counts. */
+  changesFrom: string | null
+  /** R80: the later month from which the Sparrate is a savings plan. */
+  investedFrom: string | null
+}
+
+/** A saving goal (R87) with its stand today (R88). */
 export interface SavingGoal {
   id: number
   name: string
   targetAmount: number | null
   targetDate: string | null
-  saved: number
-  monthly: number
-  /** Ticket #145: the account the goal lies on, null without one. */
+  /** Where the money lies; null for "nicht in der App". */
   accountId: number | null
   accountName: string | null
+  saved: number
+  rate: GoalRate | null
+  /** What is needed per month until the date, only when the Sparrate is not enough. */
+  neededMonthly: number | null
+  /** The month ("YYYY-MM") in which the Sparrate reaches the target. */
+  reachedMonth: string | null
+  reached: boolean
+}
+
+/** A saved goal; rateFrom is the month from which its changed Sparrate counts (R80). */
+export interface SavedGoal extends SavingGoal {
+  rateFrom?: string | null
 }
 
 export interface SavingGoalInput {
   name: string
-  targetAmount?: number | null
-  targetDate?: string | null
-  accountId?: number | null
+  targetAmount: number | null
+  targetDate: string | null
+  accountId: number | null
+  /** "Schon gespart", only for a new goal. */
+  opening?: number | null
+  rate: { amount: number; day: number; fromAccountId: number | null } | null
+}
+
+export type GoalEntryKind = 'OPENING' | 'RATE' | 'TRANSFER' | 'LEFTOVER' | 'PAYMENT' | 'MANUAL' | 'TAKEN_OVER'
+
+/** An entry of the history of a goal (R88); amount with sign. */
+export interface GoalEntry {
+  date: string
+  kind: GoalEntryKind
+  text: string
+  amount: number
+  transactionId: number | null
+}
+
+/** R90, R91: what an expense can be paid from and a transfer can be for; also reserves and goals without money. */
+export interface PotChoices {
+  /** Open terms of planned expenses; reserve is the stand of their reserve, null without one. */
+  terms: { itemId: number; itemKey: string; date: string; name: string; amount: number; reserve: number | null }[]
+  reserves: { itemKey: string; name: string; available: number; monthly: number; accountId: number | null }[]
+  goals: { id: number; name: string; available: number; accountId: number | null }[]
+}
+
+/** R94: an account with what is set aside on it; the reserves together are one part. */
+export interface PotAccount {
+  accountId: number
+  name: string
+  balance: number
+  parts: { kind: 'GOAL' | 'RESERVES'; id: number | null; name: string; amount: number }[]
+  setAside: number
+  free: number
+  /** What the balance lacks; 0 when it is enough. */
+  missing: number
+  /** R95: the assigned leftovers of goals here that still lie on another account. */
+  toMove: { fromAccountId: number; fromAccountName: string; amount: number } | null
+  /** R95: what the other account has paid from the parts here already. */
+  refund: { toAccountId: number; toName: string; amount: number } | null
 }
 
 /**
@@ -339,7 +404,8 @@ export interface DashboardData {
   averageIncomeMonths: number
   averageIncomeFrom: string | null
   averageIncomeTo: string | null
-  expenses: Totals
+  /** R92: actual splits into what the budget pays and what saving goals and reserves pay; oneOffFromBudget is the first of oneOff. */
+  expenses: Totals & { fromBudget: number; fromSetAside: number; oneOffFromBudget: number }
   /** Ø income minus the target total (R4); negative when over-planned, null without Ø income. */
   unplanned: number | null
   /** "Nicht verplant" or "Überplant"; null without Ø income. */
@@ -352,25 +418,24 @@ export interface DashboardData {
   surplusLabel: string
   categories: CategoryLine[]
   income: IncomeLine[]
-  /** P9: planned saving of the month (monthly shares) and the saving rate in percent, with the saving items. */
+  /** P9: planned saving of the month (monthly shares) and the saving rate in percent. */
   saving: {
     planned: number
     rate: number | null
-    items: { itemId: number; name: string; monthly: number; actual?: number }[]
-    /** R49: what was saved in the month, netto. */
-    actual?: number
-    /** R54: Sparen without a pot (Vermögensaufbau) and into or out of reserves and saving goals. */
-    wealth?: number
-    pots?: number
+    /** R92: Gespart, with a line per saving goal, savings plan and "Ohne Ziel". */
+    actual: number
+    lines: { name: string; amount: number }[]
+    /** R92: set aside for reserves, not part of actual. */
+    reserves: number
   } | null
+  /** R93: the leftover of the previous month while it is open and positive. */
+  openLeftover?: { month: string; amount: number } | null
   /** P5: terms of the month without a booking yet and their sum with sign. */
   expected: { count: number; total: number } | null
   /** P8: the totals of the budget lines with the reserve pots; null when no pot or saving payment changes them. */
   budget?: Totals | null
   /** P8: the reserve pots of the rare items valid in the month. */
   reserves?: ReservePot[]
-  /** 27f4: the part of the expenses paid from reserve pots or saving goals; null when nothing. */
-  fromReserves?: number | null
 }
 
 /** A bank account (R26); used means that entries are booked on it, so it can only be archived. */
@@ -420,33 +485,6 @@ export interface AccountGroup {
   role: AccountRole
   total: number
   accounts: AccountLine[]
-}
-
-/**
- * 27f2: the reserves of one savings account (accountId null: without account). saved and target sum the pots,
- * missing is what the account balance lacks to cover saved (0 when covered, null without account).
- */
-export interface ReserveGroup {
-  accountId: number | null
-  accountName: string | null
-  saved: number
-  target: number
-  accountBalance: number | null
-  missing: number | null
-  pots: ReservePot[]
-  /** Ticket #145: what the goals on the account saved (each at least 0); missing covers it too. */
-  goalsSaved: number
-  goals: GoalShare[]
-  /** What the account has to hold for its reserves and goals (saved + goalsSaved, from the backend). */
-  needed: number
-}
-
-/** Ticket #145: a saving goal on an account with what it saved. */
-export interface GoalShare {
-  id: number
-  name: string
-  saved: number
-  targetAmount: number | null
 }
 
 /** P11: the app balance on the day of the bank balance and the difference (not booked). */
@@ -711,6 +749,8 @@ export interface EvaluationAverages {
   fixed: number
   variable: number
   saving: number
+  /** R92: set aside for reserves minus what reserves and saving goals paid, with sign. */
+  setAside: number
   rest: number
   savingRate: number | null
 }
@@ -729,6 +769,7 @@ export interface EvaluationMonth {
   fixed: number
   variable: number
   saving: number
+  setAside: number
   rest: number
   /** E22: sum of the accounts with a balance from the bank at the end of the month (null without one). */
   balance: number | null

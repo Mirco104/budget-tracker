@@ -1,15 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
-import type { AccountGroup, BalanceLine, LowerLimitMode, ReconcileResult, ReserveGroup, ReserveMode } from './types'
+import { invalidatePots } from './pots'
+import type { AccountGroup, BalanceLine, LowerLimitMode, ReconcileResult, ReserveMode } from './types'
 
 /** Accounts by role with their app balance (P11). */
 export function useAccounts() {
   return useQuery({ queryKey: ['accounts'], queryFn: () => request<AccountGroup[]>('/accounts') })
-}
-
-/** 27f2: the reserve pots by their savings account, with the coverage by the account. */
-export function useReservesByAccount() {
-  return useQuery({ queryKey: ['accounts', 'reserves'], queryFn: () => request<ReserveGroup[]>('/reserves/by-account') })
 }
 
 /** P11: stores the balance from the bank and returns the difference to the app balance (not booked). */
@@ -23,7 +19,7 @@ export function useReconcile() {
       }),
     // E22: the Auswertung counts from the balances too, and the wealth part (R55)
     onSuccess: () =>
-      Promise.all(['accounts', 'evaluation', 'wealth'].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+      Promise.all(['accounts', 'evaluation', 'wealth', 'pots'].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   })
 }
 
@@ -37,7 +33,10 @@ export function useLinkReserve() {
         body: JSON.stringify(mode ? { accountId, mode } : { accountId }),
       }),
     onSuccess: () =>
-      Promise.all(['plan', 'dashboard', 'accounts'].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
+      Promise.all([
+        invalidatePots(queryClient),
+        ...['plan', 'accounts'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+      ]),
   })
 }
 
@@ -74,7 +73,7 @@ export function useDeleteBalance() {
       request<unknown>(`/bank-accounts/${accountId}/balances/${balanceId}`, { method: 'DELETE' }),
     onSuccess: () =>
       Promise.all(
-        ['accounts', 'bank-accounts', 'notifications', 'month-closing', 'evaluation', 'wealth'].map((key) =>
+        ['accounts', 'bank-accounts', 'notifications', 'month-closing', 'evaluation', 'wealth', 'pots'].map((key) =>
           queryClient.invalidateQueries({ queryKey: [key] }),
         ),
       ),
