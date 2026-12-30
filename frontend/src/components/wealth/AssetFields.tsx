@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react'
-import { useIdentifierLookup, useQuoteLookup, useQuoteSearch, useQuoteSources, type AssetClass, type PriceMode, type QuoteHit } from '../../api/wealth'
+import { useState } from 'react'
+import { useQuoteLookup, useQuoteSearch, useQuoteSources, type AssetClass, type AssetFound, type PriceMode, type QuoteHit } from '../../api/wealth'
 import { formatDate, todayIso } from '../../format'
 import { useDebounced } from '../../useDebounced'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Segmented } from '../ui/Segmented'
-import { canFetch, identifierCode, withClass, withCode, type AssetDraft } from './assetDraft'
+import { canFetch, withClass, withFound, type AssetDraft } from './assetDraft'
+import { AssetHits, type TypedSearch } from './AssetHits'
 import { ASSET_CLASSES, assetClassLabel, formatPrice } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
 import { SriPicker } from './SriPicker'
 
 /**
  * Decision 126: class, "Kurse: Von Hand | Automatisch" and, by that choice, ISIN, WKN or symbol (optional) or the
- * search in the quote source with the confirmation of today's price; then name and SRI. Decision 131: for an ISIN or
- * WKN by hand OpenFIGI proposes the name and, unless the user chose one, the class.
+ * search in the quote source with the confirmation of today's price; then name and SRI. R108: by hand, code and name
+ * offer the assets of OpenFIGI to choose from (not for crypto, which it does not know well).
  */
 export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: (draft: AssetDraft) => void }) {
   const sources = useQuoteSources().data
@@ -24,33 +25,18 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
     onChange({ ...draft, ...patch })
   }
 
-  const typed = useDebounced(draft.code, 400)
-  const lookupCode = !automatic && !crypto ? identifierCode(typed) : null
-  const proposal = useIdentifierLookup(lookupCode)
-  useEffect(() => {
-    if (lookupCode === null || !proposal.isSuccess || draft.proposedFor === lookupCode) {
-      return
-    }
-    // the user has typed on since the question
-    if (identifierCode(draft.code) !== lookupCode) {
-      return
-    }
-    const found = proposal.data
-    const name = draft.name.trim() === '' && found ? found.name : null
-    onChange({
-      ...draft,
-      proposedFor: lookupCode,
-      proposedName: name,
-      // never overwrites what the user entered; the price mode stays "Von Hand"
-      name: name ?? draft.name,
-      assetClass: !draft.classChosen && found?.assetClass ? found.assetClass : draft.assetClass,
-    })
-  }, [lookupCode, proposal.isSuccess, proposal.data, draft, onChange])
+  const [typed, setTyped] = useState<TypedSearch>(null)
+  // Another class or price mode ends the search
+  const search = automatic || crypto ? null : typed
 
+  function chooseFound(found: AssetFound) {
+    setTyped(null)
+    onChange(withFound(draft, found))
+  }
+
+  /** As in R108 the chosen one sets the name. */
   function choose(hit: QuoteHit) {
-    // a name proposed for a code typed before is not the user's
-    const open = draft.name.trim() === '' || draft.name === draft.proposedName
-    set({ hit, name: open ? (hit.name ?? '') : draft.name })
+    set({ hit, name: hit.name?.slice(0, 100) ?? draft.name })
   }
 
   return (
@@ -72,16 +58,22 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
         onChange={(mode) => set({ mode, hit: null })}
       />
       {!automatic ? (
-        <label className="field">
-          ISIN, WKN oder Symbol (optional)
-          <input
-            value={draft.code}
-            maxLength={20}
-            placeholder={crypto ? 'BTC' : 'IE00B4L5Y983'}
-            autoComplete="off"
-            onChange={(e) => onChange(withCode(draft, e.target.value))}
-          />
-        </label>
+        <div className="field">
+          <label className="field">
+            ISIN, WKN oder Symbol (optional)
+            <input
+              value={draft.code}
+              maxLength={20}
+              placeholder={crypto ? 'BTC' : 'IE00B4L5Y983'}
+              autoComplete="off"
+              onChange={(e) => {
+                setTyped({ by: 'code', text: e.target.value })
+                set({ code: e.target.value })
+              }}
+            />
+          </label>
+          <AssetHits typed={search} by="code" onChoose={chooseFound} />
+        </div>
       ) : (
         <QuoteSearch
           assetClass={draft.assetClass}
@@ -91,10 +83,21 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
           onHit={(hit) => (hit === null ? set({ hit }) : choose(hit))}
         />
       )}
-      <label className="field">
-        Name
-        <input value={draft.name} maxLength={100} onChange={(e) => set({ name: e.target.value })} />
-      </label>
+      <div className="field">
+        <label className="field">
+          Name
+          <input
+            value={draft.name}
+            maxLength={100}
+            autoComplete="off"
+            onChange={(e) => {
+              setTyped({ by: 'name', text: e.target.value })
+              set({ name: e.target.value })
+            }}
+          />
+        </label>
+        <AssetHits typed={search} by="name" onChoose={chooseFound} />
+      </div>
       <div className="field">
         <SriPicker value={draft.sri} note={crypto ? ' · selbst gewählt' : ''} onChange={(sri) => set({ sri, sriChosen: true })} />
       </div>

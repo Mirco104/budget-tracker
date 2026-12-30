@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AllocationData, Position, Wealth } from '../../api/wealth'
 import { todayIso } from '../../format'
+import { AssetEditDialog } from '../../components/wealth/AssetDialog'
 import { Ring } from '../../components/wealth/WealthUi'
 import { DepotsPage } from './DepotsPage'
 import { WealthOverviewPage } from './WealthOverviewPage'
@@ -79,8 +80,9 @@ let quoteSources: unknown = null
 let assetQuotes: unknown[] = [{ date: '2026-12-14', price: 120, history: null }]
 let lookupFound = true
 let level = 'TRADES'
-/** Set to hold back the answer for A0RPWH. */
-let slowLookup: Promise<void> | null = null
+/** What the search in OpenFIGI answers (R108): the assets by typed text, else none. */
+const found = { name: 'ANLAGE A', assetClass: 'STOCK' }
+let assetSearch: 'on' | 'off' | 'down' = 'on'
 
 function renderWith(ui: React.ReactElement, data: Wealth = wealth) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -91,16 +93,22 @@ function renderWith(ui: React.ReactElement, data: Wealth = wealth) {
     if (url === '/api/assets' && method === 'POST') {
       return Promise.resolve(new Response(JSON.stringify({ position: etf, prices: [], quotes: [], trades: [] }), { status: 201 }))
     }
-    if (url === '/api/identifiers/lookup?code=A0RPWH' && slowLookup !== null) {
-      return slowLookup.then(() => new Response(JSON.stringify({ name: 'ANLAGE A', assetClass: 'STOCK' }), { status: 200 }))
-    }
-    if (url.startsWith('/api/identifiers/lookup') && url !== '/api/identifiers/lookup?code=A0RPWH') {
-      return Promise.resolve(new Response(null, { status: 204 }))
+    if (url.startsWith('/api/identifiers/search')) {
+      const hits = url.endsWith('?code=A0RPWH')
+        ? [{ ...found, code: 'A0RPWH' }]
+        : url.endsWith('?name=Anlage')
+          ? [{ ...found, code: 'AAA' }, { name: 'ANLAGE B', assetClass: 'FUND', code: 'BBB' }]
+          : []
+      return Promise.resolve(
+        assetSearch === 'off'
+          ? new Response(null, { status: 204 })
+          : assetSearch === 'down'
+            ? new Response(JSON.stringify({ status: 503, detail: 'Die Suche ist gerade nicht möglich.' }), { status: 503 })
+            : new Response(JSON.stringify(hits), { status: 200 }),
+      )
     }
     const body = url === '/api/quote-sources'
       ? quoteSources
-      : url.startsWith('/api/identifiers/lookup')
-        ? { name: 'ANLAGE A', assetClass: 'STOCK' }
       : url.startsWith('/api/quotes/search')
         ? [{ key: 'FAKE:coin-a', name: 'Coin A', symbol: 'COINA', price: 50 }]
         : url.startsWith('/api/quotes/lookup')
@@ -134,7 +142,7 @@ afterEach(() => {
   assetQuotes = [{ date: '2026-12-14', price: 120, history: null }]
   lookupFound = true
   level = 'TRADES'
-  slowLookup = null
+  assetSearch = 'on'
 })
 
 function postedAsset(fetchMock: ReturnType<typeof renderWith>) {
@@ -423,14 +431,18 @@ describe('DepotsPage', () => {
     })
   })
 
-  it('proposes name and class for a WKN and keeps the WKN', async () => {
+  // R108
+  it('offers the hits for a WKN and takes name, class and code, also over a typed name', async () => {
     const fetchMock = renderWith(<DepotsPage />)
 
     const dialog = await openHolding()
-    fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
-    // Decision 131: OpenFIGI proposes the name and the class; the price mode stays by hand
-    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
+    fireEvent.change(await within(dialog).findByLabelText('Name'), { target: { value: 'Welt' } })
+    fireEvent.change(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
+    fireEvent.click(await within(dialog).findByRole('button', { name: /ANLAGE A/ }))
+
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A')
     expect(within(dialog).getByLabelText('Klasse')).toHaveValue('STOCK')
+    expect(within(dialog).queryByRole('list', { name: 'Treffer' })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Von Hand' })).toHaveAttribute('aria-pressed', 'true')
     fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '2' } })
     fireEvent.change(within(dialog).getByLabelText('Ø Kaufkurs'), { target: { value: '50' } })
@@ -440,68 +452,56 @@ describe('DepotsPage', () => {
     expect(postedAsset(fetchMock)).toMatchObject({ name: 'ANLAGE A', isin: null, symbol: 'A0RPWH', assetClass: 'STOCK' })
   })
 
-  it('keeps what the user entered when a proposal comes', async () => {
-    const fetchMock = renderWith(<DepotsPage />)
-
-    const dialog = await openHolding()
-    fireEvent.change(await within(dialog).findByLabelText('Klasse'), { target: { value: 'FUND' } })
-    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Mein Fonds' } })
-    fireEvent.change(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
-
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/identifiers/lookup?code=A0RPWH')).toBe(true))
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(within(dialog).getByLabelText('Name')).toHaveValue('Mein Fonds')
-    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('FUND')
-    // a change of the code takes back only what the app proposed
-    fireEvent.change(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'ZZZZ99' } })
-    expect(within(dialog).getByLabelText('Name')).toHaveValue('Mein Fonds')
-    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('FUND')
-  })
-
-  it('takes its proposal back when the code changes', async () => {
+  it('offers the hits for a name and takes their symbol', async () => {
     renderWith(<DepotsPage />)
 
     const dialog = await openHolding()
-    const code = await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)')
-    fireEvent.change(code, { target: { value: 'A0RPWH' } })
-    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
+    fireEvent.change(await within(dialog).findByLabelText('Name'), { target: { value: 'Anlage' } })
+    fireEvent.click(await within(dialog).findByRole('button', { name: /ANLAGE B.*Fonds · BBB/ }, { timeout: 3000 }))
 
-    fireEvent.change(code, { target: { value: 'ZZZZ99' } })
-    expect(within(dialog).getByLabelText('Name')).toHaveValue('')
-    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('ETF')
-
-    // the same code again brings the proposal back
-    fireEvent.change(code, { target: { value: 'A0RPWH' } })
-    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
-    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('STOCK')
-
-    // a proposed name the user changed is the user's
-    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Anlage A' } })
-    fireEvent.change(code, { target: { value: 'ZZZZ99' } })
-    expect(within(dialog).getByLabelText('Name')).toHaveValue('Anlage A')
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE B')
+    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('FUND')
+    expect(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)')).toHaveValue('BBB')
   })
 
-  it('ignores an answer for a code the user has already changed', async () => {
-    let answer = () => {}
-    slowLookup = new Promise<void>((resolve) => {
-      answer = resolve
-    })
+  it('keeps the input when nothing is chosen, and says when the search does not work', async () => {
+    assetSearch = 'down'
+    renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
+
+    expect(await within(dialog).findByText('Suche gerade nicht möglich.')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)')).toHaveValue('A0RPWH')
+  })
+
+  it('says nothing when the search is switched off', async () => {
+    assetSearch = 'off'
     const fetchMock = renderWith(<DepotsPage />)
 
     const dialog = await openHolding()
-    const code = await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)')
-    fireEvent.change(code, { target: { value: 'A0RPWH' } })
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/identifiers/lookup?code=A0RPWH')).toBe(true))
-    fireEvent.change(code, { target: { value: 'ZZZZ99' } })
-    answer()
+    fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
 
-    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/identifiers/lookup?code=ZZZZ99')).toBe(true))
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/identifiers/search?code=A0RPWH')).toBe(true))
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(within(dialog).getByLabelText('Name')).toHaveValue('')
-    expect(within(dialog).getByLabelText('Klasse')).toHaveValue('ETF')
+    expect(within(dialog).queryByText('Kein Treffer.')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('Suche gerade nicht möglich.')).not.toBeInTheDocument()
   })
 
-  it('asks for no proposal for crypto', async () => {
+  it('offers the hits also when an asset is edited', async () => {
+    const fetchMock = renderWith(<AssetEditDialog position={etf} onClose={() => {}} />)
+
+    // Nothing is asked until the user types
+    fireEvent.change(await screen.findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
+    fireEvent.click(await screen.findByRole('button', { name: /ANLAGE A/ }))
+
+    expect(screen.getByLabelText('Name')).toHaveValue('ANLAGE A')
+    expect(screen.getByLabelText('Klasse')).toHaveValue('STOCK')
+    expect(fetchMock.mock.calls.filter(([url]) => url.startsWith('/api/identifiers/'))).toHaveLength(1)
+  })
+
+  it('asks OpenFIGI nothing for crypto', async () => {
     const fetchMock = renderWith(<DepotsPage />)
 
     const dialog = await openHolding()
@@ -509,7 +509,7 @@ describe('DepotsPage', () => {
     fireEvent.change(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
 
     await new Promise((resolve) => setTimeout(resolve, 500))
-    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/identifiers/lookup'))).toBe(false)
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/identifiers/'))).toBe(false)
   })
 
   it('needs the average price of a holding', async () => {
@@ -550,13 +550,13 @@ describe('DepotsPage', () => {
     })
   })
 
-  it('replaces a proposed name with the name of the chosen coin', async () => {
+  it('replaces the name of a chosen asset with the name of the chosen coin', async () => {
     quoteSources = { sources: ['Testquelle'], crypto: true, securities: false, history: [] }
     renderWith(<DepotsPage />)
 
     const dialog = await openHolding()
     fireEvent.change(await within(dialog).findByLabelText('ISIN, WKN oder Symbol (optional)'), { target: { value: 'A0RPWH' } })
-    await waitFor(() => expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE A'))
+    fireEvent.click(await within(dialog).findByRole('button', { name: /ANLAGE A/ }))
     fireEvent.change(within(dialog).getByLabelText('Klasse'), { target: { value: 'CRYPTO' } })
     fireEvent.change(within(dialog).getByLabelText('Anlage suchen'), { target: { value: 'coin' } })
     fireEvent.click(await within(dialog).findByRole('button', { name: /Coin A/ }, { timeout: 2000 }))

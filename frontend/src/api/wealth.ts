@@ -336,20 +336,22 @@ export interface QuoteFound {
   date: string
 }
 
-/** Decision 131: what OpenFIGI knows for an ISIN or WKN; the class can be missing. */
-export interface IdentifierProposal {
+/** R108: an asset of OpenFIGI to choose; code is the typed ISIN, WKN or symbol, for a name the symbol. */
+export interface AssetFound {
   name: string
   assetClass: AssetClass | null
+  code: string
 }
 
-/** Decision 131: null when there is no proposal (204); asked once per code, a failure is no proposal. */
-export function useIdentifierLookup(code: string | null) {
+/** R108: null when the search is switched off (204); an answer stays, a failure is asked again with the next text. */
+export function useAssetSearch(by: 'code' | 'name', text: string) {
   return useQuery({
-    queryKey: ['identifier', code],
-    queryFn: async () => (await request<IdentifierProposal | undefined>(`/identifiers/lookup?code=${encodeURIComponent(code ?? '')}`)) ?? null,
-    enabled: code !== null,
+    queryKey: ['asset-search', by, text],
+    queryFn: async () => (await request<AssetFound[] | undefined>(`/identifiers/search?${by}=${encodeURIComponent(text)}`)) ?? null,
+    enabled: text.length >= 2,
     staleTime: Infinity,
     retry: false,
+    refetchOnWindowFocus: false,
   })
 }
 
