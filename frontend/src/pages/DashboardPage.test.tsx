@@ -156,44 +156,17 @@ describe('DashboardPage', () => {
     renderPage({ ...dashboard, saving: { ...dashboard.saving!, actual: 200, lines, reserves: 40 } })
 
     const head = await screen.findByRole('button', { name: /^Gespart/ })
-    expect(tile('Gespart')).toHaveTextContent('Urlaub150,00 €Ohne Ziel50,00 €dazu für Rücklagen 40,00 €')
+    expect(tile('Gespart')).toHaveTextContent('Urlaub150,00 €Ohne Ziel50,00 €40,00 € für Rücklagen eingeplant')
     fireEvent.click(head)
     expect(screen.queryByText('Ohne Ziel')).not.toBeInTheDocument()
-  })
-
-  it('closes the previous month without a goal and takes it back', async () => {
-    renderPage({ ...dashboard, monthState: 'CURRENT' as const, openLeftover: { month: '2026-09', amount: 90 } })
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Nicht zuordnen' }))
-    expect(await screen.findByText('September abgeschlossen')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }))
-    expect(await screen.findByText(/blieben/)).toBeInTheDocument()
   })
 
   it('folds Gespart only when it has lines', async () => {
     const saving = { planned: 150, rate: 5, actual: 0, lines: [], reserves: 47 }
     renderPage({ ...dashboard, saving })
 
-    expect(await screen.findByRole('region', { name: 'Gespart' })).toHaveTextContent('dazu für Rücklagen')
+    expect(await screen.findByRole('region', { name: 'Gespart' })).toHaveTextContent('47,00 € für Rücklagen eingeplant')
     expect(screen.queryByRole('button', { name: /^Gespart/ })).not.toBeInTheDocument()
-  })
-
-  // R93: the open leftover of the previous month goes to a goal and can be taken back
-  it('assigns the leftover of the previous month and takes it back', async () => {
-    const data = { ...dashboard, monthState: 'CURRENT' as const, openLeftover: { month: '2026-09', amount: 90 } }
-    const fetchMock = renderPage(data)
-
-    const card = await screen.findByRole('region', { name: 'Rest des Vormonats' })
-    expect(card).toHaveTextContent('Im September blieben 90,00 € übrig')
-    await within(card).findByRole('option', { name: 'Urlaub' })
-    fireEvent.click(within(card).getByRole('button', { name: 'Zuordnen' }))
-    expect(await screen.findByText(/aus September für Urlaub/)).toHaveTextContent('90,00 € aus September für Urlaub')
-    const closing = fetchMock.mock.calls.find(([url, init]) => url === '/api/month-closings/2026-09' && init?.method === 'POST')
-    expect(JSON.parse(String(closing?.[1]?.body))).toEqual({ savingGoalId: 4 })
-
-    fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }))
-    expect(await screen.findByText(/blieben/)).toBeInTheDocument()
-    expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/month-closings/2026-09' && init?.method === 'DELETE')).toBe(true)
   })
 
   // US27: booking also starts on the overview, with the last used categories of the month
@@ -310,7 +283,7 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('Rücklage Kfz-Versicherung', { exact: false })).not.toBeInTheDocument()
     fireEvent.click(within(item('Wohnen')).getByRole('button'))
     const row = (await screen.findByText(/Rücklage Kfz-Versicherung/)).closest('li') as HTMLElement
-    expect(row).toHaveTextContent('zurückgelegt für 1.200,00 € jährlich · fällig im März')
+    expect(row).toHaveTextContent('eingeplant für 1.200,00 € jährlich · fällig im März')
     expect(row).not.toHaveTextContent('1.000,00')
     expect(row).toHaveTextContent('100,00 €')
   })

@@ -295,7 +295,7 @@ describe('PlanningPage', () => {
     // Decision 70 (ticket #163): a new item is ticked off unless the user chooses otherwise
     expect(within(dialog).getByLabelText('Eintragen')).toHaveValue('TICK')
     // R52: a rare expense asks how its monthly share is set aside; default: it stays on the account
-    const reserve = within(dialog).getByLabelText('Jeden Monat 18,36 € zurücklegen?')
+    const reserve = within(dialog).getByLabelText('Jeden Monat 18,36 € einplanen?')
     expect(reserve).toHaveValue('IN_APP')
     fireEvent.change(reserve, { target: { value: 'NONE' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))

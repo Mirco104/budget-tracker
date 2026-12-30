@@ -67,7 +67,7 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
           total={{ name: fromSetAside > 0 ? 'Zusammen' : 'Einnahmen', value: a.income + fromSetAside }}
           sources={[
             ...data.flows.income.map((f) => ({ name: f.name, value: f.average })),
-            ...(fromSetAside > 0 ? [{ name: 'Aus Rücklagen und Sparzielen', value: fromSetAside }] : []),
+            ...(fromSetAside > 0 ? [{ name: 'Rücklagen, Sparziele', value: fromSetAside }] : []),
           ]}
           groups={groupsOf(data, stage)}
           label="Wohin dein Geld im Schnitt geflossen ist"

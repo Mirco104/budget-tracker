@@ -4287,43 +4287,6 @@ a.summary-link:hover {
   color: var(--saving);
 }
 /* --- Konten after the fourth test (AP 27f4, decision 60) --- */
-.account-role {
-  margin-top: 20px;
-}
-/* 27f4: the Kontoart is a heading of its own, not a row like an account */
-.account-role-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  border-bottom: 2px solid var(--line-strong);
-  padding-bottom: 6px;
-}
-.account-role-head h3 {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--ink);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.account-role-total {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-/* Field test after 0.3.0: the heading of a role explains it in an info tip */
-.account-role-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.account-total {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 16px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  font-variant-numeric: tabular-nums;
-}
 button.account-open {
   width: 100%;
   min-height: 0;
