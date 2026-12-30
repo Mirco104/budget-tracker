@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { formatEuroWhole, formatPercent } from '../../format'
+import { formatEuro, formatEuroWhole, formatPercent } from '../../format'
 import type { RingSlice } from './wealthHelpers'
 
 /** Section 28, as in the mockup: the icons of the wealth part, drawn like the other inline icons of the app. */
@@ -80,7 +80,7 @@ export function Ring({ slices, total, label, sub, shareOf, active = null, onActi
         const dash = Math.max(0, CIRCUMFERENCE * share - (slices.length > 1 ? 2 : 0))
         const circle = (
           <circle
-            key={slice.label}
+            key={index}
             className={shown === index ? 'on' : undefined}
             tabIndex={0}
             role="button"
@@ -117,6 +117,23 @@ export function Ring({ slices, total, label, sub, shareOf, active = null, onActi
         </div>
       </foreignObject>
     </svg>
+  )
+}
+
+/** The slices of a ring below it, with share and amount. */
+export function SliceList({ slices, total }: { slices: RingSlice[]; total: number }) {
+  return (
+    <ul className="w-alloc">
+      {slices.map((s, index) => (
+        <li key={index}>
+          <span className="dot" style={{ background: s.color }} />
+          <span className="nm">{s.label}</span>
+          <span className="num">
+            <span className="hint">{formatPercent((s.value / total) * 100)}</span> {formatEuro(s.value)}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 

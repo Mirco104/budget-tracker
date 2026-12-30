@@ -13,7 +13,7 @@ Der neue Bereich Vermögen.
 - **Genauigkeit:** Du verfolgst dein Vermögen als Gesamtwert, Bestand oder mit jedem Kauf.
 - **Einrichtung:** Beim ersten Öffnen führt dich die App Schritt für Schritt durch dein Vermögen.
 - **Sparen:** Sparpläne und Sparziele mit Sparrate, Stand und Verlauf; dazu, auf welchem Konto das Geld liegt.
-- **Kurse:** Von Hand oder für Krypto automatisch; den Namen findet die App über ISIN oder WKN.
+- **Anlagen und Kurse:** Suche nach ISIN, WKN, Symbol oder Name; Kurse von Hand, für Krypto automatisch.
 - **Prognose:** Rechnet aus, wie sich dein Vermögen mit deinen Sparplänen entwickeln kann.
 - **Steuern:** Zeigt, wie viel von deinen Freistellungsaufträgen genutzt ist.
 
