@@ -304,4 +304,19 @@ class ImportMatcherTest {
     private static BigDecimal money(String value) {
         return new BigDecimal(value);
     }
+
+    /** R104: ticked off on the 1st for the 20th; the bank may book on any day up to it, each end with the usual days. */
+    @Test
+    void aBookingTickedOffEarlyIsAPossibleDuplicateUpToItsTerm() {
+        Existing early = new Existing(20, GIRO, date(3), "-80", false).until(date(20));
+        for (int day : List.of(1, 3, 10, 20, 22)) {
+            assertThat(ImportMatcher.possibleDuplicates(List.of(new Row(0, "A", GIRO, date(day), "-80", null)), List.of(early)))
+                    .as("day " + day).containsEntry(0, 20L);
+        }
+        assertThat(ImportMatcher.possibleDuplicates(List.of(new Row(0, "A", GIRO, date(23), "-80", null)), List.of(early)))
+                .isEmpty();
+        // A booking on the day itself goes first
+        assertThat(ImportMatcher.possibleDuplicates(List.of(new Row(0, "A", GIRO, date(10), "-80", null)),
+                List.of(early, new Existing(21, GIRO, date(10), "-80", false)))).containsEntry(0, 21L);
+    }
 }

@@ -1,6 +1,9 @@
 package io.github.mirco104.budget.plan;
 
+import io.github.mirco104.budget.bankaccount.BankStatementRepository;
+import io.github.mirco104.budget.common.ConflictException;
 import io.github.mirco104.budget.common.InvalidFieldException;
+import io.github.mirco104.budget.importer.ImportMatcher;
 import io.github.mirco104.budget.common.NotFoundException;
 import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.transaction.Transaction;
@@ -49,6 +52,7 @@ public class TermService {
     private final PlannedItemRepository itemRepository;
     private final ItemTermRepository termRepository;
     private final TransactionRepository transactionRepository;
+    private final BankStatementRepository statementRepository;
     private final SavingsPlanSplitRepository splitRepository;
     private final SavingsPlanRunRepository runRepository;
     private final SecurityTradeRepository tradeRepository;
@@ -58,7 +62,9 @@ public class TermService {
     public TermService(
             PlannedItemRepository itemRepository, ItemTermRepository termRepository,
             TransactionRepository transactionRepository, SavingsPlanSplitRepository splitRepository,
-            SavingsPlanRunRepository runRepository, SecurityTradeRepository tradeRepository, CurrentUser currentUser, Clock clock) {
+            SavingsPlanRunRepository runRepository, SecurityTradeRepository tradeRepository, BankStatementRepository statementRepository,
+            CurrentUser currentUser, Clock clock) {
+        this.statementRepository = statementRepository;
         this.splitRepository = splitRepository;
         this.runRepository = runRepository;
         this.tradeRepository = tradeRepository;
@@ -332,7 +338,7 @@ public class TermService {
         ItemTerm handled = termRepository.findByOwnerAndItemKeyAndTermDate(currentUser.get(), item.getItemKey(), date)
                 .orElse(null);
         if (handled != null && !transferMissing(handled)) {
-            throw new InvalidFieldException("date", "Dieser Termin ist schon erledigt.");
+            throw new ConflictException("Dieser Termin ist schon erledigt.");
         }
         if (amount != null && amount.signum() == 0) {
             throw new InvalidFieldException("amount", "Der Betrag darf nicht 0 sein.");
@@ -417,20 +423,19 @@ public class TermService {
         return transactionIds.isEmpty() ? new HashSet<>() : new HashSet<>(termRepository.findLinkedTransactionIds(transactionIds));
     }
 
-    /** R104: a booking by hand of a term, booked before its day. */
+    /** R104: a booking by hand of a term, booked before its day; dueDate is the next working day of the term. */
     public record EarlyBooking(Transaction booking, LocalDate dueDate) {
     }
 
     /**
-     * R104: the terms from and to that were ticked off before their day, for the import: the line of the bank may come on
-     * the day of the term.
+     * R104: the bookings of terms ticked off before their day, for the import: the line of the bank may come on any day
+     * from the booking to the term. Those whose days touch the period from and to.
      */
     @Transactional(readOnly = true)
     public List<EarlyBooking> earlyBookings(LocalDate from, LocalDate to) {
-        return termRepository.findBetween(currentUser.get(), from, to).stream()
-                .filter(row -> row.getTransaction() != null && row.getTransaction().getImportBatch() == null
-                        && row.getTransaction().getDate().isBefore(row.getTermDate()))
-                .map(row -> new EarlyBooking(row.getTransaction(), row.getTermDate()))
+        return termRepository.findBookedBefore(currentUser.get(), from, to).stream()
+                .filter(row -> row.getTransaction().getImportBatch() == null)
+                .map(row -> new EarlyBooking(row.getTransaction(), TermSchedule.nextWorkingDay(row.getTermDate())))
                 .toList();
     }
 
@@ -520,9 +525,23 @@ public class TermService {
         }
         row.link(transaction);
         termRepository.flush();
+        takePlace(previous, transaction);
         keepTargetSide(previous, transaction);
         transactionRepository.deleteWithPeer(previous);
         return true;
+    }
+
+    // R109: what replaces an entry has its place in the order of entering, each side that of the same account
+    private static void takePlace(Transaction previous, Transaction transaction) {
+        transaction.takePlaceOf(previous);
+        Transaction before = previous.getTransferPeer();
+        Transaction side = transaction.getTransferPeer() != null ? transaction.getTransferPeer()
+                : transaction.getTransferCounterpart();
+        // A counterpart of an earlier import has nothing to do with the entry
+        if (before != null && side != null && side.getAccount().getId().equals(before.getAccount().getId())
+                && side.getImportBatch() == transaction.getImportBatch()) {
+            side.takePlaceOf(before);
+        }
     }
 
     // R69: the bank file brings only its own side, so an imported outflow takes over the target side of the automatic
@@ -545,6 +564,7 @@ public class TermService {
     /**
      * R111: an imported transfer that fulfils a term of a Sparrate gets its other side on the target account, unless that
      * came with the import or is booked already. The import of the target account finds it as a possible duplicate (R30).
+     * R109: a balance contains it if the one of the other account contains the line, so the sum of both stays the same.
      */
     @Transactional
     public void bookTargetSide(PlannedItem item, Transaction imported) {
@@ -552,10 +572,14 @@ public class TermService {
                 || !imported.isSaving() || imported.getAmount().signum() > 0 || imported.getTransferPeer() != null
                 || imported.getTransferCounterpart() != null
                 || transactionRepository.existsUnpaired(item.transferTarget(), imported.getAmount().negate(),
-                        imported.getDate().minusDays(TRANSFER_DAYS), imported.getDate().plusDays(TRANSFER_DAYS))) {
+                        imported.getDate().minusDays(TRANSFER_DAYS), imported.getDate().plusDays(ImportMatcher.TARGET_SIDE_DAYS))) {
             return;
         }
-        transactionRepository.saveInflow(imported, item.transferTarget());
+        Transaction side = transactionRepository.saveInflow(imported, item.transferTarget());
+        if (statementRepository.findFirstByAccountOrderByDateDesc(imported.getAccount())
+                .filter(newest -> newest.statement().contains(imported.balanceEntry())).isPresent()) {
+            side.placeBeforeBalances();
+        }
     }
 
     /** Links without checks, for terms just calculated by the caller. */

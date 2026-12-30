@@ -955,4 +955,97 @@ class DepotTransferTest {
         read(delete("/api/bank-accounts/{id}", savings));
         assertThat(termField("targetAccountId")).isNull();
     }
+
+    // --- R109: the import and the order of entering ---
+
+    private void enterBalance(long account, LocalDate date, int amount) throws Exception {
+        json(post("/api/bank-accounts/{id}/balances", account), "{\"date\": \"%s\", \"amount\": %d}".formatted(date, amount));
+    }
+
+    /** The bank line of a booking entered after the balance keeps its place, on both sides. */
+    @Test
+    void theLineThatReplacesAnEntryKeepsItsPlaceAfterTheBalance() throws Exception {
+        long savings = savings();
+        enterBalance(giro, today, 1000);
+        enterBalance(savings, today, 500);
+        item("AUTO", giro, savings);
+        assertThat(balance(giro)).isEqualTo(750);
+        assertThat(balance(savings)).isEqualTo(750);
+
+        commit(preview(row(today, "Hauptkonto", "-250.00")), "NEW");
+        assertThat(on(giro)).containsEntry("auto", false);
+        assertThat(balance(giro)).isEqualTo(750);
+        assertThat(balance(savings)).isEqualTo(750);
+    }
+
+    @Test
+    void bothLinesThatReplaceBothSidesKeepTheirPlaces() throws Exception {
+        long savings = savings();
+        enterBalance(giro, today, 1000);
+        enterBalance(savings, today, 500);
+        item("AUTO", giro, savings);
+        bookings();
+        commit(preview(row(today, "Hauptkonto", "-250.00") + row(today, "Tagesgeld", "250.00")), "NEW", "POSSIBLE_DUPLICATE");
+        assertThat(balance(giro)).isEqualTo(750);
+        assertThat(balance(savings)).isEqualTo(750);
+    }
+
+    @Test
+    void theLineThatReplacesAnEntryFromBeforeTheBalanceStaysInIt() throws Exception {
+        long savings = savings();
+        item("AUTO", giro, savings);
+        bookings();
+        enterBalance(giro, today, 1000);
+        enterBalance(savings, today, 500);
+        commit(preview(row(today, "Hauptkonto", "-250.00")), "NEW");
+        assertThat(balance(giro)).isEqualTo(1000);
+        assertThat(balance(savings)).isEqualTo(500);
+    }
+
+    /** R111, #304: the side the app books counts like the line of the bank, so both accounts keep their sum. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void theSideOfTheTargetAccountKeepsTheSumOfBothAccounts(int giroDaysAgo) throws Exception {
+        long savings = savings();
+        item("TICK", giro, savings);
+        enterBalance(giro, today.minusDays(giroDaysAgo), 1000);
+        enterBalance(savings, today, 500);
+
+        commit(preview(row(today, "Hauptkonto", "-250.00")), "NEW");
+
+        assertThat(bookings()).hasSize(2);
+        assertThat(balance(giro)).isEqualTo(giroDaysAgo == 0 ? 1000 : 750);
+        assertThat(balance(savings)).isEqualTo(giroDaysAgo == 0 ? 500 : 750);
+    }
+
+    /** R111: the statement of the target account may bring the money up to 5 days later, but not that much earlier. */
+    @Test
+    void theStatementOfTheTargetAccountMayComeFiveDaysLater() throws Exception {
+        LocalDate day = today.minusDays(6);
+        id(json(post("/api/planned-items"), """
+                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "targetAccountId": %d,
+                 "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
+                .formatted(giro, depot, day, day.toString().substring(0, 7))));
+        commit(preview(row(day, "Hauptkonto", "-250.00")), "NEW");
+        assertThat(bookings()).hasSize(2);
+
+        assertThat(statuses(preview(row(day.plusDays(5), "Depot", "250.00")))).containsExactly("POSSIBLE_DUPLICATE");
+        assertThat(statuses(preview(row(day.plusDays(6), "Depot", "250.00")))).containsExactly("NEW");
+        assertThat(statuses(preview(row(day.minusDays(4), "Depot", "250.00")))).containsExactly("NEW");
+    }
+
+    /** R104: ticked off long before its day, the bank may book on any day in between. */
+    @Test
+    void aLineBetweenTickingOffAndTheDayOfTheTermIsAPossibleDuplicate() throws Exception {
+        LocalDate due = today.plusDays(14);
+        long item = id(json(post("/api/planned-items"), """
+                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "targetAccountId": %d,
+                 "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
+                .formatted(giro, depot, due, due.toString().substring(0, 7))));
+        json(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"%s\"}".formatted(item, due));
+
+        assertThat(statuses(preview(row(today.plusDays(7), "Hauptkonto", "-250.00") + row(today.plusDays(7), "Depot", "250.00"))))
+                .containsExactly("POSSIBLE_DUPLICATE", "POSSIBLE_DUPLICATE");
+        assertThat(statuses(preview(row(due.plusDays(10), "Hauptkonto", "-250.00")))).containsExactly("NEW");
+    }
 }

@@ -122,10 +122,10 @@ class TermControllerTest {
                 .andExpect(jsonPath("$.amount").value(-150.00))
                 .andExpect(jsonPath("$.date").value(today.toString()));
         terms().andExpect(jsonPath("$[0].status").value("FULFILLED")).andExpect(jsonPath("$[0].linked").value(true));
-        // Twice is 400
+        // Twice is 409
         mockMvc.perform(post("/api/terms/paid").contentType(MediaType.APPLICATION_JSON).content("""
                         {"itemId": %d, "date": "%s"}""".formatted(id, date)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict());
 
         mockMvc.perform(delete("/api/terms/paid").param("itemId", String.valueOf(id)).param("date", date.toString()))
                 .andExpect(status().isNoContent());

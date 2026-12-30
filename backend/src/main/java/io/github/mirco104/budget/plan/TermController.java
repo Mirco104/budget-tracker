@@ -78,7 +78,10 @@ public class TermController {
     @PostMapping("/paid")
     @ResponseStatus(HttpStatus.CREATED)
     public TransactionResponse pay(@Valid @RequestBody PayRequest request) {
-        return transactionService.find(termService.pay(request.itemId(), request.date(), request.amount(), request.bookingDate()));
+        // A double click: the second request waits for the first and gets 409
+        long booking = dueEntries.locked(
+                () -> termService.pay(request.itemId(), request.date(), request.amount(), request.bookingDate()));
+        return transactionService.find(booking);
     }
 
     @DeleteMapping("/paid")
@@ -91,7 +94,10 @@ public class TermController {
     @PostMapping("/skip")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void skip(@Valid @RequestBody TermRef term) {
-        termService.skip(term.itemId(), term.date());
+        dueEntries.locked(() -> {
+            termService.skip(term.itemId(), term.date());
+            return null;
+        });
     }
 
     @DeleteMapping("/skip")
