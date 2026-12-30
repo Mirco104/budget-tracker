@@ -11,13 +11,24 @@ class RequestLimitTest {
 
     @Test
     void allowsTheNextQuestionWhenTheFirstIsOutOfTheWindow() {
-        RequestLimit limit = new RequestLimit(2, Duration.ofMinutes(1));
+        RequestLimit limit = new RequestLimit(Duration.ofMinutes(1));
         Instant start = Instant.parse("2026-12-30T10:00:00Z");
 
-        assertThat(limit.take(start)).isTrue();
-        assertThat(limit.take(start.plusSeconds(30))).isTrue();
-        assertThat(limit.take(start.plusSeconds(59))).isFalse();
-        assertThat(limit.take(start.plusSeconds(60))).isTrue();
-        assertThat(limit.take(start.plusSeconds(61))).isFalse();
+        assertThat(limit.take(start, 2)).isTrue();
+        assertThat(limit.take(start.plusSeconds(30), 2)).isTrue();
+        assertThat(limit.take(start.plusSeconds(59), 2)).isFalse();
+        assertThat(limit.take(start.plusSeconds(60), 2)).isTrue();
+        assertThat(limit.take(start.plusSeconds(61), 2)).isFalse();
+    }
+
+    @Test
+    void sharesTheCountBetweenKindsWithTheirOwnMaximum() {
+        RequestLimit limit = new RequestLimit(Duration.ofMinutes(1));
+        Instant now = Instant.parse("2026-12-30T10:00:00Z");
+
+        assertThat(limit.take(now, 3)).isTrue();
+        assertThat(limit.take(now, 3)).isTrue();
+        assertThat(limit.take(now, 2)).isFalse();
+        assertThat(limit.take(now, 3)).isTrue();
     }
 }

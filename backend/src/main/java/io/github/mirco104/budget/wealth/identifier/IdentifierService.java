@@ -29,6 +29,9 @@ public class IdentifierService {
     private static final Duration MINUTE = Duration.ofMinutes(1);
     private static final Duration KEEP = Duration.ofDays(1);
     private static final int MAX_KEPT = 500;
+    // OpenFIGI without a key counts both together: a mapping is refused after 25 questions a minute, a search after 5
+    private static final int MAX_MAPPING = 25;
+    private static final int MAX_SEARCH = 5;
 
     private record Question(Kind kind, String text) {
     }
@@ -38,9 +41,7 @@ public class IdentifierService {
 
     private final ObjectProvider<OpenFigiClient> client;
     private final Clock clock;
-    // Limits of OpenFIGI without a key: 25 mappings and 5 searches a minute
-    private final RequestLimit mappings = new RequestLimit(25, MINUTE);
-    private final RequestLimit searches = new RequestLimit(5, MINUTE);
+    private final RequestLimit limit = new RequestLimit(MINUTE);
     private final Map<Question, Answer> kept = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Question, Answer> eldest) {
@@ -84,7 +85,7 @@ public class IdentifierService {
                 return answer.found();
             }
         }
-        if (!(question.kind() == Kind.NAME ? searches : mappings).take(now)) {
+        if (!limit.take(now, question.kind() == Kind.NAME ? MAX_SEARCH : MAX_MAPPING)) {
             throw unavailable();
         }
         List<Found> found;

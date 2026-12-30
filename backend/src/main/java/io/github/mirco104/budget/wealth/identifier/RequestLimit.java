@@ -5,20 +5,21 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
-/** At most max questions within a window (R108): the app stays below the limit of a free service. No Spring. */
+/**
+ * The questions within a window (R108): the app stays below the limit of a free service. All kinds of questions share
+ * one count, each kind has its own maximum. No Spring.
+ */
 final class RequestLimit {
 
-    private final int max;
     private final Duration window;
     private final Deque<Instant> asked = new ArrayDeque<>();
 
-    RequestLimit(int max, Duration window) {
-        this.max = max;
+    RequestLimit(Duration window) {
         this.window = window;
     }
 
-    /** True when one more question is allowed now; it counts then. */
-    synchronized boolean take(Instant now) {
+    /** True when fewer than max questions were asked within the window; this one counts then. */
+    synchronized boolean take(Instant now, int max) {
         Instant start = now.minus(window);
         while (!asked.isEmpty() && !asked.peekFirst().isAfter(start)) {
             asked.removeFirst();
