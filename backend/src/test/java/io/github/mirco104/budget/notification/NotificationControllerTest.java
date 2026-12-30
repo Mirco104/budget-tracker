@@ -107,60 +107,19 @@ class NotificationControllerTest {
     }
 
     @Test
-    void theBellAsksWhereTheLeftoverOfTheLastMonthGoesAndTheGoalGetsIt() throws Exception {
-        book("1000", "Gehalt", previous.atDay(1), "Gehalt/Lohn (netto)");
-        book("-300", "Einkauf", previous.atDay(2), "Lebensmittel");
-
-        mockMvc.perform(get("/api/notifications"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.kind == 'MONTH_CLOSING')].month").value(previous.toString()))
-                .andExpect(jsonPath("$[?(@.kind == 'MONTH_CLOSING')].amount").value(700.00));
-        String goal = mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"Notgroschen\"}"))
-                .andReturn().getResponse().getContentAsString();
-        long goalId = ((Number) JsonPath.read(goal, "$.id")).longValue();
-
-        mockMvc.perform(post("/api/month-closings/{month}", previous).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"savingGoalId\": %d}".formatted(goalId)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.leftover").value(700.00))
-                .andExpect(jsonPath("$.closed").value(true))
-                .andExpect(jsonPath("$.savingGoalName").value("Notgroschen"))
-                .andExpect(jsonPath("$.accounts[0].name").value("Girokonto"))
-                .andExpect(jsonPath("$.accounts[0].change").value(700.00));
-        mockMvc.perform(get("/api/notifications"))
-                .andExpect(jsonPath("$[*].kind", not(hasItem("MONTH_CLOSING"))));
-        mockMvc.perform(get("/api/saving-goals"))
-                .andExpect(jsonPath("$[0].saved").value(700.00));
-        // "Rückgängig" opens the month again
-        mockMvc.perform(delete("/api/month-closings/{month}", previous)).andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.00));
-        mockMvc.perform(get("/api/notifications"))
-                .andExpect(jsonPath("$[*].kind", hasItem("MONTH_CLOSING")));
-        // "Nicht zuordnen" closes it without a goal
-        mockMvc.perform(post("/api/month-closings/{month}", previous))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.closed").value(true))
-                .andExpect(jsonPath("$.savingGoalId").doesNotExist());
-        mockMvc.perform(post("/api/month-closings/{month}", current)).andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void aMonthWithoutLeftoverOrBeforeTheFirstBookingIsNotAsked() throws Exception {
-        mockMvc.perform(get("/api/notifications"))
-                .andExpect(jsonPath("$[*].kind", not(hasItem("MONTH_CLOSING"))));
-        book("-50", "Einkauf", previous.atDay(3), "Lebensmittel");
-        mockMvc.perform(get("/api/notifications"))
-                .andExpect(jsonPath("$[*].kind", not(hasItem("MONTH_CLOSING"))));
-    }
-
-    @Test
     void anExpectedPaymentBelowTheLowerLimitAndAnOverplannedMonthAreReported() throws Exception {
         item("Miete", "-900", "Wohnen", current.atEndOfMonth(), current.toString());
+        // R110: without a balance from the bank there is nothing to compare
+        mockMvc.perform(get("/api/notifications")).andExpect(jsonPath("$[*].kind", not(hasItem("LOWER_LIMIT"))));
+        String accounts = mockMvc.perform(get("/api/bank-accounts")).andReturn().getResponse().getContentAsString();
+        mockMvc.perform(post("/api/bank-accounts/{id}/balances", ((Number) JsonPath.read(accounts, "$[0].id")).longValue())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\": \"%s\", \"amount\": 100}".formatted(previous.atEndOfMonth())))
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/notifications"))
                 .andExpect(jsonPath("$[?(@.kind == 'LOWER_LIMIT')].accountName").value("Girokonto"))
-                .andExpect(jsonPath("$[?(@.kind == 'LOWER_LIMIT')].expected").value(-900.00))
+                .andExpect(jsonPath("$[?(@.kind == 'LOWER_LIMIT')].lowest").value(-800.00))
                 .andExpect(jsonPath("$[?(@.kind == 'LOWER_LIMIT')].limit").value(0.00))
                 .andExpect(jsonPath("$[?(@.kind == 'OVERPLANNED')].amount").value(900.00));
         String key = JsonPath.read(mockMvc.perform(get("/api/notifications")).andReturn().getResponse()

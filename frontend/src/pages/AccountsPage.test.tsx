@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AccountGroup } from '../api/types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AccountForecast, AccountGroup } from '../api/types'
 import { AccountsPage } from './AccountsPage'
 
 // Fictional accounts, shaped like the backend responses.
@@ -11,6 +11,7 @@ const groups: AccountGroup[] = [
     total: 1250,
     accounts: [
       { id: 1, name: 'Girokonto', iban: null, role: 'EVERYDAY', defaultAccount: true, archived: false, balance: 1250, statementDate: null, statementAmount: null, lowerLimitMode: 'ZERO', lowerLimit: 0, belowLimit: false },
+      { id: 5, name: 'Bargeld', iban: null, role: 'EVERYDAY', defaultAccount: false, archived: false, balance: 0, statementDate: null, statementAmount: null, lowerLimitMode: 'ZERO', lowerLimit: 0, belowLimit: false },
     ],
   },
   {
@@ -23,10 +24,76 @@ const groups: AccountGroup[] = [
   { role: 'DEPOT', total: 0, accounts: [] },
 ]
 
-function renderPage(start = false) {
+const rate = { itemId: 3, date: '2026-12-15', dueDate: '2026-12-15', name: 'Sparen', amount: 150, tickable: true, booked: false }
+const paid = { itemId: 3, itemKey: 'k-3', name: 'Sparen' }
+const nothing = { amount: 0, terms: [] }
+const forecast: AccountForecast = {
+  month: '2026-12',
+  total: { today: 1950, monthEnd: 3091, free: 2454.28, accounts: 2, missing: 1 },
+  accounts: [
+    {
+      id: 1, name: 'Girokonto', role: 'EVERYDAY', balance: 1250, goals: [],
+      forecast: {
+        incoming: nothing,
+        outgoing: {
+          amount: 1099,
+          terms: [
+            { ...rate, otherAccount: 'Tagesgeld' },
+            { itemId: 5, date: '2026-12-20', dueDate: '2026-12-20', name: 'Handy', amount: 15, otherAccount: null, tickable: false, booked: false },
+          ],
+        },
+        budgets: { amount: 210, list: [{ name: 'Lebensmittel', planned: 380, open: 210 }] },
+        monthEnd: 2541,
+        reserves: { amount: 36.72, list: [{ itemKey: 'r-1', name: 'Rundfunkbeitrag', amount: 36.72, payment: 55.08, nextDue: '2027-02-15' }] },
+        free: 2504.28,
+        shortage: null,
+      },
+    },
+    { id: 5, name: 'Bargeld', role: 'EVERYDAY', balance: null, forecast: null, goals: [] },
+    {
+      id: 2, name: 'Tagesgeld', role: 'SAVINGS', balance: 700,
+      goals: [{ id: 4, name: 'Urlaub', amount: 600, targetAmount: 1800, targetDate: '2027-07-31', neededMonthly: 172, reached: false }],
+      forecast: {
+        incoming: { amount: 150, terms: [{ ...rate, otherAccount: 'Girokonto' }] },
+        outgoing: nothing,
+        budgets: { amount: 0, list: [] },
+        monthEnd: 550,
+        reserves: { amount: 0, list: [] },
+        free: -50,
+        shortage: { from: '2026-12-15', lowest: 550, limit: 1000 },
+      },
+    },
+  ],
+  outside: [{ id: 9, name: 'Küche', amount: 1200, targetAmount: null, targetDate: null, neededMonthly: null, reached: false }],
+}
+/** The same once the Sparrate is booked. */
+const withoutRate: AccountForecast = {
+  ...forecast,
+  accounts: forecast.accounts.map((a) => ({
+    ...a,
+    forecast: a.forecast && {
+      ...a.forecast,
+      incoming: nothing,
+      outgoing: { ...a.forecast.outgoing, terms: a.forecast.outgoing.terms.filter((t) => t.itemId !== 3) },
+    },
+  })),
+}
+
+/** Amounts have a no-break space before the euro sign. */
+const textOf = (element: Element) => element.textContent.replace(/\u00a0/g, ' ')
+
+function sentTo(fetchMock: ReturnType<typeof renderPage>, path: string): unknown {
+  return JSON.parse(String(fetchMock.mock.calls.find(([url]) => url === path)?.[1]?.body))
+}
+
+function renderPage(start = false, handler?: (url: string, init?: RequestInit) => unknown) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     void init
     const method = init?.method ?? 'GET'
+    const own = handler?.(url, init)
+    if (own !== undefined) {
+      return Promise.resolve(new Response(JSON.stringify(own), { status: 200 }))
+    }
     if (url.startsWith('/api/bank-accounts/1/balances/') && method === 'DELETE') {
       return Promise.resolve(new Response(null, { status: 204 }))
     }
@@ -43,8 +110,10 @@ function renderPage(start = false) {
           ]
       : url.startsWith('/api/bank-accounts/1/balances')
         ? { appBalance: 1250, bankBalance: 1200, difference: -50, start }
-        : url === '/api/pots/accounts'
-          ? [{ accountId: 2, name: 'Tagesgeld', balance: 700, parts: [{ kind: 'GOAL', id: 4, name: 'Urlaub', amount: 500 }], setAside: 500, free: 200, missing: 0, refund: null }]
+        : url === '/api/accounts/forecast'
+          ? forecast
+          : url === '/api/saving-goals'
+            ? [{ id: 4, name: 'Urlaub', targetAmount: 1800, targetDate: '2027-07-31', accountId: 2, accountName: 'Tagesgeld', reserved: 600 }]
           : url === '/api/bank-accounts'
             ? [
                 { id: 1, name: 'Girokonto', iban: null, defaultAccount: true, archived: false, used: true, role: 'EVERYDAY' },
@@ -65,26 +134,141 @@ function renderPage(start = false) {
   return fetchMock
 }
 
+beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-10T12:00:00'), toFake: ['Date'] }))
+
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
 describe('AccountsPage', () => {
-  // 27f4 (decision 60): one card Konten with the accounts by Kontoart
-  it('shows the accounts by role with their sums and the last bank balance', async () => {
+  // R100, R101: today, what is planned, the end of the month and how it is divided
+  it('shows per account the way to the end of the month and what of it is free', async () => {
     renderPage()
 
-    const card = await screen.findByRole('region', { name: 'Bankkonten' })
-    const everyday = within(card).getByRole('group', { name: 'Alltag' })
-    expect(everyday).toHaveTextContent('1.250,00 €')
-    expect(everyday).toHaveTextContent('Standard')
-    const saving = within(card).getByRole('group', { name: 'Sparen' })
-    expect(saving).toHaveTextContent('Tagesgeld')
-    expect(saving).toHaveTextContent('Bank am 01.11.2026: 690,00 €')
-    expect(within(card).queryByRole('group', { name: 'Depot' })).not.toBeInTheDocument()
-    // 27f4: the total of all accounts
-    expect(card).toHaveTextContent('Gesamt1.950,00 €')
-    expect(screen.queryByRole('combobox', { name: /Kontoart/ })).not.toBeInTheDocument()
+    const giro = await screen.findByRole('region', { name: 'Girokonto' })
+    expect(textOf(giro)).toContain('Standard')
+    expect(within(giro).getAllByRole('listitem').map(textOf)).toEqual([
+      'Kontostand heute1.250,00 €', '−Geplante Ausgänge1.099,00 €', '−Offene Budgets210,00 €',
+      'Kontostand Ende Dezember voraussichtlich2.541,00 €', 'Rücklagen36,72 €', 'Frei2.504,28 €',
+    ])
+    expect(screen.getByText('Alle Konten heute').parentElement).toHaveTextContent('1.950,00 €')
+
+    fireEvent.click(within(giro).getByRole('button', { name: /Rücklagen/ }))
+    expect(textOf(giro)).toContain('Rundfunkbeitragfällig 15.02.202736,72 € von 55,08 €')
+    fireEvent.click(within(giro).getByRole('button', { name: /Offene Budgets/ }))
+    expect(textOf(giro)).toContain('Lebensmittelnoch 210,00 €')
+    fireEvent.click(within(giro).getByRole('button', { name: /Geplante Ausgänge/ }))
+    // Entered by the app itself, so there is nothing to tick
+    expect(within(giro).queryByRole('button', { name: 'Handy abhaken' })).not.toBeInTheDocument()
+    expect(textOf(giro)).toContain('Handy20. Dezember · automatisch15,00 €')
+  })
+
+  it('shows a shortage, missing money and the goals of an account', async () => {
+    renderPage()
+
+    const saving = await screen.findByRole('region', { name: 'Tagesgeld' })
+    fireEvent.click(within(saving).getByRole('button', { name: 'Hinweis zum Kontostand' }))
+    expect(textOf(screen.getByRole('tooltip'))).toBe('Ab 15. Dezember voraussichtlich unter 1.000,00 €, bis zu 550,00 €')
+    expect(textOf(saving)).toContain('Fehlbetrag50,00 €')
+    expect(textOf(within(saving).getByRole('button', { name: /^Urlaub/ }))).toBe(
+      'Urlaub600,00 €von 1.800,00 € · 172,00 € monatlich erforderlich bis Juli 2027',
+    )
+    fireEvent.click(within(saving).getByRole('button', { name: /^Urlaub/ }))
+    expect(screen.getByRole('dialog', { name: 'Urlaub' })).toBeInTheDocument()
+  })
+
+  // R110: no amount and no forecast without a balance; it leads to the window of the account
+  it('says which account has no balance and lists the goals outside the app', async () => {
+    renderPage()
+
+    expect(await screen.findByText('1 Kontostand fehlt')).toBeInTheDocument()
+    const cash = screen.getByRole('region', { name: 'Bargeld' })
+    expect(textOf(cash)).not.toContain('voraussichtlich')
+    fireEvent.click(within(cash).getByRole('button', { name: 'Kontostand fehlt' }))
+    expect(screen.getByRole('dialog', { name: 'Konto Bargeld' })).toBeInTheDocument()
+    expect(textOf(screen.getByRole('region', { name: 'Nicht in der App' }))).toContain('Küche1.200,00 €')
+  })
+
+  // R104: ticked on this page it stays struck through on both accounts and can be taken back
+  it('ticks a Sparrate and takes it back', async () => {
+    let open = true
+    const fetchMock = renderPage(false, (url, init) => {
+      if (url === '/api/terms/paid' || url.startsWith('/api/terms/paid?')) {
+        open = init?.method === 'DELETE'
+        return { ...paid, date: '2026-12-15' }
+      }
+      return url === '/api/accounts/forecast' && !init?.method && !open ? withoutRate : undefined
+    })
+
+    const giro = await screen.findByRole('region', { name: 'Girokonto' })
+    const saving = screen.getByRole('region', { name: 'Tagesgeld' })
+    fireEvent.click(within(giro).getByRole('button', { name: /Geplante Ausgänge/ }))
+    fireEvent.click(within(saving).getByRole('button', { name: /Geplante Eingänge/ }))
+    expect(textOf(saving)).toContain('Sparen15. Dezember · vom Girokonto150,00 €')
+    fireEvent.click(within(giro).getByRole('button', { name: 'Sparen abhaken' }))
+
+    expect(await screen.findByText('Sparen am 15.12.2026 gebucht.')).toBeInTheDocument()
+    expect(sentTo(fetchMock, '/api/terms/paid')).toEqual({ itemId: 3, date: '2026-12-15' })
+    const undo = 'Abhaken von Sparen rückgängig machen'
+    await waitFor(() => expect(within(saving).getByRole('button', { name: undo })).toHaveAttribute('aria-pressed', 'true'))
+    fireEvent.click(within(giro).getByRole('button', { name: undo }))
+    expect(await screen.findByText('Sparen ist wieder offen.')).toBeInTheDocument()
+    expect(await within(giro).findByRole('button', { name: 'Sparen abhaken' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  // R104: booked for a later day, the forecast still has it as a planned outflow
+  it('keeps a ticked term one row and the focus on its tick', async () => {
+    let open = true
+    const booked: AccountForecast = {
+      ...forecast,
+      accounts: forecast.accounts.map((a) => ({
+        ...a,
+        forecast: a.forecast && {
+          ...a.forecast,
+          outgoing: {
+            ...a.forecast.outgoing,
+            terms: a.forecast.outgoing.terms.map((t) => (t.itemId === 3 ? { ...t, dueDate: '2026-12-20', tickable: false, booked: true } : t)),
+          },
+        },
+      })),
+    }
+    renderPage(false, (url, init) => {
+      if (url.startsWith('/api/terms/paid')) {
+        open = init?.method === 'DELETE'
+        return { ...paid, date: '2026-12-20' }
+      }
+      return url === '/api/accounts/forecast' && !open ? booked : undefined
+    })
+    const giro = await screen.findByRole('region', { name: 'Girokonto' })
+    fireEvent.click(within(giro).getByRole('button', { name: /Geplante Ausgänge/ }))
+    const rows = () => within(giro).getAllByText('Sparen').length
+    const tick = within(giro).getByRole('button', { name: 'Sparen abhaken' })
+    tick.focus()
+    fireEvent.click(tick)
+
+    expect(await screen.findByText('Sparen am 20.12.2026 gebucht.')).toBeInTheDocument()
+    expect(rows()).toBe(1)
+    expect(tick).toHaveAccessibleName('Abhaken von Sparen rückgängig machen')
+    expect(tick).toHaveFocus()
+    fireEvent.click(tick)
+    expect(await screen.findByText('Sparen ist wieder offen.')).toBeInTheDocument()
+    expect(rows()).toBe(1)
+    expect(tick).toHaveAccessibleName('Sparen abhaken')
+    expect(tick).toHaveFocus()
+  })
+
+  it('leaves a term open when it could not be booked', async () => {
+    const fetchMock = renderPage()
+    const giro = await screen.findByRole('region', { name: 'Girokonto' })
+    fireEvent.click(within(giro).getByRole('button', { name: /Geplante Ausgänge/ }))
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'Dieser Termin ist schon erledigt.' }), { status: 400 })),
+    )
+    fireEvent.click(within(giro).getByRole('button', { name: 'Sparen abhaken' }))
+
+    expect(await screen.findByText('Dieser Termin ist schon erledigt.')).toBeInTheDocument()
+    expect(within(giro).getByRole('button', { name: 'Sparen abhaken' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('enters a bank balance in the window of the account and shows the difference without booking it', async () => {
@@ -183,25 +367,11 @@ describe('AccountsPage', () => {
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ name: 'Tagesgeld', role: 'DEPOT' })
   })
 
-  // R94: only one line per account; the parts stand on the page Sparen
-  it('says what is set aside on an account and leads to Sparen', async () => {
-    renderPage()
-    const link = await screen.findByRole('link', { name: /zurückgelegt/ })
-    expect(link).toHaveTextContent('davon 500,00 € zurückgelegt')
-    expect(link).toHaveAttribute('href', '#/vermoegen/sparen')
-    expect(link.closest('li')).toHaveTextContent('Tagesgeld')
-    expect(screen.queryByRole('region', { name: /Sparziele|Rücklagen/ })).not.toBeInTheDocument()
-  })
-
   // P12 (27h): the lower limit replaces the comfort amount
   it('marks a balance below the lower limit and changes the lower limit', async () => {
     const fetchMock = renderPage()
-    const card = await screen.findByRole('region', { name: 'Bankkonten' })
-    const saving = within(card).getByRole('group', { name: 'Sparen' })
-    expect(saving).toHaveTextContent('unter Untergrenze 1.000,00 €')
-    expect(within(saving).getByText('700,00 €', { selector: '.item-amount' })).toHaveClass('below-limit')
-    // 0 € is only named when the balance is below it
-    expect(within(card).getByRole('group', { name: 'Alltag' })).not.toHaveTextContent('Untergrenze')
+    const saving = await screen.findByRole('region', { name: 'Tagesgeld' })
+    expect(within(saving).getByText('700,00 €')).toHaveClass('neg')
 
     fireEvent.click(within(saving).getByRole('button', { name: 'Konto Tagesgeld bearbeiten' }))
     const dialog = screen.getByRole('dialog', { name: 'Konto Tagesgeld' })
@@ -235,8 +405,7 @@ describe('AccountsPage', () => {
 
   it('creates a new account with its Kontoart', async () => {
     const fetchMock = renderPage()
-    const card = await screen.findByRole('region', { name: 'Bankkonten' })
-    fireEvent.click(within(card).getByRole('button', { name: '+ Neues Konto' }))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Neues Konto' }))
     const dialog = screen.getByRole('dialog', { name: 'Neues Konto' })
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Depot B' } })
     fireEvent.change(within(dialog).getByLabelText('Kontoart'), { target: { value: 'DEPOT' } })
@@ -250,8 +419,7 @@ describe('AccountsPage', () => {
   // Field test after 0.3.0: a new account takes its first balance right away, with the day next to the amount
   it('saves the first balance of a new account and explains the Kontoart', async () => {
     const fetchMock = renderPage()
-    const card = await screen.findByRole('region', { name: 'Bankkonten' })
-    fireEvent.click(within(card).getByRole('button', { name: '+ Neues Konto' }))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Neues Konto' }))
     const dialog = screen.getByRole('dialog', { name: 'Neues Konto' })
     expect(dialog).toHaveTextContent('Girokonto für laufende Zahlungen')
     fireEvent.change(within(dialog).getByLabelText('Kontoart'), { target: { value: 'SAVINGS' } })
@@ -268,7 +436,7 @@ describe('AccountsPage', () => {
 
   it('shows the last balance next to the field', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /Girokonto/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Konto Girokonto bearbeiten' }))
     const dialog = screen.getByRole('dialog', { name: 'Konto Girokonto' })
     await waitFor(() => expect(dialog).toHaveTextContent('Zuletzt: 1.200,00 € am 10.11.2026.'))
   })

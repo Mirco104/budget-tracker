@@ -83,13 +83,10 @@ public class DashboardCalculator {
         BigDecimal unplanned = averageIncome == null ? null : money(averageIncome).subtract(expensesTarget);
         BigDecimal unplannedMinimum = minimumIncome == null ? null : money(minimumIncome).subtract(expensesTarget);
 
-        // R7: a past month has a surplus, the current and later months show what is still free
+        // R7
         BigDecimal surplus = incomeTotal.subtract(expensesActual);
         MonthState monthState = month.isBefore(currentMonth) ? MonthState.PAST
                 : month.equals(currentMonth) ? MonthState.CURRENT : MonthState.FUTURE;
-        String surplusLabel = monthState == MonthState.PAST
-                ? surplus.signum() >= 0 ? "Monatlicher Überschuss" : "Monatlicher Verlust"
-                : surplus.signum() >= 0 ? "Noch frei" : "Überschritten";
 
         // R9: every category with a positive net
         List<IncomeLine> incomeLines = new ArrayList<>(categories.stream()
@@ -116,14 +113,12 @@ public class DashboardCalculator {
                 unplannedMinimum,
                 unplannedLabel(unplannedMinimum),
                 surplus,
-                surplusLabel,
                 categoryLines,
                 incomeLines,
                 null,
                 null,
                 null,
-                List.of(),
-                null);
+                List.of());
     }
 
     /** R37: the row of the bookings without a category. */

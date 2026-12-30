@@ -32,7 +32,7 @@ const GROUPS: { group: PlanGroup; title: string; hint: string }[] = [
   {
     group: 'SAVING',
     title: 'Sparen',
-    hint: 'Was du regelmäßig zurücklegst, z. B. Notgroschen oder ETF-Sparplan.',
+    hint: 'Was du regelmäßig sparst, z. B. auf Tagesgeld oder im ETF-Sparplan.',
   },
 ]
 
@@ -82,6 +82,8 @@ function ItemRow({ item, onEdit }: { item: PlannedItem; onEdit: () => void }) {
           <span className="item-name">{item.name}</span>
           <span className="tx-meta">
             {note}
+            {item.saving && ` · ${item.accountName} → ${item.targetAccountName ?? 'nicht in der App'}`}
+            {item.savingGoalName && ` · ${item.savingGoalName}`}
             {item.entryMode === 'AUTO' && <span className="badge auto">automatisch</span>}
             {item.entryMode === 'TICK' && <span className="badge">abhaken</span>}
           </span>

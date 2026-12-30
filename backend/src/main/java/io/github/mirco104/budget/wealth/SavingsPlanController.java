@@ -58,7 +58,7 @@ public class SavingsPlanController {
         return service.update(itemKey, request);
     }
 
-    /** R80: "Nur zur Seite legen"; the saving item stays in the plan. */
+    /** R80: "Nicht mehr investieren"; the saving item stays in the plan. */
     @DeleteMapping("/api/savings-plans/{itemKey}")
     public List<PlanResponse> remove(@PathVariable UUID itemKey, @RequestParam(required = false) Long targetAccountId) {
         return service.remove(itemKey, targetAccountId);

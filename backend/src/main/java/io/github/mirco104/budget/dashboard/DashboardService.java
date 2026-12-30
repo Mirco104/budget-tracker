@@ -3,7 +3,6 @@ package io.github.mirco104.budget.dashboard;
 import io.github.mirco104.budget.category.CategoryService;
 import io.github.mirco104.budget.dashboard.DashboardCalculator.CategoryData;
 import io.github.mirco104.budget.plan.TermService;
-import io.github.mirco104.budget.closing.ClosedMonthRepository;
 import io.github.mirco104.budget.closing.MonthClosing;
 import io.github.mirco104.budget.goal.SavingGoal;
 import io.github.mirco104.budget.plan.PlannedItem;
@@ -36,7 +35,6 @@ public class DashboardService {
     private final CategoryService categoryService;
     private final TransactionRepository transactionRepository;
     private final PotService potService;
-    private final ClosedMonthRepository closedMonthRepository;
     private final SavingService savingService;
     private final PlanService planService;
     private final TermService termService;
@@ -47,9 +45,8 @@ public class DashboardService {
     public DashboardService(
             CategoryService categoryService, TransactionRepository transactionRepository, PlanService planService,
             TermService termService, CurrentUser currentUser, Clock clock,
-            SavingService savingService, PotService potService, ClosedMonthRepository closedMonthRepository) {
+            SavingService savingService, PotService potService) {
         this.potService = potService;
-        this.closedMonthRepository = closedMonthRepository;
         this.savingService = savingService;
         this.categoryService = categoryService;
         this.transactionRepository = transactionRepository;
@@ -66,30 +63,18 @@ public class DashboardService {
         DashboardResponse real = calculate(month, averages.income(), averages.expenses(), currentMonth);
         PotLedger ledger = potService.load(month.atEndOfMonth(), null);
         return withReserves(month, real, averages, currentMonth, ledger).withCards(savingCard(month, ledger),
-                expectedCard(month), month.equals(currentMonth) ? openLeftover(currentMonth, ledger) : null);
+                expectedCard(month));
     }
 
     /** P10, R92: what is left of the month. */
     @Transactional(readOnly = true)
     public BigDecimal leftover(YearMonth month) {
-        return leftover(month, potService.load(month.atEndOfMonth(), null));
-    }
-
-    private BigDecimal leftover(YearMonth month, PotLedger ledger) {
+        PotLedger ledger = potService.load(month.atEndOfMonth(), null);
         DashboardResponse actuals = actuals(month);
         BigDecimal saving = savingService.savedBetween(currentUser.get(), month.atDay(1), month.atEndOfMonth()).stream()
                 .map(SavingService.Saved::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
         return MonthClosing.leftover(actuals.incomeTotal(), actuals.expenses().actual(), saving,
                 ledger.setAsideFor(month), ledger.paidIn(month));
-    }
-
-    // R93: as the bell asks (decision 65)
-    private DashboardResponse.OpenLeftover openLeftover(YearMonth currentMonth, PotLedger ledger) {
-        YearMonth month = MonthClosing.monthToAsk(currentMonth);
-        boolean closed = closedMonthRepository.findByOwnerAndMonth(currentUser.get(), month.atDay(1)).isPresent();
-        BigDecimal leftover = leftover(month, ledger);
-        return MonthClosing.asks(leftover, closed, month, firstEntryMonth())
-                ? new DashboardResponse.OpenLeftover(month.toString(), leftover) : null;
     }
 
     /**

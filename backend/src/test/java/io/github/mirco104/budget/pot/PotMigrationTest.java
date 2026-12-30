@@ -1,8 +1,10 @@
 package io.github.mirco104.budget.pot;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.mirco104.budget.TestUsers;
@@ -97,7 +99,7 @@ class PotMigrationTest {
             String goals = read(personA, "/api/saving-goals");
             assertThat(JsonPath.<List<String>>read(goals, "$[*].name")).containsExactly("Alt", "Fahrrad", "Urlaub");
             // Alt was never taken over: its one Sparrate. Fahrrad: 200 + 40 − 120. Urlaub: 500 + 100 + 50 − 30 − 80
-            assertThat(JsonPath.<List<Double>>read(goals, "$[*].saved")).containsExactly(10.0, 120.0, 540.0);
+            assertThat(JsonPath.<List<Double>>read(goals, "$[*].reserved")).containsExactly(10.0, 120.0, 540.0);
             String choices = read(personA, "/api/pots/choices?date=" + TODAY);
             // Kfz: three rates of 50 − 60. Steuer: 70 + 20
             assertThat(JsonPath.<List<Double>>read(choices, "$.reserves[?(@.name == 'Kfz')].available")).containsExactly(90.0);
@@ -105,11 +107,6 @@ class PotMigrationTest {
             // 3,000 − 260 spent − 120 saved − 70 for the reserves + 260 paid by goals and the reserve
             assertThat(JsonPath.<Double>read(read(personA, "/api/month-closings/" + LAST), "$.leftover")).isEqualTo(2810.0);
 
-            String accounts = read(personA, "/api/pots/accounts");
-            assertThat(JsonPath.<List<Double>>read(accounts, "$[?(@.name == 'Tagesgeld')].balance")).containsExactly(140.0);
-            assertThat(JsonPath.<List<Double>>read(accounts, "$[?(@.name == 'Girokonto')].balance")).containsExactly(2590.0);
-            // The expenses of before ask for nothing
-            assertThat(JsonPath.<List<Object>>read(accounts, "$[*].refund")).containsOnlyNulls();
         }
         assertThat(balances(jdbc)).isEqualTo(balancesBefore);
         assertThat(count("transactions t join transactions p on p.id = t.transfer_peer_id where t.account_id = p.account_id")).isZero();
@@ -132,15 +129,15 @@ class PotMigrationTest {
         assertThat(JsonPath.<Double>read(read(personA, "/api/dashboard?month=" + LAST), "$.saving.actual")).isEqualTo(120.0);
     }
 
-    // R87, R97: also in stage 1, the Sparrate without a goal gets one with at most the money that is still there
+    // R98: also in stage 1; the Sparrate without a goal stays without one
     @Test
-    void theOtherUserKeepsTheOwnGoalAndTheSparrateGetsOne() throws Exception {
+    void theOtherUserKeepsTheOwnGoal() throws Exception {
         for (int run = 0; run < 2; run++) {
             String goals = read(personB, "/api/saving-goals");
-            assertThat(JsonPath.<List<String>>read(goals, "$[*].name")).containsExactly("Notgroschen", "Sparen B");
-            assertThat(JsonPath.<List<Double>>read(goals, "$[*].saved")).containsExactly(300.0, 30.0);
-            assertThat(JsonPath.<List<String>>read(goals, "$[*].accountName")).containsExactly(null, "Tagesgeld B");
-            assertThat(JsonPath.<Double>read(goals, "$[1].rate.amount")).isEqualTo(50.0);
+            assertThat(JsonPath.<List<String>>read(goals, "$[*].name")).containsExactly("Notgroschen");
+            assertThat(JsonPath.<List<Double>>read(goals, "$[*].reserved")).containsExactly(300.0);
+            assertThat(JsonPath.<List<String>>read(goals, "$[*].accountName")).containsOnlyNulls();
+            assertThat(JsonPath.<Double>read(read(personB, "/api/plan?month=" + MONTH), "$.saving")).isEqualTo(50.0);
         }
     }
 
@@ -151,7 +148,7 @@ class PotMigrationTest {
         for (int run = 0; run < 2; run++) {
             String goals = read(personC, "/api/saving-goals");
             assertThat(JsonPath.<List<String>>read(goals, "$[*].name")).containsExactly("Früher", "Leer", "Reise", "Zelten");
-            assertThat(JsonPath.<List<Double>>read(goals, "$[*].saved")).containsExactly(130.0, 0.0, 0.0, 0.0);
+            assertThat(JsonPath.<List<Double>>read(goals, "$[*].reserved")).containsExactly(130.0, 0.0, 0.0, 0.0);
             String choices = read(personC, "/api/pots/choices?date=" + TODAY);
             assertThat(JsonPath.<List<Double>>read(choices, "$.reserves[*].available")).containsExactly(20.0);
 
@@ -162,10 +159,30 @@ class PotMigrationTest {
             // 2,000 − 760 − 20 for the reserve + 460
             assertThat(JsonPath.<Double>read(read(personC, "/api/month-closings/" + LAST), "$.leftover")).isEqualTo(1680.0);
         }
-        String goals = read(personC, "/api/saving-goals");
-        String history = read(personC, "/api/saving-goals/" + JsonPath.<Integer>read(goals, "$[2].id") + "/history");
-        assertThat(JsonPath.<List<String>>read(history, "$[*].kind")).containsExactly("PAYMENT", "TAKEN_OVER");
-        assertThat(JsonPath.<List<Double>>read(history, "$[*].amount")).containsExactly(-300.0, 300.0);
+    }
+
+    // Section 31.3: also a goal that is only the name of its Sparrate stays; the user can delete it, the Sparrate goes on
+    @Test
+    void aGoalThatIsOnlyTheNameOfItsSparrateStays() throws Exception {
+        MockMvc personF = as("person-f@example.test");
+        for (int run = 0; run < 2; run++) {
+            assertThat(JsonPath.<List<String>>read(read(personF, "/api/saving-goals"), "$[*].name")).containsExactly("Auto", "Rad", "Tagesgeld");
+            String plan = read(personF, "/api/plan?month=" + MONTH.plusMonths(1));
+            assertThat(JsonPath.<Double>read(plan, "$.saving")).isEqualTo(150.0);
+            assertThat(JsonPath.<List<String>>read(plan, "$.items[?(@.name == 'tagesgeld ')].savingGoalName")).containsExactly("Tagesgeld");
+            assertThat(JsonPath.<List<String>>read(plan, "$.items[?(@.name == 'Auto')].savingGoalName")).containsExactly("Auto");
+            assertThat(JsonPath.<Double>read(read(personF, "/api/dashboard?month=" + LAST), "$.saving.actual")).isEqualTo(100.0);
+        }
+        String goals = read(personF, "/api/saving-goals");
+        int id = JsonPath.<List<Integer>>read(goals, "$[?(@.name == 'Tagesgeld')].id").getFirst();
+        personF.perform(delete("/api/saving-goals/{id}", id)).andExpect(status().isOk());
+        assertThat(JsonPath.<List<String>>read(read(personF, "/api/saving-goals"), "$[*].name")).containsExactly("Auto", "Rad");
+        String plan = read(personF, "/api/plan?month=" + MONTH.plusMonths(1));
+        assertThat(JsonPath.<Double>read(plan, "$.saving")).isEqualTo(150.0);
+        assertThat(JsonPath.<List<String>>read(plan, "$.items[?(@.name == 'tagesgeld')].savingGoalName")).containsOnlyNulls();
+        assertThat(JsonPath.<Double>read(read(personF, "/api/dashboard?month=" + LAST), "$.saving.actual")).isEqualTo(100.0);
+        // A month closed without a goal had no meaning any more
+        assertThat(count("month_closings m join users u on u.id = m.owner_id where u.display_name = 'Person F'")).isZero();
     }
 
     // Decision 180: the pot on the savings account came after the payment, whose silent transfer came later still. The
@@ -191,16 +208,6 @@ class PotMigrationTest {
                 .containsExactly(budget);
     }
 
-    // Decision 186: a month closed before asks for no transfer
-    @Test
-    void anOldLeftoverAsksForNothing() {
-        assertThat(jdbc.queryForObject("select count(*) from month_closings where saving_goal_id is not null "
-                + "and not exists (select 1 from leftover_moves m where m.owner_id = month_closings.owner_id "
-                + "and m.closing_month = month_closings.closing_month and m.amount = month_closings.amount)",
-                Integer.class)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from leftover_moves", Integer.class)).isPositive();
-    }
-
     // Decision 181: the open tab of before the update may write first; the stand of before counts, not the one after it
     @Test
     void theTakeOverRunsBeforeTheFirstWrite() throws Exception {
@@ -213,7 +220,7 @@ class PotMigrationTest {
                 .formatted(TODAY, category, goal))).andReturn().getResponse().getStatus();
         assertThat(status).isEqualTo(201);
         // 500 − 100 of before − 50
-        assertThat(JsonPath.<List<Double>>read(read(personD, "/api/saving-goals"), "$[*].saved")).containsExactly(350.0);
+        assertThat(JsonPath.<List<Double>>read(read(personD, "/api/saving-goals"), "$[*].reserved")).containsExactly(350.0);
     }
 
     private MockMvc as(String email) {
@@ -292,6 +299,7 @@ class PotMigrationTest {
 
             partlyCovered();
             paidBeforeThePot();
+            onlyTheNameOfTheRate();
             long d = user("Person D", 4);
             long giroD = account(d, "Girokonto D", "EVERYDAY", true);
             long foodD = insert("insert into category (owner_id, name, sort_order) values (?, 'Alltag', 1)", d);
@@ -334,6 +342,21 @@ class PotMigrationTest {
                         c, GARAGE, day(month, 1), share);
             }
             partly(c, giro, "Werkstatt", "100", food, "reserve_item_key", GARAGE, "pot_from_item_key", "40");
+        }
+
+        private void onlyTheNameOfTheRate() {
+            long f = user("Person F", 4);
+            long giro = account(f, "Girokonto F", "EVERYDAY", true);
+            long savings = account(f, "Tagesgeld F", "SAVINGS", false);
+            long name = goal(f, "Tagesgeld", savings);
+            long hand = goal(f, "Rad", savings);
+            jdbc.update("update saving_goals set target_amount = null where id in (?, ?)", name, hand);
+            UUID rate = UUID.randomUUID();
+            saving(f, rate, "tagesgeld ", "100", giro, savings, name, LAST);
+            term(f, rate, LAST, transfer(f, giro, savings, "Tagesgeld", "100", LAST, true, false));
+            // One with a target next to it
+            saving(f, UUID.randomUUID(), "Auto", "50", giro, savings, goal(f, "Auto", savings), MONTH);
+            jdbc.update("insert into month_closings (owner_id, closing_month, amount) values (?, ?, 40)", f, day(BEFORE, 1));
         }
 
         private void paidBeforeThePot() {

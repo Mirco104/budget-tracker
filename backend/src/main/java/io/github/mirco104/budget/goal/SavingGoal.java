@@ -15,8 +15,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * A saving goal (R87): a name, optionally a target amount, a date and the account its money lies on; its Sparrate is a
- * saving item. Its stand is calculated (R88, PotCalculator).
+ * A saving goal (R98): a name, optionally a target amount, a date and the account its money lies on. How much is
+ * reserved is calculated (R99, PotCalculator).
  */
 @Entity
 @Table(name = "saving_goals")

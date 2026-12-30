@@ -1,5 +1,4 @@
 import { ClosedMonthCard } from '../components/ClosedMonthCard'
-import { OpenLeftoverCard } from '../components/OpenLeftoverCard'
 import { useState } from 'react'
 import { Icon } from '../components/ui/Icon'
 import { InfoTip } from '../components/ui/InfoTip'
@@ -122,7 +121,6 @@ function DashboardContent({
       <div className="summary-rows">
         {/* 27h, decision 59: a past month shows its surplus or shortfall first */}
         {data.monthState === 'PAST' && <ClosedMonthCard month={month} />}
-        {data.monthState === 'CURRENT' && <OpenLeftoverCard leftover={data.openLeftover ?? null} />}
         <section className={incomeOpen ? 'summary-row open' : 'summary-row'} aria-label="Einnahmen">
           <button type="button" className="summary-head" aria-expanded={incomeOpen} onClick={() => setIncomeOpen((v) => !v)}>
             <span className="summary-label">Einnahmen</span>
@@ -336,7 +334,7 @@ function SavingCard({ saving }: { saving: NonNullable<DashboardData['saving']> }
       )}
       {saving.reserves > 0 && (
         <p className="breakdown">
-          <span>dazu für Rücklagen {formatEuro(saving.reserves)}</span>
+          <span>{formatEuro(saving.reserves)} für Rücklagen eingeplant</span>
         </p>
       )}
     </section>
@@ -483,7 +481,7 @@ function ReserveRow({ pot, onOpen }: { pot: ReservePot; onOpen: () => void }) {
         <span className="booking-description">
           Rücklage {pot.name}
           <span className="tx-meta">
-            zurückgelegt für {formatEuro(pot.amount)} {rhythmLabel('MONTH', pot.months)}
+            eingeplant für {formatEuro(pot.amount)} {rhythmLabel('MONTH', pot.months)}
             {due}
             {/* R54: a payment the reserve covers in full counts no further and is no warning */}
             {paid && !short && ` · gedeckt aus Rücklage ${pot.name}`}
@@ -515,7 +513,7 @@ function Onboarding() {
         <li>
           <a href={ROUTES.transactions}>Erste Buchung erfassen</a>: Einnahmen und Ausgaben eintragen.
         </li>
-        <li>Hier die Übersicht ansehen: du siehst sofort, was noch frei ist.</li>
+        <li>Hier die Übersicht ansehen: du siehst sofort, was noch übrig ist.</li>
       </ol>
     </section>
   )

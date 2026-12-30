@@ -742,7 +742,7 @@ export interface SavingsPlanInput {
   shares: { assetId: number; amount: number }[] | null
 }
 
-// R81: what is saved in the month; rate, plans, goals and reserves are monthly amounts
+// R81: what is saved in the month; rate = plans + accounts; the reserves stand beside it (R106)
 
 export interface FlowPart {
   assetId: number
@@ -770,13 +770,26 @@ export interface FlowReserve {
   rhythmCount: number | null
 }
 
+/** A Sparrate that stays on an account, with its goal if one is chosen (R106). */
+export interface FlowRate {
+  itemKey: string
+  itemId: number
+  name: string
+  monthly: number
+  goalName: string | null
+  fromAccount: string
+  /** Null for "nicht in der App". */
+  toAccount: string | null
+}
+
 export interface SavingsFlow {
   rate: number
   plans: number
-  goals: number
+  /** What stays on accounts. */
+  accounts: number
   reserves: number
   planList: FlowPlan[]
-  goalList: { id: number; name: string; monthly: number }[]
+  accountList: FlowRate[]
   reserveList: FlowReserve[]
 }
 
@@ -820,7 +833,7 @@ export function useSaveSavingsPlan() {
   })
 }
 
-/** R80: "Nur zur Seite legen"; the Sparrate goes back to its saving goal (R87) and its money to the savings account (null: "nicht in der App"). */
+/** R80: "Nicht mehr investieren"; the money of the Sparrate goes to the savings account (null: "nicht in der App"). */
 export function useRemoveSavingsPlan() {
   const queryClient = useQueryClient()
   return useMutation({

@@ -4036,13 +4036,6 @@ button.tick.transferred {
 }
 
 /* --- Konten (concept 4.4, AP 27f) --- */
-.account-group {
-  margin-bottom: 16px;
-}
-.account-group h2 {
-  margin: 0;
-  font-size: 1.05rem;
-}
 .account-row {
   display: flex;
   align-items: center;
@@ -4294,43 +4287,6 @@ a.summary-link:hover {
   color: var(--saving);
 }
 /* --- Konten after the fourth test (AP 27f4, decision 60) --- */
-.account-role {
-  margin-top: 20px;
-}
-/* 27f4: the Kontoart is a heading of its own, not a row like an account */
-.account-role-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  border-bottom: 2px solid var(--line-strong);
-  padding-bottom: 6px;
-}
-.account-role-head h3 {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--ink);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.account-role-total {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-/* Field test after 0.3.0: the heading of a role explains it in an info tip */
-.account-role-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.account-total {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 16px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  font-variant-numeric: tabular-nums;
-}
 button.account-open {
   width: 100%;
   min-height: 0;
@@ -4529,24 +4485,10 @@ button.account-open:hover {
   padding: 6px 12px;
   font-size: 0.875rem;
 }
-.bell-skip {
-  justify-self: start;
-  color: var(--muted);
-  font-size: 0.85rem;
-  font-weight: 400;
-}
 .summary-value.over,
 .budget-amount.over {
   color: var(--warn);
 }
-.closing-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 20px 16px;
-}
-
 /* --- Planung: suggestions from the bookings (AP 27i) --- */
 .plan-suggestions {
   margin: 12px 0 8px;
@@ -8134,187 +8076,310 @@ a.w-btn:hover {
   flex: 1 0 100%;
 }
 
-/* Section 30: saving goals, where the money lies and the leftover of the month */
-.goals {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
-  gap: 12px;
-}
-
-button.goal {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.w-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  align-content: start;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  align-items: center;
 }
 
-button.goal:hover {
-  border-color: var(--primary);
+/* Section 31: the accounts with their forecast */
+.forecast-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 24px;
 }
 
-.goal-name {
+.accounts-page > .forecast-totals {
+  margin-bottom: 20px;
+}
+
+.forecast-totals > div {
+  display: grid;
+  gap: 2px;
+  align-content: end;
+}
+
+.forecast-totals b {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.forecast-missing {
+  grid-column: 1 / -1;
+}
+
+.home-accounts {
+  grid-column: 1 / -1;
+}
+
+.fc-card {
+  margin-bottom: 16px;
+}
+
+.fc-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.fc-head h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: 1.15rem;
   overflow-wrap: anywhere;
 }
 
-.goal-stand {
-  font-size: 1.35rem;
+.fc-head > .link-button {
+  margin-left: auto;
+}
+
+.info-tip-button.warn {
+  position: relative;
+  min-height: 24px;
+  background: var(--warn-soft);
+  color: var(--warn);
   font-weight: 700;
 }
 
-.goal-stand small {
-  color: var(--muted);
-  font-size: 0.9rem;
-  font-weight: 500;
+/* The whole area around the small sign can be tapped */
+.info-tip-button.warn::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
 }
 
-.goal-foot {
-  display: grid;
-  gap: 4px;
-  justify-items: start;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.goal-needed {
-  color: var(--warn);
-}
-
-.goal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.goal-details {
-  display: grid;
-  gap: 10px;
-}
-
-.goal-details h3,
-.goals-empty h3,
-.goals-empty p {
+.fc-list,
+.fc-sub {
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.goals-empty {
-  display: grid;
-  gap: 8px;
-  justify-items: center;
-  text-align: center;
-}
-
-.goals-empty .goal-actions {
-  justify-content: center;
-}
-
-.goals-empty-icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--saving-soft);
-  color: var(--saving);
-}
-
-.goal-rate {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  margin: 0;
-  padding: 12px 14px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.goal-rate legend {
-  padding: 0 6px;
-  font-weight: 600;
-}
-
-.goal-rate .chip {
-  justify-self: start;
-  padding-inline: 14px;
-}
-
-.goal-rate-fixed {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  justify-content: space-between;
-}
-
-.goal-rate-fixed a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-
-.money-place + .money-place {
-  margin-top: 16px;
-  padding-top: 16px;
+.fc-list > li + li {
   border-top: 1px solid var(--line);
 }
 
-.money-refund {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+.fc-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto 10px;
+  gap: 2px 10px;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--primary-soft);
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 
-.money-direction {
+button.fc-row:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.fc-row > b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fc-row > b:not(.num) {
+  font-weight: 500;
+}
+
+.fc-fixed {
+  grid-template-columns: minmax(0, 1fr) auto 10px;
+}
+
+/* A row that opens something has an arrow, down for a list below it, right for a window */
+button.fc-row::after {
+  content: '';
+  grid-row: 1;
+  grid-column: 4;
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+button.fc-row[aria-expanded]::after {
+  transform: rotate(45deg);
+}
+
+button.fc-row[aria-expanded='true']::after {
+  transform: rotate(-135deg);
+}
+
+.fc-row.fc-fixed > b:first-child,
+.fc-row.fc-free > b {
+  font-weight: 700;
+}
+
+.fc-fixed small {
+  font-weight: 400;
+}
+
+.fc-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.25);
+}
+
+.fc-sign {
+  color: var(--muted);
+  font-style: normal;
+  font-weight: 700;
+  text-align: center;
+}
+
+.fc-sign.plus {
+  color: var(--income);
+}
+
+.fc-target {
+  display: grid;
+  grid-column: 2 / 4;
+  gap: 4px;
+}
+
+.fc-target small,
+.fc-sub small {
   display: block;
   color: var(--muted);
 }
 
-.leftover-card {
+.fc-sub {
+  padding: 0 20px 8px 28px;
+}
+
+.fc-sub > li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.fc-sub.plain > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.fc-sub span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fc-sub .num {
+  white-space: nowrap;
+}
+
+.fc-sub li.done > span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.fc-split {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 12px 32px;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.fc-split h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.share-donut {
+  position: relative;
+  width: 210px;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.share-donut svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.share-donut circle {
+  fill: none;
+  stroke-width: 13;
+  transition: opacity 0.15s;
+}
+
+.share-donut > div {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  font-size: 1.1rem;
+}
+
+.share-donut .hint {
+  font-size: 0.85rem;
+}
+
+.accounts-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 14px;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0;
-  border-color: var(--primary);
+  gap: 8px 20px;
+}
+
+@media (max-width: 720px) {
+  .forecast-totals,
+  .fc-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .forecast-totals > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+
+  .forecast-totals b {
+    font-size: 1.15rem;
+  }
+
+  .fc-sub {
+    padding-left: 0;
+  }
+
+  .fc-sub.plain {
+    padding-left: 28px;
+  }
+
+  .fc-sub > li {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  .fc-sub button.tick {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /* A name of one long word wraps instead of pushing out its amount */
 .w-saving .w-saving-keys > span,
 .w-saving-list .main,
-.money-place .w-row > strong,
-.money-refund > span:first-child,
-.leftover-card > span:first-child,
 .item-main,
 .dialog-head h2 {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.leftover-card select {
-  min-width: 0;
-  max-width: 100%;
-}
-
 @media (max-width: 720px) {
-  .goal-actions button,
-  .leftover-card button,
-  .closing-actions button,
-  .money-refund button,
-  .goal-rate button,
   .w-saving .w-section-head button {
     min-height: 44px;
   }
@@ -8342,16 +8407,3 @@ button.goal:hover {
   white-space: nowrap;
 }
 
-a.set-aside {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-height: 44px;
-  margin-top: -8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.9rem;
-}
-
-li:has(> a.set-aside) > button.account-open {
-  border-bottom: 0;
-}

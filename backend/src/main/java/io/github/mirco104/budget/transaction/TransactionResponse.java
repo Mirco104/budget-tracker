@@ -76,6 +76,10 @@ public record TransactionResponse(
         if (goal == null && transaction.isTransfer()) {
             goal = carrier.getSavingGoal();
         }
+        if (goal != null && goal.isArchived() && carrier.getSavingGoal() == null) {
+            // Only a deleted goal of the Sparrate (decision 204)
+            goal = null;
+        }
         UUID reserve = transaction.isTransfer() ? carrier.getReserveItemKey()
                 : payment != null && payment.pot().reserve() != null ? payment.pot().reserve().itemKey() : null;
         Category category = transaction.getCategory();

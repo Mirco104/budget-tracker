@@ -4,13 +4,14 @@ import { request } from './client'
 /** 27h (decision 65): a notification of the bell; only the fields of its kind are set. */
 export interface AppNotification {
   key: string
-  kind: 'MONTH_CLOSING' | 'LOWER_LIMIT' | 'PRICE_CHANGE' | 'OVERPLANNED' | 'BALANCE_DUE'
+  kind: 'LOWER_LIMIT' | 'PRICE_CHANGE' | 'OVERPLANNED' | 'BALANCE_DUE'
   month: string | null
   amount: number | null
   accountId: number | null
   accountName: string | null
-  balance: number | null
-  expected: number | null
+  /** R103: from this day on below the limit, lowest is the lowest balance until the account is back above it. */
+  from: string | null
+  lowest: number | null
   limit: number | null
   itemId: number | null
   itemName: string | null
@@ -18,12 +19,10 @@ export interface AppNotification {
   newAmount: number | null
 }
 
-/** P10: a past month with its leftover, its closing and the change of each account (decision 59). */
+/** P10: a past month with its leftover, the goal it was once assigned to (R99) and the change of each account. */
 export interface MonthView {
   month: string
   leftover: number
-  closed: boolean
-  savingGoalId: number | null
   savingGoalName: string | null
   accounts: { accountId: number; name: string; change: number }[]
 }
@@ -36,12 +35,12 @@ export function useNotifications() {
   })
 }
 
-/** What a closing, a dismissal or a price change touches. */
+/** What a dismissal or a price change touches. */
 function useInvalidateAfterBell() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['notifications', 'month-closing', 'saving-goals', 'pots', 'plan', 'dashboard', 'evaluation'].map((key) =>
+      ['notifications', 'plan', 'accounts', 'savings-plans', 'dashboard', 'evaluation'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     )
@@ -71,24 +70,5 @@ export function useMonthView(month: string, enabled: boolean) {
     queryKey: ['month-closing', month],
     queryFn: () => request<MonthView>(`/month-closings/${month}`),
     enabled,
-  })
-}
-
-/** R93: closes the month with its leftover; savingGoalId null closes it without a goal ("Nicht zuordnen"). */
-export function useCloseMonth() {
-  const onSuccess = useInvalidateAfterBell()
-  return useMutation({
-    mutationFn: ({ month, savingGoalId }: { month: string; savingGoalId: number | null }) =>
-      request<MonthView>(`/month-closings/${month}`, { method: 'POST', body: JSON.stringify({ savingGoalId }) }),
-    onSuccess,
-  })
-}
-
-/** P10 "Rückgängig". */
-export function useUndoClosing() {
-  const onSuccess = useInvalidateAfterBell()
-  return useMutation({
-    mutationFn: (month: string) => request<void>(`/month-closings/${month}`, { method: 'DELETE' }),
-    onSuccess,
   })
 }

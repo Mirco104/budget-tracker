@@ -1,10 +1,5 @@
 package io.github.mirco104.budget.importer;
 
-import io.github.mirco104.budget.goal.SavingGoal;
-import io.github.mirco104.budget.goal.SavingGoalRepository;
-import io.github.mirco104.budget.pot.PotLedger;
-import io.github.mirco104.budget.pot.PotRefundService;
-import io.github.mirco104.budget.pot.PotService;
 import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.bankaccount.BankAccountService;
@@ -85,11 +80,7 @@ public class ImportService {
             TermService termService, PlanService planService, PlannedItemRepository itemRepository,
             ItemTermRepository termRepository, CurrentUser currentUser,
             Clock clock, io.github.mirco104.budget.plan.PlanSuggestionService planSuggestionService,
-            io.github.mirco104.budget.bankaccount.BankStatementRepository statementRepository,
-            PotRefundService refundService, SavingGoalRepository goalRepository, PotService potService) {
-        this.refundService = refundService;
-        this.goalRepository = goalRepository;
-        this.potService = potService;
+            io.github.mirco104.budget.bankaccount.BankStatementRepository statementRepository) {
         this.planSuggestionService = planSuggestionService;
         this.statementRepository = statementRepository;
         this.termService = termService;
@@ -108,9 +99,6 @@ public class ImportService {
 
     private final io.github.mirco104.budget.plan.PlanSuggestionService planSuggestionService;
     private final io.github.mirco104.budget.bankaccount.BankStatementRepository statementRepository;
-    private final PotRefundService refundService;
-    private final SavingGoalRepository goalRepository;
-    private final PotService potService;
 
     /** A new row of the file with its fingerprint and the values the preview shows. */
     private record Candidate(int index, Line line, String source, String fingerprint, String description,
@@ -238,12 +226,6 @@ public class ImportService {
         accounts.forEach(account -> accountsById.put(account.getId(), account));
         Map<Integer, BankAccount> peers = peerAccounts(fresh, transfers, candidates, sources, accountsById, storedById);
         Set<Integer> savingRows = savingRows(fresh, peers, sources, accountsById);
-        // R95: a transfer that brings back money already paid from the other account is no Sparen
-        List<PotRefundService.Refund> refunds = savingRows.isEmpty() ? List.of() : refundService.open();
-        fresh.stream().filter(c -> savingRows.contains(c.index()) && refunds.stream()
-                        .anyMatch(r -> r.between(accountOf(c, sources, accountsById), peers.get(c.index()))
-                                && r.amount().compareTo(c.line().row().amount().abs()) == 0))
-                .forEach(c -> savingRows.remove(c.index()));
         Map<Long, Long> autoEntries = new HashMap<>();
         Map<Integer, Planned> matches = occurrenceMatches(fresh, transfers, peers, savingRows, suggestions, autoEntries);
         // P6: a row that takes the place of an automatic entry is no duplicate, and the entry no booking to compare with
@@ -808,8 +790,6 @@ public class ImportService {
                 createdSeries.put(s, createSeries(newSeries.get(s), accounts, batch));
             }
         }
-        transactionRepository.flush();
-        refundService.settle(created);
         // P6: automatic entries of the accounts of the file within its dates that no row replaced
         java.util.Set<Long> accountIds = new java.util.HashSet<>();
         accounts.values().forEach(account -> accountIds.add(account.getId()));
@@ -946,27 +926,8 @@ public class ImportService {
         if (!createdKeys.isEmpty()) {
             termRepository.deleteByItemKeys(createdKeys);
         }
-        List<Long> goals = itemRepository.findGoalsByImportBatch(batch);
         itemRepository.deleteByImportBatch(batch);
         transactionRepository.deleteByImportBatch(batch);
         batchRepository.deleteById(id);
-        deleteEmptyGoals(goals);
-    }
-
-    // R87: the saving goals the import made for its Sparraten go with them, unless they are used by now
-    private void deleteEmptyGoals(List<Long> ids) {
-        if (ids.isEmpty()) {
-            return;
-        }
-        PotLedger ledger = potService.load();
-        for (Long id : ids) {
-            SavingGoal goal = ledger.goal(id).goal();
-            if (ledger.goal(id).entries().isEmpty() && goal.getTargetAmount() == null && goal.getTargetDate() == null
-                    && !transactionRepository.existsBySavingGoalId(id)
-                    && planService.findAll().stream().noneMatch(i -> i.getSavingGoal() != null
-                            && i.getSavingGoal().getId().equals(id))) {
-                goalRepository.delete(goal);
-            }
-        }
     }
 }

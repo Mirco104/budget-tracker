@@ -28,9 +28,12 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class TransactionController {
 
     private final TransactionService transactionService;
+    private final TransactionEffectService effectService;
     private final DueEntries dueEntries;
 
-    public TransactionController(TransactionService transactionService, DueEntries dueEntries) {
+    public TransactionController(TransactionService transactionService, TransactionEffectService effectService,
+            DueEntries dueEntries) {
+        this.effectService = effectService;
         this.dueEntries = dueEntries;
         this.transactionService = transactionService;
     }
@@ -77,6 +80,13 @@ public class TransactionController {
                 .buildAndExpand(created.id())
                 .toUri();
         return ResponseEntity.created(location).body(created);
+    }
+
+    /** R102: the saving goals that would get smaller; saves nothing. */
+    @PostMapping("/effect")
+    public List<TransactionEffectService.GoalEffect> effect(@Valid @RequestBody TransactionRequest request,
+            @RequestParam(required = false) Long transactionId) {
+        return effectService.effect(transactionId, request);
     }
 
     /** Ticket #136: one category for several bookings of the list; transfers and Sparen are not allowed (R27). */

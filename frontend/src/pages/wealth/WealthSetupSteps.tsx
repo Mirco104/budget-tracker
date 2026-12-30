@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react'
 import { useChangeWealthLevel } from '../../api/account'
 import { useAccounts } from '../../api/accounts'
 import { useBankAccounts } from '../../api/bankAccounts'
-import { useSavingGoals } from '../../api/goals'
 import { errorText } from '../../api/client'
 import type { AccountLine, WealthLevel } from '../../api/types'
 import { useSavingsFlow, useSavingsPlans, type DepotState, type SavingsPlan, type TaxData, type Wealth, type WealthItem } from '../../api/wealth'
@@ -12,10 +11,10 @@ import { Loading } from '../../components/ui/Loading'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { HoldingsDialog } from '../../components/wealth/HoldingsDialog'
 import { formatPrice, formatUnits, itemClassLabel } from '../../components/wealth/labels'
-import { goalHint, nextLabel, rateLater } from '../../components/wealth/savingLabels'
+import { accountRateHint, nextLabel } from '../../components/wealth/savingLabels'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
-import { useGoalRates } from '../../components/wealth/useGoalRates'
+import { useAccountRates } from '../../components/wealth/useAccountRates'
 import type { SetupTax, SetupTotals } from '../../components/wealth/useSetupInput'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
 import { WealthLevelChoice } from '../../components/wealth/WealthLevelChoice'
@@ -200,20 +199,20 @@ function planHint(plan: SavingsPlan, level: WealthLevel): string {
 
 export function PlansStep({ level }: { level: WealthLevel }) {
   const plans = useSavingsPlans()
-  const goals = useSavingGoals()
-  const rates = useGoalRates()
+  const flow = useSavingsFlow()
+  const rates = useAccountRates()
   const [open, setOpen] = useState<{ plan?: SavingsPlan } | null>(null)
-  const error = plans.error ?? goals.error
+  const error = plans.error ?? flow.error
   if (error) {
     return <p className="error">{errorText(error, 'Die Sparpläne konnten nicht geladen werden.')}</p>
   }
-  if (!plans.data || !goals.data || !rates) {
+  if (!plans.data || !flow.data || !rates) {
     return <Loading text="Lade Sparpläne …" />
   }
-  const aside = goals.data.filter((g) => g.rate !== null)
+  const onAccounts = flow.data.accountList
   return (
     <section className="card">
-      {plans.data.length + aside.length === 0 ? (
+      {plans.data.length + onAccounts.length === 0 ? (
         <p className="hint">Noch keine Sparrate im Plan.</p>
       ) : (
         <ul className="w-saving-list">
@@ -239,8 +238,8 @@ export function PlansStep({ level }: { level: WealthLevel }) {
               </Row>
             )
           })}
-          {aside.map((goal) => (
-            <Row key={goal.id} name={goal.name} hint={[goalHint(goal), rateLater(goal)].filter(Boolean).join(' · ')} amount={formatEuro(goal.rate?.amount ?? 0)} />
+          {onAccounts.map((rate) => (
+            <Row key={rate.itemKey} name={rate.name} hint={accountRateHint(rate)} amount={formatEuro(rate.monthly)} />
           ))}
         </ul>
       )}

@@ -232,14 +232,9 @@ class AccountOverviewControllerTest {
         // 27f2: the pot keeps its calculated balance (one month of 100 €); the account covers it
         mockMvc.perform(get("/api/dashboard").param("month", YearMonth.from(today).toString()))
                 .andExpect(jsonPath("$.reserves[0].balance").value(100.00));
-        mockMvc.perform(get("/api/pots/accounts"))
-                .andExpect(jsonPath("$[0].name").value("Tagesgeld"))
-                .andExpect(jsonPath("$[0].balance").value(700.00))
-                .andExpect(jsonPath("$[0].parts[0].kind").value("RESERVES"))
-                .andExpect(jsonPath("$[0].parts[0].amount").value(100.00))
-                .andExpect(jsonPath("$[0].setAside").value(100.00))
-                .andExpect(jsonPath("$[0].free").value(600.00))
-                .andExpect(jsonPath("$[0].missing").value(0.00));
+        mockMvc.perform(get("/api/pots/choices").param("date", today.toString()))
+                .andExpect(jsonPath("$.reserves[0].accountId").value(tagesgeld))
+                .andExpect(jsonPath("$.reserves[0].available").value(100.00));
     }
 
     // Review of the 0.5.0 release: an account only linked as the account of a reserve can be deleted; the reserve stays
@@ -256,8 +251,7 @@ class AccountOverviewControllerTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(delete("/api/bank-accounts/{id}", tagesgeld)).andExpect(status().isNoContent());
-        // R94: it lies on the account of its item then
-        mockMvc.perform(get("/api/pots/accounts")).andExpect(jsonPath("$[0].name").value("Girokonto"));
+        // It lies on the account of its item then
         mockMvc.perform(get("/api/pots/choices").param("date", today.toString()))
                 .andExpect(jsonPath("$.reserves[0].accountId").value(girokonto))
                 .andExpect(jsonPath("$.reserves[0].name").value("Kfz-Versicherung"));
@@ -285,7 +279,8 @@ class AccountOverviewControllerTest {
                 .andExpect(jsonPath("$.expenses.fromSetAside").value(1200.00))
                 .andExpect(jsonPath("$.categories[?(@.name == 'Mobilität')].actual").value(100.00));
         // After the payment the pot is empty: the account has to hold nothing for it any more
-        mockMvc.perform(get("/api/pots/accounts")).andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(get("/api/pots/choices").param("date", today.toString()))
+                .andExpect(jsonPath("$.reserves[0].available").value(0.00));
     }
 
     // P12 (27h): the lower limit replaces the comfort amount; everyday accounts start at 0 €, others without one

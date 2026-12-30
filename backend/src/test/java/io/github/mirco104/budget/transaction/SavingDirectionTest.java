@@ -9,8 +9,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import io.github.mirco104.budget.TestUsers;
 import io.github.mirco104.budget.category.CategoryRepository;
+import io.github.mirco104.budget.closing.ClosedMonth;
+import io.github.mirco104.budget.closing.ClosedMonthRepository;
+import io.github.mirco104.budget.goal.SavingGoalRepository;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserService;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -51,14 +55,21 @@ class SavingDirectionTest {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private ClosedMonthRepository closedMonthRepository;
+
+    @Autowired
+    private SavingGoalRepository goalRepository;
+
     private MockMvc mockMvc;
+    private User user;
     private long urlaub;
     private long giro;
     private long tagesgeld;
 
     @BeforeEach
     void signIn() throws Exception {
-        User user = TestUsers.create(userService, "person-g@example.test");
+        user = TestUsers.create(userService, "person-g@example.test");
         mockMvc = TestUsers.mockMvcFor(context, user);
         urlaub = categoryRepository.findAllByOwner(user).stream()
                 .filter(c -> c.getName().equals("Urlaub")).findFirst().orElseThrow().getId();
@@ -153,7 +164,7 @@ class SavingDirectionTest {
                 .andExpect(status().isCreated());
         mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
                 .andExpect(jsonPath("$[?(@.purpose.name == 'Urlaub')].length()").value(org.hamcrest.Matchers.hasSize(4)));
-        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(200.0));
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].reserved").value(200.0));
         mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
                 .andExpect(jsonPath("$.saving.actual").value(200.0))
                 .andExpect(jsonPath("$.saving.lines[0].name").value("Urlaub"))
@@ -192,40 +203,29 @@ class SavingDirectionTest {
                 .andExpect(jsonPath("$.reserves[0].balance").value(100.0));
     }
 
-    // R93: the leftover counts for the goal and as Gespart on the last day of its month, nothing is booked
+    // R99: a leftover assigned before section 31 still counts for the goal and as Gespart of its month
     @Test
-    void closingAMonthAssignsTheLeftoverWithoutABooking() throws Exception {
-        long gehalt = categoryRepository.findAll().stream().filter(c -> c.getName().startsWith("Gehalt"))
-                .map(c -> c.getId()).max(Long::compare).orElseThrow();
+    void anAssignedLeftoverOfBeforeStillCounts() throws Exception {
+        long gehalt = categoryRepository.findAllByOwner(user).stream().filter(c -> c.getName().startsWith("Gehalt"))
+                .findFirst().orElseThrow().getId();
         transfer("""
                 {"amount": 1000, "description": "Gehalt", "date": "2026-10-01", "categoryId": %d}""".formatted(gehalt));
         long goal = goal("{\"name\": \"Urlaub\", \"targetAmount\": 2000}");
-        mockMvc.perform(get("/api/dashboard").param("month", "2026-11"))
-                .andExpect(jsonPath("$.openLeftover.month").value("2026-10"))
-                .andExpect(jsonPath("$.openLeftover.amount").value(1000.0));
+        closedMonthRepository.saveAndFlush(new ClosedMonth(user, LocalDate.of(2026, 10, 1), new BigDecimal("1000.00"),
+                goalRepository.findById(goal).orElseThrow()));
 
-        for (int i = 0; i < 2; i++) {
-            mockMvc.perform(post("/api/month-closings/{month}", "2026-10").contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"savingGoalId\": %d}".formatted(goal)))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.leftover").value(1000.0));
-        }
-        mockMvc.perform(get("/api/transactions").param("month", "2026-10")).andExpect(jsonPath("$.length()").value(1));
-        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(1000.0));
+        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].reserved").value(1000.0));
         mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
                 .andExpect(jsonPath("$.saving.actual").value(1000.0))
                 .andExpect(jsonPath("$.saving.lines[0].name").value("Urlaub"));
-        mockMvc.perform(get("/api/dashboard").param("month", "2026-11")).andExpect(jsonPath("$.openLeftover").isEmpty());
-        mockMvc.perform(get("/api/saving-goals/{id}/history", goal))
-                .andExpect(jsonPath("$[0].kind").value("LEFTOVER"))
-                .andExpect(jsonPath("$[0].date").value("2026-10-31"))
-                .andExpect(jsonPath("$[0].text").value("Rest Oktober 2026"));
-
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .delete("/api/month-closings/{month}", "2026-10"))
-                .andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.0));
-        mockMvc.perform(get("/api/month-closings/{month}", "2026-10")).andExpect(jsonPath("$.leftover").value(1000.0));
+        mockMvc.perform(get("/api/month-closings/{month}", "2026-10"))
+                .andExpect(jsonPath("$.leftover").value(1000.0))
+                .andExpect(jsonPath("$.savingGoalName").value("Urlaub"))
+                .andExpect(jsonPath("$.accounts[0].name").value("Girokonto"))
+                .andExpect(jsonPath("$.accounts[0].change").value(1000.0));
+        mockMvc.perform(get("/api/month-closings/{month}", "2026-11")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/month-closings/{month}", "2026-09")).andExpect(jsonPath("$.leftover").value(0.0))
+                .andExpect(jsonPath("$.savingGoalName").isEmpty());
     }
 
     // Decision E43: a transfer that counts as Sparen fulfils the term of a saving item chosen as "Geplante Sparrate"
@@ -242,9 +242,8 @@ class SavingDirectionTest {
         transfer(body.formatted(term)).andExpect(status().isBadRequest());
 
         long saving = id(transfer(body.formatted(", \"saving\": true" + term)).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.purpose.name").value("Reise")), "$.id");
+                .andExpect(jsonPath("$.purpose").isEmpty()), "$.id");
         term("FULFILLED");
-        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(60.0));
         mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
                 .andExpect(jsonPath("$.saving.lines[0].name").value("Reise"))
                 .andExpect(jsonPath("$.saving.lines[0].amount").value(60.0));
@@ -254,7 +253,6 @@ class SavingDirectionTest {
         term("FULFILLED");
         edit(saving, body.formatted(""));
         term("MISSED");
-        mockMvc.perform(get("/api/saving-goals")).andExpect(jsonPath("$[0].saved").value(0.0));
     }
 
     private void edit(long id, String body) throws Exception {

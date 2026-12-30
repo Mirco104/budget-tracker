@@ -2,7 +2,6 @@ import type { SavingsFlow, SavingsPlan } from '../../api/wealth'
 import { formatEuro } from '../../format'
 import { Segmented } from '../ui/Segmented'
 import { SavingFlowChart } from './SavingFlowChart'
-import { RESERVE_COLOR } from './savingLabels'
 import { savingSlices } from './savingPie'
 import { Ring, SliceList } from './WealthUi'
 
@@ -14,7 +13,7 @@ const VIEWS: { value: SavingView; label: string }[] = [
   { value: 'pie', label: 'Kuchen' },
 ]
 
-/** R81: what is saved in the month, as a bar (Investieren, Sparziele and Rücklagen), as a flow or as a pie (R106). */
+/** R81: what is saved in the month, as a bar (Investieren and Auf Konten), as a flow or as a pie; reserves stand beside it (R106). */
 export function SavingSummary({ flow, plans, colorOf, view, onView }: {
   flow: SavingsFlow
   plans: SavingsPlan[]
@@ -24,8 +23,7 @@ export function SavingSummary({ flow, plans, colorOf, view, onView }: {
 }) {
   const parts = [
     { name: 'Investieren', value: flow.plans, color: 'var(--primary)' },
-    { name: 'Sparziele', value: flow.goals, color: 'var(--saving)' },
-    { name: 'Rücklagen', value: flow.reserves, color: RESERVE_COLOR },
+    { name: 'Auf Konten', value: flow.accounts, color: 'var(--saving)' },
   ].filter((p) => p.value > 0)
   return (
     <section className="card">
@@ -33,6 +31,7 @@ export function SavingSummary({ flow, plans, colorOf, view, onView }: {
         <div>
           <span className="hint">Sparen im Monat</span>
           <strong className="w-saving-sum num">{formatEuro(flow.rate)}</strong>
+          {flow.reserves > 0 && <span className="hint">{formatEuro(flow.reserves)} für Rücklagen eingeplant</span>}
         </div>
         <Segmented label="Ansicht" options={VIEWS} value={view} onChange={onView} />
       </div>

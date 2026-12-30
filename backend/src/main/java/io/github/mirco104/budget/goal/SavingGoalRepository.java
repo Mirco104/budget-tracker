@@ -12,6 +12,8 @@ public interface SavingGoalRepository extends JpaRepository<SavingGoal, Long> {
 
     List<SavingGoal> findByOwnerOrderByNameAsc(User owner);
 
+    List<SavingGoal> findByOwnerAndArchivedFalseOrderByNameAsc(User owner);
+
     Optional<SavingGoal> findByIdAndOwner(Long id, User owner);
 
     @Modifying

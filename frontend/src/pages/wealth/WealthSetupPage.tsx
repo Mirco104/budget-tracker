@@ -41,7 +41,7 @@ const TERMS: Partial<Record<StepKey, { term: string; text: string }[]>> = {
   ],
   sparplaene: [
     { term: 'Investieren', text: 'Das Geld geht in ein Depot und wird in Anlagen angelegt, mit einem Sparplan.' },
-    { term: 'Zur Seite legen', text: 'Das Geld bleibt auf einem Konto, z. B. Tagesgeld, für ein Sparziel oder eine Rücklage.' },
+    { term: 'Auf Konten', text: 'Das Geld bleibt auf einem Konto, z. B. Tagesgeld.' },
     { term: 'Sparen', text: 'Beides zusammen.' },
   ],
   freistellungsauftrag: [

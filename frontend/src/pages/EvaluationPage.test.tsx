@@ -372,8 +372,8 @@ describe('EvaluationPage', () => {
     expect(within(table).getByText('Miete')).toBeInTheDocument()
     expect(within(table).getByText('1.200,00 € jährlich')).toBeInTheDocument()
     expect(screen.getByText('Die nächsten 12 Monate')).toBeInTheDocument()
-    expect(await screen.findByText('400,00 € von 1.200,00 € zurückgelegt')).toBeInTheDocument()
-    expect(screen.getByText('Jeden Monat legst du 100,00 € dafür zurück')).toBeInTheDocument()
+    expect(await screen.findByText('400,00 € von 1.200,00 € in Rücklagen')).toBeInTheDocument()
+    expect(screen.getByText('Jeden Monat 100,00 € eingeplant')).toBeInTheDocument()
     // The reserves are grouped by due month, collapsed until a month is opened
     const reserveTable = screen.getByRole('table', { name: 'Kosten, die nicht jeden Monat kommen' })
     const august = within(reserveTable).getByRole('button', { name: /August 2027/ })
@@ -407,7 +407,7 @@ describe('EvaluationPage', () => {
     // Without the months before there is no comparison line
     expect(screen.queryByText(/ggü\./)).not.toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Monat für Monat' })).toBeInTheDocument()
-    expect(screen.queryByText('Zurückgelegt (€)')).not.toBeInTheDocument()
+    expect(screen.queryByText('Rücklagen (€)')).not.toBeInTheDocument()
     const missed = screen.getByText('92,00 € über Plan')
     expect(missed).toHaveClass('negative')
     expect(screen.getByText('1 von 2 Monaten unter den Budgets')).toBeInTheDocument()
@@ -425,9 +425,9 @@ describe('EvaluationPage', () => {
       },
     })
 
-    expect(await screen.findByText(/^mit 40,00\s€ aus Zurückgelegtem$/)).toBeInTheDocument()
+    expect(await screen.findByText(/^mit 40,00\s€ aus Rücklagen und Sparzielen$/)).toBeInTheDocument()
     const table = screen.getByRole('table', { name: 'Monat für Monat' })
-    expect(within(table).getByRole('columnheader', { name: 'Zurückgelegt (€)' })).toBeInTheDocument()
+    expect(within(table).getByRole('columnheader', { name: 'Rücklagen (€)' })).toBeInTheDocument()
     expect(within(table).getByRole('cell', { name: '47,00' })).toBeInTheDocument()
   })
 

@@ -14,7 +14,6 @@ import { anchorFromDay, dayOfAnchor } from '../planning'
 import { Dialog } from './ui/Dialog'
 import { ErrorMessage } from './ui/ErrorMessage'
 import { useErrorInView } from './ui/useErrorInView'
-import { SavingGoalSelect } from './SavingGoalSelect'
 import { Segmented } from './ui/Segmented'
 
 type Kind = 'income' | 'expense' | 'saving'
@@ -70,7 +69,6 @@ interface Props {
     name?: string
     amount?: number
     categoryId?: number
-    savingGoalId?: number
     accountId?: number
     /** R69: a saving item for investing, e.g. "ETF-Sparplan", goes to a depot rather than to a savings account. */
     depot?: boolean
@@ -117,7 +115,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   )
   const [accountId, setAccountId] = useState(item ? String(item.accountId) : preset?.accountId ? String(preset.accountId) : '')
   const [goalId, setGoalId] = useState(
-    item?.savingGoalId ? String(item.savingGoalId) : preset?.savingGoalId ? String(preset.savingGoalId) : '',
+    item?.savingGoalId ? String(item.savingGoalId) : '',
   )
   // R69: "Auf Konto"; null until chosen, '' is "nicht in der App"
   const [chosenTarget, setChosenTarget] = useState<string | null>(item?.targetAccountId ? String(item.targetAccountId) : null)
@@ -161,16 +159,12 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const wantedTarget = chosenTarget ?? String(suggestedTarget() ?? '')
   const targetId = wantedTarget === sourceId ? '' : wantedTarget
 
-  const withGoal = kind === 'saving' && targets.find((a) => String(a.id) === targetId)?.role !== 'DEPOT'
-
-  /** R87: "Auf Konto" is the account of the goal. */
-  function chooseGoal(value: string) {
-    setGoalId(value)
-    const goalAccount = goals.find((g) => String(g.id) === value)?.accountId
-    if (targets.some((a) => a.id === goalAccount)) {
-      setChosenTarget(String(goalAccount))
-    }
-  }
+  // R98: a Sparrate that is not invested may name a goal on the account it goes to
+  const goalChoices =
+    kind === 'saving' && targets.find((a) => String(a.id) === targetId)?.role !== 'DEPOT'
+      ? goals.filter((g) => String(g.accountId ?? '') === targetId)
+      : []
+  const goal = goalChoices.find((g) => String(g.id) === goalId)
 
   // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. P14:
   // another day or rhythm may apply only from a later month, which the backend decides and the dialog says. Only
@@ -295,7 +289,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
       entryMode: mode,
       workdaysOnly: unit !== null && workdaysOnly,
       validFrom,
-      savingGoalId: withGoal && goalId !== '' ? Number(goalId) : null,
+      savingGoalId: goal?.id ?? null,
       targetAccountId: kind === 'saving' && targetId !== '' ? Number(targetId) : null,
     }
   }
@@ -368,7 +362,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           <input
             value={name}
             maxLength={100}
-            placeholder={kind === 'income' ? 'z. B. Gehalt' : kind === 'saving' ? 'z. B. Notgroschen' : 'z. B. Miete'}
+            placeholder={kind === 'income' ? 'z. B. Gehalt' : kind === 'saving' ? 'z. B. Sparen' : 'z. B. Miete'}
             onChange={(e) => setName(e.target.value)}
             aria-invalid={errors.name ? true : undefined}
           />
@@ -472,7 +466,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
 
         {withReserve && (
           <label className="field">
-            Jeden Monat {shareText} zurücklegen?
+            Jeden Monat {shareText} einplanen?
             <select value={reserve} onChange={(e) => setReserve(e.target.value)}>
               <option value="IN_APP">Ja, das Geld bleibt auf dem {itemAccount?.name ?? 'Konto'}</option>
               {savingAccounts.map((a) => (
@@ -483,20 +477,6 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               <option value="NONE">Nein, ich zahle es auf einmal</option>
             </select>
           </label>
-        )}
-
-        {/* R87: a Sparrate that is not invested belongs to a goal, without a chosen one to a new one with its name */}
-        {withGoal && (
-          <div className="field">
-            <span id="item-goal-label">Sparziel</span>
-            <SavingGoalSelect
-              labelledBy="item-goal-label"
-              noneLabel={name.trim() === '' ? 'Neues Sparziel' : `Neues Sparziel „${name.trim()}“`}
-              value={goalId}
-              onChange={chooseGoal}
-              offers={(g) => g.rate === null || g.rate.itemKey === item?.itemKey || String(g.id) === goalId}
-            />
-          </div>
         )}
 
         <div className="field">
@@ -532,6 +512,19 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               </div>
             )}
           </div>
+        )}
+        {goalChoices.length > 0 && (
+          <label className="field">
+            Sparziel (optional)
+            <select value={goal ? goalId : ''} onChange={(e) => setGoalId(e.target.value)}>
+              <option value="">Ohne</option>
+              {goalChoices.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
 
         <div className="field-row">
