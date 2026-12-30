@@ -2014,3 +2014,42 @@ Sparziele behalten ihren heutigen Stand. Ein Ziel ohne Zielbetrag und ohne Datum
 197. **Vorschau statt „Noch frei“ (30.12.2026, mit dem Nutzer abgestimmt):** „Frei Ende Dezember“ war nicht verständlich; jetzt steht erst der Kontostand am Monatsende und dann, was davon frei ist.
 198. **Stand weiter berechnen (30.12.2026, eigene Entscheidung):** Reserviert ist derselbe berechnete Stand wie in Abschnitt 30. So stimmt er nach dem Löschen oder Ändern einer Buchung von selbst.
 199. **Rücklage und ihre Zahlung zählen einmal (30.12.2026, eigene Entscheidung, ergänzt das Mockup):** Steht die Kfz-Versicherung in diesem Monat noch aus, ist sie ein geplanter Ausgang; dieselben Euro stünden sonst auch noch als Rücklage da.
+200. **Welche Konten eine Vorschau haben (30.12.2026, eigene Entscheidung):** alle nicht archivierten Alltags- und Sparkonten mit Kontostand; ein archiviertes Konto und ein Depot stehen nur dann als Karte da, wenn dort ein Sparziel liegt. Den Engpass (R103) zeigt jedes Konto mit Vorschau. Liegen die Budgets einer Kategorie auf mehreren Konten, gilt das Ausgegebene zuerst für das erste.
+201. **Was sich abhaken lässt (30.12.2026, eigene Entscheidung):** Automatische Posten und Buchungen mit einem späteren Datum stehen in den geplanten Ein- und Ausgängen, aber ohne Haken; beim Posten steht „automatisch“. In Stufe 1 gibt es keine Haken und kein „+ Buchung“.
+202. **Grenze eines Sparziels (30.12.2026, eigene Entscheidung, zu R102):** Ein Ziel, das nicht mehr passt, darf seinen Betrag behalten oder kleiner werden, aber nicht wachsen. Beim Wechsel des Kontos muss es auf das neue passen. Zielbetrag 0 heißt ohne Zielbetrag.
+203. **Sparraten und ihr Ziel (30.12.2026, eigene Entscheidung, zu R98):** Mehrere Sparraten dürfen dasselbe Ziel nennen. Zieht das Ziel auf ein anderes Sparkonto um, gehen sie mit; zieht es woandershin, laufen sie ohne Ziel weiter. Wird das Ziel gelöscht, bleiben sie ebenfalls.
+204. **Entfallene Ziele bleiben in vergangenen Monaten (30.12.2026, eigene Entscheidung, zu 31.3):** Ein übernommenes oder gelöschtes Ziel mit Verlauf wird ausgeblendet statt gelöscht. Seine Sparrate zeigt noch darauf, die App behandelt sie aber als Rate ohne Ziel. So ändert sich kein vergangener Monat.
+205. **Was ein Ziel zahlt, bleibt gemerkt (30.12.2026, eigene Entscheidung, zu R102):** Aus einem Ziel zahlt eine neue Ausgabe im laufenden Monat oder später höchstens den gezeigten Betrag. Er steht an der Buchung, damit eine spätere Änderung ihn nicht verschiebt.
+206. **Alte Monatsabschlüsse (30.12.2026, eigene Entscheidung, zu R99):** Ein vergangener Monat zeigt weiter Überschuss oder Fehlbetrag; ein früher zugeordneter Rest nennt sein Sparziel, lässt sich aber nicht mehr ändern. Abschlüsse ohne Ziel sind gelöscht, sie bedeuten nichts mehr.
+207. **Sparrate investieren (30.12.2026, eigene Entscheidung, ersetzt 163):** *Neuer Sparplan* bietet alle Sparraten an, die auf einem Konto bleiben, so wie sie im nächsten Monat gelten; ein Sparziel brauchen sie nicht.
+208. **„Frei“ nur auf Konten (30.12.2026, eigene Entscheidung, zu 31.1):** Der Balken der Einrichtung sagt „Nicht verplant“ statt „Noch frei“, der Sparerpauschbetrag „nicht verteilt“. In der Auswertung heißt „Zurückgelegt“ jetzt „Rücklagen“.
+209. **Hinweise im Buchungsfenster (30.12.2026, eigene Entscheidung, nach dem Mockup):** Eine neue Ausgabe nennt über den Knöpfen, was vom Budget ihrer Kategorie bleibt oder was Ziel oder Rücklage zahlen, dazu wenn nötig „Urlaub verringert sich um …“. Speichern geht trotzdem.
+
+### 31.7 Datenmodell
+
+Migration V51:
+
+- `saving_goals.archived` wird wahr für Ziele ohne Zielbetrag und Datum, die wie ihre Sparrate heißen (31.3).
+- `month_closings`: Zeilen ohne `saving_goal_id` entfallen, die Spalte ist Pflicht. Neue Zeilen entstehen nicht mehr.
+- Es entfallen die Tabelle `leftover_moves` und an `transactions` die Spalten `pot_settled`, `pot_refund_id` und `pot_account_id` (R95).
+
+Rechenklassen ohne Spring, Tests zuerst: `AccountForecast` (R100 bis R103) und `SavingGoalNeed` („monatlich erforderlich“, R98). `PotCalculator` rechnet weiter den Stand (R88, R89).
+
+### 31.8 REST
+
+Beträge positiv, wo nichts anderes steht; Fehler als `ProblemDetail` am Feld.
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| GET | `/api/accounts/forecast` | R100 bis R103 für *Konten*, *Meine Finanzen* und die Fenster: `{month, total {today, monthEnd, free, accounts, missing}, accounts[{id, name, role, balance, forecast, goals}], outside[Ziele „nicht in der App“]}`. `total.accounts` sind die gezählten Konten, `missing` die ohne Kontostand; `balance` und `forecast` sind ohne Kontostand leer. `forecast`: `{incoming, outgoing (je {amount, terms[{itemId, date, dueDate, name, amount, otherAccount, tickable}]}), budgets {amount, list[{name, planned, open}]}, monthEnd, reserves {amount, list[{itemKey, name, amount, payment, nextDue}]}, free (mit Vorzeichen, negativ ist der Fehlbetrag), shortage {from, lowest, limit} oder leer}`. Ziel: `{id, name, amount (am Monatsende), targetAmount, targetDate, neededMonthly, reached}` |
+| GET | `/api/saving-goals` | `[{id, name, targetAmount, targetDate, accountId, accountName, reserved}]` |
+| POST, PUT | `/api/saving-goals`, `/{id}` | `{name, accountId, reserved, targetAmount, targetDate}`; 400 an `reserved` „Höchstens … auf … frei.“ (R102) |
+| POST | `/api/saving-goals/preview` | `{id oder leer, accountId, reserved, targetAmount, targetDate}` → `{free, most, neededMonthly, reached}`, speichert nichts; `free` ist negativ, wenn es zu viel ist, `free` und `most` sind leer ohne Grenze |
+| DELETE | `/api/saving-goals/{id}` | Antwort `{freed, accountName}` |
+| POST | `/api/transactions/effect?transactionId=` | die Buchung wie beim Speichern → `[{name, amount}]`: die Ziele, die kleiner werden, speichert nichts (R102) |
+| GET | `/api/savings-plans/flow` | `{rate, plans, accounts, reserves, planList, accountList[{itemKey, itemId, name, monthly, goalName, fromAccount, toAccount}], reserveList}`; `rate` ist `plans` + `accounts` ohne Rücklagen (R106) |
+| GET | `/api/month-closings/{month}` | nur noch lesen: `{month, leftover, savingGoalName, accounts[{accountId, name, change}]}` |
+| GET | `/api/notifications` | `LOWER_LIMIT` mit `from`, `lowest`, `limit` (R103); `MONTH_CLOSING` entfällt |
+| GET | `/api/terms` | neu `savingGoalId`: das Ziel einer Sparrate |
+| — | Buchungen | Eine Umbuchung mit `replaces` nimmt das Ziel ihrer Sparrate; ein `savingGoalId` daneben zählt nicht |
+| — | entfällt | `/api/saving-goals/{id}/history` und `/stand`, `/api/pots/accounts`, `/api/pots/refunds`, POST und DELETE `/api/month-closings/{month}`, `openLeftover` im Dashboard |
