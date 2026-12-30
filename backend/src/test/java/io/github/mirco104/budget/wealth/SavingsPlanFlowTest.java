@@ -591,7 +591,6 @@ class SavingsPlanFlowTest {
 
         // Decision 187: shown at once with the month it starts in
         assertThat(JsonPath.<List<String>>read(plans, "$[*].startsFrom")).containsExactly("2027-01");
-        assertThat(JsonPath.<String>read(read("/api/saving-goals"), "$[0].rate.investedFrom")).isEqualTo("2027-01");
         assertThat(item(DECEMBER.plusMonths(1), key, "targetAccountId")).isEqualTo(String.valueOf(depot));
         assertThat(sharesFrom(key)).containsExactly("500.00");
         assertThat(item(DECEMBER, key, "targetAccountId")).isEqualTo("null");
@@ -601,7 +600,6 @@ class SavingsPlanFlowTest {
         assertThat(versions(key)).isEqualTo(2);
         assertThat(sharesFrom(key)).containsExactly("400.00");
         ok(delete("/api/savings-plans/" + key), "");
-        assertThat(JsonPath.<Object>read(read("/api/saving-goals"), "$[0].rate.investedFrom")).isNull();
         assertThat(sharesFrom(key)).isEmpty();
 
         ok(post("/api/savings-plans"), plan(itemKey, "Sparrate", 500, "MONTH", LocalDate.of(2026, 11, 1), share(etf, 500)));

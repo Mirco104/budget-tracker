@@ -117,7 +117,7 @@ class AccountForecastControllerTest {
         // Two shares of 40 for December are there, 120 are due on 22 December
         forecast().andExpect(jsonPath("$.accounts[0].forecast.reserves.amount").value(0.0))
                 .andExpect(jsonPath("$.accounts[0].forecast.reserves.list", hasSize(0)));
-        item("Rundfunkbeitrag", "-55.08", "Wohnen", 3, "2026-11-15");
+        item("Rundfunkbeitrag", "-55.08", "Wohnen", 3, "2027-02-15");
         forecast().andExpect(jsonPath("$.accounts[0].forecast.reserves.amount").value(18.36))
                 .andExpect(jsonPath("$.accounts[0].forecast.reserves.list[0].payment").value(55.08))
                 .andExpect(jsonPath("$.accounts[0].forecast.reserves.list[0].nextDue").value("2027-02-15"));
@@ -218,11 +218,11 @@ class AccountForecastControllerTest {
         send("/api/saving-goals", "{\"name\": \"Bargeld\", \"reserved\": 50}").andExpect(status().isCreated());
         goal("Auto", 2000, "");
         send("/api/bank-accounts", "{\"name\": \"Depot\", \"role\": \"DEPOT\"}");
-        forecast().andExpect(jsonPath("$.accounts[*].name").value(contains("Girokonto", "Tagesgeld", "Depot")))
-                .andExpect(jsonPath("$.accounts[1].balance").isEmpty())
-                .andExpect(jsonPath("$.accounts[1].forecast").isEmpty())
-                .andExpect(jsonPath("$.accounts[1].goals[0].amount").value(2000.0))
+        forecast().andExpect(jsonPath("$.accounts[*].name").value(contains("Girokonto", "Depot", "Tagesgeld")))
+                .andExpect(jsonPath("$.accounts[2].balance").isEmpty())
                 .andExpect(jsonPath("$.accounts[2].forecast").isEmpty())
+                .andExpect(jsonPath("$.accounts[2].goals[0].amount").value(2000.0))
+                .andExpect(jsonPath("$.accounts[1].forecast").isEmpty())
                 .andExpect(jsonPath("$.total.today").value(100.0))
                 .andExpect(jsonPath("$.total.missing").value(1))
                 .andExpect(jsonPath("$.outside[0].name").value("Bargeld"))
@@ -241,15 +241,15 @@ class AccountForecastControllerTest {
         send("/api/transactions", """
                 {"amount": -190, "description": "Einkauf", "date": "2026-12-05", "categoryId": %d}"""
                 .formatted(category("Lebensmittel"))).andExpect(status().isCreated());
-        balance(giro, everyday);
-        balance(tagesgeld, savings);
+        balance(giro, "2026-12-09", everyday);
+        balance(tagesgeld, "2026-12-09", savings);
     }
 
     private void item(String name, String amount, String category, int months, String anchor) throws Exception {
         send("/api/planned-items", """
                 {"name": "%s", "amount": %s, "categoryId": %d, "rhythmUnit": "MONTH", "rhythmCount": %d, "anchorDate": "%s",
                  "entryMode": "TICK", "validFrom": "2026-%s"}"""
-                .formatted(name, amount, category(category), months, anchor, months == 1 ? "12" : "11"))
+                .formatted(name, amount, category(category), months, anchor, anchor.startsWith("2026-12") || anchor.startsWith("2027") ? "12" : "11"))
                 .andExpect(status().isCreated());
     }
 
@@ -272,7 +272,11 @@ class AccountForecastControllerTest {
     }
 
     private void balance(long account, String amount) throws Exception {
-        send("/api/bank-accounts/" + account + "/balances", "{\"date\": \"2026-12-10\", \"amount\": %s}".formatted(amount))
+        balance(account, "2026-12-10", amount);
+    }
+
+    private void balance(long account, String date, String amount) throws Exception {
+        send("/api/bank-accounts/" + account + "/balances", "{\"date\": \"%s\", \"amount\": %s}".formatted(date, amount))
                 .andExpect(status().is2xxSuccessful());
     }
 

@@ -115,7 +115,7 @@ class ReservePotControllerTest {
     @Test
     void aPaymentFromASavingGoalLowersTheGoalAndTheRestCountsInTheBudget() throws Exception {
         String goal = mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"Notgroschen\", \"targetAmount\": 3000, \"opening\": 250}"))
+                        .content("{\"name\": \"Notgroschen\", \"targetAmount\": 3000, \"reserved\": 250}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         long goalId = ((Number) JsonPath.read(goal, "$.id")).longValue();
@@ -128,7 +128,7 @@ class ReservePotControllerTest {
                 .andExpect(jsonPath("$.expenses.fromSetAside").value(250.00));
         mockMvc.perform(get("/api/saving-goals"))
                 .andExpect(jsonPath("$[0].name").value("Notgroschen"))
-                .andExpect(jsonPath("$[0].saved").value(0.00));
+                .andExpect(jsonPath("$[0].reserved").value(0.00));
     }
 
     private String yearlyKfz() throws Exception {
