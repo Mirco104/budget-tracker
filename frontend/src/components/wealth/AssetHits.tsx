@@ -8,6 +8,11 @@ export type TypedSearch = { by: 'code' | 'name'; text: string } | null
 /** A name costs one of only five searches a minute (R108), so it waits longer for the end of the word. */
 const PAUSE = { code: 400, name: 800 }
 
+/** The hits may open behind the buttons of the dialog (jsdom has no scrollIntoView). */
+function show(list: HTMLElement | null) {
+  list?.scrollIntoView?.({ block: 'nearest' })
+}
+
 /** R108: the assets for a typed ISIN, WKN, symbol or name, below the field, like the hits of the quote source. */
 export function AssetHits({ typed, by, onChoose }: { typed: TypedSearch; by: 'code' | 'name'; onChoose: (found: AssetFound) => void }) {
   const text = typed?.by === by ? typed.text.trim() : ''
@@ -27,7 +32,7 @@ export function AssetHits({ typed, by, onChoose }: { typed: TypedSearch; by: 'co
     return <span className="hint">Kein Treffer.</span>
   }
   return (
-    <ul className="w-hits" aria-label="Treffer">
+    <ul ref={show} className="w-hits" aria-label="Treffer">
       {search.data.map((found) => (
         <li key={`${found.name} ${found.assetClass}`}>
           <button type="button" className="w-hit" onClick={() => onChoose(found)}>
