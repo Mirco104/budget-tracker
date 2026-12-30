@@ -1,6 +1,9 @@
 package io.github.mirco104.budget.plan;
 
+import io.github.mirco104.budget.bankaccount.BankStatementRepository;
+import io.github.mirco104.budget.common.ConflictException;
 import io.github.mirco104.budget.common.InvalidFieldException;
+import io.github.mirco104.budget.importer.ImportMatcher;
 import io.github.mirco104.budget.common.NotFoundException;
 import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.transaction.Transaction;
@@ -43,9 +46,13 @@ public class TermService {
      */
     private static final int MATCH_WINDOW_DAYS = TermSchedule.EARLY_INCOME_DAYS;
 
+    /** R27: the two sides of a transfer lie at most this far apart. */
+    private static final int TRANSFER_DAYS = 3;
+
     private final PlannedItemRepository itemRepository;
     private final ItemTermRepository termRepository;
     private final TransactionRepository transactionRepository;
+    private final BankStatementRepository statementRepository;
     private final SavingsPlanSplitRepository splitRepository;
     private final SavingsPlanRunRepository runRepository;
     private final SecurityTradeRepository tradeRepository;
@@ -55,7 +62,9 @@ public class TermService {
     public TermService(
             PlannedItemRepository itemRepository, ItemTermRepository termRepository,
             TransactionRepository transactionRepository, SavingsPlanSplitRepository splitRepository,
-            SavingsPlanRunRepository runRepository, SecurityTradeRepository tradeRepository, CurrentUser currentUser, Clock clock) {
+            SavingsPlanRunRepository runRepository, SecurityTradeRepository tradeRepository, BankStatementRepository statementRepository,
+            CurrentUser currentUser, Clock clock) {
+        this.statementRepository = statementRepository;
         this.splitRepository = splitRepository;
         this.runRepository = runRepository;
         this.tradeRepository = tradeRepository;
@@ -95,7 +104,18 @@ public class TermService {
     /** P5: the ids of the bookings from and to inclusive that fulfil a term and are expenses (fix). */
     @Transactional(readOnly = true)
     public Set<Long> fixIds(LocalDate from, LocalDate to) {
-        return evaluate(from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS)).fixIds();
+        Set<Long> fix = new HashSet<>(
+                evaluate(from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS)).fixIds());
+        fix.addAll(termRepository.findLinkedExpenseIds(currentUser.get(), from, to));
+        return fix;
+    }
+
+    /** The last term that can be fulfilled by a booking up to the day, also one ticked off long before (R104). */
+    @Transactional(readOnly = true)
+    public LocalDate lastTermFor(LocalDate day) {
+        LocalDate near = day.plusDays(MATCH_WINDOW_DAYS);
+        LocalDate linked = termRepository.findLastLinkedDate(currentUser.get());
+        return linked != null && linked.isAfter(near) ? linked : near;
     }
 
     /**
@@ -147,7 +167,11 @@ public class TermService {
         List<Transaction> around = transactionRepository.findByOwnerAndDateBetweenOrderByDateDescIdDesc(
                 currentUser.get(), from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS));
         around.forEach(t -> saved.put(t.getId(), t));
+        // R104: ticked off for a term outside of the period, so it fulfils none in it
+        Set<Long> elsewhere = linkedIds(around.stream().map(Transaction::getId).toList());
+        terms.forEach(term -> elsewhere.remove(term.linkedTransactionId()));
         List<Fulfillment.Booking> bookings = around.stream()
+                .filter(t -> !elsewhere.contains(t.getId()))
                 // R91: a transfer for a reserve only says where the money lies, it fulfils no term
                 .filter(t -> !t.isTransfer() || t.getReserveItemKey() == null)
                 .map(t -> new Fulfillment.Booking(t.getId(), t.getDate(), t.getAmount(),
@@ -310,7 +334,10 @@ public class TermService {
                 .filter(e -> e.status() != Fulfillment.Status.EXPECTED && e.status() != Fulfillment.Status.MISSED);
     }
 
-    /** P7 "Ist bezahlt": books the term with the planned or the given amount and date and links it; returns the booking's id. */
+    /**
+     * P7 "Ist bezahlt": books the term with the planned or the given amount and links it; returns the booking's id. R104:
+     * without a given date it is booked today when ticked off before its day, else on its day.
+     */
     @Transactional
     public long pay(
             long itemId, LocalDate date, BigDecimal amount, LocalDate bookingDate) {
@@ -318,14 +345,16 @@ public class TermService {
         ItemTerm handled = termRepository.findByOwnerAndItemKeyAndTermDate(currentUser.get(), item.getItemKey(), date)
                 .orElse(null);
         if (handled != null && !transferMissing(handled)) {
-            throw new InvalidFieldException("date", "Dieser Termin ist schon erledigt.");
+            throw new ConflictException("Dieser Termin ist schon erledigt.");
         }
         if (amount != null && amount.signum() == 0) {
             throw new InvalidFieldException("amount", "Der Betrag darf nicht 0 sein.");
         }
         BigDecimal value = amount == null ? item.getAmount()
                 : amount.abs().multiply(BigDecimal.valueOf(item.getAmount().signum())).setScale(2, RoundingMode.HALF_UP);
-        Transaction booking = book(item, value, bookingDate == null ? item.dueDate(date) : bookingDate);
+        LocalDate due = item.dueDate(date);
+        LocalDate today = LocalDate.now(clock);
+        Transaction booking = book(item, value, bookingDate != null ? bookingDate : today.isBefore(due) ? today : due);
         if (handled != null) {
             handled.link(booking);
         } else {
@@ -398,7 +427,23 @@ public class TermService {
     /** The ids among the given ones of bookings linked to a term. */
     @Transactional(readOnly = true)
     public Set<Long> linkedIds(Collection<Long> transactionIds) {
-        return transactionIds.isEmpty() ? Set.of() : new HashSet<>(termRepository.findLinkedTransactionIds(transactionIds));
+        return transactionIds.isEmpty() ? new HashSet<>() : new HashSet<>(termRepository.findLinkedTransactionIds(transactionIds));
+    }
+
+    /** R104: a booking by hand of a term, booked before its day; dueDate is the next working day of the term. */
+    public record EarlyBooking(Transaction booking, LocalDate dueDate) {
+    }
+
+    /**
+     * R104: the bookings of terms ticked off before their day, for the import: the line of the bank may come on any day
+     * from the booking to the term. Those whose days touch the period from and to.
+     */
+    @Transactional(readOnly = true)
+    public List<EarlyBooking> earlyBookings(LocalDate from, LocalDate to) {
+        return termRepository.findBookedBefore(currentUser.get(), from, to).stream()
+                .filter(row -> row.getTransaction().getImportBatch() == null)
+                .map(row -> new EarlyBooking(row.getTransaction(), TermSchedule.nextWorkingDay(row.getTermDate())))
+                .toList();
     }
 
     /** P5: open terms (not handled) with their planned date from and to inclusive, by due date. */
@@ -487,9 +532,23 @@ public class TermService {
         }
         row.link(transaction);
         termRepository.flush();
+        takePlace(previous, transaction);
         keepTargetSide(previous, transaction);
         transactionRepository.deleteWithPeer(previous);
         return true;
+    }
+
+    // R109: what replaces an entry has its place in the order of entering, each side that of the same account
+    private static void takePlace(Transaction previous, Transaction transaction) {
+        transaction.takePlaceOf(previous);
+        Transaction before = previous.getTransferPeer();
+        Transaction side = transaction.getTransferPeer() != null ? transaction.getTransferPeer()
+                : transaction.getTransferCounterpart();
+        // A counterpart of an earlier import has nothing to do with the entry
+        if (before != null && side != null && side.getAccount().getId().equals(before.getAccount().getId())
+                && side.getImportBatch() == transaction.getImportBatch()) {
+            side.takePlaceOf(before);
+        }
     }
 
     // R69: the bank file brings only its own side, so an imported outflow takes over the target side of the automatic
@@ -507,6 +566,27 @@ public class TermService {
                 targetSide.getAccount(), true);
         targetSide.setTransferPeer(imported);
         imported.setTransferPeer(targetSide);
+    }
+
+    /**
+     * R111: an imported transfer that fulfils a term of a Sparrate gets its other side on the target account, unless that
+     * came with the import or is booked already. The import of the target account finds it as a possible duplicate (R30).
+     * R109: a balance contains it if the one of the other account contains the line, so the sum of both stays the same.
+     */
+    @Transactional
+    public void bookTargetSide(PlannedItem item, Transaction imported) {
+        if (item.transferTarget() == null || item.transferTarget().getId().equals(imported.getAccount().getId())
+                || !imported.isSaving() || imported.getAmount().signum() > 0 || imported.getTransferPeer() != null
+                || imported.getTransferCounterpart() != null
+                || transactionRepository.existsUnpaired(item.transferTarget(), imported.getAmount().negate(),
+                        imported.getDate().minusDays(TRANSFER_DAYS), imported.getDate().plusDays(ImportMatcher.TARGET_SIDE_DAYS))) {
+            return;
+        }
+        Transaction side = transactionRepository.saveInflow(imported, item.transferTarget());
+        if (statementRepository.findFirstByAccountOrderByDateDesc(imported.getAccount())
+                .filter(newest -> newest.statement().contains(imported.balanceEntry())).isPresent()) {
+            side.placeBeforeBalances();
+        }
     }
 
     /** Links without checks, for terms just calculated by the caller. */

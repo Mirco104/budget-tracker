@@ -1,7 +1,9 @@
 package io.github.mirco104.budget.bankaccount;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -16,8 +18,12 @@ import io.github.mirco104.budget.user.UserService;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -247,6 +253,82 @@ class AccountForecastControllerTest {
                 .andExpect(jsonPath("$.total.missing").value(1))
                 .andExpect(jsonPath("$.outside[0].name").value("Bargeld"))
                 .andExpect(jsonPath("$.outside[0].amount").value(50.0));
+    }
+
+    // R101 with R104 and R109: ticking off and undoing it moves nothing at the end of the month
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void tickingOffAndUndoingItKeepsTheEndOfTheMonth(boolean balanceOfToday) throws Exception {
+        month("3120", "10000");
+        long auto = goal("Auto", 2000, "");
+        saving(auto);
+        item("Verein", "-30", "Wohnen", 1, "2026-12-10");
+        item("Kfz-Versicherung", "-120", "Versicherungen", 3, "2026-09-22");
+        send("/api/planned-items", """
+                {"name": "Werktag", "amount": -45, "categoryId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "2026-12-19", "workdaysOnly": true, "entryMode": "TICK", "validFrom": "2026-12"}"""
+                .formatted(category("Wohnen"))).andExpect(status().isCreated());
+        if (balanceOfToday) {
+            balance(giro, "3120");
+            balance(tagesgeld, "10000");
+        }
+        List<Map<String, Object>> terms = openTerms();
+        assertThat(terms).hasSize(8);
+        String before = monthEnd();
+        for (Map<String, Object> term : terms) {
+            tick(term);
+            assertThat(monthEnd()).as("ticked " + term.get("name")).isEqualTo(before);
+            untick(term);
+            assertThat(monthEnd()).as("undone " + term.get("name")).isEqualTo(before);
+            tick(term);
+        }
+        assertThat(monthEnd()).isEqualTo(before);
+        assertThat(openTerms()).isEmpty();
+
+        // The bank confirms the balances after the ticks: still the same
+        String today = forecast().andReturn().getResponse().getContentAsString();
+        balance(giro, JsonPath.read(today, "$.accounts[0].balance").toString());
+        balance(tagesgeld, JsonPath.read(today, "$.accounts[1].balance").toString());
+        assertThat(monthEnd()).isEqualTo(before);
+    }
+
+    // The bank says 1,000 after the tick: undoing it means the 30 are not in it yet, and ticking again changes nothing
+    @Test
+    void undoingATickTheBalanceContainsPlansItAgain() throws Exception {
+        item("Verein", "-30", "Wohnen", 1, "2026-12-10");
+        Map<String, Object> term = openTerms().get(0);
+        tick(term);
+        balance(giro, "1000");
+        forecast().andExpect(jsonPath("$.accounts[0].forecast.monthEnd").value(1000.0));
+        for (int i = 0; i < 2; i++) {
+            untick(term);
+            forecast().andExpect(jsonPath("$.accounts[0].forecast.monthEnd").value(970.0));
+            tick(term);
+            forecast().andExpect(jsonPath("$.accounts[0].forecast.monthEnd").value(970.0));
+        }
+    }
+
+    private List<Map<String, Object>> openTerms() throws Exception {
+        return JsonPath.read(mockMvc.perform(get("/api/terms").param("from", "2026-12-01").param("to", "2026-12-31"))
+                .andReturn().getResponse().getContentAsString(), "$[?(@.open == true)]");
+    }
+
+    private void tick(Map<String, Object> term) throws Exception {
+        send("/api/terms/paid", "{\"itemId\": %s, \"date\": \"%s\"}".formatted(term.get("itemId"), term.get("date")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.date").value("2026-12-10"));
+    }
+
+    private void untick(Map<String, Object> term) throws Exception {
+        mockMvc.perform(delete("/api/terms/paid").param("itemId", term.get("itemId").toString())
+                .param("date", term.get("date").toString())).andExpect(status().isNoContent());
+    }
+
+    /** End of the month, free money, reserves and goals of every account and of all. */
+    private String monthEnd() throws Exception {
+        String json = forecast().andReturn().getResponse().getContentAsString();
+        return List.of("$.total.monthEnd", "$.total.free", "$.accounts[*].forecast.monthEnd", "$.accounts[*].forecast.free",
+                "$.accounts[*].forecast.reserves.amount", "$.accounts[*].goals[*].amount").stream()
+                .map(path -> path + "=" + JsonPath.read(json, path)).toList().toString();
     }
 
     /** The accounts, planned payments and the budget of the mockup, without the saving. */

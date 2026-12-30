@@ -8,6 +8,7 @@ import { ForecastTotals } from '../components/accounts/ForecastTotals'
 import { PageHeader } from '../components/ui/PageHeader'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { Loading } from '../components/ui/Loading'
+import { MissingBalances } from '../components/MissingBalances'
 
 /** Section 28: the start page "Meine Finanzen" with one card per area and what was saved this month. */
 export function HomePage() {
@@ -55,36 +56,39 @@ export function HomePage() {
             </>
           )}
         </a>
-        <a className="card home-card" href={ROUTES.wealth}>
-          <span className="home-card-head">
-            <strong>Vermögen</strong>
-            <span className="badge">netto</span>
-          </span>
-          {wealth.data ? (
-            <>
-              <span className="hint">Nettovermögen heute</span>
-              <span className="home-big">{formatEuro(wealth.data.netWorth)}</span>
-              {history && history.points.length > 1 && (
-                <>
-                  <div className="home-spark" aria-hidden="true">
-                    <ResponsiveContainer width="100%" height={48}>
-                      <AreaChart data={history.points} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-                        <YAxis hide domain={['auto', 'auto']} />
-                        <Area dataKey="value" stroke="var(--saving)" fill="var(--saving)" fillOpacity={0.15} strokeWidth={2} isAnimationActive={false} />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <span className="hint">
-                    Wertentwicklung seit Jahresbeginn{' '}
-                    <strong className={history.performance < 0 ? 'neg' : 'pos'}>{formatSigned(history.performance)}</strong>
-                  </span>
-                </>
-              )}
-            </>
-          ) : (
-            <Loading text="Lade Vermögen …" />
-          )}
-        </a>
+        <div className="card home-card">
+          <a href={ROUTES.wealth}>
+            <span className="home-card-head">
+              <strong>Vermögen</strong>
+              <span className="badge">netto</span>
+            </span>
+            {wealth.data ? (
+              <>
+                <span className="hint">Nettovermögen heute</span>
+                <span className="home-big">{formatEuro(wealth.data.netWorth)}</span>
+                {history && history.points.length > 1 && (
+                  <>
+                    <div className="home-spark" aria-hidden="true">
+                      <ResponsiveContainer width="100%" height={48}>
+                        <AreaChart data={history.points} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+                          <YAxis hide domain={['auto', 'auto']} />
+                          <Area dataKey="value" stroke="var(--saving)" fill="var(--saving)" fillOpacity={0.15} strokeWidth={2} isAnimationActive={false} />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <span className="hint">
+                      Wertentwicklung seit Jahresbeginn{' '}
+                      <strong className={history.performance < 0 ? 'neg' : 'pos'}>{formatSigned(history.performance)}</strong>
+                    </span>
+                  </>
+                )}
+              </>
+            ) : (
+              <Loading text="Lade Vermögen …" />
+            )}
+          </a>
+          <MissingBalances />
+        </div>
       </div>
       {saving && (
         <div className="card home-saving">

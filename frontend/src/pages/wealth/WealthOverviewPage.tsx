@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useAccounts } from '../../api/accounts'
+import { AccountDialog } from '../../components/AccountDialog'
+import { MissingBalances } from '../../components/MissingBalances'
 import { useTax, useWealth, type Wealth, type WealthItem } from '../../api/wealth'
 import { AddWealthDialog } from '../../components/wealth/AddWealthDialog'
 import { AssetDialog } from '../../components/wealth/AssetDialog'
@@ -118,7 +121,16 @@ export function WealthOverviewPage() {
       {data && (
         <>
           <div className="w-tiles net1">
-            <Tile big label="Nettovermögen · Stand heute" value={formatEuro(data.netWorth)} note="Konten + Depots + Sachwerte − Schulden" />
+            <Tile
+              big
+              label="Nettovermögen · Stand heute"
+              value={formatEuro(data.netWorth)}
+              note={
+                <>
+                  Konten + Depots + Sachwerte − Schulden <MissingBalances />
+                </>
+              }
+            />
             {tiles
               .filter((k) => TILES[k].shown?.(data) ?? true)
               .map((k) => (
@@ -154,6 +166,9 @@ export function WealthOverviewPage() {
 
 function Lists({ data, onItem }: { data: Wealth; onItem: (item: WealthItem) => void }) {
   const depots = [...data.depotList].sort((a, b) => b.value - a.value)
+  // R110: the account whose missing balance is entered
+  const [asked, setAsked] = useState<number | null>(null)
+  const askedAccount = (useAccounts().data ?? []).flatMap((group) => group.accounts).find((a) => a.id === asked)
   return (
     <section>
       <div className="w-group-h">
@@ -177,7 +192,24 @@ function Lists({ data, onItem }: { data: Wealth; onItem: (item: WealthItem) => v
             </a>
           </li>
         ))}
+        {(data.accountsWithoutBalance ?? []).map((a) => (
+          <li key={a.id}>
+            <button type="button" className="w-item" onClick={() => setAsked(a.id)}>
+              <span className="w-ico">
+                <WealthIcon name="bank" />
+              </span>
+              <span className="main">
+                <span className="t">{a.name}</span>
+                <span className="m">{ROLE_LABELS[a.role]}</span>
+              </span>
+              <span className="r">
+                <span className="missing-balance">Kontostand fehlt</span>
+              </span>
+            </button>
+          </li>
+        ))}
       </ul>
+      {askedAccount && <AccountDialog account={askedAccount} askBalance onClose={() => setAsked(null)} />}
 
       {depots.length > 0 && (
         <>

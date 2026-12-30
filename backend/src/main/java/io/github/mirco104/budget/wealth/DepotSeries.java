@@ -19,23 +19,35 @@ import java.util.TreeSet;
  * No Spring dependencies.
  */
 public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<AssetSeries> assets,
-        List<NetWorth.Value> totals, List<AccountBalance.Statement> statements, List<Booking> bookings,
+        List<AccountBalance.Statement> totals, List<AccountBalance.Statement> statements, List<Booking> bookings,
         boolean account) implements WealthHistory.Series {
 
-    /** A booking on the depot account; transfer also for the money side of a trade. */
-    public record Booking(LocalDate date, BigDecimal amount, boolean transfer) {
+    /** A booking on the depot account; transfer also for the money side of a trade, trade only for that. */
+    public record Booking(AccountBalance.Entry entry, boolean transfer, boolean trade) {
+
+        public Booking(LocalDate date, BigDecimal amount, boolean transfer) {
+            this(new AccountBalance.Entry(date, amount), transfer, false);
+        }
+
+        LocalDate date() {
+            return entry.date();
+        }
+
+        BigDecimal amount() {
+            return entry.amount();
+        }
     }
 
     /** An entered total value; confirms says that it was the unchanged value of the holdings on its day. */
-    public record Entry(NetWorth.Value value, boolean confirms) {
+    public record Entry(AccountBalance.Statement value, boolean confirms) {
     }
 
     /**
      * R75, R76: the total values that can be a basis. A confirmed one stays out while the holdings give the value of its
      * day, so later prices count; where an older total or nothing would count instead, it is a total like any other.
      */
-    public static List<NetWorth.Value> counting(List<Entry> entries, List<LocalDate> tradeDates) {
-        List<NetWorth.Value> counting = new ArrayList<>();
+    public static List<AccountBalance.Statement> counting(List<Entry> entries, List<LocalDate> tradeDates) {
+        List<AccountBalance.Statement> counting = new ArrayList<>();
         entries.stream().sorted(Comparator.comparing(e -> e.value().date())).forEach(entry -> {
             LocalDate trade = last(tradeDates, entry.value().date());
             boolean holdings = trade != null
@@ -49,7 +61,7 @@ public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<As
 
     /** R76: whether the total value is the basis on the day; else the trades and the cash. */
     public boolean totalCounts(LocalDate day) {
-        LocalDate total = last(totals.stream().map(NetWorth.Value::date).toList(), day);
+        LocalDate total = last(totals.stream().map(AccountBalance.Statement::date).toList(), day);
         LocalDate trade = last(tradeDates, day);
         return total != null && (trade == null || (level == WealthLevel.TOTAL && !trade.isAfter(total)));
     }
@@ -116,9 +128,11 @@ public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<As
         if (!account) {
             return BigDecimal.ZERO;
         }
-        LocalDate date = last(totals.stream().map(NetWorth.Value::date).toList(), day);
-        return NetWorth.valueOn(totals, day).add(sum(bookings.stream()
-                .filter(b -> b.date().isAfter(date) && !b.date().isAfter(day)).map(Booking::amount).toList()));
+        AccountBalance.Statement last = totals.stream().filter(t -> !t.date().isAfter(day))
+                .max(Comparator.comparing(AccountBalance.Statement::date)).orElse(null);
+        // R109: like the balance of an account; what a trade of its day cost moved into the assets the total has in it
+        return AccountBalance.balance(last, bookings.stream()
+                .filter(b -> last == null || !b.trade() || !b.date().equals(last.date())).map(Booking::entry).toList(), day);
     }
 
     private BigDecimal transfers(LocalDate day) {
@@ -128,7 +142,7 @@ public record DepotSeries(WealthLevel level, List<LocalDate> tradeDates, List<As
 
     private BigDecimal cash(LocalDate day) {
         return account ? AccountBalance.inHistory(statements,
-                bookings.stream().map(b -> new AccountBalance.Entry(b.date(), b.amount())).toList(), day) : BigDecimal.ZERO;
+                bookings.stream().map(Booking::entry).toList(), day) : BigDecimal.ZERO;
     }
 
     private static LocalDate last(List<LocalDate> dates, LocalDate day) {

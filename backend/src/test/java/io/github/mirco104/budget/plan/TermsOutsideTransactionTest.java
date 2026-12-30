@@ -58,4 +58,36 @@ class TermsOutsideTransactionTest {
         return JsonPath.read(mockMvc.perform(request.contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString(), "$.id");
     }
+
+    /** A double click: one booking, the second request is told so. */
+    @Test
+    void tickingOffTwiceAtTheSameTimeBooksOnce() throws Exception {
+        MockMvc mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-p@example.test"));
+        LocalDate today = LocalDate.now(clock);
+        int giro = create(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Giro\"}");
+        int depot = create(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Depot\", \"role\": \"DEPOT\"}");
+        int item = create(mockMvc, post("/api/planned-items"), """
+                {"name": "Sparplan Welt", "amount": 250, "saving": true, "accountId": %d, "targetAccountId": %d,
+                 "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
+                .formatted(giro, depot, today, today.toString().substring(0, 7)));
+
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<Integer> tick = () -> {
+            start.await();
+            return mockMvc.perform(post("/api/terms/paid").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"itemId\": %d, \"date\": \"%s\"}".formatted(item, today))).andReturn().getResponse().getStatus();
+        };
+        try (var threads = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var results = java.util.stream.Stream.generate(() -> threads.submit(tick)).limit(4).toList();
+            start.countDown();
+            java.util.List<Integer> statuses = new java.util.ArrayList<>();
+            for (var result : results) {
+                statuses.add(result.get());
+            }
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409, 409, 409);
+        }
+        String booked = mockMvc.perform(get("/api/transactions").param("from", today.toString()).param("to", today.toString()))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<java.util.List<Object>>read(booked, "$")).hasSize(2);
+    }
 }

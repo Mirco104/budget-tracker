@@ -9,7 +9,7 @@ Der neue Bereich Vermögen.
 ### Neu
 
 - **Vermögen:** Konten, Depots, Sachwerte und Schulden an einem Ort, mit Aufteilung und Verlauf.
-- **Meine Finanzen:** Die neue Startseite zeigt Konten, Budget und Vermögen auf einen Blick.
+- **Meine Finanzen:** Die neue Startseite zeigt Konten, Budget und Vermögen und was noch fehlt.
 - **Genauigkeit:** Du verfolgst dein Vermögen als Gesamtwert, Bestand oder mit jedem Kauf.
 - **Einrichtung:** Beim ersten Öffnen führt dich die App Schritt für Schritt durch dein Vermögen.
 - **Sparen:** Sieh, wie viel du im Monat investierst und wie viel auf Konten bleibt.
@@ -23,10 +23,10 @@ Der neue Bereich Vermögen.
 - **Bezahlt aus:** Bei einer Ausgabe wählst du Budget, Rücklage oder Sparziel und siehst, was übrig bleibt.
 - **Einnahmen:** Zinsen auf Tagesgeld und Depot zählen nicht mehr, Erstattungen ohne Kategorie schon.
 - **Sparrate mit Zielkonto:** Du wählst „Von Konto“ und „Auf Konto“, und das Geld kommt dort auch an.
-- **Umbuchungen im Import:** Der Import erkennt Umbuchungen, die schon gebucht sind.
+- **Import:** Er erkennt gebuchte Umbuchungen und bucht eine Sparrate auch auf dem Zielkonto.
 - **Sparziele:** Sind freiwillig und stehen auf Konten; der Rest eines Monats wird keinem Ziel mehr zugeordnet.
-- **Gleiche Zahlen:** Alle Seiten zeigen dieselben Summen und Kontostände; ohne Kurs steht „Kurs fehlt“.
-- **Bedienung:** Fehler in Dialogen sind immer zu sehen, und neue Seiten beginnen oben.
+- **Gleiche Zahlen:** Alle Seiten zeigen dieselben Summen; Buchungen nach dem Kontostand zählen am selben Tag mit.
+- **Abhaken:** Geht auch auf Übersicht und Konten; früher bezahlt bekommt die Buchung das heutige Datum.
 
 ## 0.10.2-alpha (29.12.2026)
 

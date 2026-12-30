@@ -3,7 +3,7 @@ import { request } from './client'
 import { invalidatePots } from './pots'
 import type { Term, Transaction } from './types'
 
-/** Terms with their planned date from and to (ISO dates), with status (P5); due automatic entries are made first. */
+/** Terms due from and to (ISO dates), with status (P5); due automatic entries are made first. */
 export function fetchTerms(from: string, to: string): Promise<Term[]> {
   return request<Term[]>(`/terms?from=${from}&to=${to}`)
 }

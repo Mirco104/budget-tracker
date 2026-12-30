@@ -481,8 +481,8 @@ class DepotStateControllerTest {
                 .andExpect(jsonPath("$.depotList[0].cost").value(1000.00))
                 .andExpect(jsonPath("$.depotList[0].performance").value(200.00));
         mockMvc.perform(get("/api/wealth/allocation").param("by", "PLACE"))
-                // The depot and the everyday account with 0 €
-                .andExpect(jsonPath("$.groups.length()").value(2))
+                // Only the depot; the everyday account has no balance (R110)
+                .andExpect(jsonPath("$.groups.length()").value(1))
                 .andExpect(jsonPath("$.groups[0].label").value("Depot A"))
                 .andExpect(jsonPath("$.groups[0].value").value(1200.00));
         mockMvc.perform(get("/api/wealth/history").param("period", "MAX"))

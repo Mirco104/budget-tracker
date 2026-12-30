@@ -1,16 +1,17 @@
 import { ClosedMonthCard } from '../components/ClosedMonthCard'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Icon } from '../components/ui/Icon'
 import { InfoTip } from '../components/ui/InfoTip'
-import { EXPECTED_ROUTE, transactionsPeriodHref } from '../router'
+import { transactionsPeriodHref } from '../router'
 import { useCategories } from '../api/categories'
 import { useDashboard } from '../api/dashboard'
 import { usePlan } from '../api/plan'
 import { useMe } from '../api/auth'
 import { useVariableFromBalance, type VariableFromBalance as VariableData } from '../api/accounts'
+import { ExpectedSection } from '../components/ExpectedSection'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
 import { useTransactions } from '../api/transactions'
-import type { CategoryLine, DashboardData, IstStage, Plan, PlannedItem, ReservePot, Transaction } from '../api/types'
+import type { Category, CategoryLine, DashboardData, IstStage, Plan, PlannedItem, ReservePot, Transaction } from '../api/types'
 import { AddBookingButton, AddBookingFab } from '../components/Booking'
 import { useBookingDialog } from '../components/useBookingDialog'
 import { CategoryIcon } from '../components/ui/CategoryIcon'
@@ -81,6 +82,9 @@ function DashboardContent({
   const [incomeOpen, setIncomeOpen] = useState(false)
   // 27f4: the expenses open on the budget table by default
   const [expensesOpen, setExpensesOpen] = useState(true)
+  // R104: what was ticked off here stays in the list until the page is left, also after a look at another month
+  const [expectedOpen, setExpectedOpen] = useState(false)
+  const handled = useState<string[]>([])
   const plan = usePlan(month)
   const [editItem, setEditItem] = useState<PlannedItem | null>(null)
   const openItem = (itemId: number) => {
@@ -267,18 +271,14 @@ function DashboardContent({
 
 
       {data.expected && (
-        <a className="link-card" href={EXPECTED_ROUTE}>
-          <span className="budget-name">Erwartet</span>
-          <span className="budget-amount">
-            <span>
-              {data.expected.count === 1 ? '1 Zahlung' : `${data.expected.count} Zahlungen`} im {formatMonthName(month)}
-            </span>
-            {data.expected.count > 0 && <span className="budget-left">zusammen {formatSigned(data.expected.total)}</span>}
-          </span>
-          <span className="summary-chevron" aria-hidden="true">
-            ›
-          </span>
-        </a>
+        <ExpectedCard
+          month={month}
+          expected={data.expected}
+          categories={categories.data ?? []}
+          open={expectedOpen}
+          onToggle={() => setExpectedOpen((v) => !v)}
+          kept={handled}
+        />
       )}
 
       {editItem && categories.data && (
@@ -291,6 +291,41 @@ function DashboardContent({
         />
       )}
     </>
+  )
+}
+
+/** R104: what is still expected in the month, to tick off right here. */
+function ExpectedCard({ month, expected, categories, open, onToggle, kept }: {
+  month: string
+  expected: NonNullable<DashboardData['expected']>
+  categories: Category[]
+  open: boolean
+  onToggle: () => void
+  kept: ComponentProps<typeof ExpectedSection>['kept']
+}) {
+  return (
+    <section className={open ? 'summary-row open expected-card' : 'summary-row expected-card'} aria-label="Erwartet">
+      <button
+        type="button"
+        className="summary-head"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span className="summary-label">Erwartet</span>
+        <span className="summary-value">
+          {expected.count === 1 ? '1 Zahlung' : `${expected.count} Zahlungen`} im {formatMonthName(month)}
+        </span>
+        {expected.count > 0 && <span className="summary-note">zusammen {formatSigned(expected.total)}</span>}
+        <span className="summary-chevron" aria-hidden="true">
+          {open ? '▴' : '▾'}
+        </span>
+      </button>
+      {open && (
+        <div className="summary-body">
+          <ExpectedSection key={month} from={`${month}-01`} to={lastDayOf(month)} categories={categories} embedded kept={kept} />
+        </div>
+      )}
+    </section>
   )
 }
 

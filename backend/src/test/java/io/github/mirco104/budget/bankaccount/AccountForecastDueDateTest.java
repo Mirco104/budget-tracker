@@ -73,6 +73,10 @@ class AccountForecastDueDateTest {
         long rent = item("Miete", 620, "Wohnen", 1, "2027-01-31");
         balance(giro, 500);
 
+        // The Übersicht and the list of the month show the same term (R104)
+        mockMvc.perform(get("/api/dashboard").param("month", "2027-02")).andExpect(jsonPath("$.expected.count").value(1));
+        mockMvc.perform(get("/api/terms").param("from", "2027-02-01").param("to", "2027-02-28"))
+                .andExpect(jsonPath("$[*].date").value(contains("2027-01-31")));
         // 28 February is due on 1 March, so neither the end of the month nor the shortage knows it
         forecast().andExpect(jsonPath("$.accounts[0].forecast.outgoing.terms", hasSize(1)))
                 .andExpect(jsonPath("$.accounts[0].forecast.outgoing.terms[0].date").value("2027-01-31"))

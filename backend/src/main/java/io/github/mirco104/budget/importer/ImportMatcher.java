@@ -21,6 +21,8 @@ public final class ImportMatcher {
 
     /** Days between a transfer and its counterpart (R27). */
     static final int TRANSFER_DAYS = 3;
+    /** Days the money of a Sparrate may arrive after it left (R111), like the tolerance of a term (P5). */
+    public static final int TARGET_SIDE_DAYS = 5;
     /** Days between the two sides of a PayPal pair (R27, decision 95). */
     static final int PAYPAL_TRANSFER_DAYS = 10;
     /** The widest distance of a counterpart, for loading the stored bookings around a file. */
@@ -54,12 +56,36 @@ public final class ImportMatcher {
         }
     }
 
-    /** A stored single transaction that is no transfer; imported is true when it came from an import. */
+    /**
+     * A stored single transaction that is no transfer; imported is true when it came from an import. until (R104): the last
+     * day the bank may book it, the day of the term for one ticked off before it, else its own day.
+     */
     public record Existing(long id, long accountId, LocalDate date, BigDecimal amount, boolean imported, PayPal payPal,
-            String description) {
+            String description, LocalDate until) {
+
+        public Existing(long id, long accountId, LocalDate date, BigDecimal amount, boolean imported, PayPal payPal,
+                String description) {
+            this(id, accountId, date, amount, imported, payPal, description, date);
+        }
 
         public Existing(long id, long accountId, LocalDate date, BigDecimal amount, boolean imported) {
             this(id, accountId, date, amount, imported, PayPal.NONE, null);
+        }
+
+        /** The same booking with its last day; null leaves it. */
+        Existing until(LocalDate day) {
+            return day == null ? this : new Existing(id, accountId, date, amount, imported, payPal, description, day);
+        }
+
+        /** Days from the days it may be booked on to the given one: 0 within, negative before, positive after them. */
+        private long daysTo(LocalDate day) {
+            return day.isBefore(date) ? ChronoUnit.DAYS.between(date, day)
+                    : day.isAfter(until) ? ChronoUnit.DAYS.between(until, day) : 0;
+        }
+
+        /** Days to the nearer end of these days, so of two bookings the one at its own day goes first. */
+        private long daysToEnd(LocalDate day) {
+            return Math.min(days(day, date), days(day, until));
         }
 
         public Existing(long id, long accountId, LocalDate date, String amount, boolean imported) {
@@ -173,11 +199,22 @@ public final class ImportMatcher {
 
     /** One side of a stored transfer booked with both accounts (27f3); fulfils when it fulfils a term (P5). */
     public record Side(Existing booking, long peerAccountId, boolean fulfils) {
+
+        Side until(LocalDate day) {
+            return new Side(booking.until(day), peerAccountId, fulfils);
+        }
+
+        /** R111: the money of a Sparrate may arrive a bit later than the two sides of another transfer lie apart. */
+        private boolean near(long daysTo) {
+            return -daysTo <= TRANSFER_DAYS
+                    && daysTo <= (fulfils && booking.amount().signum() > 0 ? TARGET_SIDE_DAYS : TRANSFER_DAYS);
+        }
     }
 
     /**
      * R30 with the sides of the stored transfers booked with both accounts: a row on the account of a side with its
-     * amount is a possible duplicate up to 3 days away, as far as the two sides of a transfer may lie apart (R27). A row
+     * amount is a possible duplicate up to 3 days away, as far as the two sides of a transfer may lie apart (R27); on the
+     * target account of a Sparrate up to 5 days later (R111). A row
      * with the IBAN of the other side goes first, then one recognized as a transfer, then the closest. A row with the
      * IBAN of somebody else, or that fulfils another term than the transfer, is something else.
      */
@@ -186,7 +223,7 @@ public final class ImportMatcher {
         Map<Integer, Long> result = nearest(rows, existing);
         Map<Long, String> ibans = new HashMap<>();
         accounts.forEach(account -> ibans.put(account.id(), account.iban()));
-        record Pair(int index, long id, int rank, long days) {
+        record Pair(int index, long id, int rank, long days, long daysToEnd) {
         }
         List<Pair> pairs = new java.util.ArrayList<>();
         for (Row row : byDate(rows)) {
@@ -196,9 +233,9 @@ public final class ImportMatcher {
             String iban = Iban.normalize(row.counterpartyIban());
             for (Side side : sides) {
                 Existing booking = side.booking();
-                long days = days(row.date(), booking.date());
+                long days = booking.daysTo(row.date());
                 if (booking.imported() || !Objects.equals(booking.accountId(), row.accountId())
-                        || booking.amount().compareTo(row.amount()) != 0 || days > TRANSFER_DAYS
+                        || booking.amount().compareTo(row.amount()) != 0 || !side.near(days)
                         || (side.fulfils() && fulfillingRows.contains(row.index()))) {
                     continue;
                 }
@@ -208,11 +245,13 @@ public final class ImportMatcher {
                 if (iban != null && !peer && (peerIban != null || ibans.containsValue(iban))) {
                     continue;
                 }
-                pairs.add(new Pair(row.index(), booking.id(), peer ? 0 : transferRows.contains(row.index()) ? 1 : 2, days));
+                pairs.add(new Pair(row.index(), booking.id(), peer ? 0 : transferRows.contains(row.index()) ? 1 : 2, Math.abs(days),
+                        booking.daysToEnd(row.date())));
             }
         }
         Set<Long> used = new HashSet<>();
-        pairs.stream().sorted(Comparator.comparingInt(Pair::rank).thenComparingLong(Pair::days)).forEach(pair -> {
+        pairs.stream().sorted(Comparator.comparingInt(Pair::rank).thenComparingLong(Pair::days)
+                .thenComparingLong(Pair::daysToEnd)).forEach(pair -> {
             if (!result.containsKey(pair.index()) && used.add(pair.id())) {
                 result.put(pair.index(), pair.id());
             }
@@ -231,8 +270,10 @@ public final class ImportMatcher {
             Existing best = null;
             long bestDays = Long.MAX_VALUE;
             for (Existing stored : byHand.getOrDefault(key(row.amount()), List.of())) {
-                long days = days(row.date(), stored.date());
-                if (!used.contains(stored.id()) && days <= DUPLICATE_DAYS && days < bestDays) {
+                long days = Math.abs(stored.daysTo(row.date()));
+                boolean closer = best == null || days < bestDays
+                        || (days == bestDays && stored.daysToEnd(row.date()) < best.daysToEnd(row.date()));
+                if (!used.contains(stored.id()) && days <= DUPLICATE_DAYS && closer) {
                     best = stored;
                     bestDays = days;
                 }

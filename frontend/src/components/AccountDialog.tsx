@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useBalanceHistory, useReconcile, useSetLowerLimit } from '../api/accounts'
 import {
   useBankAccounts,
@@ -33,6 +33,7 @@ export function AccountDialog({
   initialDate,
   onCreated,
   askBank = false,
+  askBalance = false,
   onClose,
 }: {
   account: AccountLine | null
@@ -46,6 +47,8 @@ export function AccountDialog({
   onCreated?: (id: number) => void
   /** Decision 141: opened to choose the bank, so the field is marked and has the focus. */
   askBank?: boolean
+  /** R110: opened to enter the missing balance, so the window starts there. */
+  askBalance?: boolean
   onClose: () => void
 }) {
   const create = useCreateBankAccount()
@@ -81,6 +84,15 @@ export function AccountDialog({
   const [limitText, setLimitText] = useState(initialLimit)
   const [date, setDate] = useState(initialDate ?? todayIso())
   const [balance, setBalance] = useState('')
+  // On a phone the focused field would stop behind the buttons of the window; "Zusammenführen …" adds a row to them once
+  // the accounts are loaded
+  const canMerge = mergeTargets.length > 0
+  const balanceEntry = useRef<HTMLFieldSetElement>(null)
+  useEffect(() => {
+    if (askBalance) {
+      balanceEntry.current?.scrollIntoView?.({ block: 'center' })
+    }
+  }, [askBalance, canMerge])
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [merging, setMerging] = useState(false)
@@ -277,13 +289,14 @@ export function AccountDialog({
           </div>
         </div>
         {/* Field test after 0.3.0: amount and day of a balance are one entry, in one box, also for a new account */}
-        <fieldset className="balance-entry">
+        <fieldset ref={balanceEntry} className={askBalance ? 'balance-entry asked' : 'balance-entry'}>
           <legend>Kontostand laut Bank (optional)</legend>
           <div className="balance-entry-row">
             <input
               inputMode="decimal"
               placeholder="0,00"
               aria-label="Kontostand laut Bank (optional)"
+              data-first-focus={askBalance || undefined}
               value={balance}
               onChange={(e) => setBalance(e.target.value)}
             />

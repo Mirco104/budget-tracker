@@ -142,7 +142,7 @@ public class AccountForecastService {
                 .collect(Collectors.toMap(TermService.Evaluated::transactionId, e -> e));
         Map<Long, BigDecimal> balances = new HashMap<>();
         overviewService.groups().stream().flatMap(g -> g.accounts().stream())
-                .filter(line -> line.statementDate() != null)
+                .filter(line -> !line.balanceMissing())
                 .forEach(line -> balances.put(line.id(), line.balance()));
         // Booked for a later day of the month: not in the balance of today, and nothing to tick off
         List<Transaction> later = transactionRepository.findByOwnerAndDateBetweenOrderByDateDescIdDesc(
@@ -285,8 +285,7 @@ public class AccountForecastService {
                 .filter(a -> !a.account().isArchived() || !a.goals().isEmpty())
                 .map(a -> line(a, state.month())).toList();
         List<AccountState> counted = state.accounts().stream().filter(a -> a.result() != null).toList();
-        int missing = (int) state.accounts().stream().filter(a -> !a.account().isArchived() && a.balance() == null
-                && a.account().getRole() != AccountRole.DEPOT).count();
+        int missing = (int) state.accounts().stream().filter(a -> a.balance() == null).count();
         return new AccountForecastResponse(state.month(), new Total(
                 total(counted.stream().map(AccountState::balance).toList()),
                 total(counted.stream().map(a -> a.result().monthEnd()).toList()),

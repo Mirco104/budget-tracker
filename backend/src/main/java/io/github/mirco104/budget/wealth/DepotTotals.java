@@ -31,7 +31,7 @@ class DepotTotals {
         this.tradeRepository = tradeRepository;
     }
 
-    record Depot(long accountId, String name, List<NetWorth.Value> totals, List<AccountBalance.Statement> statements,
+    record Depot(long accountId, String name, List<AccountBalance.Statement> totals, List<AccountBalance.Statement> statements,
             List<DepotSeries.Booking> bookings) {
 
         /** assets: the selected ones; account: whether the account with its cash and totals is selected. */
@@ -67,7 +67,7 @@ class DepotTotals {
                         Collectors.mapping(DepotTotals::booking, Collectors.toList())));
         Map<Long, Depot> depots = new LinkedHashMap<>();
         values.forEach((id, list) -> {
-            List<NetWorth.Value> counting = DepotSeries.counting(list.stream().map(DepotValue::toEntry).toList(),
+            List<AccountBalance.Statement> counting = DepotSeries.counting(list.stream().map(DepotValue::toEntry).toList(),
                     trades.getOrDefault(id, List.of()));
             if (!counting.isEmpty()) {
                 depots.put(id, new Depot(id, list.get(0).getAccount().getName(), counting,
@@ -79,6 +79,6 @@ class DepotTotals {
 
     // The money side of a trade (it has units) moves into the asset, also when an imported booking is no transfer (R70)
     private static DepotSeries.Booking booking(Transaction t) {
-        return new DepotSeries.Booking(t.getDate(), t.getAmount(), t.isTransfer() || t.getUnits() != null);
+        return new DepotSeries.Booking(t.balanceEntry(), t.isTransfer() || t.getUnits() != null, t.getUnits() != null);
     }
 }

@@ -287,7 +287,8 @@ public class SampleDataSeeder implements ApplicationRunner {
                 io.github.mirco104.budget.bankaccount.BankAccount account, LocalDate date, BigDecimal amount) {
             io.github.mirco104.budget.bankaccount.BankStatement statement =
                     new io.github.mirco104.budget.bankaccount.BankStatement(currentOwner(), account, date);
-            statement.setAmount(amount);
+            // R109: the sample bookings of its day are in it, also those created after it
+            statement.enter(amount, Long.MAX_VALUE);
             return statement;
         }
 

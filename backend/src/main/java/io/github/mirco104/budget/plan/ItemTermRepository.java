@@ -25,6 +25,24 @@ public interface ItemTermRepository extends JpaRepository<ItemTerm, Long> {
     @Query("select t.transaction.id from ItemTerm t where t.transaction.id in :ids")
     List<Long> findLinkedTransactionIds(Collection<Long> ids);
 
+    /** R104: the terms up from a day whose booking lies before their day and at most on the last day of the period. */
+    @Query("""
+            select t from ItemTerm t join fetch t.transaction b
+            where t.owner = :owner and t.termDate >= :from and b.date <= :to and b.date < t.termDate
+            """)
+    List<ItemTerm> findBookedBefore(User owner, LocalDate from, LocalDate to);
+
+    /** P5, R104: the linked expenses booked in the period, however far away their term is. */
+    @Query("""
+            select t.transaction.id from ItemTerm t
+            where t.owner = :owner and t.transaction.amount < 0 and t.transaction.date between :from and :to
+            """)
+    List<Long> findLinkedExpenseIds(User owner, LocalDate from, LocalDate to);
+
+    /** R104: the last term with a booking, which may be ticked off long before its day; null without one. */
+    @Query("select max(t.termDate) from ItemTerm t where t.owner = :owner and t.transaction is not null")
+    LocalDate findLastLinkedDate(User owner);
+
     @Modifying
     @Query("delete from ItemTerm t where t.owner = :owner and t.itemKey = :itemKey")
     void deleteByItemKey(User owner, UUID itemKey);

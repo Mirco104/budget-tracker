@@ -7,7 +7,6 @@ import io.github.mirco104.budget.goal.SavingGoalRepository;
 import io.github.mirco104.budget.plan.PlanCalculator;
 import io.github.mirco104.budget.plan.PlannedItem;
 import io.github.mirco104.budget.plan.PlannedItemRepository;
-import io.github.mirco104.budget.plan.TermSchedule;
 import io.github.mirco104.budget.plan.TermService;
 import io.github.mirco104.budget.pot.PotCalculator.Entry;
 import io.github.mirco104.budget.pot.PotCalculator.Kind;
@@ -78,9 +77,9 @@ public class PotService {
 
         LocalDate first = items.stream().filter(i -> i.isSaving() || i.isRareExpense())
                 .map(i -> i.getValidFrom().atDay(1)).min(LocalDate::compareTo).orElse(null);
-        // P5: a booking may fulfil a term that lies a few days after it
+        // P5, R104: a booking may fulfil a term that lies after it
         List<TermService.Evaluated> terms = first == null || first.isAfter(last) ? List.of()
-                : termService.terms(first, last.plusDays(TermSchedule.EARLY_INCOME_DAYS));
+                : termService.terms(first, termService.lastTermFor(last));
         Map<Long, PlannedItem> itemOf = new HashMap<>();
         terms.stream().filter(e -> e.transactionId() != null && (e.item().isSaving() || e.item().isRareExpense()))
                 .forEach(e -> itemOf.put(e.transactionId(), e.item()));

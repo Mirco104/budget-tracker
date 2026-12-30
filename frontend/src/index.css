@@ -1018,6 +1018,19 @@ a.brand {
   text-decoration: none;
 }
 
+/* The link fills the card; a button below it is no part of it */
+.home-card > a {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-card > .missing-balances {
+  justify-self: start;
+}
+
 .home-card:hover {
   border-color: var(--primary);
 }
@@ -3972,6 +3985,7 @@ button.item-row {
 .expected-row.missed .tx-meta {
   color: var(--warn);
 }
+.expected-row.handled .tx-description,
 .expected-row.skipped .tx-description {
   text-decoration: line-through;
   color: var(--muted);
@@ -4550,6 +4564,19 @@ button.account-open:hover {
 .link-button.balance-history-open {
   align-self: flex-start;
 }
+.missing-balances:empty {
+  display: none;
+}
+
+.missing-balances:focus {
+  outline: none;
+}
+
+.w-tile .missing-balance {
+  display: block;
+  padding-left: 0;
+}
+
 .balance-row {
   flex-wrap: wrap;
 }
@@ -4931,6 +4958,7 @@ button.account-open:hover {
   margin: 0;
 }
 /* Decision 141: the field a dialog was opened for */
+fieldset.asked,
 .field.asked {
   padding: 10px 12px;
   border: 2px solid var(--primary);
@@ -8407,3 +8435,28 @@ button.fc-row[aria-expanded='true']::after {
   white-space: nowrap;
 }
 
+/* AP 42b: a balance nobody entered (R110), and what is expected on the Übersicht (R104) */
+.missing-balance {
+  color: var(--primary);
+  font-size: 0.9rem;
+}
+
+.balance-row {
+  flex-wrap: wrap;
+}
+
+.balance-row .account-open {
+  flex: 1 1 160px;
+  width: auto;
+  padding: 8px 0;
+  border: 0;
+}
+
+.expected-card {
+  margin-top: 16px;
+}
+
+.expected.embedded {
+  margin: 0;
+  padding: 0 20px 16px;
+}

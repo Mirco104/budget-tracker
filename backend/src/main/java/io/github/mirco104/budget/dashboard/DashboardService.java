@@ -168,7 +168,7 @@ public class DashboardService {
 
     // P5: the terms of the month whose money is not booked yet (decision 132: also a savings plan bought before its transfer)
     private DashboardResponse.ExpectedCard expectedCard(YearMonth month) {
-        List<TermService.Evaluated> open = termService.terms(month.atDay(1), month.atEndOfMonth()).stream()
+        List<TermService.Evaluated> open = termService.dueTerms(month.atDay(1), month.atEndOfMonth()).stream()
                 .filter(TermService.Evaluated::open)
                 .toList();
         BigDecimal total = open.stream().map(e -> e.item().getAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);

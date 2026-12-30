@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Term } from '../api/types'
 import { ExpectedSection } from './ExpectedSection'
@@ -158,5 +158,28 @@ describe('ExpectedSection', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/terms/skip')).toBe(true))
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/terms/skip')
     expect(JSON.parse(call![1]!.body as string)).toEqual({ itemId: 6, date: '2026-11-01' })
+  })
+
+  // R104: paid today, before its day
+  it('suggests today for another date of a payment that is not due yet', async () => {
+    const today = new Date()
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const later = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 5))
+    renderSection([term({ name: 'Verein', entryMode: 'TICK', date: later, dueDate: later })])
+    fireEvent.click(await screen.findByText('Verein'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anderer Betrag oder anderes Datum' }))
+    expect(await screen.findByLabelText('Datum')).toHaveValue(iso(today))
+  })
+
+  it('ticks off once on a double click', async () => {
+    const fetchMock = renderSection()
+    const tick = await screen.findByRole('button', { name: 'Notgroschen abhaken' })
+    act(() => {
+      tick.click()
+      tick.click()
+    })
+    expect(tick).toBeDisabled()
+    await screen.findByText('„Notgroschen“ als bezahlt eingetragen.')
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/terms/paid')).toHaveLength(1)
   })
 })

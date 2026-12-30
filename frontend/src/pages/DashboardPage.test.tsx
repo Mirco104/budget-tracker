@@ -99,6 +99,9 @@ function json(body: unknown) {
   return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
 }
 
+/** Another month in the page renderPage has opened. */
+let showMonth: (month: string) => void
+
 function renderPage(data: DashboardData = dashboard, categoryList: Category[] = categories) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method) return json({})
@@ -111,11 +114,14 @@ function renderPage(data: DashboardData = dashboard, categoryList: Category[] = 
     return new Promise<Response>(() => {})
   })
   vi.stubGlobal('fetch', fetchMock)
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DashboardPage month={data.month} />
-    </QueryClientProvider>,
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const page = (month: string) => (
+    <QueryClientProvider client={client}>
+      <DashboardPage month={month} />
+    </QueryClientProvider>
   )
+  const view = render(page(data.month))
+  showMonth = (month) => view.rerender(page(month))
   return fetchMock
 }
 
@@ -143,10 +149,43 @@ describe('DashboardPage', () => {
     expect(screen.getByText(/^Ø 912,50 €/)).toHaveTextContent('Oktober 2025 – September 2026, 12 Monate')
     // AP 27d: Sparen and Erwartet instead of the surplus tile
     expect(tile('Gespart')).toHaveTextContent('0,00 €von 300,00 € geplant · geplante Sparquote 12 %')
-    expect(screen.getByRole('link', { name: /3 Zahlungen im Oktober/ })).toHaveAttribute('href', '#/transaktionen/erwartet')
+    expect(screen.getByRole('button', { name: /^Erwartet3 Zahlungen im Oktober/ })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByText('Monatlicher Überschuss')).not.toBeInTheDocument()
     expect(screen.getByText('Abgeschlossener Monat.')).toBeInTheDocument()
     expect(screen.queryByText(/Nicht verplant/)).not.toBeInTheDocument()
+  })
+
+  // R104: ticked off on the Übersicht, the row stays there, struck through, and can be taken back
+  it('ticks off an expected payment and keeps its row', async () => {
+    const term = {
+      itemId: 5, itemKey: 'k5', name: 'Verein', date: '2026-10-20', dueDate: '2026-10-20', amount: -20, categoryId: 8,
+      categoryName: 'Freizeit', accountId: 1, entryMode: 'TICK', group: 'FIXED', status: 'EXPECTED', transactionId: null as number | null,
+      linked: false, open: true, bookedAmount: null, targetAccountId: null, inDepot: false, run: null,
+    }
+    // Paid before the page was opened: not on the Übersicht
+    const before = { ...term, itemKey: 'k6', name: 'Strom', status: 'FULFILLED', linked: true, open: false, transactionId: 3 }
+    const page = renderPage()
+    const others = page.getMockImplementation()!
+    page.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/terms/paid') Object.assign(term, { status: 'FULFILLED', linked: true, open: false, transactionId: 9 })
+      if (url.startsWith('/api/terms/paid?')) Object.assign(term, { status: 'EXPECTED', linked: false, open: true, transactionId: null })
+      return url.startsWith('/api/terms?') ? json([term, before]) : others(url, init)
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /^Erwartet/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Verein abhaken' }))
+
+    const undo = await screen.findByRole('button', { name: 'Abhaken von Verein rückgängig machen' })
+    expect(undo.closest('li')).toHaveClass('handled')
+    expect(screen.queryByText('Strom')).not.toBeInTheDocument()
+    // Folded and opened again it is still there
+    fireEvent.click(screen.getByRole('button', { name: /^Erwartet/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Erwartet/ }))
+    expect(await screen.findByRole('button', { name: 'Abhaken von Verein rückgängig machen' })).toBeInTheDocument()
+    // The same after a look at another month
+    showMonth('2026-11')
+    showMonth('2026-10')
+    fireEvent.click(await screen.findByRole('button', { name: 'Abhaken von Verein rückgängig machen' }))
+    expect(await screen.findByRole('button', { name: 'Verein abhaken' })).toBeInTheDocument()
   })
 
   // R92: what was saved per goal and savings plan; reserves stand next to it

@@ -14,6 +14,8 @@ public interface BankStatementRepository extends JpaRepository<BankStatement, Lo
 
     Optional<BankStatement> findByAccountAndDate(BankAccount account, LocalDate date);
 
+    Optional<BankStatement> findFirstByAccountOrderByDateDesc(BankAccount account);
+
     boolean existsByAccountId(Long accountId);
 
     @Modifying

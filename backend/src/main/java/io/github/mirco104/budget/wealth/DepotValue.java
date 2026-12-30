@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.wealth;
 
+import io.github.mirco104.budget.bankaccount.AccountBalance;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.user.User;
 import jakarta.persistence.Column;
@@ -41,6 +42,10 @@ public class DepotValue {
     @Column(name = "confirms_holdings", nullable = false)
     private boolean confirmsHoldings;
 
+    // R109: the last booking entered before this value; later ones of the same day are not in it
+    @Column(name = "last_transaction_id", nullable = false)
+    private long lastTransactionId;
+
     protected DepotValue() {
     }
 
@@ -58,12 +63,15 @@ public class DepotValue {
         return date;
     }
 
-    public void set(BigDecimal amount, boolean confirmsHoldings) {
+    /** lastTransactionId: the last booking the user has when entering the value (R109). */
+    public void set(BigDecimal amount, boolean confirmsHoldings, long lastTransactionId) {
         this.amount = amount;
+        this.lastTransactionId = lastTransactionId;
         this.confirmsHoldings = confirmsHoldings;
     }
 
     public DepotSeries.Entry toEntry() {
-        return new DepotSeries.Entry(new NetWorth.Value(date, amount), confirmsHoldings);
+        return new DepotSeries.Entry(new AccountBalance.Statement(date, amount, AccountBalance.Holdings.NONE, lastTransactionId),
+                confirmsHoldings);
     }
 }

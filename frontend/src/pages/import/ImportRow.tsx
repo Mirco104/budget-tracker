@@ -129,7 +129,7 @@ export function ImportRow({
         {asksDuplicate && entry.duplicateOf && (
           <span className="import-duplicate" role="group" aria-label={`Doppelt? ${description}`}>
             <span>
-              Schon von Hand gebucht? „{entry.duplicateOf.description}“ vom {formatDate(entry.duplicateOf.date)}
+              Schon gebucht? „{entry.duplicateOf.description}“ vom {formatDate(entry.duplicateOf.date)}
             </span>
             <span className="import-duplicate-buttons">
               <button type="button" onClick={() => onChange({ ...choice, selected: false, decided: true })}>

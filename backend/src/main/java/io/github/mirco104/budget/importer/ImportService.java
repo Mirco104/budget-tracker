@@ -202,6 +202,18 @@ public class ImportService {
                 .map(s -> s.getAccount().getId())
                 .collect(Collectors.toSet());
         List<ImportMatcher.Existing> existing = stored.stream().map(t -> existing(t, payPalAccounts)).toList();
+        // R104: a term ticked off before its day is a possible duplicate of a line of the bank up to that day
+        Map<Long, LocalDate> dueDates = new HashMap<>();
+        List<Transaction> early = new ArrayList<>();
+        for (TermService.EarlyBooking e : earlyBookings(fresh)) {
+            java.util.stream.Stream.of(e.booking(), e.booking().getTransferPeer()).filter(java.util.Objects::nonNull)
+                    .forEach(t -> {
+                        dueDates.put(t.getId(), e.dueDate());
+                        if (storedById.putIfAbsent(t.getId(), t) == null) {
+                            early.add(t);
+                        }
+                    });
+        }
         List<ImportMatcher.Existing> transferPeers = existing.stream()
                 .filter(e -> !replacing.contains(e.id()))
                 .toList();
@@ -238,8 +250,12 @@ public class ImportService {
         });
         Map<Integer, Long> duplicates = ImportMatcher.possibleDuplicates(
                 matcherRows.stream().filter(row -> !replacedEntries.containsKey(row.index())).toList(),
-                existing.stream().filter(e -> !replacedEntries.containsValue(e.id())).toList(),
-                bookedSides(storedTransfers, payPalAccounts).stream()
+                java.util.stream.Stream.concat(stored.stream(), early.stream().filter(t -> !t.isTransfer()))
+                        .map(t -> existing(t, payPalAccounts).until(dueDates.get(t.getId())))
+                        .filter(e -> !replacedEntries.containsValue(e.id())).toList(),
+                bookedSides(java.util.stream.Stream.concat(storedTransfers.stream(),
+                                early.stream().filter(Transaction::isTransfer)).toList(), payPalAccounts).stream()
+                        .map(side -> side.until(dueDates.get(side.booking().id())))
                         .filter(side -> !replacedEntries.containsValue(side.booking().id())).toList(),
                 ownAccounts, transfers.keySet(), matches.keySet());
 
@@ -305,6 +321,16 @@ public class ImportService {
     }
 
     // Decision 92: stores the balance of the file for its day (replacing one of the same day), never over a newer one
+    // Decision 92: the balance of the file becomes the balance of the account, unless it has a newer one
+    private void takeBalances(ImportRequest request, Map<String, BankAccount> accounts, User owner) {
+        for (ImportRequest.SourceMapping mapping : request.sources()) {
+            BankAccount account = accounts.get(mapping.key());
+            if (mapping.takesBalance() && account != null) {
+                takeBalance(owner, account, mapping.balanceDate(), mapping.balanceAmount());
+            }
+        }
+    }
+
     private void takeBalance(User owner, BankAccount account, java.time.LocalDate date, java.math.BigDecimal amount) {
         boolean newer = statementRepository.findByOwnerOrderByDateAsc(owner).stream()
                 .anyMatch(s -> s.getAccount().getId().equals(account.getId()) && s.getDate().isAfter(date));
@@ -313,7 +339,7 @@ public class ImportService {
         }
         var statement = statementRepository.findByAccountAndDate(account, date)
                 .orElseGet(() -> new io.github.mirco104.budget.bankaccount.BankStatement(owner, account, date));
-        statement.setAmount(amount.setScale(2, java.math.RoundingMode.HALF_UP));
+        statement.enter(amount.setScale(2, java.math.RoundingMode.HALF_UP), transactionRepository.findLastId(owner));
         statementRepository.save(statement);
     }
 
@@ -376,6 +402,16 @@ public class ImportService {
         LocalDate to = fresh.stream().map(c -> c.line().row().bookingDate()).max(Comparator.naturalOrder()).orElseThrow();
         return transactionRepository.findTransfersBetween(owner, from.minusDays(2L * ImportMatcher.MAX_TRANSFER_DAYS),
                 to.plusDays(2L * ImportMatcher.MAX_TRANSFER_DAYS));
+    }
+
+    private List<TermService.EarlyBooking> earlyBookings(List<Candidate> fresh) {
+        if (fresh.isEmpty()) {
+            return List.of();
+        }
+        LocalDate from = fresh.stream().map(c -> c.line().row().bookingDate()).min(Comparator.naturalOrder()).orElseThrow();
+        LocalDate to = fresh.stream().map(c -> c.line().row().bookingDate()).max(Comparator.naturalOrder()).orElseThrow();
+        return termService.earlyBookings(from.minusDays(ImportMatcher.MAX_TRANSFER_DAYS),
+                to.plusDays(ImportMatcher.MAX_TRANSFER_DAYS));
     }
 
     // R30, R69: the sides of the stored transfers booked with two accounts, each with whether the transfer fulfils a term
@@ -732,14 +768,8 @@ public class ImportService {
         accounts.forEach((key, account) -> sourceRepository.findByOwnerAndSourceKey(owner, key).ifPresentOrElse(
                 source -> source.moveTo(account),
                 () -> sourceRepository.save(new BankAccountSource(owner, account, key))));
-        // Decision 92: the balance of the file becomes the balance of the account, unless it has a newer one
-        for (ImportRequest.SourceMapping mapping : request.sources()) {
-            BankAccount account = accounts.get(mapping.key());
-            if (mapping.takesBalance() && account != null) {
-                takeBalance(owner, account, mapping.balanceDate(), mapping.balanceAmount());
-            }
-        }
         if (checked.isEmpty()) {
+            takeBalances(request, accounts, owner);
             // Decision 106: without a stored row the series are created on their own, outside of an import batch
             for (int s = 0; s < newSeries.size(); s++) {
                 createSeries(newSeries.get(s), accounts, null);
@@ -778,12 +808,19 @@ public class ImportService {
                     "rows[" + c.index() + "].replaces")) {
                 replacedAuto++;
             }
+            if (c.replaced() != null) {
+                PlannedItem item = itemRepository.findByIdAndOwner(c.replaced().itemId(), owner).orElseThrow();
+                termService.bookTargetSide(item, created.get(i));
+            }
             if (c.series() != null) {
                 PlannedItem item = createdSeries.computeIfAbsent(c.series(),
                         index -> createSeries(newSeries.get(index), accounts, batch));
                 termService.link(item.getItemKey(), seriesOccurrences.get(c.index()), created.get(i));
+                termService.bookTargetSide(item, created.get(i));
             }
         }
+        // After the rows: R111 asks for the balances the accounts had before the import
+        takeBalances(request, accounts, owner);
         // Decision 106: a series without a row of this import is created as well
         for (int s = 0; s < newSeries.size(); s++) {
             if (!createdSeries.containsKey(s)) {

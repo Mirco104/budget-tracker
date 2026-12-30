@@ -10,6 +10,8 @@ import { useDismissNotification } from '../api/notifications'
 import { useBudgetSuggestions, usePlan, usePlanSuggestions, type PlanSuggestion } from '../api/plan'
 import type { AccountLine, BudgetSuggestion, Category, EntryMode, IstStage, Me, Plan, PlanGroup, PlannedItem, SavingGoal } from '../api/types'
 import { AccountDialog } from '../components/AccountDialog'
+import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { balanceLabel, useSetupBalances, type SetupBalances } from '../components/useSetupBalances'
 import { BufferDone } from '../components/BufferDone'
 import { useBufferToOther } from '../components/useBufferToOther'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
@@ -305,6 +307,7 @@ export function SetupPage({ me }: { me: Me }) {
   // A step opened by its address (e.g. „ändern“ on the last page) counts as reached
   const reached = Math.max(stored, step)
 
+  const balances = useSetupBalances()
   const accountLines: AccountLine[] = useMemo(
     () => (accounts.data ?? []).flatMap((group) => group.accounts).filter((a) => !a.archived),
     [accounts.data],
@@ -326,7 +329,7 @@ export function SetupPage({ me }: { me: Me }) {
     if (at === 3) {
       return (
         accountLines.length > 0 &&
-        (me.istStage !== 2 || accountLines.filter((a) => a.role === 'EVERYDAY').every((a) => a.statementDate !== null))
+        (me.istStage !== 2 || accountLines.filter((a) => a.role === 'EVERYDAY').every((a) => a.statementDate !== null || balances.typed(a.id)))
       )
     }
     if (at === 4) {
@@ -353,7 +356,11 @@ export function SetupPage({ me }: { me: Me }) {
     maxJump = Math.min(maxJump, step)
   }
 
-  function go(to: number) {
+  async function go(to: number) {
+    // R110: the balances typed in the rows are saved when the step is left
+    if (step === 3 && !(await balances.save(accountLines))) {
+      return
+    }
     const next = Math.max(reached, to)
     setReached(next)
     writeReached(next)
@@ -397,7 +404,7 @@ export function SetupPage({ me }: { me: Me }) {
           />
         )
       case 3:
-        return <AccountsStep me={me} accounts={accountLines} />
+        return <AccountsStep me={me} accounts={accountLines} balances={balances} />
       case 4:
       case 5:
       case 6:
@@ -432,7 +439,7 @@ export function SetupPage({ me }: { me: Me }) {
         steps={STEPS.map((label, i) => ({ label, icon: STEP_ICONS[i], href: `${ROUTES.setup}/${i}` }))}
         step={step}
         maxJump={maxJump}
-        onGo={go}
+        onGo={(to) => void go(to)}
       />
       {step > 0 && step < LAST && <p className="setup-count">Schritt {step} von {LAST - 1}</p>}
       {body}
@@ -447,7 +454,7 @@ export function SetupPage({ me }: { me: Me }) {
       <div className="setup-foot">
         {step >= 4 && step <= 8 && <PlanFillBar plan={data} step={step} />}
         {step > 0 ? (
-          <button type="button" onClick={() => go(step - 1)}>
+          <button type="button" onClick={() => void go(step - 1)}>
             Zurück
           </button>
         ) : (
@@ -456,7 +463,7 @@ export function SetupPage({ me }: { me: Me }) {
           </button>
         )}
         {step < LAST ? (
-          <button type="button" className="primary" disabled={!complete(step)} onClick={() => go(step + 1)}>
+          <button type="button" className="primary" disabled={!complete(step) || balances.saving} onClick={() => void go(step + 1)}>
             {step === LAST - 1 ? 'Eingaben überprüfen' : 'Weiter'}
           </button>
         ) : (
@@ -745,7 +752,7 @@ function StageStep({
   )
 }
 
-function AccountsStep({ me, accounts }: { me: Me; accounts: AccountLine[] }) {
+function AccountsStep({ me, accounts, balances }: { me: Me; accounts: AccountLine[]; balances: SetupBalances }) {
   const [open, setOpen] = useState<AccountLine | 'new' | null>(null)
   const note =
     me.istStage === 1
@@ -768,11 +775,30 @@ function AccountsStep({ me, accounts }: { me: Me; accounts: AccountLine[] }) {
           <p className="hint">Noch kein Konto.</p>
         ) : (
           <ul className="item-list">
-            {accounts.map((account) => (
-              <AccountRow key={account.id} account={account} onOpen={() => setOpen(account)} />
-            ))}
+            {accounts.map((account) =>
+              account.balanceMissing || (account.role === 'DEPOT' && account.statementDate === null) ? (
+                <li key={account.id} className="account-row balance-row">
+                  <button type="button" className="account-open" onClick={() => setOpen(account)} aria-label={`Konto ${account.name} bearbeiten`}>
+                    <span className="item-name">
+                      {account.name}
+                      {account.defaultAccount && <span className="badge">Standard</span>}
+                    </span>
+                  </button>
+                  {/* With Gesamtwert the cash is part of the value of the depot (R83) */}
+                  {!(account.role === 'DEPOT' && me.wealthLevel === 'TOTAL') && (
+                    <label className="field w-setup-total">
+                      {balanceLabel(account.role)}
+                      <input {...balances.field(account)} />
+                    </label>
+                  )}
+                </li>
+              ) : (
+                <AccountRow key={account.id} account={account} onOpen={() => setOpen(account)} />
+              ),
+            )}
           </ul>
         )}
+        <ErrorMessage>{balances.error}</ErrorMessage>
         <button type="button" className="link-button" onClick={() => setOpen('new')}>
           + Konto
         </button>
@@ -1351,7 +1377,7 @@ function DoneStep({ me, plan, accounts, goals }: { me: Me; plan: Plan; accounts:
           <p className="tx-meta">{CHECKS.slice(0, stage).map((check) => `✓ ${check}`).join(' · ')}</p>
         </DoneCard>
         <DoneCard step={3} title="Konten">
-          <DoneList rows={accounts.map((a) => [a.name, a.statementDate ? formatEuro(a.balance) : 'kein Stand'])} empty="Kein Konto." />
+          <DoneList rows={accounts.map((a) => [a.name, a.balanceMissing ? 'Kontostand fehlt' : formatEuro(a.balance)])} empty="Kein Konto." />
         </DoneCard>
         <DoneCard step={4} title="Einkommen">
           <DoneList rows={byGroup('INCOME').map((i) => [i.name, formatEuro(i.monthlyShare)])} empty="Kein Einkommen." />

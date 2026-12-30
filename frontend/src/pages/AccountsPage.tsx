@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useMe } from '../api/auth'
 import { useAccountForecast, useAccounts } from '../api/accounts'
 import { useCategories } from '../api/categories'
@@ -32,6 +32,8 @@ export function AccountsPage() {
   const goals = useSavingGoals().data ?? []
   const pay = usePayTerm()
   const unpay = useUnpayTerm()
+  // One tick at a time, also on a double click before the buttons are locked
+  const running = useRef(false)
   const booking = useBookingDialog({ categories: useCategories(currentMonth()).data, defaultDate: todayIso() })
   // Stage 1 has no page Transaktionen, so nothing is booked there
   const bookings = !hiddenPages(useMe().data?.istStage ?? 4).includes('transactions')
@@ -62,6 +64,10 @@ export function AccountsPage() {
   const goal = typeof editGoal === 'number' ? goals.find((g) => g.id === editGoal) : undefined
 
   async function tick(term: ForecastTerm, done: boolean) {
+    if (running.current) {
+      return
+    }
+    running.current = true
     setError(null)
     const ref = { itemId: term.itemId!, date: term.date }
     try {
@@ -86,6 +92,8 @@ export function AccountsPage() {
         setTicked((list) => list.filter((t) => !sameTerm(t.term, term)))
       }
       setError(errorText(e, 'Das hat nicht geklappt.'))
+    } finally {
+      running.current = false
     }
   }
 
@@ -169,7 +177,11 @@ export function AccountsPage() {
       )}
 
       {editAccount && (
-        <AccountDialog account={editAccount === 'new' ? null : editAccount} onClose={() => setEditAccount(null)} />
+        <AccountDialog
+          account={editAccount === 'new' ? null : editAccount}
+          askBalance={editAccount !== 'new' && editAccount.balanceMissing}
+          onClose={() => setEditAccount(null)}
+        />
       )}
       {(editGoal === 'new' || goal) && (
         <SavingGoalDialog

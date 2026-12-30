@@ -177,6 +177,9 @@ class WealthAnalysisControllerTest {
 
     @Test
     void accountsWithoutMoneyAreListedByRoleAndCanBeUnselected() throws Exception {
+        String accounts = mockMvc.perform(get("/api/bank-accounts")).andReturn().getResponse().getContentAsString();
+        balance(((Number) JsonPath.<java.util.List<Object>>read(accounts, "$[?(@.role == 'EVERYDAY')].id").getFirst()).longValue(),
+                "0", today);
         // R86: the depot account and the everyday account have 0 €, each with its role
         String allocation = mockMvc.perform(get("/api/wealth/allocation"))
                 .andExpect(jsonPath("$.sold").isEmpty())
@@ -299,10 +302,8 @@ class WealthAnalysisControllerTest {
         book(giro, "2000", first);
         book(giro, "-300", first.plusMonths(1));
         book(giro, "-200", first.plusMonths(2));
-        // Without a balance the sum of the bookings; the line starts at the first booking, not a year ago
-        String before = history("Y1");
-        assertThat(JsonPath.<String>read(before, "$.points[0].date")).isEqualTo(first.toString());
-        assertThat(JsonPath.<Double>read(before, "$.points[0].value")).isEqualTo(2000.0);
+        // R110: without a balance nothing is known about the account, as in the net worth
+        assertThat(JsonPath.<java.util.List<Object>>read(history("Y1"), "$.points")).isEmpty();
 
         balance(giro, "5000", today);
         // A later balance that does not add up: 100 more than the bookings say
@@ -348,6 +349,7 @@ class WealthAnalysisControllerTest {
         long once = account("Depot B", "DEPOT");
         long etf = asset("Welt-ETF", "IE00B4L5Y983", "ETF", 4, monthly, "100", today);
         LocalDate first = today.minusMonths(4).withDayOfMonth(5);
+        balance(giro, "0", first.withDayOfMonth(1).minusDays(1));
         book(giro, "5000", first.withDayOfMonth(1));
         for (int i = 0; i < 4; i++) {
             transfer(giro, monthly, "200", first.plusMonths(i));
@@ -380,6 +382,7 @@ class WealthAnalysisControllerTest {
         long between = account("Depot B", "DEPOT");
         long etf = asset("Welt-ETF", "IE00B4L5Y983", "ETF", 4, account("Depot C", "DEPOT"), "0", today);
         LocalDate first = today.minusMonths(4).withDayOfMonth(5);
+        balance(giro, "0", first.withDayOfMonth(1).minusDays(1));
         book(giro, "5000", first.withDayOfMonth(1));
         for (int i = 0; i < 4; i++) {
             transfer(giro, before, "200", first.plusMonths(i));

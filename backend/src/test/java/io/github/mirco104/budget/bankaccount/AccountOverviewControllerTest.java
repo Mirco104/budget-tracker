@@ -65,8 +65,51 @@ class AccountOverviewControllerTest {
                 .andExpect(jsonPath("$.role").value("SAVINGS"));
     }
 
+    /** R110: without a balance an account is marked and counts in no total. */
+    @Test
+    void anAccountWithoutABalanceIsMarkedAndCountsNowhere() throws Exception {
+        book("{\"amount\": -40, \"description\": \"Einkauf\", \"date\": \"%s\"}".formatted(today));
+        mockMvc.perform(put("/api/bank-accounts/{id}/lower-limit", tagesgeld).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mode\": \"CUSTOM\", \"amount\": 500}")).andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/accounts"))
+                .andExpect(jsonPath("$[0].accounts[0].balanceMissing").value(true))
+                .andExpect(jsonPath("$[0].total").value(0))
+                .andExpect(jsonPath("$[1].accounts[0].balanceMissing").value(true))
+                .andExpect(jsonPath("$[1].accounts[0].belowLimit").value(false));
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.netWorth").value(0))
+                .andExpect(jsonPath("$.accountList.length()").value(0))
+                .andExpect(jsonPath("$.accountsWithoutBalance.length()").value(2));
+
+        balance(girokonto, today, "100");
+        mockMvc.perform(get("/api/accounts"))
+                .andExpect(jsonPath("$[0].accounts[0].balanceMissing").value(false))
+                .andExpect(jsonPath("$[0].total").value(100.00));
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.netWorth").value(100.00))
+                .andExpect(jsonPath("$.accountList[0].id").value(girokonto))
+                .andExpect(jsonPath("$.accountsWithoutBalance[0].name").value("Tagesgeld"));
+    }
+
+    /** R109: entered by hand after the balance of the same day, the booking changes the balance everywhere. */
+    @Test
+    void aBookingEnteredAfterTheBalanceOfItsDayChangesIt() throws Exception {
+        book("{\"amount\": -40, \"description\": \"Vorher\", \"date\": \"%s\"}".formatted(today));
+        balance(girokonto, today, "100");
+        book("{\"amount\": -10, \"description\": \"Nachher\", \"date\": \"%s\"}".formatted(today));
+
+        mockMvc.perform(get("/api/accounts")).andExpect(jsonPath("$[0].accounts[0].balance").value(90.00));
+        mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.netWorth").value(90.00));
+        // Entered again, the balance has everything in it
+        balance(girokonto, today, "95");
+        mockMvc.perform(get("/api/accounts")).andExpect(jsonPath("$[0].accounts[0].balance").value(95.00));
+    }
+
     @Test
     void savingCountsAsSavingAndBookingsOnSavingsAccountsCountByTheirKind() throws Exception {
+        balance(girokonto, today.minusDays(1), "0");
+        balance(tagesgeld, today.minusDays(1), "0");
         book("{\"amount\": 2000, \"description\": \"Gehalt\", \"date\": \"%s\", \"categoryId\": %d}"
                 .formatted(today, category("Gehalt/Lohn (netto)")));
         // Sparen: a transfer from the everyday account
@@ -286,6 +329,8 @@ class AccountOverviewControllerTest {
     // P12 (27h): the lower limit replaces the comfort amount; everyday accounts start at 0 €, others without one
     @Test
     void aBalanceBelowTheLowerLimitIsMarked() throws Exception {
+        balance(girokonto, today.minusDays(1), "0");
+        balance(tagesgeld, today.minusDays(1), "0");
         book("{\"amount\": 400, \"description\": \"Einzahlung\", \"date\": \"%s\", \"accountId\": %d, \"transfer\": true}"
                 .formatted(today, tagesgeld));
         mockMvc.perform(get("/api/accounts"))

@@ -155,8 +155,12 @@ public class WealthAnalysisService {
             }
         }
         series.addAll(byTotals.values());
+        // R110: without a balance an account counts neither today nor in the past
+        Set<Long> withoutBalance = wealth.accountsWithoutBalance().stream().map(WealthService.AccountRef::id)
+                .collect(Collectors.toSet());
         List<AccountHistory> accounts = accountOverviewService.histories().stream()
-                .filter(a -> !excluded.contains("K:" + a.id()) && !totals.containsKey(a.id()))
+                .filter(a -> !excluded.contains("K:" + a.id()) && !totals.containsKey(a.id())
+                        && !withoutBalance.contains(a.id()))
                 .toList();
         Map<Long, List<NetWorth.Value>> values = valueRepository.findAllOf(owner).stream()
                 .collect(Collectors.groupingBy(v -> v.getItem().getId(),

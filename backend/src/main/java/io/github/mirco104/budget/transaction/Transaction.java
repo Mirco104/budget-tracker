@@ -1,6 +1,7 @@
 package io.github.mirco104.budget.transaction;
 
 import io.github.mirco104.budget.bankaccount.AccountRole;
+import io.github.mirco104.budget.bankaccount.AccountBalance;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.importer.ImportBatch;
@@ -34,6 +35,10 @@ public class Transaction {
     private String description;
 
     // "date" is an SQL keyword
+    // R109: the place in the order of entering when it is not that of the id
+    @Column(name = "entry_order")
+    private Long entryOrder;
+
     @Column(name = "booking_date", nullable = false)
     private LocalDate date;
 
@@ -251,6 +256,25 @@ public class Transaction {
 
     public BankAccount getAccount() {
         return account;
+    }
+
+    /**
+     * P11, R109: the booking for the balance of its account, with its place in the order of entering. One of the import
+     * has none (0), so a balance of its day contains it, unless it took the place of an entry.
+     */
+    public AccountBalance.Entry balanceEntry() {
+        return new AccountBalance.Entry(date, amount, entryOrder != null ? entryOrder : importBatch != null ? 0 : id);
+    }
+
+    /** R109: this booking replaces an entry, so a balance contains it only if it contained the entry. */
+    public void takePlaceOf(Transaction replaced) {
+        long place = replaced.balanceEntry().order();
+        entryOrder = importBatch != null ? place : Math.min(place, balanceEntry().order());
+    }
+
+    /** R109, R111: a balance of its day contains this booking, like one of the import. */
+    public void placeBeforeBalances() {
+        entryOrder = 0L;
     }
 
     /** P6: a booking the app entered from the plan; a CSV import may replace it. */

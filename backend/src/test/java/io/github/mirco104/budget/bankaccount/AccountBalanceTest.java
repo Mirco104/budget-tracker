@@ -252,4 +252,53 @@ class AccountBalanceTest {
 
         assertThat(AccountBalance.gaps(statements, ENTRIES)).isEmpty();
     }
+
+    // --- R109: on the day of the balance the order of entering decides ---
+
+    private static Entry entered(String date, String amount, long order) {
+        return new Entry(LocalDate.parse(date), new BigDecimal(amount), order);
+    }
+
+    private static Statement balance(String date, String amount, long order) {
+        return new Statement(LocalDate.parse(date), new BigDecimal(amount), AccountBalance.Holdings.NONE, order);
+    }
+
+    /** Balance of 1000 entered after booking 5; before it -100 by hand, after it -30 by hand and -7 from the bank. */
+    private static final List<Entry> SAME_DAY = List.of(entered("2026-11-09", "-500", 2), entered("2026-11-10", "-100", 5),
+            entered("2026-11-10", "-30", 6), entered("2026-11-10", "-7", 0), entered("2026-11-11", "-1", 0));
+
+    @Test
+    void aBookingOfTheSameDayCountsWhenItWasEnteredAfterTheBalance() {
+        Statement statement = balance("2026-11-10", "1000", 5);
+
+        assertThat(AccountBalance.balance(statement, SAME_DAY, LocalDate.parse("2026-11-10"))).isEqualByComparingTo("970");
+        assertThat(AccountBalance.balance(statement, SAME_DAY, LocalDate.parse("2026-11-12"))).isEqualByComparingTo("969");
+        // A booking entered later for a day before the balance is in it
+        assertThat(AccountBalance.balance(statement, List.of(entered("2026-11-09", "-20", 9)),
+                LocalDate.parse("2026-11-12"))).isEqualByComparingTo("1000");
+    }
+
+    @Test
+    void everyWayToTheBalanceOfADayGivesTheSame() {
+        List<Statement> statements = List.of(balance("2026-11-10", "1000", 5));
+
+        for (var day : java.util.Map.of("2026-11-08", "1607", "2026-11-09", "1107", "2026-11-10", "970", "2026-11-11", "969")
+                .entrySet()) {
+            LocalDate date = LocalDate.parse(day.getKey());
+            assertThat(AccountBalance.fromNearest(statements, SAME_DAY, date)).as(day.getKey())
+                    .isEqualByComparingTo(day.getValue());
+            assertThat(AccountBalance.inHistory(statements, SAME_DAY, date)).as(day.getKey())
+                    .isEqualByComparingTo(day.getValue());
+        }
+    }
+
+    @Test
+    void theDifferenceLeavesOutWhatWasEnteredAfterTheBalance() {
+        Statement previous = balance("2026-11-08", "1607", 1);
+        Statement bank = balance("2026-11-10", "1000", 5);
+
+        assertThat(AccountBalance.difference(previous, SAME_DAY, bank)).isEqualByComparingTo("0");
+        assertThat(AccountBalance.history(List.of(previous, bank), SAME_DAY).getFirst().difference()).isEqualByComparingTo("0");
+        assertThat(AccountBalance.gaps(List.of(previous, bank), SAME_DAY)).isEmpty();
+    }
 }

@@ -142,7 +142,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   )
   // '' is the default account (R26)
   const [accountId, setAccountId] = useState(entry ? String(entry.accountId) : term ? String(term.accountId) : '')
-  const [date, setDate] = useState(entry?.date ?? term?.date ?? defaultDate)
+  const [date, setDate] = useState(entry?.date ?? defaultDate)
   // R90: "Bezahlt aus", a value of potValue; null until the user chooses (then what the entry has, or the term a new
   // expense fulfils, P5)
   const [chosenPay, setPay] = useState<string | null>(term && !entry ? termValue(term.itemId, term.date) : null)
@@ -243,7 +243,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const termMonth = date.slice(0, 7)
   const termsFrom = `${shiftMonth(termMonth, -1)}-01`
   const termsTo = `${termMonth}-${String(new Date(Number(termMonth.slice(0, 4)), Number(termMonth.slice(5, 7)), 0).getDate()).padStart(2, '0')}`
-  const allTerms = useTerms(termsFrom, termsTo).data ?? []
+  // The list goes by due date, so one of the last weekend is due in the first days of the next month
+  const allTerms = (useTerms(termsFrom, `${shiftMonth(termMonth, 1)}-07`).data ?? []).filter((t) => t.date >= termsFrom && t.date <= termsTo)
   // Decision E43: the open terms of saving items, for a transfer that counts as Sparen ("Geplante Sparrate")
   const ownIds = [entry?.id, entry?.transferPeerId].filter((id): id is number => id != null)
   const savingTerms = allTerms.filter(
