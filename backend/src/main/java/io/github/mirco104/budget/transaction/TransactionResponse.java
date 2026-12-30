@@ -77,7 +77,7 @@ public record TransactionResponse(
             goal = carrier.getSavingGoal();
         }
         if (goal != null && goal.isArchived() && carrier.getSavingGoal() == null) {
-            // Only a hidden goal of the Sparrate (31.3)
+            // Only a deleted goal of the Sparrate (decision 204)
             goal = null;
         }
         UUID reserve = transaction.isTransfer() ? carrier.getReserveItemKey()

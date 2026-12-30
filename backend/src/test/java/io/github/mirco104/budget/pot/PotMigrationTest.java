@@ -1,8 +1,10 @@
 package io.github.mirco104.budget.pot;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.mirco104.budget.TestUsers;
@@ -159,7 +161,7 @@ class PotMigrationTest {
         }
     }
 
-    // Section 31.3: before section 30 the user made every goal, so also one that is only the name of its Sparrate stays
+    // Section 31.3: also a goal that is only the name of its Sparrate stays; the user can delete it, the Sparrate goes on
     @Test
     void aGoalThatIsOnlyTheNameOfItsSparrateStays() throws Exception {
         MockMvc personF = as("person-f@example.test");
@@ -171,6 +173,14 @@ class PotMigrationTest {
             assertThat(JsonPath.<List<String>>read(plan, "$.items[?(@.name == 'Auto')].savingGoalName")).containsExactly("Auto");
             assertThat(JsonPath.<Double>read(read(personF, "/api/dashboard?month=" + LAST), "$.saving.actual")).isEqualTo(100.0);
         }
+        String goals = read(personF, "/api/saving-goals");
+        int id = JsonPath.<List<Integer>>read(goals, "$[?(@.name == 'Tagesgeld')].id").getFirst();
+        personF.perform(delete("/api/saving-goals/{id}", id)).andExpect(status().isOk());
+        assertThat(JsonPath.<List<String>>read(read(personF, "/api/saving-goals"), "$[*].name")).containsExactly("Auto", "Rad");
+        String plan = read(personF, "/api/plan?month=" + MONTH.plusMonths(1));
+        assertThat(JsonPath.<Double>read(plan, "$.saving")).isEqualTo(150.0);
+        assertThat(JsonPath.<List<String>>read(plan, "$.items[?(@.name == 'tagesgeld')].savingGoalName")).containsOnlyNulls();
+        assertThat(JsonPath.<Double>read(read(personF, "/api/dashboard?month=" + LAST), "$.saving.actual")).isEqualTo(100.0);
         // A month closed without a goal had no meaning any more
         assertThat(count("month_closings m join users u on u.id = m.owner_id where u.display_name = 'Person F'")).isZero();
     }
@@ -344,7 +354,7 @@ class PotMigrationTest {
             UUID rate = UUID.randomUUID();
             saving(f, rate, "tagesgeld ", "100", giro, savings, name, LAST);
             term(f, rate, LAST, transfer(f, giro, savings, "Tagesgeld", "100", LAST, true, false));
-            // With a target it was made by the user
+            // One with a target next to it
             saving(f, UUID.randomUUID(), "Auto", "50", giro, savings, goal(f, "Auto", savings), MONTH);
             jdbc.update("insert into month_closings (owner_id, closing_month, amount) values (?, ?, 40)", f, day(BEFORE, 1));
         }

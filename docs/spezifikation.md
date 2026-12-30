@@ -1995,7 +1995,7 @@ R98 bis R103 ersetzen R87 (Pflicht zum Ziel), R93, R94 und R95 und ändern R88, 
 
 ### 31.3 Übernahme
 
-Sparziele behalten ihren heutigen Stand. Bei einem Update von einer Version vor Abschnitt 30 bleibt jedes Ziel, denn dort hat sie alle der Nutzer angelegt. Nur wo Abschnitt 30 schon lief, gibt es Ziele, die von selbst entstanden sind. So eines entfällt (wie R96, ohne die Rate zu beenden), sein Geld ist frei, und vergangene Monate ändern sich nicht. Als von selbst entstanden gilt ein Ziel nur, wenn alles zutrifft: kein Zielbetrag, kein Datum, Name wie seine Sparrate, ein fertig ausgerechneter Übernahme-Eintrag (`TAKEN_OVER` mit Betrag) und kein Stand vom Nutzer (`OPENING` oder `MANUAL`). Im Zweifel bleibt das Ziel; löschen kann es der Nutzer selbst. Ein Ziel „nicht in der App“ bleibt; es steht auf *Konten* unter „Nicht in der App“ und hat keine Grenze nach R102.
+Sparziele behalten ihren heutigen Stand. Alle bleiben, auch die, die in Abschnitt 30 von selbst zu einer Sparrate entstanden sind, denn sie lassen sich von den Zielen des Nutzers nicht sicher unterscheiden. Wer so eines nicht braucht, löscht es in seinem Fenster: Die Sparrate läuft ohne Ziel weiter, sein Geld ist frei, und vergangene Monate ändern sich nicht (Entscheidung 204). Ein Ziel „nicht in der App“ steht auf *Konten* unter „Nicht in der App“ und hat keine Grenze nach R102.
 
 ### 31.4 User Story
 
@@ -2018,7 +2018,7 @@ Sparziele behalten ihren heutigen Stand. Bei einem Update von einer Version vor 
 201. **Was sich abhaken lässt (30.12.2026, eigene Entscheidung):** Automatische Posten und Buchungen mit einem späteren Datum stehen in den geplanten Ein- und Ausgängen, aber ohne Haken; beim Posten steht „automatisch“. Jeder Termin ist genau eine Zeile: Auf einen späteren Tag abgehakt steht er durchgestrichen da und nicht noch einmal als Buchung. In Stufe 1 gibt es keine Haken und kein „+ Buchung“.
 202. **Grenze eines Sparziels (30.12.2026, eigene Entscheidung, zu R102):** Ein Ziel, das nicht mehr passt, darf seinen Betrag behalten oder kleiner werden, aber nicht wachsen. Beim Wechsel des Kontos muss es auf das neue passen. Zielbetrag 0 heißt ohne Zielbetrag.
 203. **Sparraten und ihr Ziel (30.12.2026, eigene Entscheidung, zu R98):** Mehrere Sparraten dürfen dasselbe Ziel nennen. Zieht das Ziel auf ein anderes Sparkonto um, gehen sie mit; zieht es woandershin, laufen sie ohne Ziel weiter. Wird das Ziel gelöscht, bleiben sie ebenfalls.
-204. **Entfallene Ziele bleiben in vergangenen Monaten (30.12.2026, eigene Entscheidung, zu 31.3):** Ein übernommenes oder gelöschtes Ziel mit Verlauf wird ausgeblendet statt gelöscht. Seine Sparrate zeigt noch darauf, die App behandelt sie aber als Rate ohne Ziel. So ändert sich kein vergangener Monat.
+204. **Gelöschte Ziele bleiben in vergangenen Monaten (30.12.2026, eigene Entscheidung, zu R98):** Ein gelöschtes Ziel mit Verlauf wird ausgeblendet statt gelöscht. Seine Sparrate zeigt noch darauf, die App behandelt sie aber als Rate ohne Ziel. So ändert sich kein vergangener Monat.
 205. **Was ein Ziel zahlt, bleibt gemerkt (30.12.2026, eigene Entscheidung, zu R102):** Aus einem Ziel zahlt eine neue Ausgabe im laufenden Monat oder später höchstens den gezeigten Betrag. Er steht an der Buchung, damit eine spätere Änderung ihn nicht verschiebt.
 206. **Alte Monatsabschlüsse (30.12.2026, eigene Entscheidung, zu R99):** Ein vergangener Monat zeigt weiter Überschuss oder Fehlbetrag; ein früher zugeordneter Rest nennt sein Sparziel, lässt sich aber nicht mehr ändern. Abschlüsse ohne Ziel sind gelöscht, sie bedeuten nichts mehr.
 207. **Sparrate investieren (30.12.2026, eigene Entscheidung, ersetzt 163):** *Neuer Sparplan* bietet alle Sparraten an, die auf einem Konto bleiben, so wie sie im nächsten Monat gelten; ein Sparziel brauchen sie nicht.
@@ -2045,7 +2045,7 @@ Sparziele behalten ihren heutigen Stand. Bei einem Update von einer Version vor 
 
 Migration V51:
 
-- `saving_goals.archived` wird wahr für Ziele, die nach 31.3 von selbst entstanden sind.
+- `saving_goals` bleibt, wie es ist (31.3).
 - `month_closings`: Zeilen ohne `saving_goal_id` entfallen, die Spalte ist Pflicht. Neue Zeilen entstehen nicht mehr.
 - Es entfallen die Tabelle `leftover_moves` und an `transactions` die Spalten `pot_settled`, `pot_refund_id` und `pot_account_id` (R95).
 

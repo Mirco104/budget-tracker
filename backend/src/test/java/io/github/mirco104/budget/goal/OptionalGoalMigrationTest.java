@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
-/** Section 31.3: version 51 hides only the goals the app made for a Sparrate, and keeps every assigned leftover. */
+/** Section 31.3: version 51 keeps every saving goal with its stand and every assigned leftover. */
 class OptionalGoalMigrationTest {
 
     // H2 binds check constraints to the session that created them, so Flyway and the test share one connection
@@ -22,61 +22,51 @@ class OptionalGoalMigrationTest {
         dataSource.destroy();
     }
 
-    // Before section 30 every goal was made by the user; version 50 only remembers its stand
+    // Version 50 remembers the stand of the goals of section 27, PotConversion works out the difference later
     @Test
-    void keepsEveryGoalOnAnUpdateFromBeforeSection30() {
+    void everyGoalStaysOnAnUpdateFromBeforeSection30() {
         JdbcTemplate jdbc = migrateTo("49");
         users(jdbc);
-        goal(jdbc, "Notgroschen", null, null, "Notgroschen");
-        goal(jdbc, "Urlaub", 500, null, "Urlaub");
+        goal(jdbc, "Notgroschen", null, "Notgroschen");
+        goal(jdbc, "Urlaub", 500, "Urlaub");
         jdbc.update("""
                 insert into pot_openings (owner_id, pot, opened_on)
                 select owner_id, concat('G:', id), current_date from saving_goals""");
 
         migrateTo("51");
 
+        assertThat(goals(jdbc)).containsExactly("Notgroschen", "Urlaub");
         assertThat(jdbc.queryForObject("select count(*) from pot_adjustments where pending_stand is not null", Integer.class))
                 .isEqualTo(2);
-        assertThat(archived(jdbc)).isEmpty();
     }
 
+    // Section 30 made a goal for every Sparrate, with or without an entry; it looks like one of the user
     @Test
-    void hidesOnlyTheGoalsTheAppMadeForASparrate() {
+    void everyGoalOfSection30StaysWithItsStand() {
         JdbcTemplate jdbc = migrateTo("50");
         users(jdbc);
-        goal(jdbc, "ETF Reserve", null, null, " etf reserve");
-        goal(jdbc, "Mit Betrag", 500, null, "Mit Betrag");
-        goal(jdbc, "Mit Datum", null, "2027-07-31", "Mit Datum");
-        goal(jdbc, "Urlaub", null, null, "Sparen");
-        goal(jdbc, "Ohne Rate", null, null, null);
-        goal(jdbc, "Mit Startstand", null, null, "Mit Startstand");
-        goal(jdbc, "Von Hand", null, null, "Von Hand");
-        goal(jdbc, "Noch offen", null, null, "Noch offen");
-        goal(jdbc, "Ohne Eintrag", null, null, "Ohne Eintrag");
+        goal(jdbc, "Mit Betrag", 500, "Mit Betrag");
+        goal(jdbc, "Ohne Eintrag", null, "Ohne Eintrag");
+        goal(jdbc, "Übernommen", null, "Übernommen");
+        goal(jdbc, "Von Hand", null, "Von Hand");
         jdbc.update("""
                 insert into pot_adjustments (owner_id, saving_goal_id, entry_date, kind, amount)
-                select owner_id, id, current_date, 'TAKEN_OVER', 40 from saving_goals
-                where name not in ('Noch offen', 'Ohne Eintrag')""");
-        jdbc.update("""
-                insert into pot_adjustments (owner_id, saving_goal_id, entry_date, kind, pending_stand)
-                select owner_id, id, current_date, 'TAKEN_OVER', 40 from saving_goals where name = 'Noch offen'""");
-        jdbc.update("""
-                insert into pot_adjustments (owner_id, saving_goal_id, entry_date, kind, amount)
-                select owner_id, id, current_date, case when name = 'Von Hand' then 'MANUAL' else 'OPENING' end, 10
-                from saving_goals where name in ('Mit Startstand', 'Von Hand')""");
+                select owner_id, id, current_date, case when name = 'Von Hand' then 'MANUAL' else 'TAKEN_OVER' end, 40
+                from saving_goals where name in ('Übernommen', 'Von Hand')""");
         jdbc.update("""
                 insert into month_closings (owner_id, closing_month, amount, saving_goal_id)
-                select owner_id, date '2026-10-01', 90, id from saving_goals where name = 'Urlaub'""");
+                select owner_id, date '2026-10-01', 90, id from saving_goals where name = 'Von Hand'""");
         jdbc.update("""
                 insert into month_closings (owner_id, closing_month, amount)
                 select id, date '2026-11-01', 40 from users""");
 
         migrateTo("51");
 
-        assertThat(archived(jdbc)).containsExactly("ETF Reserve");
-        // The Sparrate keeps its hidden goal, so past months do not change
+        assertThat(goals(jdbc)).containsExactly("Mit Betrag", "Ohne Eintrag", "Von Hand", "Übernommen");
         assertThat(jdbc.queryForObject("select count(*) from planned_items where saving_goal_id is not null", Integer.class))
-                .isEqualTo(8);
+                .isEqualTo(4);
+        // What a stand is made of: the entries and the assigned leftovers; a month closed without a goal means nothing
+        assertThat(jdbc.queryForList("select amount from pot_adjustments", Integer.class)).containsExactly(40, 40);
         assertThat(jdbc.queryForList("select amount from month_closings", Integer.class)).containsExactly(90);
     }
 
@@ -94,21 +84,18 @@ class OptionalGoalMigrationTest {
                 select id, 'Girokonto', true, 'EVERYDAY', false from users""");
     }
 
-    private static List<String> archived(JdbcTemplate jdbc) {
-        return jdbc.queryForList("select name from saving_goals where archived = true", String.class);
+    private static List<String> goals(JdbcTemplate jdbc) {
+        return jdbc.queryForList("select name from saving_goals where archived = false order by name", String.class);
     }
 
-    private static void goal(JdbcTemplate jdbc, String name, Integer target, String date, String rate) {
+    private static void goal(JdbcTemplate jdbc, String name, Integer target, String rate) {
         jdbc.update("""
-                insert into saving_goals (owner_id, name, target_amount, target_date, account_id)
-                select owner_id, ?, ?, cast(? as date), id from bank_accounts""", name, target, date);
-        if (rate != null) {
-            jdbc.update("""
-                    insert into planned_items (owner_id, item_key, name, amount, saving, account_id, saving_goal_id,
-                        rhythm_unit, rhythm_count, anchor_date, entry_mode, workdays_only, valid_from,
-                        auto_from)
-                    select g.owner_id, random_uuid(), ?, -50, true, g.account_id, g.id, 'MONTH', 1, date '2026-01-05',
-                        'TICK', false, date '2026-01-01', date '2026-01-01' from saving_goals g where g.name = ?""", rate, name);
-        }
+                insert into saving_goals (owner_id, name, target_amount, account_id)
+                select owner_id, ?, ?, id from bank_accounts""", name, target);
+        jdbc.update("""
+                insert into planned_items (owner_id, item_key, name, amount, saving, account_id, saving_goal_id,
+                    rhythm_unit, rhythm_count, anchor_date, entry_mode, workdays_only, valid_from, auto_from)
+                select g.owner_id, random_uuid(), ?, -50, true, g.account_id, g.id, 'MONTH', 1, date '2026-01-05',
+                    'TICK', false, date '2026-01-01', date '2026-01-01' from saving_goals g where g.name = ?""", rate, name);
     }
 }
