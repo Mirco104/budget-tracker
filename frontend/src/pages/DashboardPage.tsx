@@ -460,6 +460,7 @@ function CategoryBookings({
   onOpenItem: (itemId: number) => void
 }) {
   const { data, isPending, error } = useTransactions(month)
+  const categories = useCategories(month).data ?? []
 
   if (isPending) {
     return <Loading text="Lade Buchungen …" inline />
@@ -467,7 +468,9 @@ function CategoryBookings({
   if (error) {
     return <p className="error">Buchungen konnten nicht geladen werden: {error.message}</p>
   }
-  const entries = data.filter((entry) => entry.categoryId === categoryId)
+  // R32: the bookings of its subcategories count in the category, so they are listed here too
+  const own = new Set([categoryId, ...categories.filter((c) => c.parentId === categoryId).map((c) => c.id)])
+  const entries = data.filter((entry) => entry.categoryId !== null && own.has(entry.categoryId))
   if (entries.length === 0 && pots.length === 0) {
     return <p className="hint">Keine Buchungen in diesem Monat.</p>
   }

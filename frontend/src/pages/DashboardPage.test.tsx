@@ -286,6 +286,18 @@ describe('DashboardPage', () => {
     expect(await screen.findByText('Keine Buchungen in diesem Monat.')).toBeInTheDocument()
   })
 
+  // Issue #338: "Wohnen › Miete" counts in Wohnen, so its bookings are listed there
+  it('lists the bookings of subcategories in the open category', async () => {
+    renderPage(
+      dashboard,
+      categories.map((c) => (c.name === 'Urlaub' ? { ...c, parentId: 8 } : c)),
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: /Freizeit/ }))
+
+    expect(await within(item('Freizeit')).findByText('Fähre')).toBeInTheDocument()
+  })
+
   // Ticket #138: one button opens and closes every budget row
   it('opens and closes all budget rows at once', async () => {
     renderPage()

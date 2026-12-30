@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Dashboard math, rules R1–R7, R9–R12 and R23 from docs/spezifikation.md, section 2. No Spring dependencies.
@@ -48,6 +50,10 @@ public class DashboardCalculator {
 
         // R3, R5, R6; R10: every category with a target or expenses, in input order
         List<CategoryLine> categoryLines = new ArrayList<>();
+        // #337: also a category whose expenses are balanced by income or paid by a reserve or saving goal (amount 0)
+        Set<Long> spentIn = transactions.stream()
+                .filter(t -> t.categoryId() != null && t.amount().signum() <= 0 && YearMonth.from(t.date()).equals(month))
+                .map(TransactionData::categoryId).collect(Collectors.toSet());
         BigDecimal expensesTarget = zero();
         BigDecimal expensesActual = zero();
         BigDecimal expensesRecurring = zero();
@@ -57,7 +63,7 @@ public class DashboardCalculator {
             expensesRecurring = expensesRecurring.add(
                     actual.min(recurringExpenses.getOrDefault(category.id(), zero())));
             BigDecimal target = target(category);
-            if (target == null && actual.signum() == 0) {
+            if (target == null && actual.signum() == 0 && !spentIn.contains(category.id())) {
                 continue;
             }
             BigDecimal difference = target == null ? null : target.subtract(actual);

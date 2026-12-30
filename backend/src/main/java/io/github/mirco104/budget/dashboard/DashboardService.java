@@ -98,9 +98,7 @@ public class DashboardService {
                 covered.merge(key, fromPot, BigDecimal::add);
             }
             BigDecimal rest = t.getAmount().add(fromPot);
-            if (rest.signum() != 0) {
-                entries.add(new TransactionData(calculationId(t), rest, t.getDate(), fix.contains(t.getId())));
-            }
+            entries.add(new TransactionData(calculationId(t), rest, t.getDate(), fix.contains(t.getId())));
         }
         List<DashboardResponse.ReserveMonth> reserves = new ArrayList<>();
         for (PotLedger.Pot pot : ledger.reservesIn(month)) {
