@@ -1,11 +1,14 @@
 package io.github.mirco104.budget.transaction;
 
+import io.github.mirco104.budget.bankaccount.AccountBalance;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.user.User;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -87,6 +90,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             order by t.date, t.id
             """)
     List<Transaction> findSavingBetween(User owner, LocalDate from, LocalDate to);
+
+    /** P11: only what a balance needs of every booking, because loading ten thousand bookings whole takes long. */
+    @Query("""
+            select t.account.id, t.date, t.amount, t.entryOrder, t.importBatch.id, t.id from Transaction t
+            where t.owner = :owner
+            """)
+    List<Object[]> findBalanceRows(User owner);
+
+    /** P11: the entries of all bookings by account. */
+    default Map<Long, List<AccountBalance.Entry>> findBalanceEntries(User owner) {
+        return findBalanceRows(owner).stream().collect(Collectors.groupingBy(row -> (Long) row[0],
+                Collectors.mapping(row -> Transaction.balanceEntry((LocalDate) row[1], (BigDecimal) row[2], (Long) row[3],
+                        row[4] != null, (Long) row[5]), Collectors.toList())));
+    }
 
     /** P11: every booking of the user with its account, transfers included. */
     @EntityGraph(attributePaths = "account")

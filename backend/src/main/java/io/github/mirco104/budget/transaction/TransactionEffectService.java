@@ -2,6 +2,8 @@ package io.github.mirco104.budget.transaction;
 
 import io.github.mirco104.budget.bankaccount.AccountForecastService;
 import io.github.mirco104.budget.bankaccount.AccountForecastService.GoalState;
+import io.github.mirco104.budget.goal.SavingGoalRepository;
+import io.github.mirco104.budget.user.CurrentUser;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,12 +17,17 @@ public class TransactionEffectService {
 
     private final TransactionService transactionService;
     private final AccountForecastService forecastService;
+    private final SavingGoalRepository goalRepository;
+    private final CurrentUser currentUser;
     private final TransactionTemplate dryRun;
 
     public TransactionEffectService(TransactionService transactionService, AccountForecastService forecastService,
+            SavingGoalRepository goalRepository, CurrentUser currentUser,
             PlatformTransactionManager transactionManager) {
         this.transactionService = transactionService;
         this.forecastService = forecastService;
+        this.goalRepository = goalRepository;
+        this.currentUser = currentUser;
         this.dryRun = new TransactionTemplate(transactionManager);
     }
 
@@ -32,11 +39,14 @@ public class TransactionEffectService {
     public List<GoalEffect> effect(Long transactionId, TransactionRequest request) {
         return dryRun.execute(status -> {
             status.setRollbackOnly();
-            List<GoalState> before = goals();
+            List<GoalState> before = goalRepository.existsByOwnerAndArchivedFalse(currentUser.get()) ? goals() : List.of();
             if (transactionId == null) {
-                transactionService.create(request);
+                transactionService.save(request);
             } else {
-                transactionService.update(transactionId, request);
+                transactionService.change(transactionId, request);
+            }
+            if (before.isEmpty()) {
+                return List.of();
             }
             AccountForecastService.State after = forecastService.load();
             List<GoalEffect> effects = new ArrayList<>();
