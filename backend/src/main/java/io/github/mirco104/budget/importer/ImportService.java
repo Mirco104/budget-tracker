@@ -321,7 +321,6 @@ public class ImportService {
     }
 
     // Decision 92: stores the balance of the file for its day (replacing one of the same day), never over a newer one
-    // Decision 92: the balance of the file becomes the balance of the account, unless it has a newer one
     private void takeBalances(ImportRequest request, Map<String, BankAccount> accounts, User owner) {
         for (ImportRequest.SourceMapping mapping : request.sources()) {
             BankAccount account = accounts.get(mapping.key());

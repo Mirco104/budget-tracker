@@ -228,7 +228,7 @@ function TermRow({ term, done, side, busy, onTick }: {
         <i aria-hidden="true" />
       )}
       <span>
-        {term.name}
+        <span className="fc-term">{term.name}</span>
         <small>{meta.join(' · ')}</small>
       </span>
       <span className="num">{formatEuro(term.amount)}</span>

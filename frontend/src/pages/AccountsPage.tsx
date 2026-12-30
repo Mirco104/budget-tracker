@@ -34,6 +34,7 @@ export function AccountsPage() {
   const unpay = useUnpayTerm()
   // One tick at a time, also on a double click before the buttons are locked
   const running = useRef(false)
+  const page = useRef<HTMLElement>(null)
   const booking = useBookingDialog({ categories: useCategories(currentMonth()).data, defaultDate: todayIso() })
   // Stage 1 has no page Transaktionen, so nothing is booked there
   const bookings = !hiddenPages(useMe().data?.istStage ?? 4).includes('transactions')
@@ -61,6 +62,16 @@ export function AccountsPage() {
   const goalIds = [...data.accounts.flatMap((a) => a.goals), ...data.outside].map((g) => g.id).sort((a, b) => a - b)
   const colorOf = (id: number) => seriesColor(goalIds.indexOf(id))
   const lineOf = (id: number) => all.find((a) => a.id === id) ?? null
+
+  function closeAccount() {
+    setEditAccount(null)
+    // The button that opened the window is gone once its missing balance is entered
+    setTimeout(() => {
+      if (document.activeElement === null || document.activeElement === document.body) {
+        page.current?.focus()
+      }
+    })
+  }
   const goal = typeof editGoal === 'number' ? goals.find((g) => g.id === editGoal) : undefined
 
   async function tick(term: ForecastTerm, done: boolean) {
@@ -98,7 +109,7 @@ export function AccountsPage() {
   }
 
   return (
-    <section className="accounts-page">
+    <section className="accounts-page" ref={page} tabIndex={-1}>
       <PageHeader title="Konten">
         <button type="button" onClick={() => setEditGoal('new')}>
           + Sparziel
@@ -180,7 +191,7 @@ export function AccountsPage() {
         <AccountDialog
           account={editAccount === 'new' ? null : editAccount}
           askBalance={editAccount !== 'new' && editAccount.balanceMissing}
-          onClose={() => setEditAccount(null)}
+          onClose={closeAccount}
         />
       )}
       {(editGoal === 'new' || goal) && (
