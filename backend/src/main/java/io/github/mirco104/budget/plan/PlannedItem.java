@@ -169,7 +169,7 @@ public class PlannedItem {
         return savingGoal;
     }
 
-    /** The saving goal the user sees; null for a hidden one, which only keeps past months as they were (31.3). */
+    /** The saving goal the user sees; null for a deleted one, which only keeps past months as they were (decision 204). */
     public io.github.mirco104.budget.goal.SavingGoal activeGoal() {
         return savingGoal == null || savingGoal.isArchived() ? null : savingGoal;
     }
