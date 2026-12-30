@@ -2202,7 +2202,7 @@ button.budget-toggle {
 }
 
 /* Title and close button stay at the top of the scrolling dialog; the background covers the content below */
-/* Two columns, e.g. the one-time investment next to its evaluation */
+/* Two columns: a split next to its evaluation (R107) */
 .dialog.wide {
   width: min(900px, 100%);
 }
@@ -7869,7 +7869,7 @@ a.w-btn:hover {
 .w-saving .main,
 .w-plan-head > span,
 .w-parts li > span,
-.w-once-eval .nm {
+.w-split-eval-result .nm {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -7887,20 +7887,20 @@ a.w-btn:hover {
   overflow-wrap: anywhere;
 }
 
-.w-once {
+.w-split-eval {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   gap: 14px 28px;
   align-items: start;
 }
 
-.w-once-in {
+.w-split-eval-in {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
-.w-once-eval {
+.w-split-eval-result {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -7909,16 +7909,16 @@ a.w-btn:hover {
   background: var(--surface-2);
 }
 
-.w-once-eval h3 {
+.w-split-eval-result h3 {
   margin: 0;
 }
 
-.w-once-eval .w-ring {
+.w-split-eval-result .w-ring {
   margin: 0 auto;
 }
 
 @media (max-width: 720px) {
-  .w-once {
+  .w-split-eval {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -7954,6 +7954,19 @@ a.w-btn:hover {
   .w-saving-list .main {
     flex-basis: 110px;
   }
+}
+
+/* R106 "Kuchen": the ring next to its list, below each other on a phone */
+.w-saving-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: center;
+  justify-content: center;
+}
+
+.w-saving-pie .w-alloc {
+  flex: 1 1 260px;
 }
 
 /* AP 40c: the three precisions of the wealth part (R71) */

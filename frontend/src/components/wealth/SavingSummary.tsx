@@ -3,15 +3,18 @@ import { formatEuro } from '../../format'
 import { Segmented } from '../ui/Segmented'
 import { SavingFlowChart } from './SavingFlowChart'
 import { RESERVE_COLOR } from './savingLabels'
+import { savingSlices } from './savingPie'
+import { Ring, SliceList } from './WealthUi'
 
-export type SavingView = 'bars' | 'flow'
+export type SavingView = 'bars' | 'flow' | 'pie'
 
 const VIEWS: { value: SavingView; label: string }[] = [
   { value: 'bars', label: 'Balken' },
   { value: 'flow', label: 'Fluss' },
+  { value: 'pie', label: 'Kuchen' },
 ]
 
-/** R81: what is saved in the month, as a bar (Investieren, Sparziele and Rücklagen) or as a flow. */
+/** R81: what is saved in the month, as a bar (Investieren, Sparziele and Rücklagen) as a flow or as a pie (R106). */
 export function SavingSummary({ flow, plans, colorOf, view, onView }: {
   flow: SavingsFlow
   plans: SavingsPlan[]
@@ -35,6 +38,8 @@ export function SavingSummary({ flow, plans, colorOf, view, onView }: {
       </div>
       {view === 'flow' ? (
         <SavingFlowChart flow={flow} plans={plans} colorOf={colorOf} />
+      ) : view === 'pie' ? (
+        <SavingPie flow={flow} />
       ) : (
         <>
           <div className="w-saving-bar" aria-hidden="true">
@@ -53,5 +58,17 @@ export function SavingSummary({ flow, plans, colorOf, view, onView }: {
         </>
       )}
     </section>
+  )
+}
+
+/** R106: the saving of the month by savings plan and Sparrate, without the reserves. */
+function SavingPie({ flow }: { flow: SavingsFlow }) {
+  const slices = savingSlices(flow)
+  const total = slices.reduce((sum, s) => sum + s.value, 0)
+  return (
+    <div className="w-saving-pie">
+      <Ring slices={slices} total={total} label="Gespart" sub="im Monat" shareOf="vom Gesparten" size={230} />
+      <SliceList slices={slices} total={total} />
+    </div>
   )
 }

@@ -13,6 +13,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { NoDepot } from './AddWealthDialog'
 import { WEEKDAYS } from './savingLabels'
 import { SplitEditor } from './SplitEditor'
+import { SplitWithEvaluation } from './SplitEvaluation'
 import { useOneAtATime } from './useOneAtATime'
 import { useSplit } from './useSplit'
 
@@ -191,8 +192,89 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
     })
   }
 
+  // The question below acts on the saved savings plan, so nothing can be changed while it is open
+  const fields = (
+    <fieldset className="plain-fields" disabled={asideTo !== null}>
+      <label className="field">
+        Name
+        <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="field-row w-plan-row">
+        <label className="field">
+          Betrag
+          <span className="unit-input">
+            <input inputMode="decimal" aria-label="Betrag" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <span className="unit">€</span>
+          </span>
+        </label>
+        <label className="field">
+          Wie oft
+          <select value={rhythm} onChange={(e) => chooseRhythm(e.target.value)}>
+            {rhythms.map((r) => {
+              const p = parseRhythm(r)
+              return (
+                <option key={r} value={r}>
+                  {rhythmLabel(p?.unit ?? null, p?.count ?? null)}
+                </option>
+              )
+            })}
+          </select>
+        </label>
+        {chosen?.unit === 'WEEK' && (
+          <label className="field">
+            Am
+            <select value={day} onChange={(e) => setDay(e.target.value)}>
+              {WEEKDAYS.map((label, i) => ({ label, value: String(i + 1) }))
+                // Savings plans run on working days; a weekend day stays only where it is set already
+                .filter((d) => Number(d.value) <= 5 || d.value === day)
+                .map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        {chosen?.unit === 'MONTH' && (
+          <label className="field">
+            Tag im Monat
+            <input inputMode="numeric" value={day} maxLength={2} onChange={(e) => setDay(e.target.value)} />
+          </label>
+        )}
+      </div>
+      <div className="field-row">
+        <label className="field">
+          Von Konto
+          <select value={account ? String(account.id) : ''} onChange={(e) => setAccountId(e.target.value)}>
+            {fromAccounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!onDepot && depots.length > 0 && (
+          <label className="field">
+            In Depot
+            <select value={depot} onChange={(e) => setDepotId(e.target.value)}>
+              {depot === '' && <option value="">Bitte wählen</option>}
+              {depots.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {!onDepot && depots.length === 0 && <NoDepot />}
+      {showsSplit && <SplitEditor split={split} total={total} onAdded={() => setError(null)} />}
+      {from !== null && changed && <span className="hint">Gilt ab {formatMonth(from)}</span>}
+    </fieldset>
+  )
+
   return (
-    <Dialog title={plan ? 'Sparplan ändern' : 'Neuer Sparplan'} onClose={onClose}>
+    <Dialog title={plan ? 'Sparplan ändern' : 'Neuer Sparplan'} onClose={onClose} wide={showsSplit}>
       <form onSubmit={(e) => void submit(e)} className="booking-form" noValidate>
         {plan === null && rates.length > 0 && (
           <fieldset className="radio-group w-rates">
@@ -222,86 +304,14 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
             </label>
           </fieldset>
         )}
-        {source !== undefined && (
-          // The question below acts on the saved savings plan, so nothing can be changed while it is open
-          <fieldset className="plain-fields" disabled={asideTo !== null}>
-            <label className="field">
-              Name
-              <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <div className="field-row w-plan-row">
-              <label className="field">
-                Betrag
-                <span className="unit-input">
-                  <input inputMode="decimal" aria-label="Betrag" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} />
-                  <span className="unit">€</span>
-                </span>
-              </label>
-              <label className="field">
-                Wie oft
-                <select value={rhythm} onChange={(e) => chooseRhythm(e.target.value)}>
-                  {rhythms.map((r) => {
-                    const p = parseRhythm(r)
-                    return (
-                      <option key={r} value={r}>
-                        {rhythmLabel(p?.unit ?? null, p?.count ?? null)}
-                      </option>
-                    )
-                  })}
-                </select>
-              </label>
-              {chosen?.unit === 'WEEK' && (
-                <label className="field">
-                  Am
-                  <select value={day} onChange={(e) => setDay(e.target.value)}>
-                    {WEEKDAYS.map((label, i) => ({ label, value: String(i + 1) }))
-                      // Savings plans run on working days; a weekend day stays only where it is set already
-                      .filter((d) => Number(d.value) <= 5 || d.value === day)
-                      .map((d) => (
-                        <option key={d.value} value={d.value}>
-                          {d.label}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              )}
-              {chosen?.unit === 'MONTH' && (
-                <label className="field">
-                  Tag im Monat
-                  <input inputMode="numeric" value={day} maxLength={2} onChange={(e) => setDay(e.target.value)} />
-                </label>
-              )}
-            </div>
-            <div className="field-row">
-              <label className="field">
-                Von Konto
-                <select value={account ? String(account.id) : ''} onChange={(e) => setAccountId(e.target.value)}>
-                  {fromAccounts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {!onDepot && depots.length > 0 && (
-                <label className="field">
-                  In Depot
-                  <select value={depot} onChange={(e) => setDepotId(e.target.value)}>
-                    {depot === '' && <option value="">Bitte wählen</option>}
-                    {depots.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
-            {!onDepot && depots.length === 0 && <NoDepot />}
-            {showsSplit && <SplitEditor split={split} total={total} onAdded={() => setError(null)} />}
-            {from !== null && changed && <span className="hint">Gilt ab {formatMonth(from)}</span>}
-          </fieldset>
-        )}
+        {source !== undefined &&
+          (showsSplit ? (
+            <SplitWithEvaluation split={split} total={total} label="Sparplan" shareOf="des Sparplans">
+              {fields}
+            </SplitWithEvaluation>
+          ) : (
+            fields
+          ))}
         {plan !== null && asideTo !== null ? (
           <div className="dialog-actions" role="group" aria-label="Nur zur Seite legen">
             <ErrorMessage>{error}</ErrorMessage>
