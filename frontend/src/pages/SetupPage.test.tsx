@@ -423,8 +423,12 @@ describe('SetupPage', () => {
   it('asks for a missing balance in the row of the account', async () => {
     const savings = { ...girokonto, id: 2, name: 'Tagesgeld A', role: 'SAVINGS', defaultAccount: false, statementDate: null, statementAmount: null, balance: 0, balanceMissing: true }
     const everyday = { ...savings, id: 3, name: 'Konto B', role: 'EVERYDAY' }
-    const fetchMock = renderSetup('#/einrichtung/3', { me: { ...newUser, istStage: 2 }, more: [savings, everyday] })
+    const depot = { ...savings, id: 4, name: 'Depot A', role: 'DEPOT', balanceMissing: false }
+    const fetchMock = renderSetup('#/einrichtung/3', { me: { ...newUser, istStage: 2 }, more: [savings, everyday, depot] })
     const field = await screen.findByLabelText('Kontostand heute Konto B')
+    // A depot has cash, and no "0,00 €" nobody entered
+    expect(screen.getByLabelText('Guthaben heute Depot A')).toBeInTheDocument()
+    expect(screen.queryByText('noch kein Kontostand eingetragen')).not.toBeInTheDocument()
     // Stage 2 needs the balance of every everyday account
     expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
     fireEvent.change(field, { target: { value: '1.250,50' } })

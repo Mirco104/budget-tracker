@@ -1027,7 +1027,7 @@ a.brand {
   text-decoration: none;
 }
 
-.home-card > .link-button {
+.home-card > .missing-balances {
   justify-self: start;
 }
 
@@ -4622,6 +4622,14 @@ button.account-open:hover {
 .link-button.balance-history-open {
   align-self: flex-start;
 }
+.missing-balances:empty {
+  display: none;
+}
+
+.missing-balances:focus {
+  outline: none;
+}
+
 .w-tile .missing-balance {
   display: block;
   padding-left: 0;

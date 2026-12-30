@@ -11,7 +11,7 @@ import { useBudgetSuggestions, usePlan, usePlanSuggestions, type PlanSuggestion 
 import type { AccountLine, BudgetSuggestion, Category, EntryMode, IstStage, Me, Plan, PlanGroup, PlannedItem, SavingGoal } from '../api/types'
 import { AccountDialog } from '../components/AccountDialog'
 import { ErrorMessage } from '../components/ui/ErrorMessage'
-import { useSetupBalances, type SetupBalances } from '../components/useSetupBalances'
+import { balanceLabel, useSetupBalances, type SetupBalances } from '../components/useSetupBalances'
 import { BufferDone } from '../components/BufferDone'
 import { useBufferToOther } from '../components/useBufferToOther'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
@@ -776,7 +776,7 @@ function AccountsStep({ me, accounts, balances }: { me: Me; accounts: AccountLin
         ) : (
           <ul className="item-list">
             {accounts.map((account) =>
-              account.balanceMissing ? (
+              account.balanceMissing || (account.role === 'DEPOT' && account.statementDate === null) ? (
                 <li key={account.id} className="account-row balance-row">
                   <button type="button" className="account-open" onClick={() => setOpen(account)} aria-label={`Konto ${account.name} bearbeiten`}>
                     <span className="item-name">
@@ -784,10 +784,13 @@ function AccountsStep({ me, accounts, balances }: { me: Me; accounts: AccountLin
                       {account.defaultAccount && <span className="badge">Standard</span>}
                     </span>
                   </button>
-                  <label className="field w-setup-total">
-                    Kontostand heute
-                    <input {...balances.field(account)} />
-                  </label>
+                  {/* With Gesamtwert the cash is part of the value of the depot (R83) */}
+                  {!(account.role === 'DEPOT' && me.wealthLevel === 'TOTAL') && (
+                    <label className="field w-setup-total">
+                      {balanceLabel(account.role)}
+                      <input {...balances.field(account)} />
+                    </label>
+                  )}
                 </li>
               ) : (
                 <AccountRow key={account.id} account={account} onOpen={() => setOpen(account)} />

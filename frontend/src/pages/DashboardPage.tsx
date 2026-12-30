@@ -1,6 +1,6 @@
 import { ClosedMonthCard } from '../components/ClosedMonthCard'
 import { OpenLeftoverCard } from '../components/OpenLeftoverCard'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Icon } from '../components/ui/Icon'
 import { InfoTip } from '../components/ui/InfoTip'
 import { transactionsPeriodHref } from '../router'
@@ -83,6 +83,9 @@ function DashboardContent({
   const [incomeOpen, setIncomeOpen] = useState(false)
   // 27f4: the expenses open on the budget table by default
   const [expensesOpen, setExpensesOpen] = useState(true)
+  // R104: what was ticked off here stays in the list until the page is left, also after a look at another month
+  const [expectedOpen, setExpectedOpen] = useState(false)
+  const handled = useState<string[]>([])
   const plan = usePlan(month)
   const [editItem, setEditItem] = useState<PlannedItem | null>(null)
   const openItem = (itemId: number) => {
@@ -270,7 +273,14 @@ function DashboardContent({
 
 
       {data.expected && (
-        <ExpectedCard key={month} month={month} expected={data.expected} categories={categories.data ?? []} />
+        <ExpectedCard
+          month={month}
+          expected={data.expected}
+          categories={categories.data ?? []}
+          open={expectedOpen}
+          onToggle={() => setExpectedOpen((v) => !v)}
+          kept={handled}
+        />
       )}
 
       {editItem && categories.data && (
@@ -287,24 +297,21 @@ function DashboardContent({
 }
 
 /** R104: what is still expected in the month, to tick off right here. */
-function ExpectedCard({ month, expected, categories }: {
+function ExpectedCard({ month, expected, categories, open, onToggle, kept }: {
   month: string
   expected: NonNullable<DashboardData['expected']>
   categories: Category[]
+  open: boolean
+  onToggle: () => void
+  kept: ComponentProps<typeof ExpectedSection>['kept']
 }) {
-  const [open, setOpen] = useState(false)
-  // Folded again the list stays mounted, so the ticked-off rows are still there (until the page is left)
-  const [opened, setOpened] = useState(false)
   return (
     <section className={open ? 'summary-row open expected-card' : 'summary-row expected-card'} aria-label="Erwartet">
       <button
         type="button"
         className="summary-head"
         aria-expanded={open}
-        onClick={() => {
-          setOpen((v) => !v)
-          setOpened(true)
-        }}
+        onClick={onToggle}
       >
         <span className="summary-label">Erwartet</span>
         <span className="summary-value">
@@ -315,9 +322,9 @@ function ExpectedCard({ month, expected, categories }: {
           {open ? '▴' : '▾'}
         </span>
       </button>
-      {opened && (
-        <div className="summary-body" hidden={!open}>
-          <ExpectedSection from={`${month}-01`} to={lastDayOf(month)} categories={categories} embedded />
+      {open && (
+        <div className="summary-body">
+          <ExpectedSection key={month} from={`${month}-01`} to={lastDayOf(month)} categories={categories} embedded kept={kept} />
         </div>
       )}
     </section>

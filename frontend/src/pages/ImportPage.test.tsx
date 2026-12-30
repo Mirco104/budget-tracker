@@ -397,7 +397,7 @@ describe('ImportPage', () => {
     const baker = row('Bäcker')[0]
     expect(within(baker).getByLabelText('Bäcker importieren')).not.toBeChecked()
     const question = within(baker).getByRole('group', { name: 'Doppelt? Bäcker' })
-    expect(question).toHaveTextContent('Schon von Hand gebucht? „Brötchen“ vom 03.11.2026')
+    expect(question).toHaveTextContent('Schon gebucht? „Brötchen“ vom 03.11.2026')
     fireEvent.click(within(question).getByRole('button', { name: 'Nein, beide behalten' }))
 
     expect(within(baker).getByLabelText('Bäcker importieren')).toBeChecked()

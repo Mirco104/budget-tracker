@@ -18,10 +18,10 @@ import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
 import { useGoalRates } from '../../components/wealth/useGoalRates'
 import type { SetupTax, SetupTotals } from '../../components/wealth/useSetupInput'
 import { MissingBalances } from '../../components/MissingBalances'
-import type { SetupBalances } from '../../components/useSetupBalances'
+import { balanceLabel, type SetupBalances } from '../../components/useSetupBalances'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
 import { WealthLevelChoice } from '../../components/wealth/WealthLevelChoice'
-import { formatAmount, formatEuro, formatMonth } from '../../format'
+import { formatEuro, formatMonth } from '../../format'
 import { STATE_ACTIONS, WEALTH_LEVELS, wealthLevelName } from '../../wealthLevels'
 
 // The steps of the setup of the wealth part (R85). Each one shows and changes the real data with the parts of the pages.
@@ -101,8 +101,8 @@ export function DepotsStep({ depots, totals, balances, asked }: {
                 )}
                 {account && asked.includes(account) && (
                   <label className="field w-setup-total">
-                    Guthaben heute
-                    <input {...balances.field(account)} aria-label={`Guthaben heute ${depot.name}`} placeholder={formatAmount(depot.cash)} />
+                    {balanceLabel(account.role)}
+                    <input {...balances.field(account)} />
                   </label>
                 )}
                 {account && <ChangeButton name={depot.name} onClick={() => setEditing(account)} />}

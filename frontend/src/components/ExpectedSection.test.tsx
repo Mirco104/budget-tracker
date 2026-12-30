@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Term } from '../api/types'
 import { ExpectedSection } from './ExpectedSection'
@@ -169,5 +169,17 @@ describe('ExpectedSection', () => {
     fireEvent.click(await screen.findByText('Verein'))
     fireEvent.click(await screen.findByRole('button', { name: 'Anderer Betrag oder anderes Datum' }))
     expect(await screen.findByLabelText('Datum')).toHaveValue(iso(today))
+  })
+
+  it('ticks off once on a double click', async () => {
+    const fetchMock = renderSection()
+    const tick = await screen.findByRole('button', { name: 'Notgroschen abhaken' })
+    act(() => {
+      tick.click()
+      tick.click()
+    })
+    expect(tick).toBeDisabled()
+    await screen.findByText('„Notgroschen“ als bezahlt eingetragen.')
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/terms/paid')).toHaveLength(1)
   })
 })

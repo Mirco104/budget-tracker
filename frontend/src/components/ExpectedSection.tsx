@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { errorText } from '../api/client'
 import { usePayTerm, useSkipTerm, useTerms, useUnpayTerm, useUnskipTerm } from '../api/terms'
 import type { Category, Term } from '../api/types'
@@ -26,6 +26,8 @@ interface Props {
   focus?: boolean
   /** On the Übersicht inside its card: only what is open and what was ticked off or skipped since the page is open (R104). */
   embedded?: boolean
+  /** The keys of these handled rows and their setter, kept by a page that shows several months. */
+  kept?: [string[], Dispatch<SetStateAction<string[]>>]
 }
 
 /** Decision 132: transferred for a savings plan, but not bought; in the depot only if the app knows one. */
@@ -43,7 +45,7 @@ function transferredText(term: Term): string {
  * entered (P6); the others have a circle to tick off (P7), a tick to undo, and a tap opens the choices. The green
  * tick is done and the row struck through (R104); money that is transferred for a savings plan but not bought with yet has its own sign (decision 132).
  */
-export function ExpectedSection({ from, to, categories, focus = false, embedded = false }: Props) {
+export function ExpectedSection({ from, to, categories, focus = false, embedded = false, kept }: Props) {
   const terms = useTerms(from, to)
   const pay = usePayTerm()
   const unpay = useUnpayTerm()
@@ -55,7 +57,11 @@ export function ExpectedSection({ from, to, categories, focus = false, embedded 
   const [error, setError] = useState<string | null>(null)
   const ref = useRef<HTMLElement>(null)
   // R104: handled since the page is open; these rows stay until the page is left
-  const [handled, setHandled] = useState<string[]>([])
+  const own = useState<string[]>([])
+  const [handled, setHandled] = kept ?? own
+  // One action at a time: a double click must not tick off twice
+  const running = useRef(false)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (focus && terms.data) {
@@ -70,12 +76,18 @@ export function ExpectedSection({ from, to, categories, focus = false, embedded 
     (term) =>
       term.open ||
       handled.includes(keyOf(term)) ||
-      (!embedded && (      term.status === 'TRANSFERRED' ||
-      term.status === 'SKIPPED' ||
-      (term.status === 'FULFILLED' && term.linked && term.entryMode !== 'AUTO'))),
+      (!embedded &&
+        (term.status === 'TRANSFERRED' ||
+          term.status === 'SKIPPED' ||
+          (term.status === 'FULFILLED' && term.linked && term.entryMode !== 'AUTO'))),
   )
 
   async function act(action: () => Promise<unknown>, text: string, undo?: () => void) {
+    if (running.current) {
+      return
+    }
+    running.current = true
+    setBusy(true)
     setError(null)
     try {
       await action()
@@ -83,6 +95,9 @@ export function ExpectedSection({ from, to, categories, focus = false, embedded 
       setMessage({ text, undo })
     } catch (e) {
       setError(errorText(e, 'Das hat nicht geklappt.'))
+    } finally {
+      running.current = false
+      setBusy(false)
     }
   }
 
@@ -121,6 +136,7 @@ export function ExpectedSection({ from, to, categories, focus = false, embedded 
                   className={term.status === 'TRANSFERRED' ? 'tick transferred' : paid ? 'tick done' : 'tick'}
                   aria-label={paid ? `Abhaken von ${term.name} rückgängig machen` : `${term.name} abhaken`}
                   aria-pressed={paid}
+                  disabled={busy}
                   onClick={() => void (paid ? unpayTerm(term) : payTerm(term))}
                 >
                   {term.status === 'TRANSFERRED' ? <Icon name="transfer" size={14} /> : paid ? '✓' : ''}
@@ -167,18 +183,18 @@ export function ExpectedSection({ from, to, categories, focus = false, embedded 
           <div className="term-choices">
             {chosen.linked ? (
               canUndo(chosen) && (
-                <button type="button" onClick={() => void unpayTerm(chosen)}>
+                <button type="button" disabled={busy} onClick={() => void unpayTerm(chosen)}>
                   Rückgängig: nicht bezahlt
                 </button>
               )
             ) : chosen.status === 'SKIPPED' ? (
-              <button type="button" onClick={() => void act(() => unskip.mutateAsync(ref_(chosen)), 'Wieder erwartet.')}>
+              <button type="button" disabled={busy} onClick={() => void act(() => unskip.mutateAsync(ref_(chosen)), 'Wieder erwartet.')}>
                 Rückgängig: wieder erwarten
               </button>
             ) : (
               chosen.open && (
                 <>
-                  <button type="button" onClick={() => void payTerm(chosen)}>
+                  <button type="button" disabled={busy} onClick={() => void payTerm(chosen)}>
                     Ist bezahlt: als Buchung eintragen
                   </button>
                   <button
@@ -193,7 +209,7 @@ export function ExpectedSection({ from, to, categories, focus = false, embedded 
                   </button>
                   {/* After the purchase the transfer is only missing, it cannot fall away */}
                   {chosen.run !== 'DONE' && (
-                    <button type="button" className="secondary" onClick={() => void skipTerm(chosen)}>
+                    <button type="button" className="secondary" disabled={busy} onClick={() => void skipTerm(chosen)}>
                       Diesen Monat fällt es weg
                     </button>
                   )}
@@ -237,6 +253,7 @@ export function ExpectedSection({ from, to, categories, focus = false, embedded 
             <button
               type="button"
               className="link-button"
+              disabled={busy}
               onClick={() => {
                 const undo = message.undo
                 setMessage(null)

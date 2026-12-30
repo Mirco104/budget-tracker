@@ -100,6 +100,9 @@ function json(body: unknown) {
   return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
 }
 
+/** Another month in the page renderPage has opened. */
+let showMonth: (month: string) => void
+
 function renderPage(data: DashboardData = dashboard, categoryList: Category[] = categories) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method) return json({})
@@ -112,11 +115,14 @@ function renderPage(data: DashboardData = dashboard, categoryList: Category[] = 
     return new Promise<Response>(() => {})
   })
   vi.stubGlobal('fetch', fetchMock)
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DashboardPage month={data.month} />
-    </QueryClientProvider>,
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const page = (month: string) => (
+    <QueryClientProvider client={client}>
+      <DashboardPage month={month} />
+    </QueryClientProvider>
   )
+  const view = render(page(data.month))
+  showMonth = (month) => view.rerender(page(month))
   return fetchMock
 }
 
@@ -175,7 +181,11 @@ describe('DashboardPage', () => {
     // Folded and opened again it is still there
     fireEvent.click(screen.getByRole('button', { name: /^Erwartet/ }))
     fireEvent.click(screen.getByRole('button', { name: /^Erwartet/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Abhaken von Verein rückgängig machen' }))
+    expect(await screen.findByRole('button', { name: 'Abhaken von Verein rückgängig machen' })).toBeInTheDocument()
+    // The same after a look at another month
+    showMonth('2026-11')
+    showMonth('2026-10')
+    fireEvent.click(await screen.findByRole('button', { name: 'Abhaken von Verein rückgängig machen' }))
     expect(await screen.findByRole('button', { name: 'Verein abhaken' })).toBeInTheDocument()
   })
 
