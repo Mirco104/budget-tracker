@@ -104,10 +104,8 @@ public class PotService {
         Map<Long, SavingGoal> goalOfTransfer = new HashMap<>();
         addSaved(bookings, itemOf, goalEntries, goalOfTransfer);
         for (ClosedMonth closed : closedMonthRepository.findByOwnerOrderByMonth(owner)) {
-            if (closed.getSavingGoal() != null) {
-                add(goalEntries, closed.getSavingGoal().getId(), new Entry(YearMonth.from(closed.getMonth()).atEndOfMonth(),
-                        Kind.LEFTOVER, closed.getAmount(), null, null, closed.getId()));
-            }
+            add(goalEntries, closed.getSavingGoal().getId(), new Entry(YearMonth.from(closed.getMonth()).atEndOfMonth(),
+                    Kind.LEFTOVER, closed.getAmount(), null, null, closed.getId()));
         }
         for (PotAdjustment a : adjustmentRepository.findByOwnerOrderById(owner)) {
             if (a.getAmount() != null) {

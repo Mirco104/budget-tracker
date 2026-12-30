@@ -44,9 +44,6 @@ public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> 
     @Query("delete from PlannedItem i where i.importBatch = :batch")
     void deleteByImportBatch(io.github.mirco104.budget.importer.ImportBatch batch);
 
-    @Query("select distinct i.savingGoal.id from PlannedItem i where i.importBatch = :batch and i.savingGoal is not null")
-    List<Long> findGoalsByImportBatch(io.github.mirco104.budget.importer.ImportBatch batch);
-
     @Query("select i.itemKey from PlannedItem i where i.importBatch = :batch")
     List<UUID> findKeysByImportBatch(io.github.mirco104.budget.importer.ImportBatch batch);
 

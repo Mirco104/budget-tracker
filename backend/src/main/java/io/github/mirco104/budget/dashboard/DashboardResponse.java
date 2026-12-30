@@ -36,15 +36,14 @@ public record DashboardResponse(
         SavingCard saving,
         ExpectedCard expected,
         Totals budget,
-        List<ReserveMonth> reserves,
-        OpenLeftover openLeftover) {
+        List<ReserveMonth> reserves) {
 
-    /** The cards Sparen and Erwartet (section 19, AP 27d) and the leftover to assign (R93); the calculator leaves them empty. */
-    public DashboardResponse withCards(SavingCard savingCard, ExpectedCard expectedCard, OpenLeftover leftover) {
+    /** The cards Sparen and Erwartet (section 19, AP 27d); the calculator leaves them empty. */
+    public DashboardResponse withCards(SavingCard savingCard, ExpectedCard expectedCard) {
         return new DashboardResponse(month, monthState, incomeTotal, averageIncome, minimumIncome, averageExpenses,
                 averageIncomeMonths, averageIncomeFrom, averageIncomeTo, expenses, unplanned, unplannedLabel,
                 unplannedMinimum, unplannedMinimumLabel, surplus, surplusLabel, categories, income, savingCard,
-                expectedCard, budget, reserves, leftover);
+                expectedCard, budget, reserves);
     }
 
     /**
@@ -60,7 +59,7 @@ public record DashboardResponse(
         return new DashboardResponse(month, monthState, incomeTotal, averageIncome, minimumIncome, averageExpenses,
                 averageIncomeMonths, averageIncomeFrom, averageIncomeTo, split, unplanned, unplannedLabel,
                 unplannedMinimum, unplannedMinimumLabel, surplus, surplusLabel, categoryLines, income, saving,
-                expected, budgetTotals, reserveMonths, openLeftover);
+                expected, budgetTotals, reserveMonths);
     }
 
     /**
@@ -72,10 +71,6 @@ public record DashboardResponse(
     }
 
     public record SavingLine(String name, BigDecimal amount) {
-    }
-
-    /** R93: the previous month is still open and something is left of it. */
-    public record OpenLeftover(String month, BigDecimal amount) {
     }
 
     /**

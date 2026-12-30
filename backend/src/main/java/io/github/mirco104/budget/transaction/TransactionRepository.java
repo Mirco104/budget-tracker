@@ -169,34 +169,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     boolean existsBySavingGoalId(Long savingGoalId);
 
     /** R88 to R91: every booking that is paid from a saving goal or reserve, is for one or counts as Sparen. */
-    @EntityGraph(attributePaths = {"account", "savingGoal", "potAccount", "transferPeer", "transferPeer.account",
+    @EntityGraph(attributePaths = {"account", "savingGoal", "transferPeer", "transferPeer.account",
             "transferCounterpart", "transferCounterpart.account"})
     @Query("""
             select t from Transaction t
             where t.owner = :owner and (t.saving = true or t.savingGoal is not null or t.reserveItemKey is not null)
             """)
     List<Transaction> findForPots(User owner);
-
-    /** R95: the expenses paid from a saving goal. */
-    @Query("select t from Transaction t where t.savingGoal = :goal and t.transfer = false")
-    List<Transaction> findPaidFrom(io.github.mirco104.budget.goal.SavingGoal goal);
-
-    /** R95: an account that is deleted owes nothing any more. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update Transaction t set t.potSettled = true, t.potAccount = null where t.potAccount = :account")
-    void settlePotAccount(io.github.mirco104.budget.bankaccount.BankAccount account);
-
-    /** Ticket #139: the merged account takes over what the other one owes (R95). */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update Transaction t set t.potAccount = :target where t.potAccount = :source")
-    void movePotAccount(io.github.mirco104.budget.bankaccount.BankAccount source,
-            io.github.mirco104.budget.bankaccount.BankAccount target);
-
-    /** R90: the bookings that name the reserve of the item. */
-    List<Transaction> findByOwnerAndReserveItemKey(User owner, java.util.UUID reserveItemKey);
-
-    /** R95: the expenses whose money this transfer brought back. */
-    List<Transaction> findByPotRefundId(Long potRefundId);
 
     /** R24: the smallest amount per category, as rows [category id, min(amount)]. */
     @Query("""

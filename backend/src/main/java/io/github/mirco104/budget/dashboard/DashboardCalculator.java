@@ -122,8 +122,7 @@ public class DashboardCalculator {
                 null,
                 null,
                 null,
-                List.of(),
-                null);
+                List.of());
     }
 
     /** R37: the row of the bookings without a category. */

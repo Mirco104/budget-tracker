@@ -14,7 +14,6 @@ import io.github.mirco104.budget.notification.DismissedNotificationRepository;
 import io.github.mirco104.budget.notification.NotificationService;
 import io.github.mirco104.budget.plan.PlanCalculator.Group;
 import io.github.mirco104.budget.plan.PlanCalculator.ItemData;
-import io.github.mirco104.budget.pot.PotLedger;
 import io.github.mirco104.budget.user.CurrentUser;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -29,15 +28,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import java.util.UUID;
-import io.github.mirco104.budget.closing.ClosedMonth;
-import io.github.mirco104.budget.closing.ClosedMonthRepository;
-import io.github.mirco104.budget.closing.LeftoverMoveRepository;
 import io.github.mirco104.budget.goal.SavingGoal;
-import io.github.mirco104.budget.transaction.Transaction;
-import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.wealth.SavingsPlan;
 import io.github.mirco104.budget.wealth.SavingsPlanSplit;
 import io.github.mirco104.budget.wealth.SavingsPlanSplitRepository;
@@ -60,21 +52,14 @@ public class PlanService {
     private final SavingGoalRepository goalRepository;
     private final DismissedNotificationRepository dismissedRepository;
     private final SavingsPlanSplitRepository splitRepository;
-    private final TransactionRepository transactionRepository;
-    private final ClosedMonthRepository closedMonthRepository;
-    private final LeftoverMoveRepository leftoverMoveRepository;
 
     public PlanService(
             PlannedItemRepository itemRepository, ItemTermRepository termRepository, TermService termService,
             CategoryService categoryService,
             BankAccountService bankAccountService, CurrentUser currentUser, Clock clock,
             SavingGoalRepository goalRepository, DismissedNotificationRepository dismissedRepository,
-            SavingsPlanSplitRepository splitRepository, TransactionRepository transactionRepository,
-            ClosedMonthRepository closedMonthRepository, LeftoverMoveRepository leftoverMoveRepository) {
-        this.closedMonthRepository = closedMonthRepository;
-        this.leftoverMoveRepository = leftoverMoveRepository;
+            SavingsPlanSplitRepository splitRepository) {
         this.splitRepository = splitRepository;
-        this.transactionRepository = transactionRepository;
         this.dismissedRepository = dismissedRepository;
         this.clock = clock;
         this.goalRepository = goalRepository;
@@ -209,7 +194,6 @@ public class PlanService {
         item.update(name.trim(), amount.setScale(2, RoundingMode.HALF_UP), true, null, account, RhythmUnit.MONTH, 1,
                 anchor, importEntryMode(), false, YearMonth.from(anchor));
         item.setTargetAccount(target(targetAccountId, true, account));
-        giveGoal(item, null, null);
         if (batch != null) {
             item.markImported(batch);
         }
@@ -230,10 +214,6 @@ public class PlanService {
     @Transactional
     public PlannedItemResponse update(long id, PlannedItemRequest request) {
         PlannedItem item = find(id);
-        if (PotLedger.hasReserve(item)
-                && !item.getAccount().getId().equals(bankAccountService.findBookable(request.accountId()).getId())) {
-            reserveLeaves(item);
-        }
         YearMonth from = effectiveFrom(item, request, termService.doneTerms(item));
         if (from.equals(item.getValidFrom())) {
             apply(item, request, from, item);
@@ -260,27 +240,6 @@ public class PlanService {
         next.copyReserveFrom(item);
         next.endWith(end);
         return PlannedItemResponse.from(itemRepository.save(next));
-    }
-
-    /**
-     * R87: the Sparrate of a saving goal is changed there: the new values hold from the month on and replace later
-     * versions and an end. Returns the month from which they really hold (P14).
-     */
-    @Transactional
-    public YearMonth changeFrom(UUID itemKey, PlannedItemRequest request) {
-        YearMonth from = request.validFrom();
-        List<PlannedItem> versions = itemRepository.findByItemKeyAndOwner(itemKey, currentUser.get()).stream()
-                .sorted(Comparator.comparing(PlannedItem::getValidFrom)).toList();
-        PlannedItem at = versions.stream().filter(v -> v.getValidTo() == null || !v.getValidTo().isBefore(from))
-                .findFirst().orElse(versions.get(versions.size() - 1));
-        for (PlannedItem later : versions.subList(versions.indexOf(at) + 1, versions.size())) {
-            keepGoal(later, later.getSavingGoal(), later.getValidFrom(), later.getValidTo(), null);
-            itemRepository.delete(later);
-        }
-        at.endWith(null);
-        itemRepository.flush();
-        PlannedItemRequest checked = at.getValidFrom().isAfter(from) ? request.from(at.getValidFrom()) : request;
-        return update(at.getId(), checked).validFrom();
     }
 
     // P14; the values without a complete rhythm are rejected when they are applied
@@ -374,28 +333,41 @@ public class PlanService {
             item.setSavingGoal(null);
             return;
         }
-        SavingGoal wanted = goalBefore;
-        if (request.savingGoalId() != null && (goalBefore == null || !goalBefore.getId().equals(request.savingGoalId()))) {
-            wanted = goalRepository.findByIdAndOwner(request.savingGoalId(), currentUser.get())
-                    .filter(goal -> !goal.isArchived())
-                    .orElseThrow(() -> new InvalidFieldException("savingGoalId", "Das Sparziel gibt es nicht."));
-            if (invested(item)) {
-                throw new InvalidFieldException("savingGoalId",
-                        "Eine Sparrate auf ein Depot ist ein Sparplan und gehört zu keinem Sparziel.");
-            }
-            if (hasRate(wanted, item)) {
-                throw new InvalidFieldException("savingGoalId", "Dieses Sparziel hat schon eine Sparrate.");
-            }
-            if (item.getTargetAccount() == null && wanted.getAccount() != null && !canReceive(item, wanted.getAccount())) {
-                throw new InvalidFieldException("savingGoalId",
-                        "Das Geld dieses Sparziels liegt auf keinem anderen Sparkonto. Ändere zuerst sein Konto.");
-            }
-        }
-        giveGoal(item, wanted, goalBefore != null && wanted == goalBefore ? targetBefore : null);
-        SavingGoal now = item.getSavingGoal();
+        SavingGoal now = goal(request, item, goalBefore, targetBefore);
+        item.setSavingGoal(now);
         if (goalBefore != null && (now == null || !now.getId().equals(goalBefore.getId()))) {
             keepGoal(before, goalBefore, startBefore, before == item ? endBefore : null, validFrom);
         }
+    }
+
+    /**
+     * R98: the saving goal the Sparrate is for, null without one; it must lie on the target account of the item. One the
+     * version had already may stay as it is, and leaves a Sparrate that is invested now.
+     */
+    private SavingGoal goal(PlannedItemRequest request, PlannedItem item, SavingGoal before, BankAccount targetBefore) {
+        if (request.savingGoalId() == null) {
+            return null;
+        }
+        boolean kept = before != null && before.getId().equals(request.savingGoalId());
+        SavingGoal goal = kept ? before : goalRepository.findByIdAndOwner(request.savingGoalId(), currentUser.get())
+                .filter(g -> !g.isArchived())
+                .orElseThrow(() -> new InvalidFieldException("savingGoalId", "Das Sparziel gibt es nicht."));
+        if (invested(item)) {
+            if (kept) {
+                return null;
+            }
+            throw new InvalidFieldException("savingGoalId",
+                    "Eine Sparrate auf ein Depot ist ein Sparplan und gehört zu keinem Sparziel.");
+        }
+        boolean sameTarget = Objects.equals(idOf(targetBefore), idOf(item.getTargetAccount()));
+        if (!(kept && sameTarget) && !Objects.equals(idOf(goal.getAccount()), idOf(item.getTargetAccount()))) {
+            throw new InvalidFieldException("savingGoalId", "Das Sparziel liegt auf einem anderen Konto als „Auf Konto“.");
+        }
+        return goal;
+    }
+
+    private static Long idOf(BankAccount account) {
+        return account == null ? null : account.getId();
     }
 
     /** R80: whether the money of the item buys something: it goes to a depot, lies on one or has a split. */
@@ -411,69 +383,43 @@ public class PlanService {
     }
 
     /**
-     * R87: every Sparrate that is not invested belongs to a saving goal, the wanted one, else one of its name without a
-     * Sparrate, else a new one; an invested one belongs to none. "Auf Konto" is the account of the goal: a changed one
-     * moves the goal, a Sparrate without one takes that of the goal. targetBefore is the account before with the same
-     * goal, null for a new one.
+     * The money of the goal lies on another account now. Its Sparraten go there too, or on without the goal when that is
+     * no savings account for them.
      */
     @Transactional
-    public void giveGoal(PlannedItem item, SavingGoal wanted, BankAccount targetBefore) {
-        if (invested(item)) {
-            item.setSavingGoal(null);
-            return;
-        }
-        SavingGoal goal = wanted != null ? wanted : goalRepository.findByOwnerOrderByNameAsc(currentUser.get()).stream()
-                .filter(g -> !g.isArchived() && g.getName().equalsIgnoreCase(item.getName())
-                        && !hasRate(g, item)
-                        && (g.getAccount() == null || canReceive(item, g.getAccount())))
-                .findFirst()
-                .orElseGet(() -> {
-                    SavingGoal created = new SavingGoal(currentUser.get());
-                    created.update(item.getName(), null, null);
-                    return goalRepository.save(created);
-                });
-        boolean kept = item.getSavingGoal() != null && item.getSavingGoal().getId().equals(goal.getId());
-        item.setSavingGoal(goal);
-        BankAccount target = item.getTargetAccount();
-        if (target != null) {
-            if (targetBefore == null || !targetBefore.getId().equals(target.getId())) {
-                moveGoal(goal, target);
-            }
-        } else if (targetBefore != null) {
-            moveGoal(goal, null);
-        } else if (!kept && goal.getAccount() != null && canReceive(item, goal.getAccount())) {
-            item.setTargetAccount(goal.getAccount());
-        }
-    }
-
-    /** R87, R95: the money of the goal lies on another account now; what it already paid is still owed by the one before. */
-    @Transactional
     public void moveGoal(SavingGoal goal, BankAccount account) {
-        BankAccount before = goal.getAccount();
-        if (Objects.equals(before == null ? null : before.getId(), account == null ? null : account.getId())) {
+        if (Objects.equals(idOf(goal.getAccount()), idOf(account))) {
             return;
         }
-        transactionRepository.findPaidFrom(goal).forEach(t -> t.potLeaves(before));
-        Set<LocalDate> months = closedMonthRepository.findBySavingGoal(goal).stream().map(ClosedMonth::getMonth)
-                .collect(Collectors.toSet());
-        leftoverMoveRepository.findByOwnerOrderById(goal.getOwner()).stream()
-                .filter(m -> months.contains(m.getMonth())
-                        && Objects.equals(m.getAccountId(), before == null ? null : before.getId()))
-                .forEach(m -> m.setAccountId(account == null ? null : account.getId()));
+        List<PlannedItem> rates = ratesOf(goal);
+        boolean follow = account != null && rates.stream().allMatch(rate -> canReceive(rate, account));
+        if (follow) {
+            rates.forEach(rate -> rate.setTargetAccount(account));
+        } else {
+            withoutGoal(goal);
+        }
         goal.setAccount(account);
     }
 
-    /** R87: whether the goal has another Sparrate that goes on in the months of the item, from this month on. */
-    private boolean hasRate(SavingGoal goal, PlannedItem item) {
-        YearMonth now = YearMonth.now(clock);
-        YearMonth from = item.getValidFrom().isAfter(now) ? item.getValidFrom() : now;
-        return findAll().stream().anyMatch(i -> i.isSaving() && !i.getItemKey().equals(item.getItemKey())
-                && i.getSavingGoal() != null && i.getSavingGoal().getId().equals(goal.getId())
-                && (i.getValidTo() == null || !i.getValidTo().isBefore(from)));
+    /** R98: the Sparraten of the goal go on without it from this month on; past months stay with it. */
+    @Transactional
+    public void withoutGoal(SavingGoal goal) {
+        YearMonth month = YearMonth.now(clock);
+        for (PlannedItem rate : ratesOf(goal)) {
+            update(rate.getId(), PlannedItemRequest.of(rate,
+                    rate.getValidFrom().isAfter(month) ? rate.getValidFrom() : month).withoutGoal());
+        }
     }
 
-    // R69, R87: a Sparrate brings money only to another account that is a savings account
-    public static boolean canReceive(PlannedItem item, BankAccount account) {
+    // The versions that count now or later
+    private List<PlannedItem> ratesOf(SavingGoal goal) {
+        YearMonth month = YearMonth.now(clock);
+        return findAll().stream().filter(i -> i.getSavingGoal() != null && i.getSavingGoal().getId().equals(goal.getId())
+                && (i.getValidTo() == null || !i.getValidTo().isBefore(month))).toList();
+    }
+
+    // R69: a Sparrate brings money only to another account that is a savings account
+    private static boolean canReceive(PlannedItem item, BankAccount account) {
         return account.getRole() == AccountRole.SAVINGS && !account.isArchived()
                 && !account.getId().equals(item.getAccount().getId());
     }
@@ -499,7 +445,7 @@ public class PlanService {
                 .forEach(t -> t.assignTo(null, goal));
     }
 
-    /** R87: a Sparrate that is invested now leaves its goal, which keeps its stand. */
+    /** A Sparrate that is invested now leaves its goal, which keeps its stand. */
     @Transactional
     public void leaveGoal(PlannedItem version) {
         keepGoal(version, version.getSavingGoal(), version.getValidFrom(), version.getValidTo(), null);
@@ -546,28 +492,11 @@ public class PlanService {
             // 27f4 (decision 60): any account, also an everyday one, may hold a reserve
             account = bankAccountService.findBookable(accountId);
         }
-        reserveLeaves(item);
         for (PlannedItem version : itemRepository.findByItemKeyAndOwner(item.getItemKey(), currentUser.get())) {
             version.setReserveAccount(account);
             version.setReserveMode(chosen);
         }
         return PlannedItemResponse.from(item);
-    }
-
-    // R95: before the reserve moves, what it already paid is still owed by the account it lay on that day
-    private void reserveLeaves(PlannedItem item) {
-        PotLedger.Reserve reserve = new PotLedger.Reserve(item.getItemKey(),
-                itemRepository.findByItemKeyAndOwner(item.getItemKey(), currentUser.get()).stream()
-                        .sorted(Comparator.comparing(PlannedItem::getValidFrom)).toList(), item);
-        paidFromReserve(item).forEach(t -> t.potLeaves(reserve.at(YearMonth.from(t.getDate())).reserveLocation()));
-    }
-
-    private Stream<Transaction> paidFromReserve(PlannedItem item) {
-        return Stream.concat(
-                termRepository.findByOwner(currentUser.get()).stream()
-                        .filter(row -> row.getItemKey().equals(item.getItemKey()) && row.getTransaction() != null)
-                        .map(row -> row.getTransaction()),
-                transactionRepository.findByOwnerAndReserveItemKey(currentUser.get(), item.getItemKey()).stream());
     }
 
     // Decision 51: income and fixed costs automatically, saving when ticked off, budgets by the user

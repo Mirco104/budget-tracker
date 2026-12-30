@@ -366,7 +366,7 @@ class DepotTransferTest {
     @ParameterizedTest
     @ValueSource(strings = {"/api/accounts", "/api/accounts/variable?month=M", "/api/evaluation", "/api/evaluation/spending",
             "/api/evaluation/bookings?category=none", "/api/wealth", "/api/wealth/allocation", "/api/wealth/history",
-            "/api/savings-plans", "/api/savings-plans/flow", "/api/depots/state", "/api/reserves", "/api/pots/accounts", "/api/pots/choices?date=T",
+            "/api/savings-plans", "/api/savings-plans/flow", "/api/depots/state", "/api/reserves", "/api/accounts/forecast", "/api/pots/choices?date=T",
             "/api/history", "/api/saving-goals", "/api/plan?month=M", "/api/notifications", "/api/transactions/range",
             "/api/account/export"})
     void everyPageWithBalancesEntersTheDueTermsFirst(String url) throws Exception {
@@ -803,7 +803,7 @@ class DepotTransferTest {
         pay(item, "");
         bookings();
 
-        assertThat(JsonPath.<List<Double>>read(read(get("/api/saving-goals")), "$[*].saved")).containsExactly(90.0);
+        assertThat(JsonPath.<List<Double>>read(read(get("/api/saving-goals")), "$[*].reserved")).containsExactly(90.0);
         assertThat(balance(savings)).isEqualTo(90);
         assertThat(balance(giro)).isEqualTo(-90);
         assertThat(netWorth()).isEqualTo(before);

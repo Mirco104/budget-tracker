@@ -302,7 +302,7 @@ class SavingsPlanFlowTest {
         assertThat(ok(delete("/api/savings-plans/" + key), "")).isEqualTo("[]");
         assertThat(item(month, key, "name")).isEqualTo("Sparplan ETF");
         assertThat(item(month, key, "targetAccountId")).isEqualTo("null");
-        assertThat(JsonPath.<List<String>>read(read("/api/savings-plans/flow"), "$.goalList[*].name")).containsExactly("Sparplan ETF");
+        assertThat(JsonPath.<List<String>>read(read("/api/savings-plans/flow"), "$.accountList[*].name")).containsExactly("Sparplan ETF");
     }
 
     @Test
@@ -1079,10 +1079,11 @@ class SavingsPlanFlowTest {
 
         assertThat(read("/api/savings-plans")).isEqualTo("[]");
         String flow = read("/api/savings-plans/flow");
-        assertThat(JsonPath.<Double>read(flow, "$.goals")).isEqualTo(100);
+        assertThat(JsonPath.<Double>read(flow, "$.accounts")).isEqualTo(100);
         assertThat(JsonPath.<Double>read(flow, "$.plans")).isZero();
-        assertThat(JsonPath.<String>read(flow, "$.goalList[0].name")).isEqualTo("Notgroschen");
-        assertThat(JsonPath.<String>read(read("/api/saving-goals"), "$[0].accountName")).isEqualTo("Tagesgeld");
+        assertThat(JsonPath.<String>read(flow, "$.accountList[0].name")).isEqualTo("Notgroschen");
+        assertThat(JsonPath.<String>read(flow, "$.accountList[0].toAccount")).isEqualTo("Tagesgeld");
+        assertThat(read("/api/saving-goals")).isEqualTo("[]");
     }
 
     @Test
@@ -1113,7 +1114,7 @@ class SavingsPlanFlowTest {
         }
         ok(delete("/api/savings-plans/" + key + "?targetAccountId=" + savings), "");
         assertThat(item(later, key, "targetAccountId")).isEqualTo(String.valueOf(savings));
-        assertThat(JsonPath.<Double>read(read("/api/savings-plans/flow"), "$.goals")).isEqualTo(100);
+        assertThat(JsonPath.<Double>read(read("/api/savings-plans/flow"), "$.accounts")).isEqualTo(100);
     }
 
     @Test

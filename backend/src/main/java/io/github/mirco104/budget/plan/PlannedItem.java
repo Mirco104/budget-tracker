@@ -95,7 +95,7 @@ public class PlannedItem {
     @jakarta.persistence.Column(name = "reserve_mode")
     private ReserveMode reserveMode;
 
-    // Concept 3.6: the saving goal of a saving item
+    // R98: the saving goal of a saving item, null without one
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "saving_goal_id")
     private io.github.mirco104.budget.goal.SavingGoal savingGoal;
@@ -137,11 +137,6 @@ public class PlannedItem {
         this.validFrom = validFrom.atDay(1);
     }
 
-    /** R87: a Sparrate follows the name of its saving goal. */
-    public void rename(String newName) {
-        this.name = newName;
-    }
-
     /** Ends this version with the given month; null makes it open-ended again. */
     public void endWith(YearMonth month) {
         this.validTo = month == null ? null : month.atEndOfMonth();
@@ -172,6 +167,11 @@ public class PlannedItem {
 
     public io.github.mirco104.budget.goal.SavingGoal getSavingGoal() {
         return savingGoal;
+    }
+
+    /** The saving goal the user sees; null for a hidden one, which only keeps past months as they were (31.3). */
+    public io.github.mirco104.budget.goal.SavingGoal activeGoal() {
+        return savingGoal == null || savingGoal.isArchived() ? null : savingGoal;
     }
 
     public void setSavingGoal(io.github.mirco104.budget.goal.SavingGoal savingGoal) {

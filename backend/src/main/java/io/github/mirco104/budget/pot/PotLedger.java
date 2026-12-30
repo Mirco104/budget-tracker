@@ -38,7 +38,7 @@ public final class PotLedger {
             return result.standAt(day);
         }
 
-        /** R94: the account its money lies on, null for none in the app; the one of a reserve is that of the day. */
+        /** The account its money lies on, null for none in the app; the one of a reserve is that of the day. */
         public BankAccount accountAt(LocalDate day) {
             return goal != null ? goal.getAccount() : reserve.at(YearMonth.from(day)).reserveLocation();
         }
@@ -123,10 +123,6 @@ public final class PotLedger {
         return payment == null ? booking.getAmount() : booking.getAmount().add(payment.amount());
     }
 
-    public Stream<Payment> payments() {
-        return payments.values().stream();
-    }
-
     /** R91: the saving goal a transfer (either side) or the booking of a Sparrate is for, null without one. */
     public SavingGoal goalOf(Transaction transfer) {
         return goalOfTransfer.get(transfer.getId());
@@ -148,11 +144,7 @@ public final class PotLedger {
                 .map(Payment::amount));
     }
 
-    /** R94: what lies on the account for the goals and the reserves that go on, at the end of the day. */
-    public BigDecimal setAsideOn(long accountId, LocalDate day) {
-        return sum(onAccount(accountId, day).map(p -> p.standAt(day)));
-    }
-
+    /** R101: the goals and the reserves that go on whose money lies on the account on the day. */
     public Stream<Pot> onAccount(long accountId, LocalDate day) {
         return Stream.concat(goals().stream(), reservesFrom(YearMonth.from(day)).stream())
                 .filter(p -> p.accountAt(day) != null && p.accountAt(day).getId() == accountId);

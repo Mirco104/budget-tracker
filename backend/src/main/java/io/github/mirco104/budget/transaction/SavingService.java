@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** R92: Gespart of a period, netto with sign: the transfers that count as Sparen (R49) and the assigned leftovers (R93). */
+/** R92: Gespart of a period, netto with sign: the transfers that count as Sparen (R49) and the leftovers assigned before section 31 (R99). */
 @Service
 public class SavingService {
 
@@ -41,7 +41,6 @@ public class SavingService {
                 .map(SavingService::of)
                 .filter(Objects::nonNull);
         Stream<Saved> leftovers = closedMonthRepository.findByOwnerOrderByMonth(owner).stream()
-                .filter(closed -> closed.getSavingGoal() != null)
                 .map(closed -> new Saved(null, YearMonth.from(closed.getMonth()).atEndOfMonth(), closed.getAmount(),
                         closed.getSavingGoal()))
                 .filter(saved -> !saved.date().isBefore(from) && !saved.date().isAfter(to));
