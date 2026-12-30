@@ -59,7 +59,7 @@ public class DueEntries {
         Long user = currentUser.details().id();
         if (!takenOver.contains(user)) {
             locked(() -> {
-                if (!takenOver.contains(user) && convert()) {
+                if (!takenOver.contains(user) && convert() == TakeOver.DONE) {
                     takenOver.add(user);
                 }
                 return null;
@@ -67,19 +67,36 @@ public class DueEntries {
         }
     }
 
-    private boolean convert() {
+    private enum TakeOver {
+        DONE, BY_ANOTHER_REQUEST, FAILED
+    }
+
+    /**
+     * Decision 234: a take-over that fails must not lock the user out of the whole app. Its transaction is rolled back,
+     * so nothing is half done, and the next request tries again. The log has the place of the error, but no message, which
+     * could contain data of the user.
+     */
+    private TakeOver convert() {
         try {
             potConversion.run();
-            return true;
+            return TakeOver.DONE;
         } catch (DataIntegrityViolationException e) {
             LOG.info("The saving goals were taken over by a parallel request: {}", e.getMostSpecificCause().getMessage());
-            return false;
+            return TakeOver.BY_ANOTHER_REQUEST;
+        } catch (RuntimeException e) {
+            LOG.error("The saving goals could not be taken over, the next request tries again: {} at {}",
+                    e.getClass().getName(), Stream.of(e.getStackTrace())
+                            .filter(line -> line.getClassName().startsWith("io.github.mirco104")).findFirst().orElse(null));
+            return TakeOver.FAILED;
         }
     }
 
     private void enterAlone() {
         // R97: before the due entries, which the remembered stands do not contain
-        convert();
+        if (convert() == TakeOver.FAILED) {
+            // They would change the calculated stand the difference is worked out from, so they wait too
+            return;
+        }
         try {
             termService.enterDue();
         } catch (DataIntegrityViolationException e) {
