@@ -47,7 +47,7 @@ function dayOf(rate: SavingRate | null): string {
 
 /**
  * R80: name, amount, rhythm, day, account, depot and split of a savings plan in one dialog, saved together. With plan it
- * changes that one, else it asks for a Sparrate of the saving goals (rates, decision 163) or a new one. With
+ * changes that one, else it asks for a Sparrate that stays on an account (rates) or a new one. With
  * Gesamtwert there is no split (R83); a stored one stays.
  */
 export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
@@ -74,7 +74,7 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
   const [depotId, setDepotId] = useState(starts?.depotAccountId ? String(starts.depotAccountId) : '')
   const split = useSplit((starts?.split ?? []).map((s) => ({ assetId: s.assetId, amount: formatAmount(s.amount) })))
   const [error, setError] = useState<string | null>(null)
-  // "Nur zur Seite legen" with several savings accounts asks for the one it goes to; null while it does not ask
+  // "Nicht mehr investieren" with several savings accounts asks for the one it goes to; null while it does not ask
   const [asideTo, setAsideTo] = useState<string | null>(null)
 
   const total = parseDecimal(amount)
@@ -184,7 +184,7 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
     await oneAtATime(async () => {
       try {
         await remove.mutateAsync({ itemKey, targetAccountId })
-        onDone('Die Sparrate gehört wieder zu einem Sparziel.')
+        onDone('Die Sparrate wird nicht mehr investiert.')
       } catch (e) {
         setError(errorText(e, 'Der Sparplan konnte nicht geändert werden.'))
       }
@@ -303,7 +303,7 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
           </fieldset>
         )}
         {plan !== null && asideTo !== null ? (
-          <div className="dialog-actions" role="group" aria-label="Nur zur Seite legen">
+          <div className="dialog-actions" role="group" aria-label="Nicht mehr investieren">
             <ErrorMessage>{error}</ErrorMessage>
             <div className="field">
               <span id="aside-target-label">Auf Konto</span>
@@ -326,7 +326,7 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
                 disabled={remove.isPending}
                 onClick={() => void onlyAside(plan.itemKey, asideTo === '' ? null : Number(asideTo))}
               >
-                Nur zur Seite legen
+                Nicht mehr investieren
               </button>
             </div>
           </div>
@@ -348,7 +348,7 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
                   }
                 }}
               >
-                Nur zur Seite legen
+                Nicht mehr investieren
               </button>
             ) : (
               <div />

@@ -52,8 +52,8 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
             ` · in ${monthsBefore(previous.months)} ${formatPercent(previous.averages.savingRate)}`}
         </Tile>
         <Tile label="Ø übrig" value={formatEuro(a.rest)} color="var(--plan-rest)">
-          {a.setAside > 0 && `dazu ${formatEuro(a.setAside)} zurückgelegt`}
-          {a.setAside < 0 && `mit ${formatEuro(-a.setAside)} aus Zurückgelegtem`}
+          {a.setAside > 0 && `dazu ${formatEuro(a.setAside)} für Rücklagen eingeplant`}
+          {a.setAside < 0 && `mit ${formatEuro(-a.setAside)} aus Rücklagen und Sparzielen`}
           {a.setAside !== 0 && previous?.changes.rest != null && ' · '}
           <Change value={previous?.changes.rest ?? null} months={previous?.months ?? 0} badWhen="down" />
         </Tile>
@@ -67,7 +67,7 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
           total={{ name: fromSetAside > 0 ? 'Zusammen' : 'Einnahmen', value: a.income + fromSetAside }}
           sources={[
             ...data.flows.income.map((f) => ({ name: f.name, value: f.average })),
-            ...(fromSetAside > 0 ? [{ name: 'Aus Zurückgelegtem', value: fromSetAside }] : []),
+            ...(fromSetAside > 0 ? [{ name: 'Aus Rücklagen und Sparzielen', value: fromSetAside }] : []),
           ]}
           groups={groupsOf(data, stage)}
           label="Wohin dein Geld im Schnitt geflossen ist"
@@ -120,7 +120,7 @@ function groupsOf(data: EvaluationData, stage: IstStage): SankeyGroup[] {
     { name: 'Gespart', kind: 'saving', value: a.saving, children: [] },
   ]
   if (a.setAside > 0) {
-    groups.push({ name: 'Zurückgelegt', kind: 'reserve', value: a.setAside, children: [] })
+    groups.push({ name: 'Rücklagen', kind: 'reserve', value: a.setAside, children: [] })
   }
   if (a.rest > 0) {
     groups.push({ name: 'Übrig', kind: 'rest', value: a.rest, children: [] })
@@ -184,7 +184,7 @@ function MonthByMonth({ data }: { data: EvaluationData }) {
                 <th className="number">Einnahmen (€)</th>
                 <th className="number">Ausgaben (€)</th>
                 <th className="number">Gespart (€)</th>
-                {withSetAside && <th className="number">Zurückgelegt (€)</th>}
+                {withSetAside && <th className="number">Rücklagen (€)</th>}
                 <th className="number">Übrig (€)</th>
               </tr>
             </thead>

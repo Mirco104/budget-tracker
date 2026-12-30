@@ -68,6 +68,14 @@ export function formatDate(isoDate: string): string {
   return `${day}.${month}.${year}`
 }
 
+const dayName = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long' })
+
+/** "2026-12-15" -> "15. Dezember", where the year is clear from the page */
+export function formatDayName(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return dayName.format(new Date(year, month - 1, day))
+}
+
 /** An ISO instant in local time, e.g. "08.11.2026, 18:12". */
 export function formatDateTime(isoInstant: string): string {
   return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(isoInstant))

@@ -67,7 +67,7 @@ function Orders({ data, onBank }: { data: TaxData; onBank: (bank: TaxBank) => vo
           <h2>Freistellungsaufträge</h2>
           <span className={data.aboveAllowance ? 'neg' : 'hint'}>
             Verteilt {formatEuro(data.orders)} von {formatEuro(data.allowance)}
-            {free > 0 ? ` · noch ${formatEuro(free)} frei` : free < 0 ? ` · ${formatEuro(-free)} zu viel` : ''}
+            {free > 0 ? ` · ${formatEuro(free)} nicht verteilt` : free < 0 ? ` · ${formatEuro(-free)} zu viel` : ''}
           </span>
         </div>
         <div className="w-stackbar" role="img" aria-label="Verteilung des Sparerpauschbetrags">
@@ -77,7 +77,7 @@ function Orders({ data, onBank }: { data: TaxData; onBank: (bank: TaxBank) => vo
             </span>
           ))}
           {free > 0 && (
-            <span style={{ flex: free, background: 'var(--surface-3)', color: 'var(--muted)' }}>frei</span>
+            <span style={{ flex: free, background: 'var(--surface-3)', color: 'var(--muted)' }}>offen</span>
           )}
         </div>
         {data.banks.length === 0 ? (

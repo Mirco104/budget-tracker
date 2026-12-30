@@ -96,3 +96,23 @@ export function useCategorizeTransactions() {
     onSuccess,
   })
 }
+
+/** R102: a saving goal that gets smaller because the free money of its account is not enough. */
+export interface GoalEffect {
+  name: string
+  amount: number
+}
+
+/** What saving the booking takes from the saving goals; transactionId null for a new one, input null asks nothing. */
+export function useBookingEffect(transactionId: number | null, input: TransactionInput | null) {
+  return useQuery({
+    queryKey: ['pots', 'effect', transactionId, input],
+    enabled: input !== null,
+    queryFn: () =>
+      request<GoalEffect[]>(`/transactions/effect${transactionId === null ? '' : `?transactionId=${transactionId}`}`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    retry: false,
+  })
+}

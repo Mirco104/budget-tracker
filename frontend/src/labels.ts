@@ -1,5 +1,5 @@
 import type { DashboardData, RhythmUnit } from './api/types'
-import { formatMonth } from './format'
+import { formatDayName, formatEuro, formatMonth } from './format'
 
 /** The presets of "Wie oft" (concept 3.1): unit and count. */
 export const RHYTHM_PRESETS: { unit: RhythmUnit; count: number; label: string }[] = [
@@ -19,6 +19,12 @@ export function rhythmLabel(unit: RhythmUnit | null, count: number | null): stri
   }
   const preset = RHYTHM_PRESETS.find((p) => p.unit === unit && p.count === count)
   return preset ? preset.label : `alle ${count} ${unit === 'WEEK' ? 'Wochen' : 'Monate'}`
+}
+
+/** R103: the first shortage of an account, in the hint on Konten and in the bell. */
+export function shortageText(from: string, lowest: number, limit: number): string {
+  const below = limit === 0 ? 'im Minus' : `unter ${formatEuro(limit)}`
+  return `Ab ${formatDayName(from)} voraussichtlich ${below}, bis zu ${formatEuro(lowest)}`
 }
 
 /** "Januar 2026 – September 2026, 9 Monate": the months behind the Ø income (R23). */

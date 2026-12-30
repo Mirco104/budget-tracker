@@ -1,8 +1,10 @@
 import { useDashboard } from '../api/dashboard'
 import { Area, AreaChart, ResponsiveContainer, YAxis } from 'recharts'
+import { useAccountForecast } from '../api/accounts'
 import { useWealth, useWealthHistory } from '../api/wealth'
 import { currentMonth, formatEuro, formatMonthName, formatSigned } from '../format'
 import { ROUTES } from '../router'
+import { ForecastTotals } from '../components/accounts/ForecastTotals'
 import { PageHeader } from '../components/ui/PageHeader'
 import { ProgressBar } from '../components/ui/ProgressBar'
 import { Loading } from '../components/ui/Loading'
@@ -12,6 +14,7 @@ export function HomePage() {
   const month = currentMonth()
   const dashboard = useDashboard(month)
   const wealth = useWealth()
+  const accounts = useAccountForecast().data
   const history = useWealthHistory('YTD', true).data
   const data = dashboard.data
   // The same sum as "Gesamt" on the Übersicht: what the budget pays, without what saving goals and reserves paid (R92)
@@ -23,6 +26,12 @@ export function HomePage() {
     <section>
       <PageHeader title="Meine Finanzen" />
       <div className="home">
+        {/* R100: the same three numbers as on Konten */}
+        {accounts && accounts.total.accounts + accounts.total.missing > 0 && (
+          <a className="card home-card home-accounts" href={ROUTES.accounts} aria-label="Konten">
+            <ForecastTotals data={accounts} />
+          </a>
+        )}
         <a className="card home-card" href={ROUTES.overview}>
           <span className="home-card-head">
             <strong>Budget {formatMonthName(month)}</strong>
@@ -81,7 +90,7 @@ export function HomePage() {
         <div className="card home-saving">
           <strong>Diesen Monat gespart</strong>
           <span className="home-saving-value">{formatEuro(saving.actual)}</span>
-          {saving.reserves > 0 && <span className="hint">dazu {formatEuro(saving.reserves)} für Rücklagen</span>}
+          {saving.reserves > 0 && <span className="hint">{formatEuro(saving.reserves)} für Rücklagen eingeplant</span>}
           <a href={ROUTES.saving}>Sparen ansehen</a>
         </div>
       )}

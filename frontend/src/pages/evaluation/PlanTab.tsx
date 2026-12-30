@@ -52,7 +52,7 @@ export function PlanTab({ stage }: { stage: IstStage }) {
           {p.savingRate !== null && `Sparquote ${formatPercent(p.savingRate)}`}
         </Tile>
         <Tile label="Nicht verplant" value={formatEuro(p.unplanned)} color="var(--plan-rest)">
-          frei für Sparen oder Sonstiges
+          für Sparen oder Sonstiges
         </Tile>
       </dl>
       <Card
@@ -222,7 +222,7 @@ function ReservesCard() {
   return (
     <Card
       title="Kosten, die nicht jeden Monat kommen"
-      note="Zum Beispiel Versicherungen, Steuern oder der Urlaub. Damit das Geld da ist, wenn sie fällig sind, legst du jeden Monat einen Teil zurück: die Rücklage."
+      note="Zum Beispiel Versicherungen, Steuern oder der Urlaub. Damit das Geld da ist, wenn sie fällig sind, planst du jeden Monat einen Teil ein: die Rücklage."
     >
       {isPending && <Loading text="Lade Rücklagen …" />}
       {error && <p className="error">Rücklagen konnten nicht geladen werden: {errorText(error, 'Unbekannter Fehler')}</p>}
@@ -266,9 +266,9 @@ function Reserves({ data }: { data: ReserveData }) {
       <div className="reserve-total">
         <div>
           <strong>
-            {formatEuro(data.reserveBalance)} von {formatEuro(data.reserveTotal)} zurückgelegt
+            {formatEuro(data.reserveBalance)} von {formatEuro(data.reserveTotal)} in Rücklagen
           </strong>
-          <span className="hint">Jeden Monat legst du {formatEuro(data.monthlyReserve)} dafür zurück</span>
+          <span className="hint">Jeden Monat {formatEuro(data.monthlyReserve)} eingeplant</span>
         </div>
         <ProgressBar value={data.reserveTotal > 0 ? data.reserveBalance / data.reserveTotal : 0} />
       </div>
@@ -278,7 +278,7 @@ function Reserves({ data }: { data: ReserveData }) {
             <th>Fällig / Posten</th>
             <th className="number">Betrag (€)</th>
             <th className="number optional">Pro Monat (€)</th>
-            <th className="reserve-progress">Zurückgelegt</th>
+            <th className="reserve-progress">Rücklage</th>
           </tr>
         </thead>
         <tbody>
