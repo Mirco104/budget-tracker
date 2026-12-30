@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { errorText } from '../../api/client'
 import {
   useAllocation,
   useSelectAllocation,
@@ -126,6 +127,7 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
           </div>
         </div>
         {allocation.isPending && <Loading text="Lade Aufteilung …" />}
+        {allocation.error && !data && <p className="error">{errorText(allocation.error, 'Die Aufteilung konnte nicht geladen werden.')}</p>}
         {nothing && <p className="hint w-nothing">Nichts ausgewählt</p>}
         {view === 'allocation' && data && !nothing && (
           <>
@@ -150,6 +152,7 @@ export function WealthChartCard({ onEdit }: { onEdit: (key: string) => void }) {
         {view === 'history' && !nothing && (
           <>
             {history.isPending && <Loading text="Lade Verlauf …" />}
+            {history.error && !h && <p className="error">{errorText(history.error, 'Der Verlauf konnte nicht geladen werden.')}</p>}
             {h && <HistoryChart points={h.points} />}
             <div className="w-legend">
               <span style={{ ['--k' as string]: 'var(--saving)' }}>Wert über eingezahlt (im Plus)</span>

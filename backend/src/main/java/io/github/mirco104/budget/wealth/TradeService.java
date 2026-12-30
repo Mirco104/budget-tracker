@@ -143,7 +143,8 @@ public class TradeService {
 
     /**
      * Decision 127: every value of a trade can be changed, also its kind, depot and money side. The old money side is
-     * taken back as on delete, the new one is set as on create; the trade keeps its id.
+     * taken back as on delete, the new one is set as on create; the trade keeps its id, and a booking it created stays
+     * when the money is still booked by the trade.
      */
     @Transactional
     public TradeResponse update(long id, TradeRequest request) {
@@ -209,11 +210,15 @@ public class TradeService {
         }
 
         SecurityTrade trade = existing;
+        // R109: an edit keeps the booking the trade created and so its place before or after a balance of its day
+        Transaction kept = existing != null && account != null && existing.isMoneyCreated() ? existing.getTransaction() : null;
         if (trade == null) {
             trade = new SecurityTrade(owner, asset, depot, request.date(), request.kind(), request.units(),
                     request.price(), fee);
         } else {
-            detachMoney(trade, saved);
+            if (kept == null) {
+                detachMoney(trade, saved);
+            }
             trade.setAsset(asset);
             trade.setDepot(depot);
             trade.set(request.date(), request.kind(), request.units(), request.price(), fee);
@@ -229,11 +234,16 @@ public class TradeService {
             side = side(account);
             BigDecimal saving = SavingFlow.tradeSaving(request.kind() == TradeKind.BUY, side, cash);
             // R58: a transfer into or out of the asset; from or to available money it counts as Sparen or Entsparen
-            Transaction booking = new Transaction(owner, cash,
-                    (request.kind() == TradeKind.BUY ? "Kauf " : "Verkauf ") + asset.getName(), request.date(), null,
-                    account, true);
+            String description = (request.kind() == TradeKind.BUY ? "Kauf " : "Verkauf ") + asset.getName();
+            Transaction booking = kept;
+            if (booking == null) {
+                booking = new Transaction(owner, cash, description, request.date(), null, account, true);
+            } else {
+                booking.update(cash, description, request.date(), booking.getCategory(), account, true);
+            }
             booking.markSaving(saving.signum() != 0);
             booking.setSavingWithdrawal(saving.signum() == 0 ? null : saving.signum() < 0);
+            booking.setSavingCategory(booking.getCategory());
             booking.setAsset(asset, request.units());
             transactionRepository.save(booking);
             trade.setTransaction(booking, true);

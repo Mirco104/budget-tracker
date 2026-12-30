@@ -2196,6 +2196,11 @@ button.budget-toggle {
   background: rgb(15 20 26 / 0.45);
 }
 
+/* It has the focus only while its button is locked */
+.dialog:focus {
+  outline: none;
+}
+
 .dialog {
   --dialog-pad-top: 20px;
   --dialog-pad-x: 24px;
@@ -4568,7 +4573,8 @@ button.account-open:hover {
   display: none;
 }
 
-.missing-balances:focus {
+.missing-balances:focus,
+.accounts-page:focus {
   outline: none;
 }
 
@@ -8309,6 +8315,10 @@ button.fc-row[aria-expanded='true']::after {
 
 .fc-sub li.done > span {
   color: var(--muted);
+}
+
+/* As on the overview: only the name is struck through */
+.fc-sub li.done .fc-term {
   text-decoration: line-through;
 }
 
@@ -8387,14 +8397,15 @@ button.fc-row[aria-expanded='true']::after {
     padding-left: 28px;
   }
 
-  .fc-sub > li {
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    gap: 6px;
+  /* The same tick on every page, easy to hit on phones */
+  button.tick {
+    position: relative;
   }
 
-  .fc-sub button.tick {
-    width: 44px;
-    height: 44px;
+  button.tick::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
   }
 }
 

@@ -327,14 +327,30 @@ public class DepotStateService {
         return asset.getName() + " in " + depot.getName();
     }
 
-    /** Replaces the holding of the asset in the depot on this day. */
+    /**
+     * R71, R74: the state after everything entered for this day. The same state again changes nothing. Another one replaces
+     * the holding of the day, unless purchases or sales were entered after it: they belong to it, so the new one
+     * comes after them (R72).
+     */
     private void saveHolding(Asset asset, BankAccount depot, LocalDate date, BigDecimal units, BigDecimal average,
             String field) {
         if (!SecurityTrade.amountFits(units, average) || !SecurityTrade.priceFits(average)) {
             throw new InvalidFieldException(field, "Stück × Ø Kaufkurs von " + in(asset, depot) + " ist zu groß.");
         }
-        tradeRepository.findHoldings(depot, date).stream().filter(t -> t.getAsset().getId().equals(asset.getId()))
-                .forEach(tradeRepository::delete);
+        List<SecurityTrade> known = tradeRepository.findByAssetOrderByDateAscIdAsc(asset).stream()
+                .filter(t -> t.getDepot().getId().equals(depot.getId())).toList();
+        List<SecurityTrade> ofDay = known.stream().filter(t -> t.getDate().equals(date)).toList();
+        if (ofDay.stream().anyMatch(t -> t.getKind() == TradeKind.HOLDING)) {
+            List<Holdings.Trade> before = known.stream().map(SecurityTrade::toTrade).toList();
+            BigDecimal last = Holdings.lastAverage(before, date);
+            if (Holdings.of(before, date).units().compareTo(units) == 0
+                    && (last == null ? average.signum() == 0 : last.compareTo(average) == 0)) {
+                return;
+            }
+            if (ofDay.getLast().getKind() == TradeKind.HOLDING) {
+                tradeRepository.delete(ofDay.getLast());
+            }
+        }
         tradeRepository.save(new SecurityTrade(currentUser.get(), asset, depot, date, TradeKind.HOLDING, units, average,
                 BigDecimal.ZERO));
     }

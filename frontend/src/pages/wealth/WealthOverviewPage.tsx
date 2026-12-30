@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAccounts } from '../../api/accounts'
 import { AccountDialog } from '../../components/AccountDialog'
 import { MissingBalances } from '../../components/MissingBalances'
+import { errorText } from '../../api/client'
 import { useTax, useWealth, type Wealth, type WealthItem } from '../../api/wealth'
 import { AddWealthDialog } from '../../components/wealth/AddWealthDialog'
 import { AssetDialog } from '../../components/wealth/AssetDialog'
@@ -9,7 +10,7 @@ import { TradeDialog } from '../../components/wealth/TradeDialog'
 import { WealthChartCard } from '../../components/wealth/WealthChartCard'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
 import { Tile, WealthIcon } from '../../components/wealth/WealthUi'
-import { toneClass, withoutPrice } from '../../components/wealth/wealthHelpers'
+import { depotContent, toneClass, withoutPrice } from '../../components/wealth/wealthHelpers'
 import { Dialog } from '../../components/ui/Dialog'
 import { Loading } from '../../components/ui/Loading'
 import { PageHeader } from '../../components/ui/PageHeader'
@@ -118,6 +119,7 @@ export function WealthOverviewPage() {
         </div>
       </PageHeader>
       {wealth.isPending && <Loading text="Lade Vermögen …" />}
+      {wealth.error && !data && <p className="error">{errorText(wealth.error, 'Das Vermögen konnte nicht geladen werden.')}</p>}
       {data && (
         <>
           <div className="w-tiles net1">
@@ -227,9 +229,7 @@ function Lists({ data, onItem }: { data: Wealth; onItem: (item: WealthItem) => v
                   <span className="main">
                     <span className="t">{d.name}</span>
                     <span className="m">
-                      {d.whole
-                        ? 'Gesamtwert'
-                        : `${d.positions.length} ${d.positions.length === 1 ? 'Position' : 'Positionen'} · Guthaben ${formatEuro(d.cash)} separat`}
+                      {depotContent(d)}
                     </span>
                   </span>
                   <span className="r num">

@@ -631,4 +631,38 @@ class DepotStateControllerTest {
         send("reconcile", "{\"depots\": [{\"accountId\": %d, \"holdings\": [{\"assetId\": %d, \"units\": 10000000000}]}]}"
                 .formatted(depot, etf)).andExpect(status().isBadRequest());
     }
+
+    // R71, R74: a sale on the day of the holding belongs to it, so a later save may not take the holding away
+    @Test
+    void savingUnchangedAfterASaleOnTheSameDayChangesNothing() throws Exception {
+        level("TRADES");
+        save("holdings", holdings(today, "0", line(etf, "10", "50", "71.7")));
+        trade(etf, "SELL", today, "5", "50", true);
+        trade(etf, "BUY", today, "1", "60", true);
+        List<String> before = numbersOfToday();
+        String trades = read("/api/assets/" + etf);
+
+        level("TOTAL");
+        level("TRADES");
+        saveHoldingsUnchanged(today);
+        saveHoldingsUnchanged(today);
+
+        assertThat(numbersOfToday()).isEqualTo(before);
+        assertThat(JsonPath.<List<Object>>read(read("/api/assets/" + etf), "$.trades"))
+                .isEqualTo(JsonPath.<List<Object>>read(trades, "$.trades"));
+    }
+
+    // R72: another number of units sets the holding after the sale; what the sale brought stays
+    @Test
+    void correctingTheUnitsAfterASaleKeepsTheSale() throws Exception {
+        save("holdings", holdings(today, "0", line(etf, "10", "50", "50")));
+        trade(etf, "SELL", today, "5", "70", true);
+        for (String units : List.of("4", "6")) {
+            save("holdings", holdings(today, "350", line(etf, units, "50", "70")));
+            mockMvc.perform(get("/api/assets/{id}", etf))
+                    .andExpect(jsonPath("$.position.units").value(Integer.parseInt(units)))
+                    .andExpect(jsonPath("$.position.realized").value(100.0))
+                    .andExpect(jsonPath("$.trades.length()").value(3));
+        }
+    }
 }

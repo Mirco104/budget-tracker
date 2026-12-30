@@ -567,9 +567,11 @@ export interface ReserveLine {
   rhythmUnit: RhythmUnit
   rhythmCount: number
   nextDate: string
+  /** R89: false for one the user pays at once; then nothing is set aside for it. */
+  reserve: boolean
   /** To put aside each month. */
   monthly: number
-  /** What should be saved by now; the full amount in the month it is due. */
+  /** What its reserve really has (R89). */
   saved: number
   /** Monthly rates still to put aside until it is due; 0 in the month it is due (decision 37). */
   ratesLeft: number

@@ -231,6 +231,24 @@ function ReservesCard() {
   )
 }
 
+/** R89: what the reserves of the items have; an item paid at once has none. */
+function ReserveProgress({ lines }: { lines: ReserveData['reserves'] }) {
+  const reserves = lines.filter((line) => line.reserve)
+  if (reserves.length === 0) {
+    return <span className="row-note">wird auf einmal bezahlt</span>
+  }
+  const saved = reserves.reduce((sum, line) => sum + line.saved, 0)
+  const amount = reserves.reduce((sum, line) => sum + line.amount, 0)
+  return (
+    <>
+      <ProgressBar value={amount > 0 ? saved / amount : 0} />
+      <span className="row-note">
+        {formatEuro(saved)} von {formatEuro(amount)}
+      </span>
+    </>
+  )
+}
+
 /** The reserve items grouped by the month they are due next, in date order; a month row opens to its items. */
 function Reserves({ data }: { data: ReserveData }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -286,7 +304,6 @@ function Reserves({ data }: { data: ReserveData }) {
             const expanded = open.has(month)
             const amount = lines.reduce((sum, line) => sum + line.amount, 0)
             const monthly = lines.reduce((sum, line) => sum + line.monthly, 0)
-            const saved = lines.reduce((sum, line) => sum + line.saved, 0)
             return (
               <Fragment key={month}>
                 <tr className="history-month expandable" onClick={() => toggle(month)}>
@@ -299,10 +316,7 @@ function Reserves({ data }: { data: ReserveData }) {
                   <td className="number">{formatAmount(amount)}</td>
                   <td className="number optional">{formatAmount(monthly)}</td>
                   <td className="reserve-progress">
-                    <ProgressBar value={amount > 0 ? saved / amount : 0} />
-                    <span className="row-note">
-                      {formatEuro(saved)} von {formatEuro(amount)}
-                    </span>
+                    <ReserveProgress lines={lines} />
                   </td>
                 </tr>
                 {expanded &&
@@ -317,10 +331,7 @@ function Reserves({ data }: { data: ReserveData }) {
                       <td className="number">{formatAmount(line.amount)}</td>
                       <td className="number optional">{formatAmount(line.monthly)}</td>
                       <td className="reserve-progress">
-                        <ProgressBar value={line.amount > 0 ? line.saved / line.amount : 0} />
-                        <span className="row-note">
-                          {formatEuro(line.saved)} von {formatEuro(line.amount)}
-                        </span>
+                        <ReserveProgress lines={[line]} />
                       </td>
                     </tr>
                   ))}

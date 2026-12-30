@@ -13,14 +13,6 @@ public interface SecurityTradeRepository extends JpaRepository<SecurityTrade, Lo
 
     List<SecurityTrade> findByAssetOrderByDateAscIdAsc(Asset asset);
 
-    /** R74: the holdings of a depot on a day, which a second save replaces. */
-    @Query("""
-            select t from SecurityTrade t
-            where t.depot = :depot and t.date = :date
-              and t.kind = io.github.mirco104.budget.wealth.Holdings.TradeKind.HOLDING
-            """)
-    List<SecurityTrade> findHoldings(io.github.mirco104.budget.bankaccount.BankAccount depot, java.time.LocalDate date);
-
     /** R79: the holdings of a user, for the day of the latest one per depot and asset. */
     @Query("""
             select t from SecurityTrade t

@@ -12,6 +12,8 @@ interface Props {
   month: string
   badge: string | null
   belowLimit: boolean
+  /** The value of a depot as on Vermögen, instead of its cash. */
+  depotValue?: number
   colorOf: (goalId: number) => string
   ticked: TickedTerm[]
   /** Without it nothing can be ticked off. */
@@ -24,7 +26,7 @@ interface Props {
 const FREE_COLOR = 'var(--surface-3)'
 
 /** R100 to R103: the balance of an account today, what still comes and goes, and how the end of the month is divided. */
-export function ForecastCard({ account, month, badge, belowLimit, colorOf, ticked, onTick, ticking, onGoal, onEdit }: Props) {
+export function ForecastCard({ account, month, badge, belowLimit, depotValue, colorOf, ticked, onTick, ticking, onGoal, onEdit }: Props) {
   const [picked, setPicked] = useState<string | null>(null)
   const { forecast, goals, balance } = account
   const monthName = formatMonthName(month)
@@ -102,8 +104,10 @@ export function ForecastCard({ account, month, badge, belowLimit, colorOf, ticke
       <ul className="fc-list">
         <li>
           <div className="fc-row fc-fixed">
-            <b>Kontostand heute</b>
-            {balance === null ? (
+            <b>{account.role === 'DEPOT' ? 'Wert heute' : 'Kontostand heute'}</b>
+            {account.role === 'DEPOT' ? (
+              depotValue !== undefined && <b className="num">{formatEuro(depotValue)}</b>
+            ) : balance === null ? (
               <button type="button" className="link-button" onClick={onEdit}>
                 Kontostand fehlt
               </button>
@@ -228,7 +232,7 @@ function TermRow({ term, done, side, busy, onTick }: {
         <i aria-hidden="true" />
       )}
       <span>
-        {term.name}
+        <span className="fc-term">{term.name}</span>
         <small>{meta.join(' · ')}</small>
       </span>
       <span className="num">{formatEuro(term.amount)}</span>

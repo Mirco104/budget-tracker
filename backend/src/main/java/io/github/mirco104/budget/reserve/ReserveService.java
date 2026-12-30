@@ -6,13 +6,17 @@ import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.dashboard.DashboardResponse;
 import io.github.mirco104.budget.dashboard.DashboardService;
 import io.github.mirco104.budget.plan.ItemTermRepository;
+import io.github.mirco104.budget.plan.PlannedItem;
 import io.github.mirco104.budget.plan.PlannedItemRepository;
+import io.github.mirco104.budget.pot.PotLedger;
+import io.github.mirco104.budget.pot.PotService;
 import io.github.mirco104.budget.reserve.ReserveCalculator.CategoryData;
 import io.github.mirco104.budget.reserve.ReserveCalculator.PastMonth;
 import io.github.mirco104.budget.reserve.ReserveCalculator.SeriesData;
 import io.github.mirco104.budget.reserve.ReserveCalculator.SingleData;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -35,6 +39,7 @@ public class ReserveService {
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
     private final DashboardService dashboardService;
+    private final PotService potService;
     private final CurrentUser currentUser;
     private final Clock clock;
     private final ReserveCalculator calculator = new ReserveCalculator();
@@ -42,12 +47,13 @@ public class ReserveService {
     public ReserveService(
             PlannedItemRepository itemRepository, ItemTermRepository termRepository,
             TransactionRepository transactionRepository, CategoryRepository categoryRepository,
-            DashboardService dashboardService, CurrentUser currentUser, Clock clock) {
+            DashboardService dashboardService, PotService potService, CurrentUser currentUser, Clock clock) {
         this.itemRepository = itemRepository;
         this.termRepository = termRepository;
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
         this.dashboardService = dashboardService;
+        this.potService = potService;
         this.currentUser = currentUser;
         this.clock = clock;
     }
@@ -95,23 +101,32 @@ public class ReserveService {
         Map<java.util.UUID, Set<LocalDate>> handled = new java.util.HashMap<>();
         termRepository.findBetween(currentUser.get(), forecastStart, forecastEnd).forEach(term ->
                 handled.computeIfAbsent(term.getItemKey(), key -> new java.util.HashSet<>()).add(term.getTermDate()));
+        PotLedger ledger = potService.load();
         List<SeriesData> seriesData = itemRepository.findAllOf(currentUser.get()).stream()
                 .filter(item -> item.schedule() != null && !item.isSaving())
                 .map(item -> new SeriesData(
                         item.getId(),
+                        item.getItemKey(),
                         item.getName(),
                         item.getCategory() == null ? null : item.getCategory().getPath(),
                         item.getAmount(),
                         item.getRhythmUnit(),
                         item.getRhythmCount(),
                         item.schedule(),
-                        handled.getOrDefault(item.getItemKey(), Set.of())))
+                        handled.getOrDefault(item.getItemKey(), Set.of()),
+                        PotLedger.hasReserve(item) ? stand(ledger, item) : null))
                 .toList();
         List<SingleData> singles = transactionRepository
                 .findCountedBetween(currentUser.get(), forecastStart, forecastEnd).stream()
                 .map(t -> new SingleData(t.getId(), t.getDescription(), t.getDate(), t.getAmount()))
                 .toList();
         return calculator.outlook(seriesData, singles, start);
+    }
+
+    /** R42, R89: what the reserve of the item has today. */
+    private BigDecimal stand(PotLedger ledger, PlannedItem item) {
+        PotLedger.Pot pot = ledger.reserve(item.getItemKey());
+        return pot == null ? BigDecimal.ZERO : pot.standAt(LocalDate.now(clock));
     }
 
     private PastMonth pastMonth(YearMonth month, Function<Long, String> icon) {

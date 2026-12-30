@@ -1,7 +1,7 @@
 // Display helpers of the wealth part (section 28, as in the mockup); no business rules.
 
 import type { Depot } from '../../api/wealth'
-import { formatDate } from '../../format'
+import { formatDate, formatEuro } from '../../format'
 
 export interface RingSlice {
   label: string
@@ -67,4 +67,11 @@ export function priceNote(depots: Depot[], today: string, sources: string[]): st
   }
   const oldest = dates.reduce((a, b) => (b < a ? b : a))
   return [`Kurse ${oldest === today ? 'von heute' : `vom ${formatDate(oldest)}`}`, ...sources].join(' · ')
+}
+
+/** What a depot consists of, on Vermögen and Konten: with Gesamtwert one value, else positions without the cash. */
+export function depotContent(depot: Depot): string {
+  return depot.whole
+    ? 'Gesamtwert'
+    : `${depot.positions.length} ${depot.positions.length === 1 ? 'Position' : 'Positionen'} · Guthaben ${formatEuro(depot.cash)} separat`
 }

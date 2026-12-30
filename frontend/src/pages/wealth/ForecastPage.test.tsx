@@ -32,10 +32,9 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function renderPage() {
-  const fetchMock = vi.fn(() =>
-    Promise.resolve(new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } })),
-  )
+function renderPage(fetchMock = vi.fn<typeof fetch>(() =>
+  Promise.resolve(new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+)) {
   vi.stubGlobal('fetch', fetchMock)
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -79,10 +78,24 @@ describe('ForecastPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Bitte eine Zahl wie 1.250,50 eingeben.')
     expect(saved() ?? null).toBeNull()
 
+    // The backend takes no negative amount, so it is said here and not stored
     fireEvent.change(field, { target: { value: '−5,5' } })
     fireEvent.blur(field)
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(saved()).toBe(-5.5)
+    expect(screen.getByRole('alert')).toHaveTextContent('Der Betrag darf nicht negativ sein.')
+    expect(saved() ?? null).toBeNull()
+
+    const rate = screen.getByLabelText('Rendite Sparplan')
+    fireEvent.change(rate, { target: { value: '−5,5' } })
+    fireEvent.blur(rate)
+    expect((JSON.parse(localStorage.getItem('budget.forecast')!) as { planRate: number }).planRate).toBe(-5.5)
+  })
+
+  it('does not send a negative amount stored before', async () => {
+    localStorage.setItem('budget.forecast', JSON.stringify({ years: 20, monthly: -100, wish: 5000 }))
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify(data), { status: 200 })))
+    renderPage(fetchMock)
+    await screen.findByText('13.955 €')
+    expect(JSON.parse(String(fetchMock.mock.calls.find(([, init]) => init?.body)?.[1]?.body))).toMatchObject({ years: 20, monthly: null, wish: 5000 })
   })
 
   it('does not send a return or an amount beyond the limits', async () => {

@@ -10,9 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> {
 
-    // Fetches category, accounts and goal, the plan and the term list need them after the session is closed
+    // Fetches category with its parent (path), accounts and goal, the plan and the term list need them after the session is closed
     @Query("""
-            select i from PlannedItem i left join fetch i.category join fetch i.account left join fetch i.targetAccount
+            select i from PlannedItem i left join fetch i.category c left join fetch c.parent
+            join fetch i.account left join fetch i.targetAccount
             left join fetch i.savingGoal
             where i.owner = :owner order by i.name, i.validFrom
             """)

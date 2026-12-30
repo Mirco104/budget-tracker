@@ -218,7 +218,7 @@ class TradeControllerTest {
         mockMvc.perform(get("/api/dashboard").param("month", month())).andExpect(jsonPath("$.saving.actual").value(-120.00));
         mockMvc.perform(get("/api/assets/{id}", asset)).andExpect(jsonPath("$.position.units").value(3));
         mockMvc.perform(get("/api/transactions/{id}", ((Number) JsonPath.read(created, "$.transactionId")).longValue()))
-                .andExpect(status().isNotFound());
+                .andExpect(jsonPath("$.amount").value(120.00));
     }
 
     @Test
@@ -293,5 +293,42 @@ class TradeControllerTest {
         org.assertj.core.api.Assertions.assertThat((Boolean) JsonPath.read(created, "$.amountMismatch")).isTrue();
         String close = edit(created, trade("BUY", "4", "100", "0.50", null, saved));
         org.assertj.core.api.Assertions.assertThat((Boolean) JsonPath.read(close, "$.amountMismatch")).isFalse();
+    }
+
+    // --- R109: an edit never changes whether a balance contains the booking ---
+
+    private void bankSays(long account, int amount) throws Exception {
+        mockMvc.perform(post("/api/bank-accounts/{id}/balances", account).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\": \"%s\", \"amount\": %d}".formatted(today, amount))).andExpect(status().is2xxSuccessful());
+    }
+
+    private void balanceIs(long account, double amount) throws Exception {
+        String accounts = mockMvc.perform(get("/api/accounts")).andReturn().getResponse().getContentAsString();
+        java.util.List<Number> balance = JsonPath.read(accounts, "$[*].accounts[?(@.id == %d)].balance".formatted(account));
+        org.assertj.core.api.Assertions.assertThat(balance.get(0).doubleValue()).isEqualTo(amount);
+    }
+
+    @Test
+    void editingAPurchaseTheBalanceContainsLeavesTheBalance() throws Exception {
+        bankSays(girokonto, 1200);
+        String created = book(trade("BUY", "2", "40", "0", girokonto, null));
+        balanceIs(girokonto, 1120);
+        bankSays(girokonto, 1120);
+
+        for (int i = 0; i < 2; i++) {
+            String edited = edit(created, trade("BUY", "2", "40", "0", girokonto, null));
+            org.assertj.core.api.Assertions.assertThat((Object) JsonPath.read(edited, "$.transactionId"))
+                    .isEqualTo(JsonPath.read(created, "$.transactionId"));
+            balanceIs(girokonto, 1120);
+        }
+        // Another price is still in the balance; one entered after the balance changes it
+        edit(created, trade("BUY", "2", "45", "1", girokonto, null));
+        balanceIs(girokonto, 1120);
+        String later = book(trade("BUY", "1", "20", "0", girokonto, null));
+        edit(later, trade("BUY", "1", "30", "0", girokonto, null));
+        balanceIs(girokonto, 1090);
+        // A sale instead of the purchase, on the same account
+        edit(later, trade("SELL", "1", "30", "0", girokonto, null));
+        balanceIs(girokonto, 1150);
     }
 }

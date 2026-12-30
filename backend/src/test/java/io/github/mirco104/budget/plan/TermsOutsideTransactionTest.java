@@ -59,6 +59,43 @@ class TermsOutsideTransactionTest {
                 .andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString(), "$.id");
     }
 
+    /** Only the subcategory is used, so nothing else loads its parent for the path. */
+    @Test
+    void everyPageLoadsWithAnItemInASubcategoryOnly() throws Exception {
+        MockMvc mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-q@example.test"));
+        LocalDate today = LocalDate.now(clock);
+        String month = today.toString().substring(0, 7);
+        int giro = create(mockMvc, post("/api/bank-accounts"), "{\"name\": \"Giro\"}");
+        int parent = create(mockMvc, post("/api/categories"), "{\"name\": \"Oben\"}");
+        int child = create(mockMvc, post("/api/categories"), "{\"name\": \"Unten\", \"parentId\": %d}".formatted(parent));
+        create(mockMvc, post("/api/planned-items"), """
+                {"name": "Miete", "amount": -700, "categoryId": %d, "accountId": %d,
+                 "rhythmUnit": "MONTH", "rhythmCount": 1, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
+                .formatted(child, giro, today, month));
+
+        create(mockMvc, post("/api/planned-items"), """
+                {"name": "Versicherung", "amount": -120, "categoryId": %d, "accountId": %d,
+                 "rhythmUnit": "MONTH", "rhythmCount": 12, "anchorDate": "%s", "validFrom": "%s", "entryMode": "TICK"}"""
+                .formatted(child, giro, today.plusMonths(3), month));
+
+        String terms = mockMvc.perform(get("/api/terms").param("from", today.toString()).param("to", today.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat((String) JsonPath.read(terms, "$[0].categoryName")).isEqualTo("Oben › Unten");
+        mockMvc.perform(get("/api/terms/match").param("date", today.toString()).param("amount", "-700")
+                .param("description", "Miete").param("categoryId", String.valueOf(child))).andExpect(status().isOk());
+        create(mockMvc, post("/api/transactions"), """
+                {"date": "%s", "amount": -5, "categoryId": %d, "accountId": %d, "description": "Kleines"}"""
+                .formatted(today, child, giro));
+        for (String path : java.util.List.of("/api/plan?month=" + month, "/api/plan/suggestions",
+                "/api/plan/budget-suggestions", "/api/accounts/forecast", "/api/account/export", "/api/evaluation",
+                "/api/evaluation/spending", "/api/evaluation/bookings?category=" + parent, "/api/evaluation/plan", "/api/reserves",
+                "/api/history", "/api/pots/choices?date=" + today, "/api/transactions?month=" + month,
+                "/api/dashboard?month=" + month, "/api/notifications", "/api/categories")) {
+            int status = mockMvc.perform(get(path)).andReturn().getResponse().getStatus();
+            assertThat(status).as(path).isEqualTo(200);
+        }
+    }
+
     /** A double click: one booking, the second request is told so. */
     @Test
     void tickingOffTwiceAtTheSameTimeBooksOnce() throws Exception {

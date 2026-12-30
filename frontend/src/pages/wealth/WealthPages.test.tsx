@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AllocationData, Position, Wealth } from '../../api/wealth'
 import { todayIso } from '../../format'
@@ -631,4 +631,19 @@ describe('DepotsPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
     await waitFor(() => expect(wealthCalls()).toBeGreaterThan(before))
   })
+})
+
+// B3: a failed request is said, the page does not stay empty
+it('says that the wealth could not be loaded', async () => {
+  vi.stubGlobal('fetch', vi.fn((url: string) =>
+    Promise.resolve(new Response(url === '/api/auth/me' ? '{"id": 1, "wealthLevel": "TRADES"}' : '{}', { status: url === '/api/auth/me' ? 200 : 500 })),
+  ))
+  const page = (ui: React.ReactElement) => render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>,
+  )
+  page(<WealthOverviewPage />)
+  expect(await screen.findByText(/Etwas ist schiefgelaufen/)).toBeInTheDocument()
+  cleanup()
+  page(<DepotsPage />)
+  expect(await screen.findByText(/Etwas ist schiefgelaufen/)).toBeInTheDocument()
 })

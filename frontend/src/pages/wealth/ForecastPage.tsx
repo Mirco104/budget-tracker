@@ -34,7 +34,9 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
   const [left, setLeft] = useState(false)
   const typed = parseSigned(text)
   const tooMuch = typed !== null && Math.abs(typed) > MOST[suffix]
-  const wrong = left && text.trim() !== '' && (typed === null || tooMuch)
+  // Only a return can be below 0
+  const negative = typed !== null && typed < 0 && suffix === '€'
+  const wrong = left && text.trim() !== '' && (typed === null || tooMuch || negative)
   const own = value != null
   return (
     <label className={compact ? 'forecast-field compact' : 'forecast-field'}>
@@ -51,7 +53,8 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
             setText(e.target.value)
             setLeft(false)
             const next = parseSigned(e.target.value)
-            onChange(next !== null && Math.abs(next) > MOST[suffix] ? null : next)
+            const valid = next !== null && Math.abs(next) <= MOST[suffix] && (next >= 0 || suffix === '%')
+            onChange(valid ? next : null)
           }}
         />
         <span className="cell-note">{suffix}</span>
@@ -70,7 +73,10 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           </button>
         )}
       </span>
-      <ErrorMessage>{wrong && (tooMuch ? 'Die Zahl ist zu groß.' : 'Bitte eine Zahl wie 1.250,50 eingeben.')}</ErrorMessage>
+      <ErrorMessage>
+        {wrong &&
+          (negative ? 'Der Betrag darf nicht negativ sein.' : tooMuch ? 'Die Zahl ist zu groß.' : 'Bitte eine Zahl wie 1.250,50 eingeben.')}
+      </ErrorMessage>
     </label>
   )
 }
@@ -83,7 +89,18 @@ const DEFAULT_INPUT: ProjectionInput = { years: 30, todaysMoney: true }
 function loadInput(): ProjectionInput {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as ProjectionInput | null
-    return saved && typeof saved === 'object' ? { ...DEFAULT_INPUT, ...saved } : DEFAULT_INPUT
+    if (!saved || typeof saved !== 'object') {
+      return DEFAULT_INPUT
+    }
+    const amount = (value?: number | null) => (value != null && (value < 0 || value > MOST['€']) ? null : value)
+    return {
+      ...DEFAULT_INPUT,
+      ...saved,
+      // Versions before decision 245 stored amounts the backend refuses
+      monthly: amount(saved.monthly),
+      wish: amount(saved.wish),
+      incomePerMonth: amount(saved.incomePerMonth),
+    }
   } catch {
     return DEFAULT_INPUT
   }

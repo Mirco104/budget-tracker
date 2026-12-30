@@ -276,6 +276,16 @@ public class Transaction {
         entryOrder = importBatch != null ? place : Math.min(place, balanceEntry().order());
     }
 
+    /** R109: the place taken over from a replaced entry, null for the own one. */
+    public Long getEntryOrder() {
+        return entryOrder;
+    }
+
+    /** R109: takes the place of an entry that is gone. */
+    public void placeAt(long order) {
+        entryOrder = order;
+    }
+
     /** R109, R111: a balance of its day contains this booking, like one of the import. */
     public void placeBeforeBalances() {
         entryOrder = 0L;

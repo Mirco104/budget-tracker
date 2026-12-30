@@ -249,6 +249,36 @@ public class TermService {
      */
     @Transactional
     public int enterDue() {
+        return enterDue(Map.of());
+    }
+
+    /** The place of an automatic entry in the order of entering (R109); target is the one of its other side, or null. */
+    public record Place(long own, Long target) {
+    }
+
+    /** R109: the places of the automatic entries the import replaced, for entering them again after it is undone. */
+    @Transactional(readOnly = true)
+    public Map<String, Place> replacedBy(io.github.mirco104.budget.importer.ImportBatch batch) {
+        Map<String, Place> places = new java.util.HashMap<>();
+        for (ItemTerm term : termRepository.findReplacedByBatch(batch)) {
+            Transaction booking = term.getTransaction();
+            Transaction side = booking.getTransferPeer();
+            places.put(key(term.getItemKey(), term.getTermDate()),
+                    new Place(booking.getEntryOrder(), side == null ? null : side.balanceEntry().order()));
+        }
+        return places;
+    }
+
+    /** Enters again only the entries an undone import had replaced, each at its place (replacedBy). */
+    @Transactional
+    public void enterAgain(Map<String, Place> places) {
+        if (!places.isEmpty()) {
+            enterDue(places);
+        }
+    }
+
+    // Without places every due term, else only theirs: the others wait for the take-over of R97 (decision 234)
+    private int enterDue(Map<String, Place> places) {
         LocalDate today = LocalDate.now(clock);
         var user = currentUser.get();
         // R35: in stage 1 the app enters no bookings
@@ -272,12 +302,22 @@ public class TermService {
         int entered = 0;
         for (Evaluated e : evaluate(first, today).terms()) {
             PlannedItem item = e.item();
+            Place place = places.get(key(item.getItemKey(), e.term().date()));
+            if (place == null && !places.isEmpty()) {
+                continue;
+            }
             // A deleted entry is not entered again, also when the purchase makes the term open (decision 132)
             if (e.open() && !e.term().skipped() && item.getEntryMode() == EntryMode.AUTO && !e.term().dueDate().isAfter(today)) {
                 Transaction booking = book(item, item.getAmount(), e.term().dueDate());
                 booking.markAuto();
                 if (booking.getTransferPeer() != null) {
                     booking.getTransferPeer().markAuto();
+                }
+                if (place != null) {
+                    booking.placeAt(place.own());
+                    if (booking.getTransferPeer() != null && place.target() != null) {
+                        booking.getTransferPeer().placeAt(place.target());
+                    }
                 }
                 link(item.getItemKey(), e.term().date(), booking);
                 entered++;

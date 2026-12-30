@@ -1048,4 +1048,84 @@ class DepotTransferTest {
                 .containsExactly("POSSIBLE_DUPLICATE", "POSSIBLE_DUPLICATE");
         assertThat(statuses(preview(row(due.plusDays(10), "Hauptkonto", "-250.00")))).containsExactly("NEW");
     }
+
+    // --- R109: an edit never changes whether a balance contains a booking ---
+
+    /** The booking saved again as the dialog does when nothing was changed. */
+    private void saveUnchanged(long account) throws Exception {
+        Map<String, Object> b = on(account);
+        json(put("/api/transactions/{id}", b.get("id")), """
+                {"amount": %s, "description": "%s", "date": "%s", "accountId": %s, "transfer": true, "saving": true,
+                 "withdrawal": false}""".formatted(b.get("amount"), b.get("description"), b.get("date"), b.get("accountId")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"AUTO", "TICK", "IMPORT"})
+    void savingABookingAgainLeavesBothBalances(String mode) throws Exception {
+        long savings = savings();
+        enterBalance(giro, today, 1000);
+        enterBalance(savings, today, 500);
+        String item = item(mode.equals("TICK") ? "TICK" : "AUTO", giro, savings);
+        if (mode.equals("TICK")) {
+            json(post("/api/terms/paid"), "{\"itemId\": %d, \"date\": \"%s\"}".formatted(id(item), today));
+        }
+        bookings();
+        if (mode.equals("IMPORT")) {
+            commit(preview(row(today, "Hauptkonto", "-250.00")), "NEW");
+        }
+        saveUnchanged(giro);
+        assertThat(balance(giro)).isEqualTo(750);
+        assertThat(balance(savings)).isEqualTo(750);
+
+        // The bank confirms them, now they contain it
+        enterBalance(giro, today, 750);
+        enterBalance(savings, today, 750);
+        saveUnchanged(giro);
+        saveUnchanged(savings);
+        assertThat(balance(giro)).isEqualTo(750);
+        assertThat(balance(savings)).isEqualTo(750);
+    }
+
+    /** The automatic entry comes back after undoing the import, at the place of the one the line had replaced. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void undoingTheImportLeavesTheBalances(boolean containedInTheBalance) throws Exception {
+        long savings = savings();
+        if (containedInTheBalance) {
+            item("AUTO", giro, savings);
+            bookings();
+        }
+        enterBalance(giro, today, 1000);
+        enterBalance(savings, today, 500);
+        if (!containedInTheBalance) {
+            item("AUTO", giro, savings);
+            bookings();
+        }
+        String result = commit(preview(row(today, "Hauptkonto", "-250.00")), "NEW");
+        read(delete("/api/imports/{id}", JsonPath.<Integer>read(result, "$.batch.id")));
+
+        assertThat(on(giro)).containsEntry("auto", true);
+        assertThat(balance(giro)).isEqualTo(containedInTheBalance ? 1000 : 750);
+        assertThat(balance(savings)).isEqualTo(containedInTheBalance ? 500 : 750);
+    }
+
+    /** "Bezahlt aus" of a saved expense: linking it to the term of an automatic entry leaves its own place. */
+    @Test
+    void linkingASavedExpenseToATermKeepsItsPlace() throws Exception {
+        long category = ((Number) JsonPath.<List<Object>>read(read(get("/api/categories")), "$[?(@.name == 'Wohnen')].id").get(0)).longValue();
+        String expense = "{\"amount\": -80, \"description\": \"Miete\", \"date\": \"%s\", \"categoryId\": %d, \"accountId\": %d%s}";
+        long saved = id(json(post("/api/transactions"), expense.formatted(today.minusDays(9), category, giro, "")));
+        enterBalance(giro, today.minusDays(9), 1000);
+        long item = id(json(post("/api/planned-items"), """
+                {"name": "Garage", "amount": -80, "categoryId": %d, "accountId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
+                 "anchorDate": "%s", "validFrom": "%s", "entryMode": "AUTO"}"""
+                .formatted(category, giro, today, today.toString().substring(0, 7))));
+        bookings();
+        assertThat(balance(giro)).isEqualTo(920);
+
+        json(put("/api/transactions/{id}", saved), expense.formatted(today.minusDays(9), category, giro,
+                ", \"replaces\": {\"itemId\": %d, \"date\": \"%s\"}".formatted(item, today)));
+        assertThat(bookings()).hasSize(1);
+        assertThat(balance(giro)).isEqualTo(1000);
+    }
 }

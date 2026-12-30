@@ -321,7 +321,6 @@ public class ImportService {
     }
 
     // Decision 92: stores the balance of the file for its day (replacing one of the same day), never over a newer one
-    // Decision 92: the balance of the file becomes the balance of the account, unless it has a newer one
     private void takeBalances(ImportRequest request, Map<String, BankAccount> accounts, User owner) {
         for (ImportRequest.SourceMapping mapping : request.sources()) {
             BankAccount account = accounts.get(mapping.key());
@@ -945,6 +944,8 @@ public class ImportService {
     public void delete(long id) {
         ImportBatch batch = batchRepository.findByIdAndOwner(id, currentUser.get())
                 .orElseThrow(() -> new NotFoundException("Import " + id + " wurde nicht gefunden."));
+        // R109: the automatic entries come back at their place before or after a balance
+        Map<String, TermService.Place> places = termService.replacedBy(batch);
         // R27: stored counterparts the import made transfers get their category back
         transactionRepository.findByTransferBatch(batch).forEach(Transaction::undoTransfer);
         // R69: a depot side that an imported row took over from an automatic entry goes with the row
@@ -966,5 +967,7 @@ public class ImportService {
         itemRepository.deleteByImportBatch(batch);
         transactionRepository.deleteByImportBatch(batch);
         batchRepository.deleteById(id);
+        transactionRepository.flush();
+        termService.enterAgain(places);
     }
 }
