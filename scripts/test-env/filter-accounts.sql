@@ -22,7 +22,9 @@ begin
         select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'
     loop
         if t.table_name in ('users', 'flyway_schema_history',
-                            'passkeys', 'device_tokens', 'password_resets', 'invitations') then
+                            'passkeys', 'device_tokens', 'password_resets', 'invitations',
+                            -- closing prices of the quote sources, no user data
+                            'quotes', 'quote_histories') then
             continue;
         end if;
         if not exists (select 1 from information_schema.columns
