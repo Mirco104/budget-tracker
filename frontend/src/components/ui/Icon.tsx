@@ -8,6 +8,13 @@ const PATHS = {
       <circle cx="12" cy="12" r="1" />
     </>
   ),
+  // #308: coins, so the target stays the sign of the planning
+  saving: (
+    <>
+      <ellipse cx="12" cy="6" rx="8" ry="3" />
+      <path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6" />
+    </>
+  ),
   evaluation: <path d="M5 20V11M11 20V5M17 20v-6M3 20h18" />,
   accounts: <path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3 3 8h18z" />,
   settings: (

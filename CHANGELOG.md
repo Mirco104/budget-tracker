@@ -12,6 +12,9 @@ Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt dies
 
 - **Übersicht:** Zeigt jede Kategorie mit Ausgaben und darin auch die Buchungen der Unterkategorien.
 - **Auswertung:** Öffnet mit dem Plan, solange es noch keinen vergangenen Monat gibt.
+- **Navigation:** Ist auch auf mittleren Bildschirmen beschriftet; Sparen hat ein eigenes Symbol.
+- **Vermögen:** Der Hauptknopf passt zur Genauigkeit, z. B. „Bestand eintragen“.
+- **Stufe 2:** Die Übersicht zeigt alle variablen Ausgaben und wie viel davon nicht gebucht ist.
 
 ## 0.11.0-alpha (30.12.2026)
 

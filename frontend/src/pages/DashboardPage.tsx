@@ -179,7 +179,8 @@ function DashboardContent({
           {/* P5: an expense that fits a planned item is fix, every other one variable */}
           <p className="breakdown">
             <span>
-              fix {formatEuro(data.expenses.recurring)} · variabel {formatEuro(data.expenses.oneOff)}
+              fix {formatEuro(data.expenses.recurring)} · {/* #324: in stage 2 the balances add what is not booked */}
+              {stage === 2 ? 'variabel gebucht' : 'variabel'} {formatEuro(data.expenses.oneOff)}
             </span>{' '}
             <InfoTip label="Was ist fix?">
               Fix sind regelmäßige Zahlungen, die du in der Planung eingetragen hast, z. B. Miete, Versicherungen, Abos.
@@ -201,7 +202,12 @@ function DashboardContent({
           )}
           {expensesOpen && stage === 2 && (
             <div className="summary-body">
-              <VariableFromBalance month={month} data={variable.data} budgets={plan.data?.budgets ?? null} />
+              <VariableFromBalance
+                month={month}
+                data={variable.data}
+                booked={data.expenses.oneOff}
+                budgets={plan.data?.budgets ?? null}
+              />
             </div>
           )}
           {expensesOpen && stage === 3 && (
@@ -564,7 +570,13 @@ function allBudgets(actual: number, target: number | null): Line {
 }
 
 /** R36, US43: stage 2 shows the variable spending from the balance on the last day of the month. */
-function VariableFromBalance({ month, data, budgets }: { month: string; data: VariableData | undefined; budgets: number | null }) {
+function VariableFromBalance({ month, data, booked, budgets }: {
+  month: string
+  data: VariableData | undefined
+  /** The variable expenses that are booked; the balance only knows the rest. */
+  booked: number
+  budgets: number | null
+}) {
   if (!data || data.amount === null) {
     // R36: the very first balance is the start; the balance at the end of the month shows the variable spending
     if (data?.start) {
@@ -590,15 +602,17 @@ function VariableFromBalance({ month, data, budgets }: { month: string; data: Va
       </p>
     )
   }
+  const spent = data.amount + booked
   return (
     <ul className="budget-list">
       <li className="budget-item budget-total">
         <div className="budget-head">
           <span className="budget-name">Variabel ausgegeben</span>
-          <BudgetNumbers line={allBudgets(data.amount, budgets)} />
+          <BudgetNumbers line={allBudgets(spent, budgets)} />
         </div>
-        <ProgressBar value={budgets ? data.amount / budgets : 0} over={budgets !== null && data.amount > budgets} />
+        <ProgressBar value={budgets ? spent / budgets : 0} over={budgets !== null && spent > budgets} />
         <p className="tx-meta">
+          {booked > 0 && `davon nicht gebucht ${formatEuro(data.amount)} · `}
           {/* Review 23.11.2026: a period that starts within the month is only part of it */}
           {data.from && data.from.startsWith(month) && <strong>Teilmonat seit {formatDate(data.from)}: </strong>}
           {data.from ? `Seit dem Kontostand am ${formatDate(data.from)} bis zum ${formatDate(data.date as string)}` : `Bis zum Kontostand am ${formatDate(data.date as string)}`}

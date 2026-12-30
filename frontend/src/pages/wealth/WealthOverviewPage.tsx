@@ -6,6 +6,7 @@ import { errorText } from '../../api/client'
 import { useTax, useWealth, type Wealth, type WealthItem } from '../../api/wealth'
 import { AddWealthDialog } from '../../components/wealth/AddWealthDialog'
 import { AssetDialog } from '../../components/wealth/AssetDialog'
+import { DepotStateDialog } from '../../components/wealth/DepotStateDialog'
 import { TradeDialog } from '../../components/wealth/TradeDialog'
 import { WealthChartCard } from '../../components/wealth/WealthChartCard'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
@@ -17,6 +18,7 @@ import { PageHeader } from '../../components/ui/PageHeader'
 import { formatDate, formatEuro, formatEuroWhole, formatSigned, formatSignedPercent, formatSignedWhole } from '../../format'
 import { ROUTES } from '../../router'
 import { useWealthLevel } from '../../useWealthLevel'
+import { STATE_ACTIONS } from '../../wealthLevels'
 
 const ROLE_LABELS = { EVERYDAY: 'Alltag', SAVINGS: 'Sparen', DEPOT: 'Depot' } as const
 
@@ -84,6 +86,7 @@ export function WealthOverviewPage() {
   const tax = useTax(YEAR)
   const [adding, setAdding] = useState(false)
   const [trading, setTrading] = useState(false)
+  const [entering, setEntering] = useState(false)
   const [editingTiles, setEditingTiles] = useState(false)
   const [tiles, setTiles] = useState<TileKey[]>(loadTiles)
   const [openItem, setOpenItem] = useState<WealthItem | null>(null)
@@ -111,10 +114,18 @@ export function WealthOverviewPage() {
           <button type="button" onClick={() => setAdding(true)}>
             + Bestehende Vermögenswerte
           </button>
-          {level !== 'TOTAL' && (
+          {/* #314: the same main button as on Depots */}
+          {level === 'TRADES' ? (
             <button type="button" className="primary" onClick={() => setTrading(true)}>
               + Kauf oder Verkauf
             </button>
+          ) : (
+            data &&
+            data.depotList.length > 0 && (
+              <button type="button" className="primary" onClick={() => setEntering(true)}>
+                {STATE_ACTIONS[level]}
+              </button>
+            )
           )}
         </div>
       </PageHeader>
@@ -147,6 +158,7 @@ export function WealthOverviewPage() {
         </>
       )}
       {adding && <AddWealthDialog onClose={() => setAdding(false)} />}
+      {entering && <DepotStateDialog level={level} onClose={() => setEntering(false)} onDone={() => setEntering(false)} />}
       {trading && <TradeDialog onClose={() => setTrading(false)} />}
       {openItem && <WealthItemDialog item={openItem} onClose={() => setOpenItem(null)} />}
       {openAsset !== null && <AssetDialog id={openAsset} onClose={() => setOpenAsset(null)} />}

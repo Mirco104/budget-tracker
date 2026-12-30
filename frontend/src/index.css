@@ -4544,15 +4544,14 @@ button.account-open:hover {
 .item-amount.income {
   color: var(--income);
 }
-/* 27h: between the phone and a wide window the tabs show only their icon, so header, bell and avatar fit */
+/* 27h, #308: between the phone and a wide window the label stands small under the icon, so everything fits */
 @media (min-width: 721px) and (max-width: 1320px) {
-  .tab .tab-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+  .tab {
+    flex-direction: column;
+    gap: 2px;
+    justify-content: center;
+    padding: 0 6px;
+    font-size: 0.7rem;
   }
 }
 @media (max-width: 720px) {
