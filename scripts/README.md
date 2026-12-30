@@ -16,7 +16,7 @@ Mehr dazu im [README](../README.md#schnellstart).
 | Skript | Zweck |
 |---|---|
 | `scripts/update.sh [--no-https]` | App starten oder aktualisieren, vorher immer ein Backup |
-| `scripts/backup.sh` | Backup der Datenbank nach `backups/`, auch für Cron |
+| `scripts/backup.sh` | Backup der Datenbank nach `backups/`, auch für Cron; mit `vor-update` 90 statt 7 Tage aufbewahrt |
 | `scripts/restore.sh <dump>` | ein Backup einspielen; ersetzt alle Daten |
 
 Mehr dazu in [docs/betrieb.md](../docs/betrieb.md).

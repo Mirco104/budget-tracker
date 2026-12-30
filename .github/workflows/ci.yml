@@ -86,7 +86,7 @@ jobs:
   # this pull request with the same database volume and check that the app starts and the data is unchanged.
   # Catches what tests on an empty database cannot, e.g. a PostgreSQL major version or a migration that fails
   # on existing rows. Then restores the backup taken before the update, as after a failed update, and checks the data
-  # again.
+  # again; at last goes back to the target branch.
   update-test:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -134,6 +134,18 @@ jobs:
           pr/scripts/restore.sh "$(ls base/backups/budget-*.dump)"
           docker compose -f pr/docker-compose.yml up -d --wait --wait-timeout 300
       - name: Check the restored data
+        run: node pr/scripts/update-test.mjs check snapshot.json
+      # docs/betrieb.md "Zurück zur alten Version": the old version does not start on the migrated database, so its
+      # container is created first and the restore starts it
+      - name: Go back to the target branch
+        run: |
+          docker compose -f pr/docker-compose.yml stop app
+          (cd pr && scripts/backup.sh vor-update && ls backups/vor-update-*.dump)
+          pr/scripts/retry.sh docker compose -f base/docker-compose.yml build app
+          docker compose -f base/docker-compose.yml create app
+          base/scripts/restore.sh "$(ls base/backups/budget-*.dump)"
+          docker compose -f base/docker-compose.yml up -d --wait --wait-timeout 300
+      - name: Check the data of the old version
         run: node pr/scripts/update-test.mjs check snapshot.json
       - name: Logs
         if: failure()
