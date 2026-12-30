@@ -1956,3 +1956,61 @@ Beträge positiv, wo nichts anderes steht; Fehler wie überall (`ProblemDetail` 
 194. **Vorschläge ohne passendes Konto (29.12.2026, eigene Entscheidung):** Ohne Depot schlägt die Einrichtung keinen „ETF-Sparplan“ vor, weil daraus ein Sparziel dieses Namens würde. Ein übernommenes Sparziel liegt wie im Fenster *Neues Sparziel* auf dem ersten Sparkonto. Im Postenfenster ist „Neues Sparziel „Name““ der einzige Eintrag für ein neues Ziel.
 195. **Stufe 1 ohne „Daraus bezahlen“ (29.12.2026, eigene Entscheidung):** Stufe 1 hat keine Buchungen, dort gibt es nur „Stand ändern“.
 196. **Texte zu den Vergleichen (29.12.2026, eigene Entscheidung, zu 191):** Wo die Auswertung nur zählt, was das Budget zahlt, heißt es wie auf der Übersicht „aus dem Budget“ („Plan und Ist“, „Im Lauf des Monats“, „Variabel ausgegeben“). Im Diagramm einer Kategorie bleibt der Balken die ganze Ausgabe; orange heißt „über dem Budget“.
+
+## 31. Konten mit Vorschau und freiwillige Sparziele ab 30.12.2026
+
+> Mit dem Nutzer am 30.12.2026 über das Mockup „Einfachere Sparziele“ (Version 9) abgestimmt; es löst Version 2 aus Abschnitt 30 ab und ist für *Konten*, *Meine Finanzen*, *Sparen* und die Fenster für Sparziel, Sparrate und Ausgabe verbindlich. Grundsatz: Der Kontostand wird aufgeteilt, nichts wird erfunden. Es gibt eine Rechnung und keine Sonderregeln. Fasst #303, #304, #305, #321 und #323 zusammen.
+
+### 31.1 Begriffe
+
+| Begriff | Bedeutung |
+|---|---|
+| **Gespart** | Geld für Sparziele, Sparraten auf Konten und Investieren, nie für Rücklagen |
+| **eingeplant** | Geld für eine Ausgabe, die schon feststeht, also nur Rücklagen: „53,36 € für Rücklagen eingeplant“. „Zur Seite gelegt“ und „zurückgelegt“ gibt es in der Oberfläche nicht mehr |
+| **reserviert** | der Betrag eines Kontos, der zu einem Sparziel gehört |
+| **Frei** | was vom Kontostand am Monatsende nach Rücklagen und Sparzielen bleibt; das Wort meint sonst nichts |
+
+Texte sind sachlich, nicht umgangssprachlich („Geplante Eingänge“, „Geplante Ausgänge“, „Offene Budgets“, „Fehlbetrag“, „monatlich erforderlich“). Eine Zeile, die sich ausklappen lässt, hat keine Kurzbeschreibung.
+
+### 31.2 Regeln
+
+R98 bis R103 ersetzen R87 (Pflicht zum Ziel), R93, R94 und R95 und ändern R88, R91, R96 und P10. R104 ändert P7, R109 ändert P11, R111 ändert R69.
+
+| Nr. | Regel |
+|---|---|
+| R98 | **Sparziele sind freiwillig:** Name, Konto, reservierter Betrag, Zielbetrag und Zieldatum (beide freiwillig). Eine Sparrate, die nicht investiert wird, kann ein Sparziel auf ihrem Zielkonto nennen („Sparziel (optional)“, Vorgabe „Ohne“). Die App legt nie von selbst ein Sparziel an. „Monatlich erforderlich“ = (Zielbetrag − reserviert am Monatsende) ÷ Monate bis zum Zieldatum, auf ganze Euro aufgerundet. |
+| R99 | **Reserviert** ist der Stand nach R88: gebuchte Termine seiner Sparrate, Umbuchungen „Für“ dieses Ziel (R91) und Ausgaben „Bezahlt aus“ (R90) ändern ihn, dazu der Betrag, den der Nutzer unter „Heute reserviert“ eingibt (gespeichert als Unterschied, Entscheidung 160). Es gibt keine Verlaufsliste. Der **Rest eines Monats** wird keinem Ziel mehr zugeordnet, er ist einfach frei; die Frage in der Glocke und auf der Übersicht entfällt. Früher zugeordnete Reste zählen weiter. Die Hinweise zum Umbuchen (R95) entfallen. |
+| R100 | **Kontostand am Monatsende (voraussichtlich)** je Alltags- und Sparkonto mit Kontostand (R110): Kontostand heute (P11) + **geplante Eingänge** (offene Termine des laufenden Monats: Einnahmen des Kontos und Sparraten oder Umbuchungen, die hier ankommen) − **geplante Ausgänge** (offene Termine, die hier abgehen, auch ins Depot) − **offene Budgets** (je Budget Plan − bisher ausgegeben, mindestens 0; auf dem Konto seines Postens, sonst dem Standardkonto). Offen heißt wie in P12. Diese Rechnung ist auch der voraussichtliche Stand in P12, dort aber ohne Budgets. Alle Konten zusammen: heute, Monatsende, davon frei; dieselben drei Zahlen stehen auf *Meine Finanzen*. |
+| R101 | **Aufteilung am Monatsende** als Kreis und Liste: Rücklagen dieses Kontos (Stand nach R89, abzüglich dessen, was sie in diesem Monat noch zahlen, sonst zählte die Zahlung doppelt), je Sparziel reserviert + offene Termine seiner Sparrate in diesem Monat, Rest **Frei**. Ist er negativ, heißt er **Fehlbetrag**. Abhaken einer geplanten Sparrate, Einnahme oder Ausgabe ändert die Zahlen am Monatsende also nicht. |
+| R102 | **Nie mehr verteilt, als da ist:** Ein Sparziel nimmt höchstens an, was auf dem Konto frei ist (400 am Feld; im Fenster „Höchstens … frei“, Speichern gesperrt). Nimmt später eine Ausgabe mehr, als frei ist, zeigt die App zuerst das zuletzt angelegte Ziel des Kontos kleiner, dann das davor. Der gespeicherte Stand bleibt; fällt die Ausgabe weg, stimmt er wieder. Vor dem Speichern einer Ausgabe nennt der Dialog „Urlaub verringert sich um …“. Aus einem Ziel zahlen kann man höchstens den gezeigten Betrag. |
+| R103 | **Engpass:** Fällt ein Konto vor dem Monatsende nach den offenen Terminen (nach Tagen geordnet, je Tag die Summe; Überfälliges zählt heute; ohne Budgets) unter seine Untergrenze (P12; „Aus“ zählt hier als 0 €), steht neben dem Kontonamen ein kleines „!“. Der Text erscheint beim Darüberfahren, Antippen oder mit der Tastatur: „Ab 15. Dezember voraussichtlich im Minus, bis zu −399,00 €“, bei eigener Untergrenze „… unter 100,00 €, bis zu …“. Es zählt nur der **erste** Engpass: vom ersten Tag darunter bis zum Tag, an dem das Konto wieder darüber ist; der Betrag ist der tiefste Stand darin. Die Glocke meldet dasselbe nur, wenn eine Untergrenze gesetzt ist. |
+| R104 | **Abhaken ist die Wahrheit:** Vor dem geplanten Tag abgehakt bekommt die Buchung das heutige Datum, am geplanten Tag oder danach den geplanten. Das gilt für jeden Posten; das Datum bleibt änderbar, der Plan ändert sich nicht. Abgehakte Zeilen bleiben bis zum Seitenwechsel durchgestrichen stehen und lassen sich dort zurücknehmen, auf *Konten* wie auf der *Übersicht*. |
+| R105 | **Menü:** Auf *Meine Finanzen* stehen keine Menüpunkte, weil noch kein Bereich gewählt ist. |
+| R106 | **Seite Sparen:** oben Gespart im Monat ohne Rücklagen, darunter „… € für Rücklagen eingeplant“; Ansicht *Balken \| Fluss \| Kuchen* (gemerkt wie in R81); darunter *Investieren* und *Auf Konten* (die Sparraten, mit ihrem Ziel, falls eines gewählt ist). Sparziele stehen nur auf *Konten*. „Nur zur Seite legen“ heißt „Nicht mehr investieren“. |
+| R107 | **Eine Auswertung für jede Aufteilung:** *Sparplan* (neu und ändern) und *Einmalanlage planen* zeigen neben der Aufteilung dieselbe Auswertung (R82: Ring, *Klasse \| Einzeln \| Risiko*, Anteile in Prozent, Rest „offen“). Sie sind **ein** Baustein und bleiben es: Jede künftige Änderung gilt für beide. |
+| R108 | **Anlage finden:** Wer ISIN, WKN, Symbol oder Name eintippt, bekommt die Treffer als Liste zum Auswählen wie bei Krypto, auch wenn schon ein Name dasteht. Die Auswahl setzt Name, Art und Kennung. Quelle ist OpenFIGI (Entscheidung 131, kostenlos); ohne Antwort bleibt die Eingabe von Hand. In der Auswahl einer Aufteilung stehen schon gewählte Anlagen ausgegraut mit „schon dabei“. |
+| R109 | **Buchung am Tag des Kontostands (#304):** Eine von Hand, durch Abhaken oder automatisch angelegte Buchung vom selben Tag, die **nach** dem Kontostand eingetragen wurde, ändert den App-Saldo. Eine importierte Buchung vom Stichtag und alles, was vor dem Update eingetragen wurde, gilt weiter als enthalten. Eine Umbuchung zwischen zwei Konten ändert die Summe beider dann nie, wenn beide Kontostände vor ihr eingetragen sind. |
+| R110 | **Fehlender Kontostand (#305):** Ein Konto ohne Kontostand zeigt „Kontostand fehlt“ als Link zum Eintragen statt eines Betrags, auch auf *Meine Finanzen* und in der Vermögensübersicht; es hat keine Vorschau. Summen zählen es nicht mit und sagen „1 Kontostand fehlt“. Die Einrichtung fragt den Kontostand in der Zeile des Kontos ab; überspringen geht. |
+| R111 | **Importierte Sparrate (#321):** Erfüllt eine Importzeile den Termin einer Sparrate mit bekanntem Zielkonto, wird sie zur Umbuchung mit beiden Seiten. Kommt später der Auszug des Zielkontos, erkennt der Import die vorhandene Seite und bucht nichts doppelt. |
+
+### 31.3 Übernahme
+
+Sparziele behalten ihren heutigen Stand. Ein Ziel ohne Zielbetrag und ohne Datum, das wie seine Sparrate heißt, ist von selbst entstanden: Es entfällt (wie R96, ohne die Rate zu beenden), sein Geld ist frei, und vergangene Monate ändern sich nicht. Ein Ziel „nicht in der App“ bleibt; es steht auf *Konten* unter „Nicht in der App“ und hat keine Grenze nach R102.
+
+### 31.4 User Story
+
+- **US52 Konten mit Vorschau:** Als Nutzer sehe ich je Konto, wie viel heute da ist, wie viel am Monatsende voraussichtlich da ist und wie viel davon frei ist. *AK:* R98 bis R111; die Abnahmekriterien aus #303, #304, #305, #321 und #323.
+
+### 31.5 Arbeitspakete
+
+| AP | Inhalt | Migration |
+|---|---|---|
+| 42a | Konten mit Vorschau, freiwillige Sparziele, Seite Sparen, Begriffe (R98–R103, R106) | V51 |
+| 42b | Abhaken, Menü, Kontostand am Stichtag, fehlender Kontostand außer auf *Konten*, Import-Sparrate (R104, R105, R109–R111) | V52 |
+| 42c | Anlage finden, gemeinsame Auswertung, Kuchen (R107, R108, R106 „Kuchen“) | – |
+
+### 31.6 Entscheidungen
+
+197. **Vorschau statt „Noch frei“ (30.12.2026, mit dem Nutzer abgestimmt):** „Frei Ende Dezember“ war nicht verständlich; jetzt steht erst der Kontostand am Monatsende und dann, was davon frei ist.
+198. **Stand weiter berechnen (30.12.2026, eigene Entscheidung):** Reserviert ist derselbe berechnete Stand wie in Abschnitt 30. So stimmt er nach dem Löschen oder Ändern einer Buchung von selbst.
+199. **Rücklage und ihre Zahlung zählen einmal (30.12.2026, eigene Entscheidung, ergänzt das Mockup):** Steht die Kfz-Versicherung in diesem Monat noch aus, ist sie ein geplanter Ausgang; dieselben Euro stünden sonst auch noch als Rücklage da.
