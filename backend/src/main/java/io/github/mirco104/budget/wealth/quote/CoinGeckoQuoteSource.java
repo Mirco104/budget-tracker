@@ -1,7 +1,9 @@
 package io.github.mirco104.budget.wealth.quote;
 
+import io.github.mirco104.budget.common.OutgoingRequests;
 import io.github.mirco104.budget.wealth.AssetClass;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -30,8 +33,14 @@ public class CoinGeckoQuoteSource implements QuoteSource {
 
     private final RestClient client;
 
+    @Autowired
     public CoinGeckoQuoteSource(@Value("${app.quotes.coingecko.key:}") String key) {
-        RestClient.Builder builder = RestClient.builder().baseUrl("https://api.coingecko.com/api/v3");
+        this("https://api.coingecko.com/api/v3", key, Duration.ofSeconds(5));
+    }
+
+    CoinGeckoQuoteSource(String baseUrl, String key, Duration timeout) {
+        RestClient.Builder builder = RestClient.builder().baseUrl(baseUrl)
+                .requestFactory(OutgoingRequests.within(timeout));
         if (!key.isBlank()) {
             builder.defaultHeader("x-cg-demo-api-key", key);
         }

@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.wealth.quote;
 
+import io.github.mirco104.budget.common.OutgoingRequests;
 import io.github.mirco104.budget.wealth.Valuation.Price;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -50,8 +51,12 @@ public class KrakenHistorySource implements HistorySource {
 
     @Autowired
     public KrakenHistorySource() {
-        this(RestClient.builder().baseUrl("https://api.kraken.com/0/public").build(), Clock.systemUTC(),
+        this(client("https://api.kraken.com/0/public", Duration.ofSeconds(10)), Clock.systemUTC(),
                 d -> Thread.sleep(d.toMillis()));
+    }
+
+    static RestClient client(String baseUrl, Duration timeout) {
+        return RestClient.builder().baseUrl(baseUrl).requestFactory(OutgoingRequests.within(timeout)).build();
     }
 
     KrakenHistorySource(RestClient client, Clock clock, Sleeper sleeper) {
