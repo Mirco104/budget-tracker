@@ -9,6 +9,8 @@ export const ASSET_CLASSES: { value: AssetClass; label: string }[] = [
   { value: 'BOND', label: 'Anleihe' },
   { value: 'CRYPTO', label: 'Krypto' },
   { value: 'COMMODITY', label: 'Rohstoff' },
+  { value: 'PRIVATE_EQUITY', label: 'Private Equity' },
+  { value: 'OTHER', label: 'Sonstige Anlage' },
 ]
 
 export function assetClassLabel(value: AssetClass): string {

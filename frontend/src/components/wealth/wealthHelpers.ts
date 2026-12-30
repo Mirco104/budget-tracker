@@ -22,6 +22,8 @@ export const CLASS_COLORS: Record<string, string> = {
   'C:CRYPTO': 'var(--alloc-4)',
   'C:FUND': 'var(--alloc-8)',
   'C:COMMODITY': 'var(--alloc-7)',
+  'C:PRIVATE_EQUITY': 'var(--alloc-6)',
+  'C:OTHER': 'var(--alloc-9)',
   K: 'var(--alloc-10)',
   // Without a risk class (decision 141)
   N: 'var(--alloc-10)',

@@ -2,6 +2,16 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.12.0-alpha (unveröffentlicht)
+
+### Neu
+
+- **Anlageklassen:** Du kannst Anlagen als Private Equity oder Sonstige Anlage führen.
+
+### Änderungen
+
+- **Übersicht:** Zeigt jede Kategorie mit Ausgaben und darin auch die Buchungen der Unterkategorien.
+
 ## 0.11.0-alpha (30.12.2026)
 
 Der neue Bereich Vermögen.
