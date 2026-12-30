@@ -925,7 +925,7 @@ function PlanStep({
     }
   }
 
-  // Without a depot the money would not be invested but set aside for a goal of that name (R87)
+  // Without a depot the money would not be invested but only stay on an account
   const hasDepot = (useBankAccounts().data ?? []).some((a) => a.role === 'DEPOT' && !a.archived)
   const names = new Set(plan.items.map((item) => item.name.trim().toLowerCase()))
   const typical = TYPICAL[group].filter((t) => !names.has(t.name.toLowerCase()) && (!t.depot || hasDepot))
