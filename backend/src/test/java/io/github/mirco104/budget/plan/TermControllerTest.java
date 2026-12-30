@@ -120,7 +120,7 @@ class TermControllerTest {
                         {"itemId": %d, "date": "%s"}""".formatted(id, date)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.amount").value(-150.00))
-                .andExpect(jsonPath("$.date").value(date.toString()));
+                .andExpect(jsonPath("$.date").value(today.toString()));
         terms().andExpect(jsonPath("$[0].status").value("FULFILLED")).andExpect(jsonPath("$[0].linked").value(true));
         // Twice is 400
         mockMvc.perform(post("/api/terms/paid").contentType(MediaType.APPLICATION_JSON).content("""
@@ -313,5 +313,42 @@ class TermControllerTest {
                 .filter(c -> c.getName().equals(name))
                 .findFirst().orElseThrow()
                 .getId();
+    }
+
+    /** R104: paid long before its day, it stays the booking of its term, is fix and fulfils nothing else. */
+    @Test
+    void aTermTickedOffLongBeforeItsDayStaysFulfilled() throws Exception {
+        LocalDate due = today.plusDays(25);
+        long id = item("Versicherung", "-120", "Versicherungen", due, "TICK");
+        // The same amount and category, due now: the early booking must not fulfil it
+        long other = item("Mitgliedschaft", "-120", "Versicherungen", today, "TICK");
+
+        mockMvc.perform(post("/api/terms/paid").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"itemId": %d, "date": "%s"}""".formatted(id, due)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.date").value(today.toString()));
+
+        mockMvc.perform(get("/api/terms").param("from", due.toString()).param("to", due.toString()))
+                .andExpect(jsonPath("$[?(@.itemId == " + id + ")].status").value("FULFILLED"));
+        mockMvc.perform(get("/api/terms").param("from", today.toString()).param("to", today.toString()))
+                .andExpect(jsonPath("$[?(@.itemId == " + other + ")].open").value(true));
+        mockMvc.perform(get("/api/transactions").param("from", today.toString()).param("to", today.toString()))
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].fix").value(true));
+
+        mockMvc.perform(delete("/api/terms/paid").param("itemId", String.valueOf(id)).param("date", due.toString()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/transactions").param("from", today.toString()).param("to", today.toString()))
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void anOverdueTermIsBookedOnItsDay() throws Exception {
+        LocalDate due = today.withDayOfMonth(1);
+        long id = item("Strom", "-60", "Wohnen", due, "TICK");
+        mockMvc.perform(post("/api/terms/paid").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"itemId": %d, "date": "%s"}""".formatted(id, due)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.date").value(due.toString()));
     }
 }

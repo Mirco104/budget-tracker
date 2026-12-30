@@ -62,6 +62,11 @@ public final class ImportMatcher {
             this(id, accountId, date, amount, imported, PayPal.NONE, null);
         }
 
+        /** The same booking on another day. */
+        Existing on(LocalDate day) {
+            return new Existing(id, accountId, day, amount, imported, payPal, description);
+        }
+
         public Existing(long id, long accountId, LocalDate date, String amount, boolean imported) {
             this(id, accountId, date, new BigDecimal(amount), imported);
         }

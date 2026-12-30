@@ -214,6 +214,10 @@ public class ImportService {
                 .map(s -> s.getAccount().getId())
                 .collect(Collectors.toSet());
         List<ImportMatcher.Existing> existing = stored.stream().map(t -> existing(t, payPalAccounts)).toList();
+        // R104: a term ticked off before its day is a possible duplicate of the line of the bank on its day as well
+        List<TermService.EarlyBooking> early = earlyBookings(fresh);
+        early.forEach(e -> java.util.stream.Stream.of(e.booking(), e.booking().getTransferPeer())
+                .filter(java.util.Objects::nonNull).forEach(t -> storedById.put(t.getId(), t)));
         List<ImportMatcher.Existing> transferPeers = existing.stream()
                 .filter(e -> !replacing.contains(e.id()))
                 .toList();
@@ -256,8 +260,11 @@ public class ImportService {
         });
         Map<Integer, Long> duplicates = ImportMatcher.possibleDuplicates(
                 matcherRows.stream().filter(row -> !replacedEntries.containsKey(row.index())).toList(),
-                existing.stream().filter(e -> !replacedEntries.containsValue(e.id())).toList(),
-                bookedSides(storedTransfers, payPalAccounts).stream()
+                java.util.stream.Stream.concat(existing.stream(), early.stream().filter(e -> !e.booking().isTransfer())
+                                .map(e -> existing(e.booking(), payPalAccounts).on(e.dueDate())))
+                        .filter(e -> !replacedEntries.containsValue(e.id())).toList(),
+                java.util.stream.Stream.concat(bookedSides(storedTransfers, payPalAccounts).stream(),
+                                early.stream().flatMap(e -> earlySides(e, payPalAccounts)))
                         .filter(side -> !replacedEntries.containsValue(side.booking().id())).toList(),
                 ownAccounts, transfers.keySet(), matches.keySet());
 
@@ -394,6 +401,24 @@ public class ImportService {
         LocalDate to = fresh.stream().map(c -> c.line().row().bookingDate()).max(Comparator.naturalOrder()).orElseThrow();
         return transactionRepository.findTransfersBetween(owner, from.minusDays(2L * ImportMatcher.MAX_TRANSFER_DAYS),
                 to.plusDays(2L * ImportMatcher.MAX_TRANSFER_DAYS));
+    }
+
+    private List<TermService.EarlyBooking> earlyBookings(List<Candidate> fresh) {
+        if (fresh.isEmpty()) {
+            return List.of();
+        }
+        LocalDate from = fresh.stream().map(c -> c.line().row().bookingDate()).min(Comparator.naturalOrder()).orElseThrow();
+        LocalDate to = fresh.stream().map(c -> c.line().row().bookingDate()).max(Comparator.naturalOrder()).orElseThrow();
+        return termService.earlyBookings(from.minusDays(ImportMatcher.TRANSFER_DAYS), to.plusDays(ImportMatcher.TRANSFER_DAYS));
+    }
+
+    // R104: both sides of a Sparrate ticked off before its day, as if booked on it
+    private static java.util.stream.Stream<ImportMatcher.Side> earlySides(TermService.EarlyBooking early,
+            Set<Long> payPalAccounts) {
+        Transaction peer = early.booking().getTransferPeer();
+        return peer == null ? java.util.stream.Stream.empty()
+                : java.util.stream.Stream.of(early.booking(), peer).map(t -> new ImportMatcher.Side(
+                        existing(t, payPalAccounts).on(early.dueDate()), t.getTransferPeer().getAccount().getId(), true));
     }
 
     // R30, R69: the sides of the stored transfers booked with two accounts, each with whether the transfer fulfils a term
@@ -796,10 +821,15 @@ public class ImportService {
                     "rows[" + c.index() + "].replaces")) {
                 replacedAuto++;
             }
+            if (c.replaced() != null) {
+                PlannedItem item = itemRepository.findByIdAndOwner(c.replaced().itemId(), owner).orElseThrow();
+                termService.bookTargetSide(item, created.get(i));
+            }
             if (c.series() != null) {
                 PlannedItem item = createdSeries.computeIfAbsent(c.series(),
                         index -> createSeries(newSeries.get(index), accounts, batch));
                 termService.link(item.getItemKey(), seriesOccurrences.get(c.index()), created.get(i));
+                termService.bookTargetSide(item, created.get(i));
             }
         }
         // Decision 106: a series without a row of this import is created as well
