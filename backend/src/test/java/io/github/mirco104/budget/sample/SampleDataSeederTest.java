@@ -43,6 +43,9 @@ class SampleDataSeederTest {
     private static final LocalDate LAST_DAY = LocalDate.of(2026, 10, 31);
 
     @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -148,6 +151,19 @@ class SampleDataSeederTest {
     }
 
     // R98, R100: the goals of Person A, the reserve on the savings account and the flight paid from a goal
+    @Test
+    void itemsKnowTheirGoalAfterTheSessionIsClosed() {
+        entityManager.flush();
+        entityManager.clear();
+        List<io.github.mirco104.budget.plan.PlannedItem> items = itemRepository.findAllOf(
+                userRepository.findByEmail("person-a@example.test").orElseThrow());
+        entityManager.clear();
+
+        // The controllers read them without a session (terms, plan)
+        assertThat(items).filteredOn(i -> i.activeGoal() != null).extracting(i -> i.activeGoal().getName())
+                .containsOnly("Notgroschen");
+    }
+
     @Test
     void personAHasSavingGoalsAndAReserve() throws Exception {
         MockMvc mockMvc = TestUsers.mockMvcFor(context, user("person-a@example.test"));

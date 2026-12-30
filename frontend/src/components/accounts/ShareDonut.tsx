@@ -11,7 +11,8 @@ const GAP = 1.2
 
 /** R101: the balance at the end of the month as a ring; the row under the mouse is picked. The list beside it says the same. */
 export function ShareDonut({ shares, total, label, picked }: { shares: Share[]; total: number; label: string; picked: string | null }) {
-  const shown = shares.filter((s) => s.value > 0)
+  // Without money at the end of the month there is nothing to divide, the ring stays empty
+  const shown = total > 0 ? shares.filter((s) => s.value > 0) : []
   const sum = shown.reduce((t, s) => t + s.value, 0)
   const parts = shown.map((share, i) => ({
     ...share,
@@ -21,6 +22,7 @@ export function ShareDonut({ shares, total, label, picked }: { shares: Share[]; 
   return (
     <div className="share-donut" aria-hidden="true">
       <svg viewBox="0 0 100 100">
+        {parts.length === 0 && <circle cx="50" cy="50" r="40" stroke="var(--surface-3)" />}
         {parts.map((p) => (
           <circle
             key={p.key}

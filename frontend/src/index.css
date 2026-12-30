@@ -8153,9 +8153,18 @@ a.w-btn:hover {
 }
 
 .info-tip-button.warn {
+  position: relative;
+  min-height: 24px;
   background: var(--warn-soft);
   color: var(--warn);
   font-weight: 700;
+}
+
+/* The whole area around the small sign can be tapped */
+.info-tip-button.warn::before {
+  content: '';
+  position: absolute;
+  inset: -10px;
 }
 
 .fc-list,
@@ -8170,6 +8179,7 @@ a.w-btn:hover {
 }
 
 .fc-row {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto 10px;
   gap: 2px 10px;

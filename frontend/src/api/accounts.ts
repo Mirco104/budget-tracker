@@ -54,7 +54,8 @@ export function useSetLowerLimit() {
         method: 'PUT',
         body: JSON.stringify({ mode, amount }),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['accounts'] }),
+    onSuccess: () =>
+      Promise.all(['accounts', 'notifications'].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))),
   })
 }
 
