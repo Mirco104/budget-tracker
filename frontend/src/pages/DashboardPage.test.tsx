@@ -457,6 +457,12 @@ describe('DashboardPage per Ist stage', () => {
     expect(row).toHaveTextContent('Seit dem Kontostand am 31.10.2026 bis zum 15.11.2026, gegen die Summe deiner Budgets.')
   })
 
+  it('keeps the booked variable expenses in stage 2 when the balance is higher than expected', async () => {
+    renderStage(2, { amount: 20, moreThanExpected: true, date: '2026-10-31', from: null, accounts: 1 })
+
+    expect(await screen.findByText(/Variabel ausgegeben: 55,00/)).toBeInTheDocument()
+  })
+
   it('asks for the balance at the end of the month in stage 2 when the month has none', async () => {
     renderStage(2)
 

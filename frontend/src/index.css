@@ -4554,6 +4554,19 @@ button.account-open:hover {
     font-size: 0.7rem;
   }
 }
+@media (min-width: 721px) and (max-width: 820px) {
+  .app-header-inner {
+    gap: 6px;
+    padding: 0 12px;
+  }
+  .tabs {
+    gap: 0;
+  }
+  .tab {
+    padding: 0 3px;
+    font-size: 0.66rem;
+  }
+}
 @media (max-width: 720px) {
   .bell-menu {
     position: fixed;

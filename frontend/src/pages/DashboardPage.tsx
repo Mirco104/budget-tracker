@@ -598,7 +598,7 @@ function VariableFromBalance({ month, data, booked, budgets }: {
     return (
       <p className="hint">
         Auf dem Konto waren am {formatDate(data.date as string)} <strong>{formatEuro(data.amount)} mehr als erwartet</strong>, z. B. durch
-        eine Erstattung. Variabel ausgegeben: {formatEuro(0)}.
+        eine Erstattung. Variabel ausgegeben: {formatEuro(booked)}.
       </p>
     )
   }
