@@ -231,6 +231,11 @@ public class PlannedItem {
         this.entryMode = entryMode;
     }
 
+    /** P5: the day the term is due, with "nur an Werktagen" the next working day. */
+    public LocalDate dueDate(LocalDate term) {
+        return workdaysOnly ? TermSchedule.nextWorkingDay(term) : term;
+    }
+
     public boolean isWorkdaysOnly() {
         return workdaysOnly;
     }

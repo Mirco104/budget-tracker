@@ -170,6 +170,8 @@ export interface ForecastTerm {
   amount: number
   otherAccount: string | null
   tickable: boolean
+  /** A booking of a later day; itemId and date name the term it fulfils. */
+  booked: boolean
 }
 
 /** A saving goal in the forecast; amount at the end of the month (R101, R102). */

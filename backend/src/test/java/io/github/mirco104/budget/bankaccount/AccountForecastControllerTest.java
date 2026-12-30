@@ -212,6 +212,25 @@ class AccountForecastControllerTest {
         mockMvc.perform(get("/api/notifications")).andExpect(jsonPath("$[?(@.kind == 'LOWER_LIMIT')]", hasSize(0)));
     }
 
+    // R104: the booking of a later day names the term it fulfils, so the page shows both as one row
+    @Test
+    void aTermTickedOffForALaterDayStaysOneRow() throws Exception {
+        balance(giro, "1000");
+        balance(tagesgeld, "0");
+        long rate = saving(null);
+        send("/api/terms/paid", "{\"itemId\": %d, \"date\": \"2026-12-15\", \"bookingDate\": \"2026-12-20\"}".formatted(rate))
+                .andExpect(status().is2xxSuccessful());
+        for (String side : new String[] {"$.accounts[0].forecast.outgoing", "$.accounts[1].forecast.incoming"}) {
+            forecast().andExpect(jsonPath(side + ".amount").value(150.0))
+                    .andExpect(jsonPath(side + ".terms", hasSize(1)))
+                    .andExpect(jsonPath(side + ".terms[0].itemId").value(rate))
+                    .andExpect(jsonPath(side + ".terms[0].date").value("2026-12-15"))
+                    .andExpect(jsonPath(side + ".terms[0].dueDate").value("2026-12-20"))
+                    .andExpect(jsonPath(side + ".terms[0].tickable").value(false))
+                    .andExpect(jsonPath(side + ".terms[0].booked").value(true));
+        }
+    }
+
     // R110: nothing is calculated with 0; a goal outside the app has no account
     @Test
     void anAccountWithoutABalanceHasNoForecast() throws Exception {

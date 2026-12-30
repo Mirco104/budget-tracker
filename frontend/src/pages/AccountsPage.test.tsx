@@ -24,7 +24,7 @@ const groups: AccountGroup[] = [
   { role: 'DEPOT', total: 0, accounts: [] },
 ]
 
-const rate = { itemId: 3, date: '2026-12-15', dueDate: '2026-12-15', name: 'Sparen', amount: 150, tickable: true }
+const rate = { itemId: 3, date: '2026-12-15', dueDate: '2026-12-15', name: 'Sparen', amount: 150, tickable: true, booked: false }
 const paid = { itemId: 3, itemKey: 'k-3', name: 'Sparen' }
 const nothing = { amount: 0, terms: [] }
 const forecast: AccountForecast = {
@@ -39,7 +39,7 @@ const forecast: AccountForecast = {
           amount: 1099,
           terms: [
             { ...rate, otherAccount: 'Tagesgeld' },
-            { itemId: 5, date: '2026-12-20', dueDate: '2026-12-20', name: 'Handy', amount: 15, otherAccount: null, tickable: false },
+            { itemId: 5, date: '2026-12-20', dueDate: '2026-12-20', name: 'Handy', amount: 15, otherAccount: null, tickable: false, booked: false },
           ],
         },
         budgets: { amount: 210, list: [{ name: 'Lebensmittel', planned: 380, open: 210 }] },
@@ -215,6 +215,60 @@ describe('AccountsPage', () => {
     fireEvent.click(within(giro).getByRole('button', { name: undo }))
     expect(await screen.findByText('Sparen ist wieder offen.')).toBeInTheDocument()
     expect(await within(giro).findByRole('button', { name: 'Sparen abhaken' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  // R104: booked for a later day, the forecast still has it as a planned outflow
+  it('keeps a ticked term one row and the focus on its tick', async () => {
+    let open = true
+    const booked: AccountForecast = {
+      ...forecast,
+      accounts: forecast.accounts.map((a) => ({
+        ...a,
+        forecast: a.forecast && {
+          ...a.forecast,
+          outgoing: {
+            ...a.forecast.outgoing,
+            terms: a.forecast.outgoing.terms.map((t) => (t.itemId === 3 ? { ...t, dueDate: '2026-12-20', tickable: false, booked: true } : t)),
+          },
+        },
+      })),
+    }
+    renderPage(false, (url, init) => {
+      if (url.startsWith('/api/terms/paid')) {
+        open = init?.method === 'DELETE'
+        return { ...paid, date: '2026-12-20' }
+      }
+      return url === '/api/accounts/forecast' && !open ? booked : undefined
+    })
+    const giro = await screen.findByRole('region', { name: 'Girokonto' })
+    fireEvent.click(within(giro).getByRole('button', { name: /Geplante Ausgänge/ }))
+    const rows = () => within(giro).getAllByText('Sparen').length
+    const tick = within(giro).getByRole('button', { name: 'Sparen abhaken' })
+    tick.focus()
+    fireEvent.click(tick)
+
+    expect(await screen.findByText('Sparen am 20.12.2026 gebucht.')).toBeInTheDocument()
+    expect(rows()).toBe(1)
+    expect(tick).toHaveAccessibleName('Abhaken von Sparen rückgängig machen')
+    expect(tick).toHaveFocus()
+    fireEvent.click(tick)
+    expect(await screen.findByText('Sparen ist wieder offen.')).toBeInTheDocument()
+    expect(rows()).toBe(1)
+    expect(tick).toHaveAccessibleName('Sparen abhaken')
+    expect(tick).toHaveFocus()
+  })
+
+  it('leaves a term open when it could not be booked', async () => {
+    const fetchMock = renderPage()
+    const giro = await screen.findByRole('region', { name: 'Girokonto' })
+    fireEvent.click(within(giro).getByRole('button', { name: /Geplante Ausgänge/ }))
+    fetchMock.mockImplementationOnce(() =>
+      Promise.resolve(new Response(JSON.stringify({ detail: 'Dieser Termin ist schon erledigt.' }), { status: 400 })),
+    )
+    fireEvent.click(within(giro).getByRole('button', { name: 'Sparen abhaken' }))
+
+    expect(await screen.findByText('Dieser Termin ist schon erledigt.')).toBeInTheDocument()
+    expect(within(giro).getByRole('button', { name: 'Sparen abhaken' })).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('enters a bank balance in the window of the account and shows the difference without booking it', async () => {

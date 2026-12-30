@@ -24,6 +24,7 @@ import io.github.mirco104.budget.plan.PlanCalculator;
 import io.github.mirco104.budget.plan.PlanCalculator.Group;
 import io.github.mirco104.budget.plan.PlannedItem;
 import io.github.mirco104.budget.plan.PlannedItemRepository;
+import io.github.mirco104.budget.plan.TermSchedule;
 import io.github.mirco104.budget.plan.TermService;
 import io.github.mirco104.budget.pot.PotLedger;
 import io.github.mirco104.budget.pot.PotLedger.Pot;
@@ -135,8 +136,10 @@ public class AccountForecastService {
         YearMonth month = YearMonth.from(today);
         LocalDate end = month.atEndOfMonth();
         PotLedger ledger = potService.load(end, null);
-        List<TermService.Evaluated> open = termService.terms(month.atDay(1), end).stream()
-                .filter(TermService.Evaluated::open).toList();
+        List<TermService.Evaluated> terms = termService.dueTerms(month.atDay(1), end);
+        List<TermService.Evaluated> open = terms.stream().filter(TermService.Evaluated::open).toList();
+        Map<Long, TermService.Evaluated> fulfilled = terms.stream().filter(e -> e.transactionId() != null)
+                .collect(Collectors.toMap(TermService.Evaluated::transactionId, e -> e));
         Map<Long, BigDecimal> balances = new HashMap<>();
         overviewService.groups().stream().flatMap(g -> g.accounts().stream())
                 .filter(line -> line.statementDate() != null)
@@ -154,7 +157,7 @@ public class AccountForecastService {
                 PlannedItem item = e.item();
                 BankAccount target = item.transferTarget();
                 TermLine line = new TermLine(item.getId(), e.term().date(), e.term().dueDate(), item.getName(),
-                        item.getAmount().abs(), null, item.getEntryMode() != EntryMode.AUTO);
+                        item.getAmount().abs(), null, item.getEntryMode() != EntryMode.AUTO, false);
                 if (item.getAccount().getId().equals(account.getId())) {
                     (item.getAmount().signum() > 0 ? incoming : outgoing).add(line.with(target));
                 } else if (target != null && target.getId().equals(account.getId())) {
@@ -163,8 +166,11 @@ public class AccountForecastService {
             }
             for (Transaction t : later) {
                 if (t.getAccount().getId().equals(account.getId())) {
-                    (t.getAmount().signum() > 0 ? incoming : outgoing).add(new TermLine(null, t.getDate(), t.getDate(),
-                            t.getDescription(), t.getAmount().abs(), null, false)
+                    TermService.Evaluated term = fulfilled.getOrDefault(t.getId(),
+                            t.getTransferPeer() == null ? null : fulfilled.get(t.getTransferPeer().getId()));
+                    (t.getAmount().signum() > 0 ? incoming : outgoing).add(new TermLine(
+                            term == null ? null : term.item().getId(), term == null ? t.getDate() : term.term().date(),
+                            t.getDate(), t.getDescription(), t.getAmount().abs(), null, false, true)
                             .with(t.getTransferPeer() == null ? null : t.getTransferPeer().getAccount()));
                 }
             }
@@ -232,8 +238,10 @@ public class AccountForecastService {
         Set<LocalDate> paid = ledger.terms().stream()
                 .filter(e -> e.item().getItemKey().equals(item.getItemKey()) && !e.open())
                 .map(e -> e.term().date()).collect(Collectors.toSet());
-        LocalDate nextDue = item.schedule().termsBetween(end.plusDays(1), end.plusMonths(NEXT_MONTHS)).stream()
-                .filter(term -> !paid.contains(term)).findFirst().orElse(null);
+        LocalDate nextDue = item.schedule()
+                .termsBetween(end.minusDays(TermSchedule.MAX_SHIFT_DAYS), end.plusMonths(NEXT_MONTHS)).stream()
+                .filter(term -> !paid.contains(term)).map(item::dueDate).filter(due -> due.isAfter(end))
+                .findFirst().orElse(null);
         return new ReserveLine(item.getItemKey(), item.getName(), amount, item.getAmount().abs(), nextDue);
     }
 

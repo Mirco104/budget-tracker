@@ -85,6 +85,13 @@ public class TermService {
         return evaluate(from, to).terms();
     }
 
+    /** P5: every term whose due date lies from and to inclusive, by due date: a term moved to a working day counts there. */
+    @Transactional(readOnly = true)
+    public List<Evaluated> dueTerms(LocalDate from, LocalDate to) {
+        return evaluate(from.minusDays(TermSchedule.MAX_SHIFT_DAYS), to).terms().stream()
+                .filter(e -> !e.term().dueDate().isBefore(from) && !e.term().dueDate().isAfter(to)).toList();
+    }
+
     /** P5: the ids of the bookings from and to inclusive that fulfil a term and are expenses (fix). */
     @Transactional(readOnly = true)
     public Set<Long> fixIds(LocalDate from, LocalDate to) {
@@ -316,10 +323,9 @@ public class TermService {
         if (amount != null && amount.signum() == 0) {
             throw new InvalidFieldException("amount", "Der Betrag darf nicht 0 sein.");
         }
-        LocalDate due = item.isWorkdaysOnly() ? TermSchedule.nextWorkingDay(date) : date;
         BigDecimal value = amount == null ? item.getAmount()
                 : amount.abs().multiply(BigDecimal.valueOf(item.getAmount().signum())).setScale(2, RoundingMode.HALF_UP);
-        Transaction booking = book(item, value, bookingDate == null ? due : bookingDate);
+        Transaction booking = book(item, value, bookingDate == null ? item.dueDate(date) : bookingDate);
         if (handled != null) {
             handled.link(booking);
         } else {
@@ -537,8 +543,7 @@ public class TermService {
     }
 
     static Fulfillment.Term term(PlannedItem item, LocalDate date, Long linked, boolean skipped) {
-        LocalDate due = item.isWorkdaysOnly() ? TermSchedule.nextWorkingDay(date) : date;
-        return new Fulfillment.Term(item.getId(), item.getItemKey(), date, due, item.getAmount(), item.getName(),
+        return new Fulfillment.Term(item.getId(), item.getItemKey(), date, item.dueDate(date), item.getAmount(), item.getName(),
                 item.getCategory() == null ? null : item.getCategory().getId(),
                 TermSchedule.toleranceDays(item.getRhythmUnit(), item.getRhythmCount()),
                 TermSchedule.earlyDays(item.getRhythmUnit(), item.getRhythmCount(), item.getAmount().signum() > 0),

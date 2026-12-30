@@ -18,6 +18,8 @@ public class TermSchedule {
     private static final int MAX_TOLERANCE_DAYS = 5;
     /** Days income of a monthly item may come before its term (P5, decision 78). */
     public static final int EARLY_INCOME_DAYS = 10;
+    /** More than a weekend with holidays can move a term to the next working day. */
+    public static final int MAX_SHIFT_DAYS = 7;
 
     private final RhythmUnit unit;
     private final int count;

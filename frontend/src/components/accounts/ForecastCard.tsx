@@ -31,9 +31,10 @@ export function ForecastCard({ account, month, badge, belowLimit, colorOf, ticke
   const reserves = forecast?.reserves
   const pick = (key: string) => ({ onMouseEnter: () => setPicked(key), onMouseLeave: () => setPicked(null) })
   const terms = (side: TickedTerm['side']) => {
-    const open = forecast?.[side].terms ?? []
-    const done = ticked.filter((t) => t.accountId === account.id && t.side === side && !open.some((o) => sameTerm(o, t.term)))
-    return [...open.map((term) => ({ term, done: false })), ...done.map(({ term }) => ({ term, done: true }))].sort(
+    const done = ticked.filter((t) => t.accountId === account.id && t.side === side)
+    // Every term is one row: one ticked off here goes before its open term and its booking of a later day
+    const others = (forecast?.[side].terms ?? []).filter((o) => !done.some((t) => sameTerm(t.term, o)))
+    return [...others.map((term) => ({ term, done: false })), ...done.map(({ term }) => ({ term, done: true }))].sort(
       (a, b) => a.term.dueDate.localeCompare(b.term.dueDate) || a.term.name.localeCompare(b.term.name),
     )
   }
@@ -207,7 +208,7 @@ function TermRow({ term, done, side, busy, onTick }: {
   const meta = [
     late ? `überfällig seit ${formatDayName(term.dueDate)}` : formatDayName(term.dueDate),
     term.otherAccount === null ? null : `${side === 'incoming' ? 'vom' : 'auf'} ${term.otherAccount}`,
-    term.itemId !== null && !term.tickable ? 'automatisch' : null,
+    term.itemId !== null && !term.tickable && !term.booked ? 'automatisch' : null,
   ].filter(Boolean)
   return (
     <li className={done ? 'done' : undefined}>
@@ -217,8 +218,9 @@ function TermRow({ term, done, side, busy, onTick }: {
           className={done ? 'tick done' : 'tick'}
           aria-pressed={done}
           aria-label={done ? `Abhaken von ${term.name} rückgängig machen` : `${term.name} abhaken`}
-          disabled={busy}
-          onClick={() => onTick(term, done)}
+          // Not disabled, so the focus stays on it
+          aria-disabled={busy}
+          onClick={() => !busy && onTick(term, done)}
         >
           {done ? '✓' : ''}
         </button>

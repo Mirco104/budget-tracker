@@ -77,10 +77,14 @@ export function AccountsPage() {
           (a.forecast?.[side].terms ?? []).filter((t) => sameTerm(t, term)).map((t) => ({ accountId: a.id, side, term: t })),
         ),
       )
+      // Right away, so the row and the focus on it stay while the forecast loads again
+      setTicked((list) => [...list, ...rows])
       const { date } = await pay.mutateAsync(ref)
-      setTicked((list) => [...list.filter((t) => !sameTerm(t.term, term)), ...rows])
       setToast(`${term.name} ${date === todayIso() ? 'heute' : `am ${formatDate(date)}`} gebucht.`)
     } catch (e) {
+      if (!done) {
+        setTicked((list) => list.filter((t) => !sameTerm(t.term, term)))
+      }
       setError(errorText(e, 'Das hat nicht geklappt.'))
     }
   }
