@@ -32,7 +32,7 @@ export function HomePage() {
         {forecast.error && !accounts && (
           <div className="card home-card">
             <strong>Konten</strong>
-            <p className="error">{errorText(forecast.error, 'Die Konten konnten nicht geladen werden.')}</p>
+            <span className="error">{errorText(forecast.error, 'Die Konten konnten nicht geladen werden.')}</span>
           </div>
         )}
         {/* R100: the same three numbers as on Konten */}
