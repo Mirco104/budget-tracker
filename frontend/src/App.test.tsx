@@ -105,10 +105,11 @@ describe('App', () => {
       vi.fn((url: string) => (url === '/api/auth/me' ? json(me) : new Promise(() => {}))),
     )
     renderWithClient()
-    await screen.findByRole('navigation', { name: 'Hauptnavigation' })
+    expect(await screen.findByRole('heading', { level: 1, name: 'Meine Finanzen' })).toBeInTheDocument()
 
     expect(screen.getByText('Budget-Tracker')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Meine Finanzen' })).toBeInTheDocument()
+    // R105: no area is chosen yet, so there are no tabs
+    expect(screen.queryByRole('navigation', { name: 'Hauptnavigation' })).not.toBeInTheDocument()
     const area = screen.getByRole('navigation', { name: 'Bereich' })
     expect(within(area).getByRole('link', { name: 'Budget' })).not.toHaveAttribute('aria-current')
     expect(within(area).getByRole('link', { name: 'Vermögen' })).not.toHaveAttribute('aria-current')

@@ -3,15 +3,16 @@ import { OpenLeftoverCard } from '../components/OpenLeftoverCard'
 import { useState } from 'react'
 import { Icon } from '../components/ui/Icon'
 import { InfoTip } from '../components/ui/InfoTip'
-import { EXPECTED_ROUTE, transactionsPeriodHref } from '../router'
+import { transactionsPeriodHref } from '../router'
 import { useCategories } from '../api/categories'
 import { useDashboard } from '../api/dashboard'
 import { usePlan } from '../api/plan'
 import { useMe } from '../api/auth'
 import { useVariableFromBalance, type VariableFromBalance as VariableData } from '../api/accounts'
+import { ExpectedSection } from '../components/ExpectedSection'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
 import { useTransactions } from '../api/transactions'
-import type { CategoryLine, DashboardData, IstStage, Plan, PlannedItem, ReservePot, Transaction } from '../api/types'
+import type { Category, CategoryLine, DashboardData, IstStage, Plan, PlannedItem, ReservePot, Transaction } from '../api/types'
 import { AddBookingButton, AddBookingFab } from '../components/Booking'
 import { useBookingDialog } from '../components/useBookingDialog'
 import { CategoryIcon } from '../components/ui/CategoryIcon'
@@ -269,18 +270,7 @@ function DashboardContent({
 
 
       {data.expected && (
-        <a className="link-card" href={EXPECTED_ROUTE}>
-          <span className="budget-name">Erwartet</span>
-          <span className="budget-amount">
-            <span>
-              {data.expected.count === 1 ? '1 Zahlung' : `${data.expected.count} Zahlungen`} im {formatMonthName(month)}
-            </span>
-            {data.expected.count > 0 && <span className="budget-left">zusammen {formatSigned(data.expected.total)}</span>}
-          </span>
-          <span className="summary-chevron" aria-hidden="true">
-            ›
-          </span>
-        </a>
+        <ExpectedCard key={month} month={month} expected={data.expected} categories={categories.data ?? []} />
       )}
 
       {editItem && categories.data && (
@@ -293,6 +283,44 @@ function DashboardContent({
         />
       )}
     </>
+  )
+}
+
+/** R104: what is still expected in the month, to tick off right here. */
+function ExpectedCard({ month, expected, categories }: {
+  month: string
+  expected: NonNullable<DashboardData['expected']>
+  categories: Category[]
+}) {
+  const [open, setOpen] = useState(false)
+  // Folded again the list stays mounted, so the ticked-off rows are still there (until the page is left)
+  const [opened, setOpened] = useState(false)
+  return (
+    <section className={open ? 'summary-row open expected-card' : 'summary-row expected-card'} aria-label="Erwartet">
+      <button
+        type="button"
+        className="summary-head"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((v) => !v)
+          setOpened(true)
+        }}
+      >
+        <span className="summary-label">Erwartet</span>
+        <span className="summary-value">
+          {expected.count === 1 ? '1 Zahlung' : `${expected.count} Zahlungen`} im {formatMonthName(month)}
+        </span>
+        {expected.count > 0 && <span className="summary-note">zusammen {formatSigned(expected.total)}</span>}
+        <span className="summary-chevron" aria-hidden="true">
+          {open ? '▴' : '▾'}
+        </span>
+      </button>
+      {opened && (
+        <div className="summary-body" hidden={!open}>
+          <ExpectedSection from={`${month}-01`} to={lastDayOf(month)} categories={categories} embedded />
+        </div>
+      )}
+    </section>
   )
 }
 

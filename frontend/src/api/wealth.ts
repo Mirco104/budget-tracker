@@ -190,6 +190,8 @@ export interface Wealth {
   depotList: Depot[]
   realAssetList: WealthItem[]
   debtList: WealthItem[]
+  /** R110: the accounts without a balance; they are in no sum and not in accountList. */
+  accountsWithoutBalance?: { id: number; name: string; role: AccountRole }[]
 }
 
 function invalidateWealth(queryClient: QueryClient) {

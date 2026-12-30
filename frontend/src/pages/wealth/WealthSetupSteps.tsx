@@ -17,9 +17,11 @@ import { SriBadge } from '../../components/wealth/SriBadge'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
 import { useGoalRates } from '../../components/wealth/useGoalRates'
 import type { SetupTax, SetupTotals } from '../../components/wealth/useSetupInput'
+import { MissingBalances } from '../../components/MissingBalances'
+import type { SetupBalances } from '../../components/useSetupBalances'
 import { WealthItemDialog } from '../../components/wealth/WealthItemDialog'
 import { WealthLevelChoice } from '../../components/wealth/WealthLevelChoice'
-import { formatEuro, formatMonth } from '../../format'
+import { formatAmount, formatEuro, formatMonth } from '../../format'
 import { STATE_ACTIONS, WEALTH_LEVELS, wealthLevelName } from '../../wealthLevels'
 
 // The steps of the setup of the wealth part (R85). Each one shows and changes the real data with the parts of the pages.
@@ -57,11 +59,18 @@ export function LevelStep({ level }: { level: WealthLevel }) {
   )
 }
 
-export function DepotsStep({ depots, totals }: { depots: DepotState[]; totals: SetupTotals | null }) {
+export function DepotsStep({ depots, totals, balances, asked }: {
+  depots: DepotState[]
+  totals: SetupTotals | null
+  balances: SetupBalances
+  /** R110: the accounts whose balance is asked for */
+  asked: AccountLine[]
+}) {
   const accounts = (useAccounts().data ?? []).flatMap((group) => group.accounts)
   // Null is a new depot
   const [editing, setEditing] = useState<AccountLine | null | undefined>()
-  return (
+  const others = asked.filter((a) => a.role !== 'DEPOT')
+  const depotCard = (
     <section className="card">
       {depots.length === 0 ? (
         <p className="hint">Noch kein Depot.</p>
@@ -76,7 +85,7 @@ export function DepotsStep({ depots, totals }: { depots: DepotState[]; totals: S
                 hint={
                   <>
                     {account?.bank}
-                    {totals === null && (
+                    {totals === null && !asked.some((a) => a.id === depot.accountId) && (
                       <>
                         {account?.bank && ' · '}Guthaben {formatEuro(depot.cash)}
                       </>
@@ -88,6 +97,12 @@ export function DepotsStep({ depots, totals }: { depots: DepotState[]; totals: S
                   <label className="field w-setup-total">
                     Gesamtwert mit Guthaben
                     <input inputMode="decimal" placeholder="0,00" aria-label={`Gesamtwert mit Guthaben ${depot.name}`} {...totals.field(depot)} />
+                  </label>
+                )}
+                {account && asked.includes(account) && (
+                  <label className="field w-setup-total">
+                    Guthaben heute
+                    <input {...balances.field(account)} aria-label={`Guthaben heute ${depot.name}`} placeholder={formatAmount(depot.cash)} />
                   </label>
                 )}
                 {account && <ChangeButton name={depot.name} onClick={() => setEditing(account)} />}
@@ -103,6 +118,26 @@ export function DepotsStep({ depots, totals }: { depots: DepotState[]; totals: S
         <AccountDialog key={editing?.id ?? 'new'} account={editing} initialRole="DEPOT" onClose={() => setEditing(undefined)} />
       )}
     </section>
+  )
+  return (
+    <>
+      {depotCard}
+      {others.length > 0 && (
+        <section className="card" aria-label="Kontostand fehlt">
+          <h2>Kontostand fehlt</h2>
+          <ul className="w-saving-list">
+            {others.map((account) => (
+              <Row key={account.id} name={account.name} hint={account.bank}>
+                <label className="field w-setup-total">
+                  Kontostand heute
+                  <input {...balances.field(account)} />
+                </label>
+              </Row>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   )
 }
 
@@ -330,6 +365,7 @@ export function DoneStep({ level, depots, wealth, tax, onChange }: {
         <span className="hint">Nettovermögen heute</span>
         <strong className="num">{formatEuro(wealth.netWorth)}</strong>
         <span className="hint">mit {formatEuro(accounts)} auf deinen Konten</span>
+        <MissingBalances />
       </section>
       <section className="card">
         <ul className="w-saving-list">

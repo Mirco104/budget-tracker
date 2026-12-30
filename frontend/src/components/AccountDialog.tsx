@@ -33,6 +33,7 @@ export function AccountDialog({
   initialDate,
   onCreated,
   askBank = false,
+  askBalance = false,
   onClose,
 }: {
   account: AccountLine | null
@@ -46,6 +47,8 @@ export function AccountDialog({
   onCreated?: (id: number) => void
   /** Decision 141: opened to choose the bank, so the field is marked and has the focus. */
   askBank?: boolean
+  /** R110: opened to enter the missing balance, so the window starts there. */
+  askBalance?: boolean
   onClose: () => void
 }) {
   const create = useCreateBankAccount()
@@ -277,13 +280,14 @@ export function AccountDialog({
           </div>
         </div>
         {/* Field test after 0.3.0: amount and day of a balance are one entry, in one box, also for a new account */}
-        <fieldset className="balance-entry">
+        <fieldset className={askBalance ? 'balance-entry asked' : 'balance-entry'}>
           <legend>Kontostand laut Bank (optional)</legend>
           <div className="balance-entry-row">
             <input
               inputMode="decimal"
               placeholder="0,00"
               aria-label="Kontostand laut Bank (optional)"
+              data-first-focus={askBalance || undefined}
               value={balance}
               onChange={(e) => setBalance(e.target.value)}
             />

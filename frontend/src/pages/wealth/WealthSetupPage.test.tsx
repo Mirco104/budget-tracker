@@ -273,4 +273,30 @@ describe('WealthSetupPage (R85, US50)', () => {
     expect(screen.getByText('Die Einrichtung findest du in den Einstellungen.')).toBeInTheDocument()
     expect(sent('/api/account/wealth-setup')).toEqual([{ done: true }])
   })
+
+  // R110: accounts and the cash of depots without a balance, asked in their rows
+  it('asks for missing balances in the step Depots', async () => {
+    const posted: unknown[] = []
+    renderSetup('#/vermoegen/einrichtung/depots', {
+      handler: (url, init) => {
+        if (url === '/api/accounts') {
+          return [200, [{ role: 'EVERYDAY', total: 0, accounts: [{ ...account, id: 1, name: 'Girokonto', role: 'EVERYDAY', statementDate: null, balanceMissing: true }] },
+            { role: 'DEPOT', total: 120, accounts: [{ ...account, statementDate: null }] }]]
+        }
+        if (url.endsWith('/balances')) {
+          posted.push([url, (JSON.parse(String(init?.body)) as { amount: number }).amount])
+          return [200, { appBalance: 0, bankBalance: 0, difference: 0, start: true }]
+        }
+        return undefined
+      },
+    })
+    type(await screen.findByLabelText('Kontostand heute Girokonto'), 'abc')
+    next()
+    expect(await screen.findByText('Bitte den Kontostand von Girokonto eintragen, z. B. 1.250,00.')).toBeInTheDocument()
+    type(screen.getByLabelText('Kontostand heute Girokonto'), '900')
+    type(screen.getByLabelText('Guthaben heute Depot A'), '35')
+    next()
+    await title('Was liegt heute im Depot?')
+    expect(posted).toEqual([['/api/bank-accounts/1/balances', 900], ['/api/bank-accounts/3/balances', 35]])
+  })
 })

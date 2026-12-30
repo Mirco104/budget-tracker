@@ -479,6 +479,8 @@ export interface AccountLine {
   /** R67, decision 130: the bank of the account, for the exemption order; bank is its name. */
   bankId?: number | null
   bank?: string | null
+  /** R110: nobody entered a balance; then balance is only the sum of the bookings and is not shown. Never for a depot. */
+  balanceMissing?: boolean
 }
 
 export interface AccountGroup {

@@ -222,7 +222,8 @@ function SignedIn({ me }: { me: Me }) {
         <div className="app-header-inner">
           <Brand href={inSetup ? undefined : ROUTES.home} />
           {!inSetup && <AreaSwitch page={page} />}
-          {!inSetup && page !== 'wealthSetup' && (
+          {/* R105: on Meine Finanzen no area is chosen yet, so there is no menu */}
+          {!inSetup && page !== 'wealthSetup' && page !== 'home' && (
           <nav className="tabs" aria-label="Hauptnavigation">
             {(areaOf(page) === 'wealth' ? WEALTH_TABS : TABS).filter((tab) => !hidden.includes(tab.page)).map((tab) => (
               <a

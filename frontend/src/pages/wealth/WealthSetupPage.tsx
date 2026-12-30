@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useChangeWealthSetup } from '../../api/account'
 import { errorText } from '../../api/client'
 import type { Me } from '../../api/types'
+import { useAccounts } from '../../api/accounts'
+import { useSetupBalances } from '../../components/useSetupBalances'
 import { useDepotStates, useTax, useWealth } from '../../api/wealth'
 import { SetupLead, SetupOutline, SetupStepper } from '../../components/SetupParts'
 import { ErrorMessage } from '../../components/ui/ErrorMessage'
@@ -96,6 +98,10 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
   const states = useDepotStates()
   const tax = useTax(YEAR)
   const totals = useSetupTotals(states.data?.depots ?? [])
+  const balances = useSetupBalances()
+  // R110: the accounts whose balance the step Depots asks for; a depot with Gesamtwert has it in its value
+  const lines = (useAccounts().data ?? []).flatMap((group) => group.accounts).filter((a) => !a.archived)
+  const asked = lines.filter((a) => a.balanceMissing || (a.role === 'DEPOT' && a.statementDate === null && level !== 'TOTAL'))
   const orders = useSetupTax(YEAR, tax.data)
   const changeSetup = useChangeWealthSetup()
   const oneAtATime = useOneAtATime()
@@ -124,7 +130,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
   /** What is typed on the page is saved before the step changes. */
   async function go(to: number) {
     await oneAtATime(async () => {
-      if ((current.key === 'depots' && level === 'TOTAL' && !(await totals.save(to > step))) || (current.key === 'freistellungsauftrag' && !(await orders.save()))) {
+      if ((current.key === 'depots' && level === 'TOTAL' && !(await totals.save(to > step))) || (current.key === 'depots' && !(await balances.save(asked))) || (current.key === 'freistellungsauftrag' && !(await orders.save()))) {
         return
       }
       const furthest = Math.max(reached, place(step), place(to))
@@ -168,7 +174,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
       case 'genauigkeit':
         return <LevelStep level={level} />
       case 'depots':
-        return <DepotsStep depots={states.data.depots} totals={level === 'TOTAL' ? totals : null} />
+        return <DepotsStep depots={states.data.depots} totals={level === 'TOTAL' ? totals : null} balances={balances} asked={asked} />
       case 'anlagen':
         return <AssetsStep depots={states.data.depots} wealth={wealth.data} />
       case 'sachwerte':
@@ -190,7 +196,7 @@ export function WealthSetupPage({ me, onClosed }: { me: Me; onClosed: (message: 
       {body}
       <div className="setup-foot">
         <ErrorMessage>
-          {(current.key === 'depots' && totals.error) ||
+          {(current.key === 'depots' && (totals.error ?? balances.error)) ||
             (current.key === 'freistellungsauftrag' && orders.error) ||
             (endedOn === current.key && changeSetup.isError && errorText(changeSetup.error, 'Die Einrichtung konnte nicht abgeschlossen werden.'))}
         </ErrorMessage>

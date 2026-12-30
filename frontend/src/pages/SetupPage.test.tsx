@@ -418,4 +418,21 @@ describe('SetupPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Später einrichten' }))
     await waitFor(() => expect(calls(fetchMock, '/api/account/setup')).toEqual([{ done: true }]))
   })
+
+  // R110: the balance is asked in the row of the account and saved with "Weiter"
+  it('asks for a missing balance in the row of the account', async () => {
+    const savings = { ...girokonto, id: 2, name: 'Tagesgeld A', role: 'SAVINGS', defaultAccount: false, statementDate: null, statementAmount: null, balance: 0, balanceMissing: true }
+    const everyday = { ...savings, id: 3, name: 'Konto B', role: 'EVERYDAY' }
+    const fetchMock = renderSetup('#/einrichtung/3', { me: { ...newUser, istStage: 2 }, more: [savings, everyday] })
+    const field = await screen.findByLabelText('Kontostand heute Konto B')
+    // Stage 2 needs the balance of every everyday account
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
+    fireEvent.change(field, { target: { value: '1.250,50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+
+    await waitFor(() => expect(window.location.hash).toBe('#/einrichtung/4'))
+    const posts = fetchMock.mock.calls.filter(([url]) => url.endsWith('/balances'))
+    // The savings account was skipped
+    expect(posts.map(([url, init]) => [url, JSON.parse(String(init?.body)).amount])).toEqual([['/api/bank-accounts/3/balances', 1250.5]])
+  })
 })

@@ -145,7 +145,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   )
   // '' is the default account (R26)
   const [accountId, setAccountId] = useState(entry ? String(entry.accountId) : term ? String(term.accountId) : '')
-  const [date, setDate] = useState(entry?.date ?? term?.date ?? defaultDate)
+  const [date, setDate] = useState(entry?.date ?? defaultDate)
   // R90: "Bezahlt aus", a value of potValue; null until the user chooses (then what the entry has, or the term a new
   // expense fulfils, P5)
   const [chosenPay, setPay] = useState<string | null>(term && !entry ? termValue(term.itemId, term.date) : (payFrom ?? null))

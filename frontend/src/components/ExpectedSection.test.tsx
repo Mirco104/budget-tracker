@@ -159,4 +159,15 @@ describe('ExpectedSection', () => {
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/terms/skip')
     expect(JSON.parse(call![1]!.body as string)).toEqual({ itemId: 6, date: '2026-11-01' })
   })
+
+  // R104: paid today, before its day
+  it('suggests today for another date of a payment that is not due yet', async () => {
+    const today = new Date()
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const later = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 5))
+    renderSection([term({ name: 'Verein', entryMode: 'TICK', date: later, dueDate: later })])
+    fireEvent.click(await screen.findByText('Verein'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Anderer Betrag oder anderes Datum' }))
+    expect(await screen.findByLabelText('Datum')).toHaveValue(iso(today))
+  })
 })
