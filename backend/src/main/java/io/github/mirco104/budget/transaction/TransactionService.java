@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.transaction;
 
+import io.github.mirco104.budget.bankaccount.AccountForecastService;
 import io.github.mirco104.budget.bankaccount.BankAccountService;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.plan.ItemTermRepository;
@@ -9,12 +10,13 @@ import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.common.NotFoundException;
 import io.github.mirco104.budget.goal.SavingGoal;
 import io.github.mirco104.budget.pot.PotLedger;
-import io.github.mirco104.budget.pot.PotRefundService;
 import io.github.mirco104.budget.pot.PotService;
 import io.github.mirco104.budget.user.CurrentUser;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -33,16 +35,18 @@ public class TransactionService {
     private final CurrentUser currentUser;
 
     private final PotService potService;
-    private final PotRefundService refundService;
+    private final AccountForecastService forecastService;
+    private final Clock clock;
 
     public TransactionService(
             TransactionRepository transactionRepository, CategoryService categoryService,
             BankAccountService bankAccountService, ItemTermRepository termRepository, TermService termService,
             CurrentUser currentUser, io.github.mirco104.budget.plan.PlannedItemRepository itemRepository,
             io.github.mirco104.budget.goal.SavingGoalRepository goalRepository,
-            PotService potService, PotRefundService refundService) {
+            PotService potService, AccountForecastService forecastService, Clock clock) {
+        this.clock = clock;
         this.potService = potService;
-        this.refundService = refundService;
+        this.forecastService = forecastService;
         this.itemRepository = itemRepository;
         this.goalRepository = goalRepository;
         this.transactionRepository = transactionRepository;
@@ -160,7 +164,7 @@ public class TransactionService {
             termService.link(request.replaces().itemId(), request.replaces().date(), carrier, "replaces");
         }
         transactionRepository.flush();
-        refundService.settle(List.of(saved));
+        capPayment(saved);
         return response(saved);
     }
 
@@ -169,7 +173,6 @@ public class TransactionService {
         Transaction transaction = findTransaction(id);
         checkAmount(request.amount());
         BigDecimal amountBefore = transaction.getAmount();
-        Long accountBefore = transaction.getAccount().getId();
         Pots potsBefore = Pots.of(transaction);
         LocalDate dateBefore = transaction.getDate();
         transaction.update(
@@ -229,22 +232,28 @@ public class TransactionService {
             // Ticket #238: only a transfer shows a counterpart
             unlinkCounterpart(transaction);
         }
-        // R95: another account or another source opens the question again, and a changed transfer settles nothing any more
         transactionRepository.flush();
-        if (!accountBefore.equals(transaction.getAccount().getId()) || !potsBefore.equals(Pots.of(transaction))) {
-            transaction.reopenPot();
-            transactionRepository.flush();
+        if (!potsBefore.equals(Pots.of(transaction)) || request.replaces() != null
+                || !dateBefore.equals(transaction.getDate()) || amountBefore.compareTo(transaction.getAmount()) != 0) {
+            transaction.setPotPaid(null);
+            capPayment(transaction);
         }
-        boolean otherSource = !potsBefore.equals(Pots.of(transaction)) || request.replaces() != null;
-        if (otherSource || !dateBefore.equals(transaction.getDate()) || amountBefore.compareTo(transaction.getAmount()) != 0) {
-            transaction.recalculatePot(otherSource);
-        }
-        if (!accountBefore.equals(transaction.getAccount().getId()) || !transaction.isTransfer() || carrier.isSaving()
-                || amountBefore.abs().compareTo(transaction.getAmount().abs()) != 0) {
-            refundService.reopen(transaction);
-        }
-        refundService.settle(List.of(transaction));
         return response(transaction);
+    }
+
+    /** R102: a saving goal pays at most what it shows, which may be less than its stand. */
+    private void capPayment(Transaction expense) {
+        // A month that is over does not follow what is there today
+        if (expense.isTransfer() || expense.getSavingGoal() == null || expense.getSavingGoal().isArchived()
+                || YearMonth.from(expense.getDate()).isBefore(YearMonth.now(clock))) {
+            return;
+        }
+        long goalId = expense.getSavingGoal().getId();
+        BigDecimal stand = potService.load(expense.getDate(), expense.getId()).goal(goalId).standAt(expense.getDate());
+        BigDecimal shown = forecastService.loadWithout(expense).goal(goalId).shown();
+        if (shown.compareTo(stand.min(expense.getAmount().abs())) < 0) {
+            expense.setPotPaid(shown);
+        }
     }
 
     /** What a booking is paid from or for, to see whether an edit changed it. */
@@ -289,8 +298,6 @@ public class TransactionService {
     public void delete(long id) {
         Transaction transaction = findTransaction(id);
         termRepository.findByTransaction(transaction).ifPresent(term -> term.link(null));
-        // R95: without the transfer the money is not back
-        refundService.reopen(transaction);
         unlinkCounterpart(transaction);
         // 27f3: both sides of a transfer pair go together
         transactionRepository.deleteWithPeer(transaction);

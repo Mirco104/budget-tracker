@@ -47,7 +47,7 @@ public class TermController {
             LocalDate bookingDate) {
     }
 
-    /** Terms with their planned date from and to; automatic entries that are due are made first (P6). */
+    /** Terms due from and to (P5), the same as on Konten (R100); automatic entries that are due are made first (P6). */
     @GetMapping
     public List<TermResponse> terms(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -59,7 +59,7 @@ public class TermController {
             throw new InvalidFieldException("to", "Der Zeitraum darf höchstens 24 Monate lang sein.");
         }
         dueEntries.enter();
-        return termService.terms(from, to).stream().map(TermResponse::from).toList();
+        return termService.dueTerms(from, to).stream().map(TermResponse::from).toList();
     }
 
     /** R53 (E37): the term a new expense with these values would fulfil; 204 without one. */

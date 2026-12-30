@@ -9,24 +9,24 @@ Der neue Bereich Vermögen.
 ### Neu
 
 - **Vermögen:** Konten, Depots, Sachwerte und Schulden an einem Ort, mit Aufteilung und Verlauf.
-- **Meine Finanzen:** Die neue Startseite zeigt Budget und Vermögen und sagt, wo ein Kontostand fehlt.
+- **Meine Finanzen:** Die neue Startseite zeigt Konten, Budget und Vermögen und was noch fehlt.
 - **Genauigkeit:** Du verfolgst dein Vermögen als Gesamtwert, Bestand oder mit jedem Kauf.
 - **Einrichtung:** Beim ersten Öffnen führt dich die App Schritt für Schritt durch dein Vermögen.
-- **Sparen:** Sparpläne und Sparziele mit Sparrate, Stand und Verlauf; dazu, auf welchem Konto das Geld liegt.
-- **Kurse:** Von Hand oder für Krypto automatisch; den Namen findet die App über ISIN oder WKN.
+- **Sparen:** Sieh, wie viel du im Monat investierst und wie viel auf Konten bleibt.
+- **Anlagen und Kurse:** Suche nach ISIN, WKN, Symbol oder Name; Kurse von Hand, für Krypto automatisch.
 - **Prognose:** Rechnet aus, wie sich dein Vermögen mit deinen Sparplänen entwickeln kann.
 - **Steuern:** Zeigt, wie viel von deinen Freistellungsaufträgen genutzt ist.
 
 ### Änderungen
 
-- **Sparziele und Rücklagen:** Die App rechnet den Stand aus und trägt dafür keine Umbuchungen mehr ein.
+- **Konten:** Du siehst den Kontostand am Monatsende und was nach Rücklagen und Sparzielen davon frei ist.
 - **Bezahlt aus:** Bei einer Ausgabe wählst du Budget, Rücklage oder Sparziel und siehst, was übrig bleibt.
 - **Einnahmen:** Zinsen auf Tagesgeld und Depot zählen nicht mehr, Erstattungen ohne Kategorie schon.
 - **Sparrate mit Zielkonto:** Du wählst „Von Konto“ und „Auf Konto“, und das Geld kommt dort auch an.
 - **Import:** Er erkennt gebuchte Umbuchungen und bucht eine Sparrate auch auf dem Zielkonto.
-- **Gleiche Summen:** Alle Seiten zeigen dieselben Einnahmen und Ausgaben, auch mit automatischen Buchungen.
-- **Kontostand:** Buchungen vom selben Tag zählen, wenn du sie nach dem Kontostand einträgst.
-- **Abhaken:** Geht jetzt auch auf der Übersicht; früher bezahlt bekommt die Buchung das heutige Datum.
+- **Sparziele:** Sind freiwillig und stehen auf Konten; der Rest eines Monats wird keinem Ziel mehr zugeordnet.
+- **Gleiche Zahlen:** Alle Seiten zeigen dieselben Summen; Buchungen nach dem Kontostand zählen am selben Tag mit.
+- **Abhaken:** Geht auch auf Übersicht und Konten; früher bezahlt bekommt die Buchung das heutige Datum.
 
 ## 0.10.2-alpha (29.12.2026)
 

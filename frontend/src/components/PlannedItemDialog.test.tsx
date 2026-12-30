@@ -155,31 +155,28 @@ describe('PlannedItemDialog of a Sparrate', () => {
     expect(target).toHaveValue(expected)
   })
 
-  // R87: a Sparrate that is not invested belongs to a goal, without a choice to a new one with its name
-  it('belongs to a goal, whose account is its target', async () => {
+  // R98: a goal is optional and lies on the account the Sparrate goes to
+  it('names a saving goal on its target account, without one by default', async () => {
     const other = { ...savings, id: 5, name: 'Festgeld' }
-    const goals = [
-      { id: 7, name: 'Urlaub', accountId: 5, rate: null },
-      { id: 8, name: 'Auto', accountId: 2, rate: { itemKey: 'other' } },
-    ]
+    const goals = [{ id: 7, name: 'Urlaub', accountId: 5 }, { id: 8, name: 'Auto', accountId: 2 }]
     const submit = open([giro, savings, other, depot], null, {}, goals)
 
-    const goal = await screen.findByLabelText('Sparziel')
-    await waitFor(() => expect(goal).toHaveTextContent('Urlaub'))
-    expect(goal).toHaveDisplayValue('Neues Sparziel „Notgroschen“')
-    expect(goal).not.toHaveTextContent('+ Neues Sparziel')
-    // A goal has at most one Sparrate
-    expect(goal).not.toHaveTextContent('Auto')
-    fireEvent.change(goal, { target: { value: '7' } })
-    expect(screen.getByLabelText('Auf Konto')).toHaveValue('5')
+    const goal = await screen.findByLabelText('Sparziel (optional)')
+    expect(goal).toHaveDisplayValue('Ohne')
+    expect(goal).not.toHaveTextContent('Urlaub')
+    fireEvent.change(goal, { target: { value: '8' } })
+    // Another account has other goals
+    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '5' } })
+    expect(screen.getByLabelText('Sparziel (optional)')).toHaveDisplayValue('Ohne')
+    fireEvent.change(screen.getByLabelText('Sparziel (optional)'), { target: { value: '7' } })
     expect(await submit()).toMatchObject({ savingGoalId: 7, targetAccountId: 5 })
   })
 
   it('has no goal when it is invested', async () => {
-    const submit = open([giro, savings, depot], null, { depot: true, savingGoalId: 7 }, [{ id: 7, name: 'Urlaub', accountId: 2, rate: null }])
+    const submit = open([giro, savings, depot], null, { depot: true }, [{ id: 7, name: 'Urlaub', accountId: 3 }])
 
     await waitFor(() => expect(screen.getByLabelText('Auf Konto')).toHaveValue('3'))
-    expect(screen.queryByLabelText('Sparziel')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Sparziel (optional)')).not.toBeInTheDocument()
     expect(await submit()).toMatchObject({ savingGoalId: null, targetAccountId: 3 })
   })
 

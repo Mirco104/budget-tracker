@@ -192,13 +192,13 @@ class SavingsPlanControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rate").value(390.00))
                 .andExpect(jsonPath("$.plans").value(250.00))
-                .andExpect(jsonPath("$.goals").value(140.00))
+                .andExpect(jsonPath("$.accounts").value(140.00))
                 .andExpect(jsonPath("$.reserves").value(0.00))
-                .andExpect(jsonPath("$.goalList[0].name").value("Notgroschen"))
-                .andExpect(jsonPath("$.goalList[0].monthly").value(60.00))
-                // R87: a Sparrate without a goal got one with its name
-                .andExpect(jsonPath("$.goalList[1].name").value("Sparen frei"))
-                .andExpect(jsonPath("$.goalList[1].monthly").value(80.00))
+                .andExpect(jsonPath("$.accountList[0].name").value("Notgroschen monatlich"))
+                .andExpect(jsonPath("$.accountList[0].goalName").value("Notgroschen"))
+                .andExpect(jsonPath("$.accountList[0].monthly").value(60.00))
+                .andExpect(jsonPath("$.accountList[1].name").value("Sparen frei"))
+                .andExpect(jsonPath("$.accountList[1].monthly").value(80.00))
                 .andExpect(jsonPath("$.planList[0].name").value("Sparplan Welt"))
                 .andExpect(jsonPath("$.planList[0].parts[0].monthly").value(150.00))
                 .andExpect(jsonPath("$.planList[0].open").value(50.00));
@@ -231,18 +231,26 @@ class SavingsPlanControllerTest {
                 .andExpect(status().isCreated());
     }
 
-    /** The open terms on the start page, what was saved, and the expected balance of the Girokonto (P12). */
+    private void emptyGirokonto() throws Exception {
+        long giro = id(body(get("/api/bank-accounts")), "$[0].id");
+        mockMvc.perform(post("/api/bank-accounts/{id}/balances", giro).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"date\": \"%s\", \"amount\": 0}".formatted(month.minusMonths(2).atEndOfMonth())))
+                .andExpect(status().isOk());
+    }
+
+    /** The open terms on the start page, what was saved, and the balance of the Girokonto at the end of the month (R100). */
     private void expectSums(int count, double open, double saved, double expectedBalance) throws Exception {
         mockMvc.perform(get("/api/dashboard").param("month", month.toString()))
                 .andExpect(jsonPath("$.expected.count").value(count))
                 .andExpect(jsonPath("$.expected.total").value(open))
                 .andExpect(jsonPath("$.saving.actual").value(saved));
-        mockMvc.perform(get("/api/notifications"))
-                .andExpect(jsonPath("$[?(@.kind == 'LOWER_LIMIT')].expected").value(expectedBalance));
+        mockMvc.perform(get("/api/accounts/forecast"))
+                .andExpect(jsonPath("$.accounts[?(@.name == 'Girokonto')].forecast.monthEnd").value(expectedBalance));
     }
 
     @Test
     void aTermIsDoneByThePurchaseAndItsMoneyCountsOnce() throws Exception {
+        emptyGirokonto();
         splitFrom(month, itemKey);
         // Before the first split the transfer fulfils the term as before
         pay(month.minusMonths(1));
@@ -264,6 +272,7 @@ class SavingsPlanControllerTest {
 
     @Test
     void transferredMoneyIsInTheDepotUntilTheRunIsAnswered() throws Exception {
+        emptyGirokonto();
         splitFrom(month, itemKey);
         pay(month);
         assertThat(term(month)).isEqualTo("TRANSFERRED false OPEN");

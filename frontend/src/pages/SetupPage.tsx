@@ -78,7 +78,7 @@ const STEP_LINES: Record<number, string> = {
   4: 'Was kommt jeden Monat rein?',
   5: 'Was geht jeden Monat fest ab?',
   6: 'Wie viel willst du für variable Kosten ausgeben?',
-  7: 'Wie viel legst du regelmäßig zur Seite?',
+  7: 'Wie viel sparst du regelmäßig?',
   8: 'Wofür sparst du? Freiwillig.',
 }
 const ANSWERS_KEY = 'setup-stage-answers'
@@ -951,7 +951,7 @@ function PlanStep({
     }
   }
 
-  // Without a depot the money would not be invested but set aside for a goal of that name (R87)
+  // Without a depot the money would not be invested but only stay on an account
   const hasDepot = (useBankAccounts().data ?? []).some((a) => a.role === 'DEPOT' && !a.archived)
   const names = new Set(plan.items.map((item) => item.name.trim().toLowerCase()))
   const typical = TYPICAL[group].filter((t) => !names.has(t.name.toLowerCase()) && (!t.depot || hasDepot))
@@ -1164,7 +1164,7 @@ function PlanStep({
 
 /**
  * Decision 88: the income as a bar that fills step by step with fixed costs, variable costs and saving (the P4 sums of
- * the plan); what is left is "Noch frei", steps still to come are "kommt noch".
+ * the plan); what is left is "Nicht verplant", steps still to come are "kommt noch".
  */
 function PlanFillBar({ plan, step }: { plan: Plan; step: number }) {
   const parts: { key: string; label: string; value: number; from: number }[] = [
@@ -1222,7 +1222,7 @@ function PlanFillBar({ plan, step }: { plan: Plan; step: number }) {
           <span>
             <span>
               <i className="fill-rest" aria-hidden="true" />
-              Noch frei
+              Nicht verplant
             </span>{' '}
             <strong>{formatEuro(rest)}</strong>
           </span>
@@ -1237,7 +1237,7 @@ function GoalsStep() {
   const create = useCreateSavingGoal()
   const accounts = useBankAccounts()
   const own = accounts.data ?? []
-  const account = defaultGoalAccount(own, String(own.find((a) => a.defaultAccount)?.id ?? ''))
+  const account = defaultGoalAccount(own)
   // The goal in the window, 'new' for a new one
   const [open, setOpen] = useState<SavingGoal | 'new' | null>(null)
   const list = goals.data ?? []
@@ -1245,8 +1245,8 @@ function GoalsStep() {
   return (
     <>
       <Lead step={8} title="Hast du Sparziele?" info="Wofür du sparst. Freiwillig.">
-        Ein Sparziel ist das, wofür du sparst, z. B. ein Notgroschen oder ein Urlaub. Jede Sparrate, die nicht investiert wird,
-        hat schon eins. Bleibt am Ende eines Monats Geld übrig, kannst du es einem Sparziel zuordnen und siehst, wie weit du bist.
+        Ein Sparziel ist das, wofür du sparst, z. B. ein Notgroschen oder ein Urlaub. Du reservierst dafür
+        Geld auf einem Konto und siehst, wie weit du bist.
       </Lead>
       <section className="card plan-group" aria-label="Deine Sparziele">
         <div className="plan-group-head">
@@ -1260,7 +1260,7 @@ function GoalsStep() {
               <li key={g.id} className="suggestion-row">
                 <span className="item-main">
                   <span className="item-name">{g.name}</span>
-                  {g.rate !== null && <span className="tx-meta">{formatEuro(g.rate.monthly)} im Monat</span>}
+                  <span className="tx-meta">{g.accountName ?? 'nicht in der App'}</span>
                 </span>
                 <span className="item-amount">{g.targetAmount !== null ? `Ziel ${formatEuro(g.targetAmount)}` : 'ohne Zielbetrag'}</span>
                 <span className="suggestion-actions">
@@ -1294,7 +1294,7 @@ function GoalsStep() {
                     type="button"
                     className="link-button"
                     disabled={create.isPending || accounts.isPending}
-                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target, targetDate: null, accountId: account === '' ? null : Number(account), rate: null })}
+                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target, targetDate: null, accountId: account === '' ? null : Number(account), reserved: 0 })}
                   >
                     Übernehmen
                   </button>
@@ -1308,8 +1308,7 @@ function GoalsStep() {
         <SavingGoalDialog
           goal={open === 'new' ? null : open}
           onClose={() => setOpen(null)}
-          onSaved={() => setOpen(null)}
-          onDeleted={() => setOpen(null)}
+          onDone={() => setOpen(null)}
         />
       )}
     </>

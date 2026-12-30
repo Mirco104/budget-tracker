@@ -1,4 +1,4 @@
-import type { AssetClass, PriceMode, QuoteHit, QuoteSources, SriSource } from '../../api/wealth'
+import type { AssetClass, AssetFound, PriceMode, QuoteHit, QuoteSources, SriSource } from '../../api/wealth'
 
 /** Decision 126: what the user has entered for a new asset, in "Bestand" and "+ Neue Anlage". */
 export interface AssetDraft {
@@ -7,12 +7,6 @@ export interface AssetDraft {
   name: string
   /** ISIN, WKN or symbol by hand, optional. */
   code: string
-  /** Decision 131: whether the user chose the class; a proposal from OpenFIGI changes it only when not. */
-  classChosen: boolean
-  /** Decision 131: the code the proposal from OpenFIGI was applied for. */
-  proposedFor: string | null
-  /** Decision 131: the name the app filled in; while it is unchanged, a new code takes it back. */
-  proposedName: string | null
   /** Null without a risk class (decision 141). */
   sri: number | null
   /** F3: whether the user chose the SRI; the suggestion for the class changes it only when not. */
@@ -32,26 +26,23 @@ function suggestedSri(assetClass: AssetClass): number | null {
 const ISIN = /^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/
 /** Six letters or digits with at least one digit; six letters alone are a symbol. */
 const WKN = /^(?=.*[0-9])[A-Za-z0-9]{6}$/
-
-/** Decision 131: the code in capitals when it looks like an ISIN or WKN (the backend checks the ISIN), else null. */
-export function identifierCode(value: string): string | null {
-  const code = value.trim()
-  return ISIN.test(code) || WKN.test(code) ? code.toUpperCase() : null
+/**
+ * R108: the class of a chosen asset. Unknown it stays, and OpenFIGI calls commodities ETF too, so "Rohstoff" chosen by
+ * the user stays as well.
+ */
+export function classOfFound(current: AssetClass, found: AssetFound): AssetClass {
+  return found.assetClass === null || (current === 'COMMODITY' && found.assetClass === 'ETF') ? current : found.assetClass
 }
 
-/** Decision 131: a new code; what the app proposed for the old one goes, what the user entered stays. */
-export function withCode(draft: AssetDraft, code: string): AssetDraft {
-  if (draft.proposedFor === null || identifierCode(code) === draft.proposedFor) {
-    return { ...draft, code }
-  }
-  return {
-    ...draft,
-    code,
-    name: draft.name === draft.proposedName ? '' : draft.name,
-    assetClass: draft.classChosen ? draft.assetClass : DEFAULT_CLASS,
-    proposedFor: null,
-    proposedName: null,
-  }
+/** Decision 221: an ISIN or WKN in the field stays, the hit of a name only brings a symbol, which is not unique. */
+export function codeOfFound(current: string, found: AssetFound): string {
+  const code = current.trim()
+  return ISIN.test(code) || WKN.test(code) ? code.toUpperCase() : found.code
+}
+
+/** R108: a chosen asset sets name, class and code; the price mode stays "Von Hand". */
+export function withFound(draft: AssetDraft, found: AssetFound): AssetDraft {
+  return { ...draft, name: found.name.slice(0, 100), code: codeOfFound(draft.code, found), assetClass: classOfFound(draft.assetClass, found) }
 }
 
 /** A class the user chose; the SRI follows its suggestion (F3), one the user chose stays. */
@@ -59,7 +50,6 @@ export function withClass(draft: AssetDraft, assetClass: AssetClass, sources: Qu
   return {
     ...draft,
     assetClass,
-    classChosen: true,
     sri: draft.sriChosen ? draft.sri : suggestedSri(assetClass),
     mode: canFetch(sources, assetClass) ? 'AUTO' : 'MANUAL',
     hit: null,
@@ -77,9 +67,6 @@ export function newDraft(sources: QuoteSources | undefined): AssetDraft {
     mode: canFetch(sources, DEFAULT_CLASS) ? 'AUTO' : 'MANUAL',
     name: '',
     code: '',
-    classChosen: false,
-    proposedFor: null,
-    proposedName: null,
     sri: suggestedSri(DEFAULT_CLASS),
     sriChosen: false,
     query: '',

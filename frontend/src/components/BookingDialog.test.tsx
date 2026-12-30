@@ -26,20 +26,19 @@ const recent: Transaction[] = [
 // R90, R91: what an expense can be paid from and a transfer can be for
 const noChoices: PotChoices = { terms: [], reserves: [], goals: [] }
 let choices = noChoices
-let potAccounts: unknown = []
+// R102: the goals that get smaller
+let effect: { name: string; amount: number }[] = []
 let terms: Term[] = []
 // R53 (E37): the term the backend finds for the values of a new expense
 let matched: Term | null = null
-let goals: unknown = []
 /** Amounts have a no-break space before the euro sign. */
 const textOf = (element: Element) => element.textContent.replace(/\u00a0/g, ' ')
 
 beforeEach(() => {
   terms = []
   matched = null
-  goals = []
   choices = noChoices
-  potAccounts = []
+  effect = []
 })
 
 function json(body: unknown, status = 200) {
@@ -52,11 +51,13 @@ function renderDialog(
   bankAccounts: BankAccount[] = [],
   suggestion: BookingSuggestion = { categoryId: null, certain: false },
   onOpen?: (id: number) => void,
-  payFrom?: string,
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method === 'DELETE') {
       return Promise.resolve(new Response(null, { status: 204 }))
+    }
+    if (url.startsWith('/api/transactions/effect')) {
+      return json(effect)
     }
     if (init?.method) {
       return answer(url)
@@ -73,11 +74,8 @@ function renderDialog(
     if (url.startsWith('/api/pots/choices')) {
       return json(choices)
     }
-    if (url === '/api/pots/accounts') {
-      return json(potAccounts)
-    }
-    if (url === '/api/saving-goals') {
-      return json(goals)
+    if (url.startsWith('/api/dashboard')) {
+      return json({ categories: [{ id: 1, name: 'Wohnen', target: 900, actual: 700, difference: 200 }] })
     }
     if (url.startsWith('/api/terms/match')) {
       return matched === null ? Promise.resolve(new Response(null, { status: 204 })) : json(matched)
@@ -99,7 +97,6 @@ function renderDialog(
         onClose={onClose}
         onDone={onDone}
         onOpen={onOpen}
-        payFrom={payFrom}
       />
     </QueryClientProvider>,
   )
@@ -107,7 +104,9 @@ function renderDialog(
 }
 
 function sent(fetchMock: ReturnType<typeof vi.fn>, method: string) {
-  const call = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === method)
+  const call = fetchMock.mock.calls.find(
+    ([url, init]) => (init as RequestInit | undefined)?.method === method && !String(url).includes('/effect'),
+  )
   return call ? { url: call[0] as string, body: JSON.parse(String((call[1] as RequestInit).body)) } : undefined
 }
 
@@ -207,29 +206,15 @@ describe('BookingDialog', () => {
 
     fillValid()
     fireEvent.change(field, { target: { value: 'G:7' } })
-    expect(textOf(screen.getByRole('status'))).toBe('Urlaub zahlt 240,00 €, übrig 440,00 €')
+    expect(textOf(screen.getByRole('status'))).toBe('Urlaub danach 440,00 €, Budget unverändert')
     // It stands above the buttons, which stay in sight
     expect(screen.getByRole('status').parentElement).toHaveClass('dialog-actions')
     fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '700' } })
-    expect(textOf(screen.getByRole('status'))).toBe('Urlaub zahlt 680,00 €, übrig 0,00 €20,00 € zählen im Budget')
+    expect(textOf(screen.getByRole('status'))).toBe('680,00 € aus Urlaub, 20,00 € aus dem Budget')
     save()
 
     await waitFor(() => expect(onDone).toHaveBeenCalled())
     expect(sent(fetchMock, 'POST')?.body).toMatchObject({ amount: -700, savingGoalId: 7 })
-  })
-
-  it('starts at the goal it is opened for', async () => {
-    choices = { ...noChoices, goals: [{ id: 7, name: 'Urlaub', available: 680, accountId: 4 }] }
-    const { fetchMock } = renderDialog(null, () => json({}, 201), [], undefined, undefined, 'G:7')
-    const field = await screen.findByLabelText('Bezahlt aus')
-    expect(field).toHaveValue('G:7')
-    fillValid()
-    // What pays and what that does stand right below the amount
-    const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-    expect(follows(field, screen.getByRole('status'))).toBe(true)
-    expect(follows(screen.getByRole('status'), screen.getByLabelText('Beschreibung'))).toBe(true)
-    save()
-    await waitFor(() => expect(sent(fetchMock, 'POST')?.body).toMatchObject({ savingGoalId: 7 }))
   })
 
   it('takes the goal off an expense with Budget des Monats', async () => {
@@ -689,9 +674,8 @@ describe('BookingDialog', () => {
 
   // R91: "Geplante Sparrate" sets the goal of the Sparrate
   it('takes the goal of the chosen saving rate', async () => {
-    terms = [{ ...kfzTerm, itemId: 5, itemKey: 'rate-key', name: 'Urlaub', amount: -150, group: 'SAVING' }]
+    terms = [{ ...kfzTerm, itemId: 5, itemKey: 'rate-key', name: 'Urlaub', amount: -150, group: 'SAVING', savingGoalId: 7 }, { ...kfzTerm, itemId: 6, itemKey: 'other', name: 'Tagesgeld', amount: -20, group: 'SAVING' }]
     choices = { ...noChoices, goals: [{ id: 7, name: 'Urlaub', available: 0, accountId: 2 }] }
-    goals = [{ id: 7, name: 'Urlaub', rate: { itemKey: 'rate-key' } }]
     renderDialog(null, () => json({}, 201), giroAndSavings)
     fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
     await screen.findAllByRole('option', { name: 'Tagesgeld' })
@@ -699,34 +683,20 @@ describe('BookingDialog', () => {
     fireEvent.change(await screen.findByLabelText('Geplante Sparrate'), { target: { value: '5|2026-10-01' } })
     expect(screen.getByLabelText('Für (optional)')).toHaveValue('G:7')
     expect(screen.getByLabelText('Für (optional)')).toBeDisabled()
+    // R98: a Sparrate without a goal has none to show
+    fireEvent.change(screen.getByLabelText('Geplante Sparrate'), { target: { value: '6|2026-10-01' } })
+    expect(screen.queryByLabelText('Für (optional)')).not.toBeInTheDocument()
   })
 
-  // R95: a transfer over exactly what is paid already only brings the money back
-  it('does not preselect Sparen for a transfer that settles a refund', async () => {
-    potAccounts = [{ accountId: 2, refund: { toAccountId: 1, toName: 'Girokonto', amount: 480 } }]
-    renderDialog(null, () => json({}, 201), giroAndSavings)
-    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '470' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
-    await screen.findAllByRole('option', { name: 'Tagesgeld' })
-    fireEvent.change(screen.getByLabelText('Von Konto'), { target: { value: '2' } })
-    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '1' } })
-    const tick = screen.getByRole('checkbox', { name: 'Zählt als Sparen' })
-    expect(tick).toBeChecked()
-    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '480' } })
-    await waitFor(() => expect(tick).not.toBeChecked())
-  })
-
-  it('does not preselect Sparen for a transfer of an assigned leftover', async () => {
-    potAccounts = [{ accountId: 2, refund: null, toMove: { fromAccountId: 1, fromAccountName: 'Girokonto', amount: 90 } }]
-    renderDialog(null, () => json({}, 201), giroAndSavings)
-    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '80' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Umbuchung' }))
-    await screen.findAllByRole('option', { name: 'Tagesgeld' })
-    fireEvent.change(screen.getByLabelText('Auf Konto'), { target: { value: '2' } })
-    const tick = screen.getByRole('checkbox', { name: 'Zählt als Sparen' })
-    expect(tick).toBeChecked()
-    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '90' } })
-    await waitFor(() => expect(tick).not.toBeChecked())
+  // R102: an expense that takes more than what is free on its account says so before it is saved
+  it('names the saving goal that gets smaller and what is left of the budget', async () => {
+    effect = [{ name: 'Urlaub', amount: 200 }]
+    renderDialog()
+    fillValid()
+    expect(textOf(await screen.findByText(/verringert sich/))).toBe('Urlaub verringert sich um 200,00 €')
+    expect(textOf(await screen.findByText(/^Wohnen:/))).toBe('Wohnen: 40,00 € über dem Budget')
+    fireEvent.change(screen.getByLabelText('Betrag in Euro'), { target: { value: '150' } })
+    expect(textOf(screen.getByText(/^Wohnen:/))).toBe('Wohnen: noch 50,00 €')
   })
 
   it('links a new expense to the chosen planned payment', async () => {
@@ -874,6 +844,9 @@ describe('BookingDialog in stage 3', () => {
       }
       if (url === '/api/auth/me') {
         return json({ id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: 3, setupDone: true })
+      }
+      if (url.startsWith('/api/dashboard')) {
+        return json({ categories: [] })
       }
       return json(url.startsWith('/api/pots/choices') ? noChoices : [])
     })

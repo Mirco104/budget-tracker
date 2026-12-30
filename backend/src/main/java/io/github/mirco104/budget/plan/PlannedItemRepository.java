@@ -10,9 +10,10 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> {
 
-    // Fetches category, accounts, the plan and the term list need them after the session is closed
+    // Fetches category, accounts and goal, the plan and the term list need them after the session is closed
     @Query("""
             select i from PlannedItem i left join fetch i.category join fetch i.account left join fetch i.targetAccount
+            left join fetch i.savingGoal
             where i.owner = :owner order by i.name, i.validFrom
             """)
     List<PlannedItem> findAllOf(User owner);
@@ -43,9 +44,6 @@ public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> 
     @Modifying
     @Query("delete from PlannedItem i where i.importBatch = :batch")
     void deleteByImportBatch(io.github.mirco104.budget.importer.ImportBatch batch);
-
-    @Query("select distinct i.savingGoal.id from PlannedItem i where i.importBatch = :batch and i.savingGoal is not null")
-    List<Long> findGoalsByImportBatch(io.github.mirco104.budget.importer.ImportBatch batch);
 
     @Query("select i.itemKey from PlannedItem i where i.importBatch = :batch")
     List<UUID> findKeysByImportBatch(io.github.mirco104.budget.importer.ImportBatch batch);

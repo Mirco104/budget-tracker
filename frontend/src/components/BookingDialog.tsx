@@ -2,13 +2,13 @@ import { useShowsCategories } from '../useShowsCategories'
 import { useState, type FormEvent } from 'react'
 import { useBankAccounts } from '../api/bankAccounts'
 import { ApiError } from '../api/client'
-import { useSavingGoals } from '../api/goals'
 import { AccountSelect } from './AccountSelect'
 import { CategoryPicker } from './CategoryPicker'
-import { usePotAccounts, usePotChoices } from '../api/pots'
+import { usePotChoices } from '../api/pots'
 import { useBookingSuggestion } from '../api/suggestions'
-import { useCreateTransaction, useDeleteTransaction, useTransactions, useUpdateTransaction } from '../api/transactions'
-import type { Category, TermRef, Transaction, TransferCounterpart } from '../api/types'
+import { useDashboard } from '../api/dashboard'
+import { useBookingEffect, useCreateTransaction, useDeleteTransaction, useTransactions, useUpdateTransaction } from '../api/transactions'
+import type { Category, TermRef, Transaction, TransactionInput, TransferCounterpart } from '../api/types'
 import { formatDate, formatEuro, formatIban, formatSigned, parseAmountInput, shiftMonth } from '../format'
 import { useTermMatch, useTerms, type TermProbe } from '../api/terms'
 import { paymentEffect } from '../goalRate'
@@ -44,8 +44,6 @@ interface Props {
   term?: (TermRef & { name: string; amount: number; categoryId: number | null; accountId: number; targetAccountId?: number | null }) | null
   /** Ticket #238: opens another booking in this dialog, e.g. the counterpart of a transfer. */
   onOpen?: (id: number) => void
-  /** R90: preset of "Bezahlt aus" of a new expense, a value of potValue. */
-  payFrom?: string
 }
 
 // E31: the direction of a transfer that counts as Sparen
@@ -103,7 +101,7 @@ function lastUsed(recent: Transaction[], categories: Category[], kind: Kind): Ca
  * account. Only real bookings (P1); regular payments are planned items on the planning page (section 19.6). Delete is
  * in the dialog and asks once more.
  */
-export function BookingDialog({ categories: loaded, entry, defaultDate, onClose, onDone, term = null, onOpen, payFrom }: Props) {
+export function BookingDialog({ categories: loaded, entry, defaultDate, onClose, onDone, term = null, onOpen }: Props) {
   // R35: below stage 4 a booking gets no category, only its kind
   const withCategories = useShowsCategories()
   // Already loaded on the transactions page; the overview loads it when the dialog opens
@@ -112,7 +110,6 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const updateTransaction = useUpdateTransaction()
   const deleteTransaction = useDeleteTransaction()
   const bankAccounts = useBankAccounts().data ?? []
-  const goals = useSavingGoals().data ?? []
   // A category created here, until the categories of the page contain it (for the quick chips)
   const [created, setCreated] = useState<Category[]>([])
   const categories = [...loaded, ...created.filter((c) => !loaded.some((l) => l.id === c.id))]
@@ -148,7 +145,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const [date, setDate] = useState(entry?.date ?? defaultDate)
   // R90: "Bezahlt aus", a value of potValue; null until the user chooses (then what the entry has, or the term a new
   // expense fulfils, P5)
-  const [chosenPay, setPay] = useState<string | null>(term && !entry ? termValue(term.itemId, term.date) : (payFrom ?? null))
+  const [chosenPay, setPay] = useState<string | null>(term && !entry ? termValue(term.itemId, term.date) : null)
   // 27f3: the target account of a new transfer; '' = not in the app (only one booking)
   const [targetAccountId, setTargetAccountId] = useState(termTarget)
   const [errors, setErrors] = useState<Errors>({})
@@ -226,17 +223,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const fromSide = side(fromId)
   const toSide = side(toId)
   const typedAmount = parseAmountInput(amount)
-  // R95: a transfer over what the target has paid from the money on the source only brings it back, one over the
-  // leftovers of the goals on the target was saved with them already
-  const places = usePotAccounts(newTransfer).data ?? []
-  const refund = places.find((a) => String(a.accountId) === fromId)?.refund
-  const toMove = places.find((a) => String(a.accountId) === toId)?.toMove
-  const settles =
-    (refund != null && String(refund.toAccountId) === toId && refund.amount === typedAmount) ||
-    (toMove != null && String(toMove.fromAccountId) === fromId && toMove.amount === typedAmount)
   const preselected =
-    !settles &&
-    ((fromSide === 'available' && toSide === 'setAside') || (fromSide === 'setAside' && toSide === 'available'))
+    (fromSide === 'available' && toSide === 'setAside') || (fromSide === 'setAside' && toSide === 'available')
   const saving = transfer && (chosenSaving ?? preselected)
   // E31: Entsparen when the money goes to available money and does not come from it
   const withdrawal = chosenWithdrawal ?? (toSide === 'available' && fromSide !== 'available')
@@ -255,7 +243,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const termMonth = date.slice(0, 7)
   const termsFrom = `${shiftMonth(termMonth, -1)}-01`
   const termsTo = `${termMonth}-${String(new Date(Number(termMonth.slice(0, 4)), Number(termMonth.slice(5, 7)), 0).getDate()).padStart(2, '0')}`
-  const allTerms = useTerms(termsFrom, termsTo).data ?? []
+  // The list goes by due date, so one of the last weekend is due in the first days of the next month
+  const allTerms = (useTerms(termsFrom, `${shiftMonth(termMonth, 1)}-07`).data ?? []).filter((t) => t.date >= termsFrom && t.date <= termsTo)
   // Decision E43: the open terms of saving items, for a transfer that counts as Sparen ("Geplante Sparrate")
   const ownIds = [entry?.id, entry?.transferPeerId].filter((id): id is number => id != null)
   const savingTerms = allTerms.filter(
@@ -269,7 +258,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   // R90: a new expense preselects the term the backend finds for its values (P5); debounced as text, so an object
   // of every render does not restart the timer
   const probeText = useDebounced(
-    !entry && !term && payFrom === undefined && kind === 'expense' && typedAmount !== null && typedAmount > 0
+    !entry && !term && kind === 'expense' && typedAmount !== null && typedAmount > 0
       ? JSON.stringify({
           date,
           amount: -typedAmount,
@@ -322,13 +311,14 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   const payer = [...termChoices, ...reserveChoices, ...goalChoices].find((c) => c.value === paid)
   const effect = payer && payer.available !== null && typedAmount !== null && typedAmount > 0 ? paymentEffect(typedAmount, payer.available) : null
 
-  // R91: a Sparrate sets its goal; else a reserve is suggested when the account and its monthly rate fit
-  const rateKey = allTerms.find((t) => `${t.itemId}|${t.date}` === savingTerm)?.itemKey
-  const rateGoal = saving && !withdrawal ? goals.find((g) => g.rate !== null && g.rate.itemKey === rateKey) : undefined
+  // R91: a chosen Sparrate brings its goal, or none; else a reserve is suggested when the account and its monthly rate fit
+  const rate = saving && !withdrawal ? allTerms.find((t) => `${t.itemId}|${t.date}` === savingTerm) : undefined
   const suggestedReserve =
     newTransfer && !withdrawal ? choices.reserves.find((r) => String(r.accountId) === toId && r.monthly === typedAmount) : undefined
-  const purpose = rateGoal
-    ? goalValue(rateGoal.id)
+  const purpose = rate
+    ? rate.savingGoalId != null
+      ? goalValue(rate.savingGoalId)
+      : ''
     : (chosenFor ?? (entry?.transfer ? storedPot : suggestedReserve ? reserveValue(suggestedReserve.itemKey) : ''))
 
   function validate(): Errors {
@@ -353,8 +343,9 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
     return found
   }
 
-  function save(): Promise<unknown> {
-    const parsed = parseAmountInput(amount) ?? 0
+  /** What is saved; the description only for asking what it would do is not needed yet. */
+  function input(): TransactionInput {
+    const parsed = typedAmount ?? 0
     const common = {
       amount: shownKind === 'expense' ? -parsed : parsed,
       description: description.trim(),
@@ -370,7 +361,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           ? { noReserve: true }
           : potInput(paid)
     const target = !entry && !fromOutside && targetAccountId !== '' ? { targetAccountId: Number(targetAccountId) } : {}
-    const single = transfer
+    return transfer
       ? {
           ...common,
           date,
@@ -386,10 +377,31 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           ...target,
         }
       : { ...common, ...(categoryId !== '' ? { categoryId: Number(categoryId) } : {}), date, ...payment }
+  }
+
+  // R102: what the booking would take from the saving goals of its account, asked once typing pauses
+  const probe = useDebounced(
+    shownKind === 'expense' && typedAmount !== null && typedAmount > 0 && date !== ''
+      ? JSON.stringify({ ...input(), description: 'Buchung' })
+      : '',
+    400,
+  )
+  const smaller =
+    useBookingEffect(entry?.id ?? null, probe === '' || submitting ? null : (JSON.parse(probe) as TransactionInput)).data ?? []
+
+  // What a new expense leaves of its budget, as on the Übersicht
+  const budgetOf = categories.find((c) => String(c.id) === categoryId)
+  const budgetLine = useDashboard(termMonth).data?.categories.find((c) => c.id === (budgetOf?.parentId ?? budgetOf?.id))
+  const budgetLeft =
+    !entry && kind === 'expense' && paid === '' && budgetLine?.difference != null && typedAmount !== null && typedAmount > 0
+      ? (Math.round(budgetLine.difference * 100) - Math.round(typedAmount * 100)) / 100
+      : null
+
+  function save(): Promise<unknown> {
     if (entry?.id != null) {
-      return updateTransaction.mutateAsync({ id: entry.id, input: single })
+      return updateTransaction.mutateAsync({ id: entry.id, input: input() })
     }
-    return createTransaction.mutateAsync(single)
+    return createTransaction.mutateAsync(input())
   }
 
   async function run(action: () => Promise<unknown>, message: string) {
@@ -448,9 +460,25 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
   )
   const payEffect = !transfer && kind === 'expense' && payer && effect && (
     <div className={effect.budget > 0 ? 'w-effect out' : 'w-effect save'} role="status">
+      {effect.budget === 0
+        ? `${payer.name} danach ${formatEuro(effect.left)}, Budget unverändert`
+        : `${effect.pays > 0 ? `${formatEuro(effect.pays)} aus ${payer.name}, ` : ''}${formatEuro(effect.budget)} aus dem Budget`}
+    </div>
+  )
+  const budgetEffect = budgetLeft !== null && budgetLine && (
+    <div className={budgetLeft < 0 ? 'w-effect out' : 'w-effect neutral'} role="status">
+      {budgetLine.name}: {budgetLeft < 0 ? `${formatEuro(-budgetLeft)} über dem Budget` : `noch ${formatEuro(budgetLeft)}`}
+    </div>
+  )
+  const goalEffect = smaller.length > 0 && (
+    <div className="w-effect out" role="status">
       <span>
-        {effect.pays > 0 && `${payer.name} zahlt ${formatEuro(effect.pays)}, übrig ${formatEuro(effect.left)}`}
-        {effect.budget > 0 && <b>{formatEuro(effect.budget)} zählen im Budget</b>}
+        {smaller.map((goal) => (
+          <b key={goal.name}>
+            {goal.name} verringert sich um {formatEuro(goal.amount)}
+          </b>
+        ))}
+        Der freie Betrag auf dem Konto reicht nicht aus
       </span>
     </div>
   )
@@ -488,9 +516,6 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </span>
         </div>
         <ErrorMessage id="booking-amount-error">{errors.amount}</ErrorMessage>
-        {/* "Daraus bezahlen": what pays comes first, with what it does, so both are in sight on a phone */}
-        {payFrom !== undefined && payField}
-        {payFrom !== undefined && payEffect}
 
         <label className="field">
           Beschreibung
@@ -566,7 +591,7 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </div>
         )}
 
-        {payFrom === undefined && payField}
+        {payField}
 
         {/* R48: a transfer names both sides; an edited one shows its own side */}
         {transfer && (
@@ -635,15 +660,15 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
           </label>
         )}
         {/* R91: which saving goal or reserve the money is for; a Sparrate brings its goal */}
-        {transfer && saving && (reserveChoices.length + goalChoices.length > 0 || purpose !== '') && (
+        {transfer && saving && (rate === undefined || purpose !== '') && (reserveChoices.length + goalChoices.length > 0 || purpose !== '') && (
           <label className="field">
             Für (optional)
-            <select value={purpose} disabled={rateGoal !== undefined} onChange={(e) => setFor(e.target.value)}>
+            <select value={purpose} disabled={rate !== undefined} onChange={(e) => setFor(e.target.value)}>
               <option value="">ohne Ziel</option>
               <PotOptions label="Sparziele" choices={goalChoices} />
               <PotOptions label="Rücklagen" choices={reserveChoices} />
               {purpose !== '' && ![...goalChoices, ...reserveChoices].some((c) => c.value === purpose) && (
-                <option value={purpose}>{rateGoal?.name ?? entry?.purpose?.name}</option>
+                <option value={purpose}>{entry?.purpose?.name}</option>
               )}
             </select>
           </label>
@@ -709,7 +734,8 @@ export function BookingDialog({ categories: loaded, entry, defaultDate, onClose,
         ) : (
           <div className="dialog-actions">
             {/* Above the buttons it is always in sight, however long the form is */}
-            {payFrom === undefined && payEffect}
+            {payEffect || budgetEffect}
+            {goalEffect}
             <ErrorMessage>{generalError}</ErrorMessage>
             <div>
               {entry && (

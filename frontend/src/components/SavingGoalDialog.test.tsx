@@ -1,148 +1,115 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SavingGoal } from '../api/types'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SavingGoal, SavingGoalPreview } from '../api/types'
 import { SavingGoalDialog } from './SavingGoalDialog'
 
 // Fictional values, shaped like the backend responses.
 const accounts = [
   { id: 1, name: 'Girokonto', role: 'EVERYDAY', defaultAccount: true, archived: false },
-  { id: 2, name: 'Gemeinschaftskonto', role: 'EVERYDAY', defaultAccount: false, archived: false },
+  { id: 3, name: 'Depot A', role: 'DEPOT', defaultAccount: false, archived: false },
   { id: 4, name: 'Tagesgeld', role: 'SAVINGS', defaultAccount: false, archived: false },
-  { id: 5, name: 'Festgeld', role: 'SAVINGS', defaultAccount: false, archived: false },
 ]
 const holiday: SavingGoal = {
-  id: 7, name: 'Urlaub', targetAmount: 1800, targetDate: '2027-07-01', accountId: 4, accountName: 'Tagesgeld', saved: 680,
-  rate: { itemId: 3, itemKey: 'k', amount: 100, monthly: 100, rhythmUnit: 'MONTH', rhythmCount: 1, day: 5, fromAccountId: 1, editable: true, changesFrom: null, investedFrom: null },
-  neededMonthly: 160, reachedMonth: '2027-11', reached: false,
+  id: 7, name: 'Urlaub', targetAmount: 1800, targetDate: '2027-07-15', accountId: 4, accountName: 'Tagesgeld', reserved: 680,
 }
+const fits: SavingGoalPreview = { free: 700, most: 1380, neededMonthly: 160, reached: false }
 
-function renderDialog(goal: SavingGoal | null = null, answer: [number, unknown] = [200, { ...holiday, rateFrom: null }]) {
+function renderDialog({ goal = null, preview = fits, answer = [200, holiday] }: {
+  goal?: SavingGoal | null
+  preview?: SavingGoalPreview
+  answer?: [number, unknown]
+} = {}) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
-    const [status, body] = init?.method ? answer : [200, url === '/api/bank-accounts' ? accounts : []]
+    const [status, body] =
+      url === '/api/saving-goals/preview' ? [200, preview] : init?.method ? answer : [200, url === '/api/bank-accounts' ? accounts : []]
     return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
   })
   vi.stubGlobal('fetch', fetchMock)
-  const [onSaved, onDeleted] = [vi.fn(), vi.fn()]
+  const onDone = vi.fn()
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SavingGoalDialog goal={goal} onClose={() => {}} onSaved={onSaved} onDeleted={onDeleted} />
+      <SavingGoalDialog goal={goal} onClose={() => {}} onDone={onDone} />
     </QueryClientProvider>,
   )
-  const sent = () => {
-    const call = fetchMock.mock.calls.find(([, init]) => init?.method)
-    return call && { method: call[1]?.method, url: call[0], body: JSON.parse(String(call[1]?.body ?? 'null')) as unknown }
-  }
-  return { sent, onSaved, onDeleted }
+  const bodies = (path: string) =>
+    fetchMock.mock.calls.filter(([url, init]) => url === path && init?.method).map(([, init]) => ({
+      method: init?.method, body: JSON.parse(String(init?.body ?? 'null')) as unknown,
+    }))
+  return { bodies, onDone }
 }
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
-const accountsLoaded = () => screen.findAllByRole('option', { name: 'Tagesgeld' })
+/** Amounts have a no-break space before the euro sign. */
+const textOf = (element: Element) => element.textContent.replace(/\u00a0/g, ' ')
 
-beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-29T12:00:00'), toFake: ['Date'] }))
-afterEach(() => {
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-})
+afterEach(() => vi.unstubAllGlobals())
 
-describe('SavingGoalDialog (R87)', () => {
-  it('creates a goal with its Sparrate, taking over what is needed', async () => {
-    const { sent, onSaved } = renderDialog()
-    await accountsLoaded()
+describe('SavingGoalDialog (R98)', () => {
+  it('creates a goal on the savings account and says what stays free', async () => {
+    const { bodies, onDone } = renderDialog()
+    await waitFor(() => expect(screen.getByLabelText('Konto')).toHaveValue('4'))
+    // Money lies on no depot
+    expect(screen.queryByRole('option', { name: 'Depot A' })).not.toBeInTheDocument()
     type('Name', 'Urlaub')
+    type('Heute reserviert', '680')
     type('Zielbetrag (optional)', '1.800')
-    type('Schon gespart', '680')
-    expect(screen.queryByRole('button', { name: /übernehmen/ })).not.toBeInTheDocument()
-    type('Bis wann (optional)', '2027-07-01')
-    fireEvent.click(screen.getByRole('button', { name: /^160,00\s€ nötig, übernehmen$/ }))
-    expect(screen.getByLabelText('Jeden Monat')).toHaveValue('160,00')
-    expect(screen.queryByRole('button', { name: /übernehmen/ })).not.toBeInTheDocument()
-    type('Tag im Monat', '5')
+    type('Zieldatum (optional)', '2027-02')
+    expect(textOf(await screen.findByText(/^Danach frei/))).toBe('Danach frei auf Tagesgeld: 700,00 €')
+    expect(textOf(await screen.findByText(/erforderlich/))).toBe('160,00 € monatlich erforderlich bis Februar 2027')
     save()
 
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.anything(), 'Sparziel gespeichert.'))
-    expect(sent()).toEqual({
-      method: 'POST',
-      url: '/api/saving-goals',
-      body: {
-        name: 'Urlaub', targetAmount: 1800, targetDate: '2027-07-01', accountId: 4, opening: 680,
-        rate: { amount: 160, day: 5, fromAccountId: 1 },
-      },
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('Sparziel gespeichert.'))
+    const input = { accountId: 4, reserved: 680, targetAmount: 1800, targetDate: '2027-02-28' }
+    expect(bodies('/api/saving-goals')).toEqual([{ method: 'POST', body: { name: 'Urlaub', ...input } }])
+    expect(bodies('/api/saving-goals/preview').at(-1)?.body).toEqual({ id: null, ...input })
+  })
+
+  // R102: no more than what is there
+  it('names what is free at most and does not save more', async () => {
+    renderDialog({ goal: holiday, preview: { free: -120, most: 560, neededMonthly: null, reached: true } })
+    expect(textOf(await screen.findByText(/^Höchstens/))).toBe('Höchstens 560,00 € auf Tagesgeld frei')
+    expect(screen.getByRole('button', { name: 'Speichern' })).toBeDisabled()
+    expect(screen.queryByText(/erforderlich/)).not.toBeInTheDocument()
+  })
+
+  it('changes a goal and keeps the day of its date', async () => {
+    const { bodies } = renderDialog({ goal: holiday, preview: { free: null, most: null, neededMonthly: null, reached: false } })
+    await screen.findByRole('option', { name: 'Tagesgeld' })
+    expect(screen.getByRole('dialog', { name: 'Urlaub' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Konto'), { target: { value: '' } })
+    type('Zielbetrag (optional)', '')
+    save()
+
+    await waitFor(() => expect(bodies('/api/saving-goals/7')).toHaveLength(1))
+    expect(bodies('/api/saving-goals/7')[0]).toEqual({
+      method: 'PUT', body: { name: 'Urlaub', accountId: null, reserved: 680, targetAmount: null, targetDate: '2027-07-15' },
     })
-  })
-
-  it('lets a goal without a Sparrate lie on any account, one with a Sparrate only on a savings account', async () => {
-    renderDialog()
-    await accountsLoaded()
-    const names = () => within(screen.getByLabelText('Auf Konto')).getAllByRole('option').map((o) => o.textContent)
-    expect(names()).toEqual(expect.arrayContaining(['nicht in der App', 'Girokonto', 'Gemeinschaftskonto', 'Tagesgeld']))
-    type('Auf Konto', '1')
-    type('Jeden Monat', '50')
-    expect(names()).toEqual(expect.not.arrayContaining(['Girokonto']))
-    expect(names()).toEqual(expect.not.arrayContaining(['Gemeinschaftskonto']))
-    expect(screen.getByLabelText('Auf Konto')).toHaveValue('4')
-  })
-
-  it('takes a Sparrate back that is invested later (R80)', async () => {
-    const { sent, onSaved } = renderDialog({ ...holiday, rate: { ...holiday.rate!, editable: false, investedFrom: '2027-01' } })
-    await accountsLoaded()
-    expect(screen.getByText('ab Januar 2027 investiert')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Jeden Monat')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Nur zur Seite legen' }))
-
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.anything(), 'Die Sparrate bleibt beim Sparziel.'))
-    expect(sent()).toMatchObject({ method: 'DELETE', url: '/api/savings-plans/k?targetAccountId=4' })
-  })
-
-  it('says from when a changed Sparrate counts', async () => {
-    renderDialog({ ...holiday, rate: { ...holiday.rate!, amount: 1160, changesFrom: '2027-01' } })
-    await accountsLoaded()
-    expect(screen.getByLabelText('Jeden Monat')).toHaveValue('1.160,00')
-    expect(screen.getByText('Gilt ab Januar 2027')).toBeInTheDocument()
+    // Money outside the app has no limit
+    expect(screen.queryByText(/^Danach frei/)).not.toBeInTheDocument()
   })
 
   it('says what is wrong and saves nothing', async () => {
-    const { sent } = renderDialog()
-    await accountsLoaded()
+    const { bodies } = renderDialog()
+    await screen.findByRole('option', { name: 'Tagesgeld' })
     save()
     expect(screen.getByRole('alert')).toHaveTextContent('Der Name ist Pflicht.')
     type('Name', 'Urlaub')
-    type('Zielbetrag (optional)', 'viel')
+    type('Heute reserviert', '-5')
     save()
     expect(screen.getByRole('alert')).toHaveTextContent('Bitte einen Betrag wie 1.234,56 eingeben.')
-    type('Zielbetrag (optional)', '')
-    type('Jeden Monat', '50')
-    type('Tag im Monat', '32')
-    save()
-    expect(screen.getByRole('alert')).toHaveTextContent('Bitte einen Tag von 1 bis 31 eingeben.')
-    expect(sent()).toBeUndefined()
+    expect(bodies('/api/saving-goals')).toEqual([])
   })
 
-  it('changes a goal and says from when the Sparrate counts', async () => {
-    const { sent, onSaved } = renderDialog(holiday, [200, { ...holiday, rateFrom: '2027-01' }])
-    await accountsLoaded()
-    expect(screen.queryByLabelText('Schon gespart')).not.toBeInTheDocument()
-    type('Jeden Monat', '')
-    save()
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.anything(), 'Gespeichert. Die Sparrate gilt ab Januar 2027.'))
-    expect(sent()).toMatchObject({ method: 'PUT', url: '/api/saving-goals/7', body: { accountId: 4, rate: null } })
-  })
+  it('deletes a goal after asking once more and says what is free again', async () => {
+    const { bodies, onDone } = renderDialog({ goal: holiday, answer: [200, { freed: 680, accountName: 'Tagesgeld' }] })
+    fireEvent.click(await screen.findByRole('button', { name: 'Löschen' }))
+    expect(bodies('/api/saving-goals/7')).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Endgültig löschen' }))
 
-  it('shows a Sparrate that is no single monthly item with a link to the Planung', async () => {
-    renderDialog({ ...holiday, rate: { ...holiday.rate!, rhythmUnit: 'WEEK', editable: false } })
-    await accountsLoaded()
-    expect(screen.queryByLabelText('Jeden Monat')).not.toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Sparrate' })).toHaveTextContent(/100,00\s€ wöchentlich/)
-    expect(screen.getByRole('link', { name: 'In der Planung ändern' })).toHaveAttribute('href', '#/planung')
-  })
-
-  it('keeps the input after an error of the server', async () => {
-    renderDialog(null, [400, { status: 400, detail: 'Das Konto passt nicht.' }])
-    await accountsLoaded()
-    type('Name', 'Urlaub')
-    save()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Das Konto passt nicht.')
-    expect(screen.getByLabelText('Name')).toHaveValue('Urlaub')
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(String(onDone.mock.calls[0][0]).replace(/\u00a0/g, ' ')).toBe('680,00 € sind wieder frei.')
+    expect(bodies('/api/saving-goals/7')).toEqual([{ method: 'DELETE', body: null }])
   })
 })

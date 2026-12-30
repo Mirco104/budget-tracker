@@ -84,21 +84,8 @@ public class Transaction {
     @JoinColumn(name = "saving_goal_id")
     private io.github.mirco104.budget.goal.SavingGoal savingGoal;
 
-    // R95: "Nicht nötig", the money for this expense does not have to come back from the account of the goal or reserve
-    @Column(name = "pot_settled", nullable = false)
-    private boolean potSettled;
-
-    // R95: the transfer that brought the money back; the database clears it when the transfer is deleted
-    @Column(name = "pot_refund_id")
-    private Long potRefundId;
-
-    // R95: where the money for this expense still lies, when its goal or reserve left that account; null for the account
-    // of the goal or reserve
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pot_account_id")
-    private BankAccount potAccount;
-
-    // R97: what the goal or reserve paid of this expense before section 30; null when it is calculated (R88, R89)
+    // R97, R102: what the goal or reserve paid when it was not simply the calculated amount: before section 30, or because
+    // the goal showed less than its stand; null when it is calculated (R88, R89)
     @Column(name = "pot_paid", precision = 12, scale = 2)
     private BigDecimal potPaid;
 
@@ -359,54 +346,13 @@ public class Transaction {
         this.category = saving ? category : transfer ? null : this.category;
     }
 
-    /** R95: whether the money of this expense was brought back or does not have to. */
-    public boolean isPotSettled() {
-        return potSettled || potRefundId != null;
-    }
-
-    public void settlePot() {
-        this.potSettled = true;
-    }
-
-    public void setPotRefundId(Long potRefundId) {
-        this.potRefundId = potRefundId;
-    }
-
-    /** R95: paid from another account or from something else, the question is open again. */
-    public void reopenPot() {
-        this.potSettled = false;
-        this.potRefundId = null;
-    }
-
-    public BankAccount getPotAccount() {
-        return potAccount;
-    }
-
-    /**
-     * R95: the goal or reserve leaves the account, null for none in the app. The money for this expense stays there until
-     * it is brought back; paid from that very account nothing has to come back.
-     */
-    public void potLeaves(BankAccount before) {
-        if (isPotSettled() || potAccount != null) {
-            return;
-        }
-        if (before == null || before.getId().equals(account.getId())) {
-            settlePot();
-        } else {
-            potAccount = before;
-        }
-    }
-
     public BigDecimal getPotPaid() {
         return potPaid;
     }
 
-    /** Another amount, day or source: what is paid is calculated from now on, from where the goal or reserve lies. */
-    public void recalculatePot(boolean otherSource) {
-        this.potPaid = null;
-        if (otherSource) {
-            this.potAccount = null;
-        }
+    /** R102: at most what the goal showed when the expense was saved; null when it is calculated. */
+    public void setPotPaid(BigDecimal potPaid) {
+        this.potPaid = potPaid;
     }
 
     /** 27f3: the other side of this outflow on the target account, not saved yet. */

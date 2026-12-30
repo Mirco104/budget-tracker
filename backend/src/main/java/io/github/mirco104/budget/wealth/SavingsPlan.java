@@ -20,7 +20,7 @@ public final class SavingsPlan {
     public record Share(long assetId, BigDecimal amount) {
     }
 
-    /** validTo is the last month of the split, null while it goes on (R80, "Nur zur Seite legen" ends it). */
+    /** validTo is the last month of the split, null while it goes on (R80, "Nicht mehr investieren" ends it). */
     public record Version(YearMonth validFrom, YearMonth validTo, List<Share> shares) {
     }
 

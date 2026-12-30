@@ -15,8 +15,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * P10: a closed month with what was left of it; with a saving goal the amount counts to the goal's balance, without
- * one the month is closed without a goal ("Nicht zuordnen"). It is no booking.
+ * What was left of a month and assigned to a saving goal before section 31; it still counts there and as Gespart of that
+ * month (R99). No new ones are made.
  */
 @Entity
 @Table(name = "month_closings")
@@ -37,8 +37,8 @@ public class ClosedMonth {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "saving_goal_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "saving_goal_id", nullable = false)
     private SavingGoal savingGoal;
 
     protected ClosedMonth() {

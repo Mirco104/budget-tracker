@@ -367,7 +367,7 @@ describe('SetupPage', () => {
     })
   })
 
-  // Decision 88: the income as a bar that fills step by step; later steps "kommt noch", the rest "Noch frei"
+  // Decision 88: the income as a bar that fills step by step; later steps "kommt noch", the rest "Nicht verplant"
   it('shows the plan so far as a bar with later steps to come and the budget suggestions from the bookings', async () => {
     renderSetup('#/einrichtung/6', { plan: fullPlan, suggestions: budgetSuggestions })
 
@@ -375,7 +375,7 @@ describe('SetupPage', () => {
     expect(bar).toHaveTextContent('Fixkosten 900,00 €')
     expect(bar).toHaveTextContent('Variable Kosten 400,00 €')
     expect(bar).toHaveTextContent('Sparen kommt noch')
-    expect(bar).toHaveTextContent('Noch frei 1.200,00 €')
+    expect(bar).toHaveTextContent('Nicht verplant 1.200,00 €')
     expect(bar).toHaveTextContent('Einkommen im Plan2.500,00 €')
     expect(screen.getByRole('link', { name: /Fixkosten/ })).toHaveAttribute('href', '#/einrichtung/5')
     const suggestions = await screen.findByRole('region', { name: 'Vorschläge aus deinen Buchungen' })

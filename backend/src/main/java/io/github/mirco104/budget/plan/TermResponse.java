@@ -9,7 +9,8 @@ import java.util.UUID;
  * A term of a planned item (P5): date is the planned date (with itemId the key for tick-off and skip), dueDate the
  * date after the working-day shift. transactionId is the booking that fulfils it, linked or matched. open: the money is
  * not booked yet; bookedAmount: the amount of that booking. targetAccountId: where the transfer arrives (R69), else null; inDepot: the
- * booked money is in a depot of the app; run: the run of a savings plan with a split, else null (decision 132).
+ * booked money is in a depot of the app; run: the run of a savings plan with a split, else null (decision 132);
+ * savingGoalId: the goal of a Sparrate, null without one (R98).
  */
 public record TermResponse(
         long itemId,
@@ -30,7 +31,8 @@ public record TermResponse(
         BigDecimal bookedAmount,
         Long targetAccountId,
         boolean inDepot,
-        SavingsPlan.RunState run) {
+        SavingsPlan.RunState run,
+        Long savingGoalId) {
 
     static TermResponse from(TermService.Evaluated e) {
         PlannedItem item = e.item();
@@ -53,6 +55,7 @@ public record TermResponse(
                 e.bookedAmount(),
                 item.transferTarget() == null ? null : item.transferTarget().getId(),
                 e.inDepot(),
-                e.run());
+                e.run(),
+                item.activeGoal() == null ? null : item.activeGoal().getId());
     }
 }

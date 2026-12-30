@@ -3,7 +3,6 @@ package io.github.mirco104.budget.wealth;
 import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.common.ConflictException;
-import io.github.mirco104.budget.goal.SavingGoal;
 import io.github.mirco104.budget.pot.PotLedger;
 import io.github.mirco104.budget.pot.PotService;
 import io.github.mirco104.budget.common.InvalidFieldException;
@@ -149,8 +148,11 @@ public class SavingsPlanService {
     public record FlowPlan(UUID itemKey, String name, BigDecimal monthly, List<FlowPart> parts, BigDecimal open) {
     }
 
-    /** R87: a saving goal whose Sparrate counts in the month, with its monthly share. */
-    public record GoalRate(long id, String name, BigDecimal monthly) {
+    /**
+     * R106: a Sparrate that goes to an account; goalName null without a saving goal, toAccount null for none in the app.
+     */
+    public record AccountRate(UUID itemKey, long itemId, String name, BigDecimal monthly, String goalName,
+            String fromAccount, String toAccount) {
     }
 
     /**
@@ -161,9 +163,9 @@ public class SavingsPlanService {
             LocalDate nextDue, RhythmUnit rhythmUnit, Integer rhythmCount) {
     }
 
-    /** R80, R81: what is saved in the month (SavingRateFlow), with the savings plans, saving goals and reserves. */
-    public record FlowResponse(BigDecimal rate, BigDecimal plans, BigDecimal goals, BigDecimal reserves,
-            List<FlowPlan> planList, List<GoalRate> goalList, List<ReserveLine> reserveList) {
+    /** R80, R81: what is saved in the month (SavingRateFlow), with the savings plans, the Sparraten to accounts and, beside it, the reserves. */
+    public record FlowResponse(BigDecimal rate, BigDecimal plans, BigDecimal accounts, BigDecimal reserves,
+            List<FlowPlan> planList, List<AccountRate> accountList, List<ReserveLine> reserveList) {
     }
 
     public record ShareRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
@@ -474,24 +476,24 @@ public class SavingsPlanService {
     public FlowResponse flow() {
         LocalDate today = LocalDate.now(clock);
         YearMonth month = YearMonth.from(today);
-        // One that starts later is still for its goal this month
+        // One that starts later still goes to its account this month
         List<PlanResponse> plans = list().stream().filter(p -> p.startsFrom() == null).toList();
         Set<UUID> planKeys = plans.stream().map(PlanResponse::itemKey).collect(Collectors.toSet());
         List<SavingRateFlow.Item> flowItems = new ArrayList<>();
-        Map<Long, String> goalNames = new HashMap<>();
+        List<AccountRate> accountList = new ArrayList<>();
         for (Map.Entry<UUID, List<PlannedItem>> entry : savingItemsByKey().entrySet()) {
             // Only the version valid in the month counts (P2)
-            // R96: what a deleted goal still gets this month is no plan any more
-            covering(entry.getValue(), month)
-                    .filter(v -> v.getSavingGoal() == null || !v.getSavingGoal().isArchived()).ifPresent(v -> {
-                SavingGoal goal = v.getSavingGoal();
-                if (goal != null) {
-                    goalNames.put(goal.getId(), goal.getName());
+            covering(entry.getValue(), month).ifPresent(v -> {
+                boolean plan = planKeys.contains(entry.getKey());
+                flowItems.add(new SavingRateFlow.Item(entry.getKey(), monthly(v), plan));
+                if (!plan) {
+                    accountList.add(new AccountRate(entry.getKey(), v.getId(), v.getName(),
+                            monthly(v).setScale(2, RoundingMode.HALF_UP), v.activeGoal() == null ? null : v.activeGoal().getName(),
+                            v.getAccount().getName(), v.getTargetAccount() == null ? null : v.getTargetAccount().getName()));
                 }
-                flowItems.add(new SavingRateFlow.Item(entry.getKey(), monthly(v), planKeys.contains(entry.getKey()),
-                        goal == null ? null : goal.getId()));
             });
         }
+        accountList.sort(Comparator.comparing(AccountRate::name, String.CASE_INSENSITIVE_ORDER));
         PotLedger ledger = potService.load();
         List<ReserveLine> reserveList = ledger.reservesIn(month).stream().map(pot -> {
             PlannedItem item = pot.reserve().at(month);
@@ -524,17 +526,7 @@ public class SavingsPlanService {
                     SavingRateFlow.open(monthly, parts)));
         }
 
-        List<GoalRate> goalList = SavingRateFlow.goalMonthly(flowItems).entrySet().stream()
-                .map(e -> new GoalRate(e.getKey(), goalNames.get(e.getKey()), e.getValue()))
-                .sorted(Comparator.comparing(GoalRate::name, String.CASE_INSENSITIVE_ORDER)).toList();
-        return new FlowResponse(flow.rate(), flow.plans(), flow.goals(), flow.reserves(), planList, goalList, reserveList);
-    }
-
-    /** R80: the month from which another amount, day or account of a Sparrate counts. */
-    @Transactional(readOnly = true)
-    public YearMonth changeMonth(UUID itemKey) {
-        LocalDate today = LocalDate.now(clock);
-        return held(items(itemKey), answeredTerms(today).getOrDefault(itemKey, Set.of()), today);
+        return new FlowResponse(flow.rate(), flow.plans(), flow.accounts(), flow.reserves(), planList, accountList, reserveList);
     }
 
     private static BigDecimal monthly(PlannedItem item) {
@@ -656,11 +648,7 @@ public class SavingsPlanService {
 
     /** The version as a request from the month on. */
     private static PlannedItemRequest itemOf(PlannedItem v, YearMonth from) {
-        return new PlannedItemRequest(v.getName(), v.getAmount(), true,
-                v.getCategory() == null ? null : v.getCategory().getId(), v.getAccount().getId(), v.getRhythmUnit(),
-                v.getRhythmCount(), v.getAnchorDate(), v.getEntryMode(), v.isWorkdaysOnly(), from,
-                v.getSavingGoal() == null ? null : v.getSavingGoal().getId(),
-                idOf(v.getTargetAccount()));
+        return PlannedItemRequest.of(v, from);
     }
 
     /** The version with the values of the dialog; category, saving goal and the way it is entered stay. */
@@ -730,8 +718,7 @@ public class SavingsPlanService {
     }
 
     /**
-     * R80, R87: "Nur zur Seite legen": the Sparrate gets the saving goal of its name without a Sparrate, else a new one;
-     * without split from the month a change counts, and to the savings account instead of the
+     * R80, R106: "Nicht mehr investieren": without split from the month a change counts, and to the savings account instead of the
      * depot (null: "nicht in der App"); the item stays in the plan.
      */
     @Transactional
@@ -747,7 +734,6 @@ public class SavingsPlanService {
         YearMonth later = changesFrom(versions, splitVersions(itemKey),
                 answeredTerms(today).getOrDefault(itemKey, Set.of()), today);
         YearMonth from = later == null ? YearMonth.from(today) : later;
-        // First the split, because without it the Sparrate is not invested any more and belongs to a goal
         saveSplit(itemKey, from, Map.of());
         for (PlannedItem v : versions) {
             if (v.getValidTo() != null && v.getValidTo().isBefore(from)) {

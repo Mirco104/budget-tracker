@@ -338,20 +338,22 @@ export interface QuoteFound {
   date: string
 }
 
-/** Decision 131: what OpenFIGI knows for an ISIN or WKN; the class can be missing. */
-export interface IdentifierProposal {
+/** R108: an asset of OpenFIGI to choose; code is the typed ISIN, WKN or symbol, for a name the symbol. */
+export interface AssetFound {
   name: string
   assetClass: AssetClass | null
+  code: string
 }
 
-/** Decision 131: null when there is no proposal (204); asked once per code, a failure is no proposal. */
-export function useIdentifierLookup(code: string | null) {
+/** R108: null when nothing was asked (204); an answer stays, a failure can be asked again. */
+export function useAssetSearch(by: 'code' | 'name', text: string, enabled: boolean) {
   return useQuery({
-    queryKey: ['identifier', code],
-    queryFn: async () => (await request<IdentifierProposal | undefined>(`/identifiers/lookup?code=${encodeURIComponent(code ?? '')}`)) ?? null,
-    enabled: code !== null,
+    queryKey: ['asset-search', by, text],
+    queryFn: async () => (await request<AssetFound[] | undefined>(`/identifiers/search?${by}=${encodeURIComponent(text)}`)) ?? null,
+    enabled,
     staleTime: Infinity,
     retry: false,
+    refetchOnWindowFocus: false,
   })
 }
 
@@ -742,7 +744,7 @@ export interface SavingsPlanInput {
   shares: { assetId: number; amount: number }[] | null
 }
 
-// R81: what is saved in the month; rate, plans, goals and reserves are monthly amounts
+// R81: what is saved in the month; rate = plans + accounts; the reserves stand beside it (R106)
 
 export interface FlowPart {
   assetId: number
@@ -770,13 +772,26 @@ export interface FlowReserve {
   rhythmCount: number | null
 }
 
+/** A Sparrate that stays on an account, with its goal if one is chosen (R106). */
+export interface FlowRate {
+  itemKey: string
+  itemId: number
+  name: string
+  monthly: number
+  goalName: string | null
+  fromAccount: string
+  /** Null for "nicht in der App". */
+  toAccount: string | null
+}
+
 export interface SavingsFlow {
   rate: number
   plans: number
-  goals: number
+  /** What stays on accounts. */
+  accounts: number
   reserves: number
   planList: FlowPlan[]
-  goalList: { id: number; name: string; monthly: number }[]
+  accountList: FlowRate[]
   reserveList: FlowReserve[]
 }
 
@@ -820,7 +835,7 @@ export function useSaveSavingsPlan() {
   })
 }
 
-/** R80: "Nur zur Seite legen"; the Sparrate goes back to its saving goal (R87) and its money to the savings account (null: "nicht in der App"). */
+/** R80: "Nicht mehr investieren"; the money of the Sparrate goes to the savings account (null: "nicht in der App"). */
 export function useRemoveSavingsPlan() {
   const queryClient = useQueryClient()
   return useMutation({

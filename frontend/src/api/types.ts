@@ -123,28 +123,7 @@ export interface TransactionInput {
 /** Section 30: the two kinds of money set aside. */
 export type PotKind = 'GOAL' | 'RESERVE'
 
-/**
- * R87: the Sparrate of a goal, a saving item of the plan; editable only for a single monthly item that stays with the
- * goal. amount, day and fromAccountId are the last state, which counts from changesFrom on.
- */
-export interface GoalRate {
-  itemId: number
-  itemKey: string
-  amount: number
-  /** Monthly share in the current month (P2). */
-  monthly: number
-  rhythmUnit: RhythmUnit | null
-  rhythmCount: number | null
-  day: number | null
-  fromAccountId: number
-  editable: boolean
-  /** R80: the later month ("YYYY-MM") from which a waiting change counts. */
-  changesFrom: string | null
-  /** R80: the later month from which the Sparrate is a savings plan. */
-  investedFrom: string | null
-}
-
-/** A saving goal (R87) with its stand today (R88). */
+/** A saving goal (R98). */
 export interface SavingGoal {
   id: number
   name: string
@@ -153,18 +132,8 @@ export interface SavingGoal {
   /** Where the money lies; null for "nicht in der App". */
   accountId: number | null
   accountName: string | null
-  saved: number
-  rate: GoalRate | null
-  /** What is needed per month until the date, only when the Sparrate is not enough. */
-  neededMonthly: number | null
-  /** The month ("YYYY-MM") in which the Sparrate reaches the target. */
-  reachedMonth: string | null
-  reached: boolean
-}
-
-/** A saved goal; rateFrom is the month from which its changed Sparrate counts (R80). */
-export interface SavedGoal extends SavingGoal {
-  rateFrom?: string | null
+  /** "Heute reserviert" (R99), at most what the account has for it (R102). */
+  reserved: number
 }
 
 export interface SavingGoalInput {
@@ -172,20 +141,16 @@ export interface SavingGoalInput {
   targetAmount: number | null
   targetDate: string | null
   accountId: number | null
-  /** "Schon gespart", only for a new goal. */
-  opening?: number | null
-  rate: { amount: number; day: number; fromAccountId: number | null } | null
+  reserved: number
 }
 
-export type GoalEntryKind = 'OPENING' | 'RATE' | 'TRANSFER' | 'LEFTOVER' | 'PAYMENT' | 'MANUAL' | 'TAKEN_OVER'
-
-/** An entry of the history of a goal (R88); amount with sign. */
-export interface GoalEntry {
-  date: string
-  kind: GoalEntryKind
-  text: string
-  amount: number
-  transactionId: number | null
+/** R102: what the values of the window "Sparziel" leave; free and most null without a limit. */
+export interface SavingGoalPreview {
+  /** What stays free on the account at the end of the month; negative when it is too much. */
+  free: number | null
+  most: number | null
+  neededMonthly: number | null
+  reached: boolean
 }
 
 /** R90, R91: what an expense can be paid from and a transfer can be for; also reserves and goals without money. */
@@ -196,20 +161,58 @@ export interface PotChoices {
   goals: { id: number; name: string; available: number; accountId: number | null }[]
 }
 
-/** R94: an account with what is set aside on it; the reserves together are one part. */
-export interface PotAccount {
-  accountId: number
+/** An open term in the forecast (R100); amount without sign, otherAccount the other side of a transfer. */
+export interface ForecastTerm {
+  itemId: number | null
+  date: string
+  dueDate: string
   name: string
-  balance: number
-  parts: { kind: 'GOAL' | 'RESERVES'; id: number | null; name: string; amount: number }[]
-  setAside: number
-  free: number
-  /** What the balance lacks; 0 when it is enough. */
-  missing: number
-  /** R95: the assigned leftovers of goals here that still lie on another account. */
-  toMove: { fromAccountId: number; fromAccountName: string; amount: number } | null
-  /** R95: what the other account has paid from the parts here already. */
-  refund: { toAccountId: number; toName: string; amount: number } | null
+  amount: number
+  otherAccount: string | null
+  tickable: boolean
+  /** A booking of a later day; itemId and date name the term it fulfils. */
+  booked: boolean
+}
+
+/** A saving goal in the forecast; amount at the end of the month (R101, R102). */
+export interface ForecastGoal {
+  id: number
+  name: string
+  amount: number
+  targetAmount: number | null
+  targetDate: string | null
+  neededMonthly: number | null
+  reached: boolean
+}
+
+/** R100 to R103: an account today and at the end of the month. */
+export interface ForecastAccount {
+  id: number
+  name: string
+  role: AccountRole
+  /** Null without a balance from the bank (R110). */
+  balance: number | null
+  /** Null without a balance and for a depot. */
+  forecast: {
+    incoming: { amount: number; terms: ForecastTerm[] }
+    outgoing: { amount: number; terms: ForecastTerm[] }
+    budgets: { amount: number; list: { name: string; planned: number; open: number }[] }
+    monthEnd: number
+    reserves: { amount: number; list: { itemKey: string; name: string; amount: number; payment: number; nextDue: string | null }[] }
+    /** Negative when money is missing. */
+    free: number
+    shortage: { from: string; lowest: number; limit: number } | null
+  } | null
+  goals: ForecastGoal[]
+}
+
+export interface AccountForecast {
+  month: string
+  /** accounts are the ones counted, missing the ones without a balance (R110). */
+  total: { today: number; monthEnd: number; free: number; accounts: number; missing: number }
+  accounts: ForecastAccount[]
+  /** Goals whose money is "nicht in der App". */
+  outside: ForecastGoal[]
 }
 
 /**
@@ -324,6 +327,8 @@ export interface Term {
   targetAccountId: number | null
   inDepot: boolean
   run: 'OPEN' | 'DONE' | 'SKIPPED' | null
+  /** The goal of a Sparrate, null without one (R98). */
+  savingGoalId?: number | null
 }
 
 /** Sum of the items of one category in one group. */
@@ -414,8 +419,6 @@ export interface DashboardData {
   unplannedMinimum: number | null
   unplannedMinimumLabel: string | null
   surplus: number
-  /** "Monatlicher Überschuss"/"Monatlicher Verlust" for a past month, "Noch frei"/"Überschritten" otherwise (R7). */
-  surplusLabel: string
   categories: CategoryLine[]
   income: IncomeLine[]
   /** P9: planned saving of the month (monthly shares) and the saving rate in percent. */
@@ -428,8 +431,6 @@ export interface DashboardData {
     /** R92: set aside for reserves, not part of actual. */
     reserves: number
   } | null
-  /** R93: the leftover of the previous month while it is open and positive. */
-  openLeftover?: { month: string; amount: number } | null
   /** P5: terms of the month without a booking yet and their sum with sign. */
   expected: { count: number; total: number } | null
   /** P8: the totals of the budget lines with the reserve pots; null when no pot or saving payment changes them. */

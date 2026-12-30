@@ -22,7 +22,6 @@ export function SplitEditor({ split, total, about, onAdded }: {
   const [error, setError] = useState<string | null>(null)
   const [added, setAdded] = useState<number | null>(null)
   const rest = total === null ? null : split.rest(total)
-  const free = assets.filter((a) => !rows.some((r) => r.assetId === a.id))
 
   function add(assetId: number) {
     setError(null)
@@ -104,11 +103,15 @@ export function SplitEditor({ split, total, about, onAdded }: {
           onChange={(e) => (e.target.value === NEW ? split.setAdding(true) : add(Number(e.target.value)))}
         >
           <option value="">+ Anlage hinzufügen</option>
-          {free.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
+          {/* R108: a chosen asset stays in the list, so nobody searches for it */}
+          {assets.map((a) => {
+            const chosen = rows.some((r) => r.assetId === a.id)
+            return (
+              <option key={a.id} value={a.id} disabled={chosen}>
+                {chosen ? `${a.name} · schon dabei` : a.name}
+              </option>
+            )
+          })}
           <option value={NEW}>+ Neue Anlage</option>
         </select>
       )}

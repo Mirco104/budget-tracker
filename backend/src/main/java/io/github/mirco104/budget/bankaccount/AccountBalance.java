@@ -95,11 +95,6 @@ public final class AccountBalance {
         };
     }
 
-    /** P12: the expected balance: the balance today plus the open terms of the month on the account (with sign). */
-    public static BigDecimal expected(BigDecimal balance, List<BigDecimal> openTerms) {
-        return openTerms.stream().reduce(balance, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
-    }
-
     /** P12: a balance lies below a limit; never without a limit. */
     public static boolean below(BigDecimal balance, BigDecimal limit) {
         return limit != null && balance.compareTo(limit) < 0;
