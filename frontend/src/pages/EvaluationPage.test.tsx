@@ -85,8 +85,22 @@ const reserves: ReserveData = {
       rhythmUnit: 'MONTH',
       rhythmCount: 12,
       nextDate: '2027-08-01',
+      reserve: true,
       monthly: 100,
       saved: 400,
+      ratesLeft: 8,
+    },
+    {
+      itemId: 13,
+      description: 'Klassenfahrt',
+      categoryName: 'Wohnen',
+      amount: 300,
+      rhythmUnit: 'MONTH',
+      rhythmCount: 12,
+      nextDate: '2027-08-20',
+      reserve: false,
+      monthly: 0,
+      saved: 0,
       ratesLeft: 8,
     },
   ],
@@ -383,6 +397,9 @@ describe('EvaluationPage', () => {
     expect(august).toHaveAttribute('aria-expanded', 'true')
     expect(within(reserveTable).getByText('Hausrat')).toBeInTheDocument()
     expect(within(reserveTable).getByText('jährlich, am 01.08.2027')).toBeInTheDocument()
+    // R89: the month and the item name what is really set aside, an item paid at once has no reserve
+    expect(within(reserveTable).getAllByText('400,00 € von 1.200,00 €')).toHaveLength(2)
+    expect(within(reserveTable).getByText('wird auf einmal bezahlt')).toBeInTheDocument()
   })
 
   // R43

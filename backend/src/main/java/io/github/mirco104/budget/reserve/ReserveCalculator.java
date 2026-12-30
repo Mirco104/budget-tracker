@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -42,11 +43,12 @@ public class ReserveCalculator {
 
     /**
      * One planned item version with a rhythm (P5); handled are its term dates that already have a booking or are
-     * skipped, so they are not forecast twice (P1).
+     * skipped, so they are not forecast twice (P1). stand is what its reserve really has (R89), null for an item
+     * paid at once.
      */
     public record SeriesData(
-            long id, String description, String categoryName, BigDecimal amount, RhythmUnit unit, int count,
-            TermSchedule schedule, Set<LocalDate> handled) {
+            long id, UUID itemKey, String description, String categoryName, BigDecimal amount, RhythmUnit unit, int count,
+            TermSchedule schedule, Set<LocalDate> handled, BigDecimal stand) {
 
         /** P8: a rare item has a spacing over one month. */
         boolean rare() {
@@ -131,37 +133,41 @@ public class ReserveCalculator {
                 .filter(s -> s.amount().signum() < 0)
                 .toList();
 
-        List<ReserveLine> reserves = new ArrayList<>();
-        BigDecimal monthlyReserve = BigDecimal.ZERO;
-        BigDecimal reserveBalance = BigDecimal.ZERO;
-        BigDecimal reserveTotal = BigDecimal.ZERO;
+        // The versions of an item share one reserve: the version with the next payment stands for it
+        Map<UUID, ReserveLine> lines = new LinkedHashMap<>();
         for (SeriesData s : expenseSeries) {
-            int interval = s.count();
-            Optional<LocalDate> next = s.rare()
-                    ? s.schedule().termsBetween(month.atDay(1), forecastEnd).stream()
-                            .filter(date -> !s.handled().contains(date)).findFirst()
-                    : Optional.empty();
-            if (next.isEmpty()) {
-                continue;
-            }
-            long monthsUntilDue = ChronoUnit.MONTHS.between(month, YearMonth.from(next.get()));
-            BigDecimal cost = s.amount().abs();
-            BigDecimal monthly = cost.divide(BigDecimal.valueOf(interval), MathContext.DECIMAL64);
-            BigDecimal saved = monthly.multiply(BigDecimal.valueOf(Math.max(0, interval - monthsUntilDue)));
-            monthlyReserve = monthlyReserve.add(monthly);
-            reserveBalance = reserveBalance.add(saved);
-            reserveTotal = reserveTotal.add(cost);
-            reserves.add(new ReserveLine(
-                    s.id(), s.description(), s.categoryName(), cost, s.unit(), s.count(), next.get(),
-                    money(monthly), money(saved), (int) Math.min(interval, monthsUntilDue)));
+            reserveLine(s, month, forecastEnd).ifPresent(line -> lines.merge(s.itemKey(), line,
+                    (a, b) -> b.nextDate().isBefore(a.nextDate()) ? b : a));
         }
-        reserves.sort(Comparator.comparing(ReserveLine::nextDate).thenComparing(ReserveLine::itemId));
+        List<ReserveLine> reserves = lines.values().stream()
+                .sorted(Comparator.comparing(ReserveLine::nextDate).thenComparing(ReserveLine::itemId)).toList();
+        List<ReserveLine> setAside = reserves.stream().filter(ReserveLine::reserve).toList();
 
         List<ForecastMonth> forecast = IntStream.range(0, FORECAST_MONTHS)
                 .mapToObj(i -> forecastMonth(expenseSeries, singles, month.plusMonths(i)))
                 .toList();
-        return new ReserveResponse(month.toString(), money(monthlyReserve), money(reserveBalance), money(reserveTotal),
+        return new ReserveResponse(month.toString(), sum(setAside.stream().map(l -> share(l.amount(), l.rhythmCount()))),
+                sum(setAside.stream().map(ReserveLine::saved)), sum(setAside.stream().map(ReserveLine::amount)),
                 reserves, forecast);
+    }
+
+    private static BigDecimal share(BigDecimal cost, int months) {
+        return cost.divide(BigDecimal.valueOf(months), MathContext.DECIMAL64);
+    }
+
+    private static Optional<ReserveLine> reserveLine(SeriesData s, YearMonth month, LocalDate forecastEnd) {
+        if (!s.rare()) {
+            return Optional.empty();
+        }
+        BigDecimal cost = s.amount().abs();
+        boolean reserve = s.stand() != null;
+        return s.schedule().termsBetween(month.atDay(1), forecastEnd).stream()
+                .filter(date -> !s.handled().contains(date)).findFirst()
+                .map(next -> new ReserveLine(s.id(), s.description(), s.categoryName(), cost, s.unit(), s.count(), next,
+                        reserve,
+                        money(reserve ? share(cost, s.count()) : BigDecimal.ZERO),
+                        money(reserve ? s.stand() : BigDecimal.ZERO),
+                        (int) Math.min(s.count(), ChronoUnit.MONTHS.between(month, YearMonth.from(next)))));
     }
 
     // Surplus E - A as in R7; a month without entries has 0 everywhere
