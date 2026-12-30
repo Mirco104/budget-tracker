@@ -1,22 +1,11 @@
 package io.github.mirco104.budget.account;
 
-import io.github.mirco104.budget.pot.PotAdjustment;
 import io.github.mirco104.budget.pot.PotAdjustmentRepository;
-import io.github.mirco104.budget.account.AccountExport.Account;
-import io.github.mirco104.budget.account.AccountExport.AdjustmentExport;
-import io.github.mirco104.budget.account.AccountExport.BankAccountExport;
-import io.github.mirco104.budget.account.AccountExport.SavingGoalExport;
-import io.github.mirco104.budget.account.AccountExport.CategoryExport;
-import io.github.mirco104.budget.account.AccountExport.TransactionExport;
 import io.github.mirco104.budget.bankaccount.BankAccountRepository;
 import io.github.mirco104.budget.bankaccount.BankAccountSourceRepository;
 import io.github.mirco104.budget.importer.ImportBatchRepository;
-import io.github.mirco104.budget.category.CategoryOrder;
 import io.github.mirco104.budget.category.CategoryRepository;
-import io.github.mirco104.budget.account.AccountExport.PlannedItemExport;
-import io.github.mirco104.budget.account.AccountExport.TermExport;
 import io.github.mirco104.budget.common.ConflictException;
-import io.github.mirco104.budget.plan.ItemTerm;
 import io.github.mirco104.budget.plan.ItemTermRepository;
 import io.github.mirco104.budget.plan.PlannedItemRepository;
 import io.github.mirco104.budget.common.InvalidFieldException;
@@ -29,17 +18,13 @@ import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserRepository;
 import io.github.mirco104.budget.user.UserService;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** US16: change display name, e-mail and password, export all own data, delete the account with all data. */
+/** US16: change display name, e-mail and password, delete the account with all data. */
 @Service
 public class AccountService {
 
@@ -204,50 +189,6 @@ public class AccountService {
         return user;
     }
 
-    @Transactional(readOnly = true)
-    public AccountExport export() {
-        // US45: all data of the account, so a session from a device token confirms first
-        currentUser.requireFullLogin();
-        User user = signedInUser();
-        List<BankAccountExport> bankAccounts = bankAccountRepository.findAllOrdered(user).stream()
-                .map(a -> new BankAccountExport(a.getName(), a.getIban(), a.isDefaultAccount(), a.isArchived()))
-                .toList();
-        List<CategoryExport> categories = categoryRepository.findAllByOwner(user).stream()
-                .sorted(CategoryOrder.TREE)
-                .map(category -> new CategoryExport(category.getName(),
-                        category.getParent() == null ? null : category.getParent().getName(), category.isArchived()))
-                .toList();
-        List<TransactionExport> transactions = transactionRepository.findByOwnerOrderByDateAscIdAsc(user).stream()
-                .map(t -> new TransactionExport(t.getDate(), t.getAmount(), t.getDescription(),
-                        t.getCategory() == null ? null : t.getCategory().getPath(), t.getAccount().getName(),
-                        t.isTransfer(), t.isAuto(), t.getCounterparty(), t.getBankCategory()))
-                .toList();
-        Map<java.util.UUID, List<TermExport>> terms = termRepository.findByOwner(user).stream()
-                .sorted(java.util.Comparator.comparing(ItemTerm::getTermDate))
-                .collect(Collectors.groupingBy(ItemTerm::getItemKey, Collectors.mapping(
-                        t -> new TermExport(t.getTermDate(), t.getTransaction() != null, t.isSkipped()),
-                        Collectors.toList())));
-        List<PlannedItemExport> items = itemRepository.findAllOf(user).stream()
-                .map(i -> new PlannedItemExport(i.getItemKey(), i.getName(), i.getAmount(), i.isSaving(),
-                        i.getCategory() == null ? null : i.getCategory().getPath(), i.getAccount().getName(),
-                        i.getRhythmUnit(), i.getRhythmCount(), i.getAnchorDate(), i.getEntryMode(), i.isWorkdaysOnly(),
-                        i.getValidFrom(), i.getValidTo(), terms.getOrDefault(i.getItemKey(), List.of())))
-                .toList();
-        List<PotAdjustment> adjustments = adjustmentRepository.findByOwnerOrderById(user);
-        List<SavingGoalExport> goals = goalRepository.findByOwnerOrderByNameAsc(user).stream()
-                .map(g -> new SavingGoalExport(g.getName(), g.getTargetAmount(), g.getTargetDate(),
-                        g.getAccount() == null ? null : g.getAccount().getName(), g.isArchived(),
-                        adjustments.stream().filter(a -> a.getSavingGoal() != null
-                                        && a.getSavingGoal().getId().equals(g.getId()) && a.getAmount() != null)
-                                .map(a -> new AdjustmentExport(a.getDate(), a.getKind(), a.getAmount())).toList()))
-                .toList();
-        return new AccountExport(
-                Instant.now(clock),
-                new Account(user.getEmail(), user.getDisplayName(), user.getRole(), user.getCreatedAt()),
-                bankAccounts,
-                categories, transactions, items, goals);
-    }
-
     /** Afterwards no data of the user exists any more (US16). The caller ends the session. */
     @Transactional
     public void delete(DeleteAccountRequest request) {
@@ -257,6 +198,8 @@ public class AccountService {
         if (user.getRole() == Role.SYSTEM_ADMIN) {
             throw new ConflictException("Der Systemadmin kann sein Konto nicht löschen.");
         }
+        // Transfers point at each other and an income at its asset
+        transactionRepository.unlinkAll(user);
         // Section 28: the wealth part before the accounts and bookings it refers to
         wealthCleanup.deleteAllOf(user);
         dismissedNotificationRepository.deleteByOwner(user);

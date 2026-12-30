@@ -125,6 +125,12 @@ public class TransactionService {
 
     @Transactional
     public TransactionResponse create(TransactionRequest request) {
+        return response(save(request));
+    }
+
+    /** Saves a new booking like create, without working out what the list shows of it. */
+    @Transactional
+    Transaction save(TransactionRequest request) {
         checkAmount(request.amount());
         // Decision E43: a transfer fulfils only the term of a saving item, and only as Sparen; checked before saving
         if (request.replaces() != null && transferOf(request)) {
@@ -165,11 +171,17 @@ public class TransactionService {
         }
         transactionRepository.flush();
         capPayment(saved);
-        return response(saved);
+        return saved;
     }
 
     @Transactional
     public TransactionResponse update(long id, TransactionRequest request) {
+        return response(change(id, request));
+    }
+
+    /** Changes a booking like update, without working out what the list shows of it. */
+    @Transactional
+    Transaction change(long id, TransactionRequest request) {
         Transaction transaction = findTransaction(id);
         checkAmount(request.amount());
         BigDecimal amountBefore = transaction.getAmount();
@@ -238,7 +250,7 @@ public class TransactionService {
             transaction.setPotPaid(null);
             capPayment(transaction);
         }
-        return response(transaction);
+        return transaction;
     }
 
     /** R102: a saving goal pays at most what it shows, which may be less than its stand. */
@@ -249,9 +261,12 @@ public class TransactionService {
             return;
         }
         long goalId = expense.getSavingGoal().getId();
-        BigDecimal stand = potService.load(expense.getDate(), expense.getId()).goal(goalId).standAt(expense.getDate());
         BigDecimal shown = forecastService.loadWithout(expense).goal(goalId).shown();
-        if (shown.compareTo(stand.min(expense.getAmount().abs())) < 0) {
+        if (shown.compareTo(expense.getAmount().abs()) >= 0) {
+            return;
+        }
+        BigDecimal stand = potService.load(expense.getDate(), expense.getId()).goal(goalId).standAt(expense.getDate());
+        if (shown.compareTo(stand) < 0) {
             expense.setPotPaid(shown);
         }
     }

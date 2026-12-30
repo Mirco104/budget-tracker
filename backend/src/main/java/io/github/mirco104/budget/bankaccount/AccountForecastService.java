@@ -33,6 +33,8 @@ import io.github.mirco104.budget.pot.PotService;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.FlushModeType;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -49,6 +51,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** R100 to R103 (section 31): loads what AccountForecast needs, once per request for every account. */
 @Service
@@ -63,12 +66,15 @@ public class AccountForecastService {
     private final TermService termService;
     private final PlannedItemRepository itemRepository;
     private final TransactionRepository transactionRepository;
+    private final EntityManager entityManager;
     private final CurrentUser currentUser;
     private final Clock clock;
 
     public AccountForecastService(BankAccountRepository accountRepository, AccountOverviewService overviewService,
             PotService potService, TermService termService, PlannedItemRepository itemRepository,
-            TransactionRepository transactionRepository, CurrentUser currentUser, Clock clock) {
+            TransactionRepository transactionRepository, EntityManager entityManager, CurrentUser currentUser,
+            Clock clock) {
+        this.entityManager = entityManager;
         this.accountRepository = accountRepository;
         this.overviewService = overviewService;
         this.potService = potService;
@@ -102,8 +108,8 @@ public class AccountForecastService {
             List<GoalState> goals) {
     }
 
-    /** Every account of the user; outside are the goals whose money lies on none of the app. */
-    public record State(YearMonth month, List<AccountState> accounts, List<GoalState> outside) {
+    /** Every account of the user; outside are the goals whose money lies on none of the app, ledger all of them. */
+    public record State(YearMonth month, List<AccountState> accounts, List<GoalState> outside, PotLedger ledger) {
 
         /** The account; null for null. */
         public AccountState account(BankAccount account) {
@@ -132,6 +138,21 @@ public class AccountForecastService {
 
     @Transactional(readOnly = true)
     public State load() {
+        if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            return loadNow();
+        }
+        // Before every query Hibernate looks for changes in all loaded bookings; after the flush there are none
+        entityManager.flush();
+        FlushModeType mode = entityManager.getFlushMode();
+        entityManager.setFlushMode(FlushModeType.COMMIT);
+        try {
+            return loadNow();
+        } finally {
+            entityManager.setFlushMode(mode);
+        }
+    }
+
+    private State loadNow() {
         LocalDate today = LocalDate.now(clock);
         YearMonth month = YearMonth.from(today);
         LocalDate end = month.atEndOfMonth();
@@ -179,7 +200,7 @@ public class AccountForecastService {
         }
         List<GoalState> outside = ledger.goals().stream().filter(pot -> pot.goal().getAccount() == null)
                 .map(pot -> goalState(pot, open, today, null)).toList();
-        return new State(month, accounts, outside);
+        return new State(month, accounts, outside, ledger);
     }
 
     /** The state as if the booking were not there, for what a saving goal can pay of it (R102). */

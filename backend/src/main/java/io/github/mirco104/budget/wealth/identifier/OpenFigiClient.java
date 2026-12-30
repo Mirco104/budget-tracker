@@ -1,15 +1,14 @@
 package io.github.mirco104.budget.wealth.identifier;
 
+import io.github.mirco104.budget.common.OutgoingRequests;
 import io.github.mirco104.budget.wealth.identifier.FigiMatch.Hit;
 import io.github.mirco104.budget.wealth.identifier.FigiMatch.Kind;
-import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -32,10 +31,7 @@ public class OpenFigiClient {
     }
 
     OpenFigiClient(String baseUrl, Duration timeout) {
-        JdkClientHttpRequestFactory requests =
-                new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(timeout).build());
-        requests.setReadTimeout(timeout);
-        client = RestClient.builder().baseUrl(baseUrl).requestFactory(requests).build();
+        client = RestClient.builder().baseUrl(baseUrl).requestFactory(OutgoingRequests.within(timeout)).build();
     }
 
     /** The listings for one text; throws a RestClientException when OpenFIGI fails, limits (429) or does not answer. */

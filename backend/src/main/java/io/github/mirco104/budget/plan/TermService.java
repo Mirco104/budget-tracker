@@ -168,7 +168,8 @@ public class TermService {
                 currentUser.get(), from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS));
         around.forEach(t -> saved.put(t.getId(), t));
         // R104: ticked off for a term outside of the period, so it fulfils none in it
-        Set<Long> elsewhere = linkedIds(around.stream().map(Transaction::getId).toList());
+        Set<Long> elsewhere = new HashSet<>(termRepository.findLinkedTransactionIds(
+                currentUser.get(), from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS)));
         terms.forEach(term -> elsewhere.remove(term.linkedTransactionId()));
         List<Fulfillment.Booking> bookings = around.stream()
                 .filter(t -> !elsewhere.contains(t.getId()))

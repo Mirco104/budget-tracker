@@ -17,19 +17,24 @@ function parseSigned(text: string): number | null {
   return value !== null && /^\s*[-−]/.test(text) ? -value : value
 }
 
+// The limits of the backend: a value beyond them is said at the field and not sent
+const MOST = { '%': 50, '€': 9_999_999_999 }
+
 /** A number field that sends null while empty, so the suggestion counts again. */
 function NumberField({ label, value, suggestion, suffix, compact = false, onChange }: {
   label: string
   compact?: boolean
   value: number | null | undefined
   suggestion: number | null
-  suffix: string
+  suffix: keyof typeof MOST
   onChange: (value: number | null) => void
 }) {
   const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
   // Said when the user leaves the field, not while typing
   const [left, setLeft] = useState(false)
-  const wrong = left && text.trim() !== '' && parseSigned(text) === null
+  const typed = parseSigned(text)
+  const tooMuch = typed !== null && Math.abs(typed) > MOST[suffix]
+  const wrong = left && text.trim() !== '' && (typed === null || tooMuch)
   const own = value != null
   return (
     <label className={compact ? 'forecast-field compact' : 'forecast-field'}>
@@ -45,7 +50,8 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           onChange={(e) => {
             setText(e.target.value)
             setLeft(false)
-            onChange(parseSigned(e.target.value))
+            const next = parseSigned(e.target.value)
+            onChange(next !== null && Math.abs(next) > MOST[suffix] ? null : next)
           }}
         />
         <span className="cell-note">{suffix}</span>
@@ -64,7 +70,7 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           </button>
         )}
       </span>
-      <ErrorMessage>{wrong && 'Bitte eine Zahl wie 1.250,50 eingeben.'}</ErrorMessage>
+      <ErrorMessage>{wrong && (tooMuch ? 'Die Zahl ist zu groß.' : 'Bitte eine Zahl wie 1.250,50 eingeben.')}</ErrorMessage>
     </label>
   )
 }

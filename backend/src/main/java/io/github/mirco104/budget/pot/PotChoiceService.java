@@ -62,8 +62,10 @@ public class PotChoiceService {
                 .orElseThrow(() -> new NotFoundException("Transaktion " + transactionId + " wurde nicht gefunden."));
         AccountForecastService.State state = edited == null || edited.isTransfer() ? forecastService.load()
                 : forecastService.loadWithout(edited);
-        PotLedger ledger = potService.load(date, transactionId);
         YearMonth month = YearMonth.from(date);
+        // The ledger of the forecast goes to the end of this month, so for a new booking up to then it is the same
+        PotLedger ledger = transactionId == null && !month.isAfter(state.month()) ? state.ledger()
+                : potService.load(date, transactionId);
         List<TermChoice> terms = termService.terms(month.minusMonths(1).atDay(1), month.atEndOfMonth()).stream()
                 .filter(e -> !e.item().isSaving() && e.item().getAmount().signum() < 0)
                 .filter(e -> e.open() || (transactionId != null && transactionId.equals(e.transactionId())))

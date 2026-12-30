@@ -263,7 +263,11 @@ public class Transaction {
      * has none (0), so a balance of its day contains it, unless it took the place of an entry.
      */
     public AccountBalance.Entry balanceEntry() {
-        return new AccountBalance.Entry(date, amount, entryOrder != null ? entryOrder : importBatch != null ? 0 : id);
+        return balanceEntry(date, amount, entryOrder, importBatch != null, id);
+    }
+
+    static AccountBalance.Entry balanceEntry(LocalDate date, BigDecimal amount, Long entryOrder, boolean imported, long id) {
+        return new AccountBalance.Entry(date, amount, entryOrder != null ? entryOrder : imported ? 0 : id);
     }
 
     /** R109: this booking replaces an entry, so a balance contains it only if it contained the entry. */

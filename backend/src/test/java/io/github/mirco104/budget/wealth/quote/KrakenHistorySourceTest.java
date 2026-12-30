@@ -94,4 +94,16 @@ class KrakenHistorySourceTest {
         kraken.waitTurn();
         assertThat(slept).hasSize(1);
     }
+
+    /** A server that accepts the connection but never answers must not hold the job. */
+    @Test
+    void givesUpWithoutAnAnswer() throws java.io.IOException {
+        try (var silent = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+            KrakenHistorySource kraken = new KrakenHistorySource(KrakenHistorySource.client(
+                    "http://127.0.0.1:" + silent.getLocalPort(), Duration.ofMillis(200)), Clock.systemUTC(), d -> { });
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
+                    org.assertj.core.api.Assertions.assertThatThrownBy(() -> kraken.history("BTC"))
+                            .isInstanceOf(org.springframework.web.client.RestClientException.class));
+        }
+    }
 }

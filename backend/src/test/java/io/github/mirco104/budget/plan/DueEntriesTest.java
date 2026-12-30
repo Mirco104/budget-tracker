@@ -3,7 +3,9 @@ package io.github.mirco104.budget.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -72,5 +74,26 @@ class DueEntriesTest {
         when(termService.enterDue()).thenThrow(new IllegalStateException("something else"));
 
         assertThatThrownBy(() -> new DueEntries(termService, mock(PotConversion.class), USER).enter()).isInstanceOf(IllegalStateException.class);
+    }
+
+    // Decision 234
+    @Test
+    void aFailingTakeOverLetsTheRequestGoOnAndIsTriedAgain() {
+        TermService termService = mock(TermService.class);
+        PotConversion conversion = mock(PotConversion.class);
+        doThrow(new IllegalStateException("something else")).doThrow(new NullPointerException()).doNothing()
+                .when(conversion).run();
+        DueEntries dueEntries = new DueEntries(termService, conversion, USER);
+
+        assertThatCode(dueEntries::takeOver).doesNotThrowAnyException();
+        assertThatCode(dueEntries::enter).doesNotThrowAnyException();
+        // The entries would change what the take-over still has to compare with
+        verify(termService, never()).enterDue();
+
+        dueEntries.takeOver();
+        dueEntries.takeOver();
+        verify(conversion, times(3)).run();
+        dueEntries.enter();
+        verify(termService).enterDue();
     }
 }

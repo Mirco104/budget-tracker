@@ -19,6 +19,10 @@ public interface DepotValueRepository extends JpaRepository<DepotValue, Long> {
             """)
     List<DepotValue> findAllOf(User owner);
 
+    /** US16: every value for the export, also of an account that is no depot any more. */
+    @Query("select v from DepotValue v join fetch v.account where v.owner = :owner order by v.date, v.id")
+    List<DepotValue> findForExport(User owner);
+
     Optional<DepotValue> findByAccountAndDate(BankAccount account, LocalDate date);
 
     boolean existsByAccount(BankAccount account);

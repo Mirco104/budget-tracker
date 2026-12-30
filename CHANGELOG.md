@@ -22,10 +22,10 @@ Der neue Bereich Vermögen.
 - **Konten:** Du siehst den Kontostand am Monatsende und was nach Rücklagen und Sparzielen davon frei ist.
 - **Bezahlt aus:** Bei einer Ausgabe wählst du Budget, Rücklage oder Sparziel und siehst, was übrig bleibt.
 - **Einnahmen:** Zinsen auf Tagesgeld und Depot zählen nicht mehr, Erstattungen ohne Kategorie schon.
-- **Sparrate mit Zielkonto:** Du wählst „Von Konto“ und „Auf Konto“, und das Geld kommt dort auch an.
-- **Import:** Er erkennt gebuchte Umbuchungen und bucht eine Sparrate auch auf dem Zielkonto.
+- **Sparrate mit Zielkonto:** Du wählst „Von Konto“ und „Auf Konto“; auch der Import bucht beide Seiten.
+- **Übrig und Gespart:** Rechnen jetzt ohne Geld für Rücklagen; auch Zahlen vergangener Monate ändern sich.
 - **Sparziele:** Sind freiwillig und stehen auf Konten; der Rest eines Monats wird keinem Ziel mehr zugeordnet.
-- **Gleiche Zahlen:** Alle Seiten zeigen dieselben Summen; Buchungen nach dem Kontostand zählen am selben Tag mit.
+- **Kontostand:** Ohne ihn zählt ein Konto in keiner Summe; Buchungen danach zählen auch am selben Tag.
 - **Abhaken:** Geht auch auf Übersicht und Konten; früher bezahlt bekommt die Buchung das heutige Datum.
 
 ## 0.10.2-alpha (29.12.2026)
