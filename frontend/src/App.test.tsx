@@ -303,7 +303,7 @@ describe('App', () => {
   it('loads the analysis page when its tab is opened', async () => {
     await renderApp()
 
-    goTo('#/auswertung')
+    goTo('#/auswertung/rueckblick')
 
     expect(screen.getByText('Lade Auswertung …')).toBeInTheDocument()
     // Transforming Recharts for the first import takes a while in the test environment

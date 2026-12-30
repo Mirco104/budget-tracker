@@ -4,7 +4,7 @@ import type { AccountRole, RhythmUnit, WealthLevel } from './types'
 
 // Section 28: the wealth part (R55 to R57, R60, R61, R68)
 
-export type AssetClass = 'ETF' | 'STOCK' | 'FUND' | 'BOND' | 'CRYPTO' | 'COMMODITY'
+export type AssetClass = 'ETF' | 'STOCK' | 'FUND' | 'BOND' | 'CRYPTO' | 'COMMODITY' | 'PRIVATE_EQUITY' | 'OTHER'
 export type SriSource = 'KID' | 'OWN'
 export type PriceMode = 'AUTO' | 'MANUAL'
 export type TradeKind = 'HOLDING' | 'BUY' | 'SELL'

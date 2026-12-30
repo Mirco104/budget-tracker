@@ -260,10 +260,14 @@ function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }))
 }
 
-function renderPage(stage: IstStage = 4, overrides: { evaluation?: EvaluationData } = {}) {
+function renderPage(stage: IstStage = 4, overrides: { evaluation?: EvaluationData; firstBooking?: string | null } = {}) {
   const fetchMock = vi.fn((url: string) => {
     if (url === '/api/auth/me') {
       return json({ id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: stage, setupDone: true })
+    }
+    if (url === '/api/transactions/range') {
+      const from = overrides.firstBooking === undefined ? '2020-01-05' : overrides.firstBooking
+      return json({ from, to: from })
     }
     if (url.startsWith('/api/evaluation/plan')) return json(planYear)
     if (url.startsWith('/api/evaluation/spending')) return json(spending)
@@ -344,6 +348,14 @@ describe('EvaluationPage', () => {
     expect(within(await nav()).getByRole('link', { name: 'Ausgaben' })).toHaveAttribute('href', '#/auswertung/ausgaben')
     expect(within(await nav()).getByRole('link', { name: 'Rückblick' })).toHaveAttribute('aria-current', 'page')
     expect(await screen.findByText('Dein durchschnittlicher Monat')).toBeInTheDocument()
+  })
+
+  // Issue #316
+  it('opens the Plan while there is no booking before this month', async () => {
+    renderPage(4, { firstBooking: null })
+
+    expect(await screen.findByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Rückblick' })).toBeInTheDocument()
   })
 
   it('shows only the Plan in stage 1 with a hint on the next stage', async () => {

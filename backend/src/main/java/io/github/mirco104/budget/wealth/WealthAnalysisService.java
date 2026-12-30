@@ -37,7 +37,8 @@ public class WealthAnalysisService {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Map<AssetClass, String> CLASS_LABELS = Map.of(AssetClass.ETF, "ETF", AssetClass.STOCK, "Aktie",
             AssetClass.FUND, "Fonds", AssetClass.BOND, "Anleihe", AssetClass.CRYPTO, "Krypto",
-            AssetClass.COMMODITY, "Rohstoff");
+            AssetClass.COMMODITY, "Rohstoff", AssetClass.PRIVATE_EQUITY, "Private Equity",
+            AssetClass.OTHER, "Sonstige Anlage");
     private static final Map<WealthItemClass, String> ITEM_LABELS = Map.of(WealthItemClass.PROPERTY, "Immobilie",
             WealthItemClass.VEHICLE, "Fahrzeug", WealthItemClass.OTHER, "Sonstiges", WealthItemClass.LOAN, "Kredit");
 

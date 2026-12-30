@@ -199,8 +199,8 @@ class DashboardCalculatorTest {
                 List.of(booking(GEHALT, "1500"), booking(LEBENSMITTEL, "-20"), booking(LEBENSMITTEL, "520")));
 
         assertThat(result.incomeTotal()).isEqualByComparingTo("2000.00");
-        // No target and no expense left, so not in the budget table (R10)
-        assertThat(result.categories()).extracting(CategoryLine::id).doesNotContain(LEBENSMITTEL);
+        // No expense left, but its bookings stay visible in the budget table (R10, #337)
+        assertThat(result.categories()).extracting(CategoryLine::id).containsExactly(LEBENSMITTEL);
         assertThat(result.expenses().actual()).isEqualByComparingTo("0.00");
         assertThat(result.income()).extracting(IncomeLine::id).containsExactly(LEBENSMITTEL, GEHALT);
         assertThat(income(result, LEBENSMITTEL).actual()).isEqualByComparingTo("500.00");
@@ -238,6 +238,19 @@ class DashboardCalculatorTest {
                 List.of(booking(GEHALT, "2000")));
 
         assertThat(result.categories()).extracting(CategoryLine::id).containsExactly(WOHNEN);
+    }
+
+    // Issue #337: gifts of the same amount in and out, or an expense a saving goal paid in full
+    @Test
+    void categoryWithAnExpenseIsListedAlsoWhenNothingOfItCounts() {
+        DashboardResponse result = calculate(
+                List.of(noTarget(GESCHENKE), noTarget(FREIZEIT), noTarget(GEHALT)),
+                List.of(booking(GESCHENKE, "-50"), booking(GESCHENKE, "80"), booking(FREIZEIT, "0"),
+                        booking(GEHALT, "2000")));
+
+        assertThat(result.categories()).extracting(CategoryLine::id).containsExactly(GESCHENKE, FREIZEIT);
+        assertThat(result.categories()).allSatisfy(line -> assertThat(line.actual()).isEqualByComparingTo("0"));
+        assertThat(income(result, GESCHENKE).actual()).isEqualByComparingTo("30.00");
     }
 
     // R3: every category can have a target, also one that is typically used for income
