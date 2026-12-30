@@ -23,10 +23,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountService accountService;
+    private final AccountExportService exportService;
     private final AuthService authService;
     private final DueEntries dueEntries;
 
-    public AccountController(AccountService accountService, AuthService authService, DueEntries dueEntries) {
+    public AccountController(AccountService accountService, AccountExportService exportService,
+            AuthService authService, DueEntries dueEntries) {
+        this.exportService = exportService;
         this.dueEntries = dueEntries;
         this.accountService = accountService;
         this.authService = authService;
@@ -73,7 +76,7 @@ public class AccountController {
         dueEntries.enter();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"budget-export.json\"")
-                .body(accountService.export());
+                .body(exportService.export());
     }
 
     /** Deletes the account with all data and ends the session. */

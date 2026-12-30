@@ -68,6 +68,10 @@ public class SavingsPlanSplit {
         return validFrom;
     }
 
+    LocalDate getValidTo() {
+        return validTo;
+    }
+
     /** Ends the split with the month before (R80); one that ended earlier stays as it is. */
     public void endBefore(YearMonth month) {
         LocalDate last = month.atDay(1).minusDays(1);

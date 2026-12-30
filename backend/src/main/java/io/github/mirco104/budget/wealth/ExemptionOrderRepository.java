@@ -13,6 +13,9 @@ public interface ExemptionOrderRepository extends JpaRepository<ExemptionOrder, 
 
     boolean existsByBank(io.github.mirco104.budget.bankaccount.Bank bank);
 
+    @Query("select o from ExemptionOrder o join fetch o.bank where o.owner = :owner order by o.year, o.id")
+    List<ExemptionOrder> findAllOf(User owner);
+
     @Modifying
     @Query("delete from ExemptionOrder o where o.owner = :owner")
     void deleteByOwner(User owner);

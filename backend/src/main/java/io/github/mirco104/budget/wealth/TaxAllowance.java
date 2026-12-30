@@ -42,6 +42,10 @@ public class TaxAllowance {
         this.amount = amount;
     }
 
+    int getYear() {
+        return year;
+    }
+
     public BigDecimal getAmount() {
         return amount;
     }

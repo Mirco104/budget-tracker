@@ -199,8 +199,19 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     List<Object[]> findMinAmountPerCategory(User owner);
 
     /** US16: all transactions of the user, for the export. */
-    @EntityGraph(attributePaths = {"category", "account"})
+    @EntityGraph(attributePaths = {"category", "account", "transferPeer", "transferPeer.account", "savingGoal", "asset"})
     List<Transaction> findByOwnerOrderByDateAscIdAsc(User owner);
+
+    /**
+     * US16: before deleting a user the links to other bookings and to the assets go; H2 checks a foreign key row by row,
+     * so it would refuse to delete one side of a transfer first.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update Transaction t set t.transferPeer = null, t.transferCounterpart = null, t.asset = null, t.units = null
+            where t.owner = :owner
+            """)
+    void unlinkAll(User owner);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Transaction t where t.owner = :owner")
