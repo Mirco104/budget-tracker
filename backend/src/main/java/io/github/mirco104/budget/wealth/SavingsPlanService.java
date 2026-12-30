@@ -181,7 +181,10 @@ public class SavingsPlanService {
      * PlannedItemRequest; category, saving goal and the way it is entered stay as they are.
      * Without shares (null, R83) the split stays as it is; a lower rate cuts its parts when it is read (R81).
      */
-    public record PlanRequest(UUID itemKey, String name, BigDecimal amount, RhythmUnit rhythmUnit, Integer rhythmCount,
+    public record PlanRequest(UUID itemKey, String name,
+            @Digits(integer = 10, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
+            BigDecimal amount,
+            RhythmUnit rhythmUnit, Integer rhythmCount,
             LocalDate anchorDate, Long accountId, Long depotAccountId, YearMonth validFrom,
             List<@Valid ShareRequest> shares) {
     }
@@ -199,12 +202,18 @@ public class SavingsPlanService {
     }
 
     public record PartRequest(@NotNull(message = "Bitte eine Anlage wählen.") Long assetId,
-            @Positive(message = "Der Betrag muss größer als 0 sein.") BigDecimal euro,
-            @Positive(message = "Der Anteil muss größer als 0 sein.") BigDecimal percent) {
+            @Positive(message = "Der Betrag muss größer als 0 sein.")
+            @Digits(integer = 17, fraction = 2, message = "Der Betrag hat höchstens 2 Nachkommastellen.")
+            BigDecimal euro,
+            @Positive(message = "Der Anteil muss größer als 0 sein.")
+            @Digits(integer = 3, fraction = 20, message = "Der Anteil ist zu groß.")
+            BigDecimal percent) {
     }
 
     public record DistributionRequest(@NotNull(message = "Bitte einen Betrag eintragen.")
-            @Positive(message = "Der Betrag muss größer als 0 sein.") BigDecimal amount,
+            @Positive(message = "Der Betrag muss größer als 0 sein.")
+            @Digits(integer = 17, fraction = 2, message = "Der Betrag hat höchstens 2 Nachkommastellen.")
+            BigDecimal amount,
             @NotNull List<@Valid PartRequest> parts) {
     }
 

@@ -66,7 +66,7 @@ public class TermController {
     @GetMapping("/match")
     public org.springframework.http.ResponseEntity<TermResponse> match(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam BigDecimal amount,
+            @RequestParam @Digits(integer = 10, fraction = 2) BigDecimal amount,
             @RequestParam(required = false) String description,
             @RequestParam(required = false) Long categoryId) {
         return termService.matchFor(date, amount, description == null ? "" : description, categoryId)

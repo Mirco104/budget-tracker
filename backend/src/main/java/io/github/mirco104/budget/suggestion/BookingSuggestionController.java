@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.suggestion;
 
+import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -25,7 +26,7 @@ public class BookingSuggestionController {
     @GetMapping
     public BookingSuggestionResponse suggest(
             @RequestParam(defaultValue = "") String text,
-            @RequestParam(required = false) BigDecimal amount,
+            @RequestParam(required = false) @Digits(integer = 10, fraction = 2) BigDecimal amount,
             @RequestParam(required = false) Boolean income,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         boolean positive = income != null ? income : amount != null && amount.signum() > 0;

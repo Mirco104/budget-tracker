@@ -8,8 +8,10 @@ import io.github.mirco104.budget.wealth.SavingsPlanService.ShareResponse;
 import io.github.mirco104.budget.wealth.WealthItemService.ItemResponse;
 import io.github.mirco104.budget.wealth.WealthService.WealthResponse;
 import io.github.mirco104.budget.wealth.quote.QuoteRepository;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -57,19 +59,31 @@ public class ProjectionService {
     /** One asset or real asset: ticked or not, with an own return or null for its suggestion. */
     public record ItemChoice(String key, Boolean selected,
             @DecimalMin(value = "-50", message = "Die Rendite liegt zwischen −50 und 50 %.")
-            @DecimalMax(value = "50", message = "Die Rendite liegt zwischen −50 und 50 %.") BigDecimal rate) {
+            @DecimalMax(value = "50", message = "Die Rendite liegt zwischen −50 und 50 %.")
+            @Digits(integer = 2, fraction = 20, message = "Die Rendite liegt zwischen −50 und 50 %.")
+            BigDecimal rate) {
     }
 
-    public record ProjectionRequest(Boolean startWithWealth, List<ItemChoice> items,
+    public record ProjectionRequest(Boolean startWithWealth, List<@Valid ItemChoice> items,
             @DecimalMin(value = "-50", message = "Die Rendite liegt zwischen −50 und 50 %.")
-            @DecimalMax(value = "50", message = "Die Rendite liegt zwischen −50 und 50 %.") BigDecimal wealthRate,
+            @DecimalMax(value = "50", message = "Die Rendite liegt zwischen −50 und 50 %.")
+            @Digits(integer = 2, fraction = 20, message = "Die Rendite liegt zwischen −50 und 50 %.")
+            BigDecimal wealthRate,
             @DecimalMin(value = "-50", message = "Die Rendite liegt zwischen −50 und 50 %.")
-            @DecimalMax(value = "50", message = "Die Rendite liegt zwischen −50 und 50 %.") BigDecimal planRate,
-            @PositiveOrZero(message = "Die Rate darf nicht negativ sein.") BigDecimal monthly,
+            @DecimalMax(value = "50", message = "Die Rendite liegt zwischen −50 und 50 %.")
+            @Digits(integer = 2, fraction = 20, message = "Die Rendite liegt zwischen −50 und 50 %.")
+            BigDecimal planRate,
+            @PositiveOrZero(message = "Die Rate darf nicht negativ sein.")
+            @Digits(integer = 10, fraction = 20, message = "Die Rate ist zu groß.")
+            BigDecimal monthly,
             @Min(value = 1, message = "Mindestens 1 Jahr.") @Max(value = 50, message = "Höchstens 50 Jahre.") Integer years,
             Boolean todaysMoney,
-            @PositiveOrZero(message = "Das Ziel darf nicht negativ sein.") BigDecimal wish,
-            @PositiveOrZero(message = "Der Ertrag darf nicht negativ sein.") BigDecimal incomePerMonth) {
+            @PositiveOrZero(message = "Das Ziel darf nicht negativ sein.")
+            @Digits(integer = 17, fraction = 20, message = "Das Ziel ist zu groß.")
+            BigDecimal wish,
+            @PositiveOrZero(message = "Der Ertrag darf nicht negativ sein.")
+            @Digits(integer = 10, fraction = 20, message = "Der Ertrag ist zu groß.")
+            BigDecimal incomePerMonth) {
     }
 
     /** planMonthly: what the savings plans put into the asset per month (only to show, R66), null for none. */
