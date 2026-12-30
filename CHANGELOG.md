@@ -2,7 +2,7 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
-## 0.11.0-alpha (unveröffentlicht)
+## 0.11.0-alpha (30.12.2026)
 
 Der neue Bereich Vermögen.
 
