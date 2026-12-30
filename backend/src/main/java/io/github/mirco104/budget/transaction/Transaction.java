@@ -1,6 +1,7 @@
 package io.github.mirco104.budget.transaction;
 
 import io.github.mirco104.budget.bankaccount.AccountRole;
+import io.github.mirco104.budget.bankaccount.AccountBalance;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.importer.ImportBatch;
@@ -264,6 +265,15 @@ public class Transaction {
 
     public BankAccount getAccount() {
         return account;
+    }
+
+    /**
+     * P11, R109: the booking for the balance of its account. One of the import has no place in the order of entering, nor
+     * has the other side of an imported transfer: a balance of its day contains it.
+     */
+    public AccountBalance.Entry balanceEntry() {
+        boolean imported = importBatch != null || (transferPeer != null && transferPeer.getImportBatch() != null);
+        return new AccountBalance.Entry(date, amount, imported ? 0 : id);
     }
 
     /** P6: a booking the app entered from the plan; a CSV import may replace it. */

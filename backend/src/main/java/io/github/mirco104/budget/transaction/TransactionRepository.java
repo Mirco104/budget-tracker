@@ -1,6 +1,8 @@
 package io.github.mirco104.budget.transaction;
 
+import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.user.User;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -149,6 +151,18 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from Transaction t where t.importBatch = :batch")
     void deleteByImportBatch(io.github.mirco104.budget.importer.ImportBatch batch);
+
+    /** R111: whether the money of a transfer arrived on the account already, as a booking without its other side. */
+    @Query("""
+            select count(t) > 0 from Transaction t
+            where t.account = :account and t.amount = :amount and t.date between :from and :to
+              and t.transferPeer is null and t.transferCounterpart is null
+            """)
+    boolean existsUnpaired(BankAccount account, BigDecimal amount, LocalDate from, LocalDate to);
+
+    /** R109: the last booking the user entered, 0 without one; a balance entered now contains the bookings up to it. */
+    @Query("select coalesce(max(t.id), 0) from Transaction t where t.owner = :owner")
+    long findLastId(User owner);
 
     /** 27f4: the first day of any booking of the user, transfers included; null without one. */
     @Query("select min(t.date) from Transaction t where t.owner = :owner")

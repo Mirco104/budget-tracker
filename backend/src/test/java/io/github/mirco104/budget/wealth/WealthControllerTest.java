@@ -241,6 +241,8 @@ class WealthControllerTest {
 
     @Test
     void netWorthIsAccountsPlusDepotsPlusRealAssetsMinusDebts() throws Exception {
+        mockMvc.perform(post("/api/bank-accounts/{id}/balances", girokonto).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"date\": \"%s\", \"amount\": 0}".formatted(today.minusDays(1)))).andExpect(status().isOk());
         mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"amount\": 500, \"description\": \"Start\", \"date\": \"%s\", \"accountId\": %d, \"saving\": false}"
                                 .formatted(today, girokonto)))

@@ -136,4 +136,26 @@ class WealthLevelMigrationTest {
         assertThat(holdings.units()).as(asset).isEqualByComparingTo(units);
         assertThat(holdings.cost()).as(asset).isEqualByComparingTo(cost);
     }
+
+    /** Version 52 (R109): what was entered before the update stays in the balance of its day. */
+    @Test
+    void balancesOfBeforeContainTheBookingsOfTheirDay() {
+        Flyway.configure().dataSource(dataSource).target("50").load().migrate();
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc.update("insert into users (email, password_hash, display_name, role, created_at) "
+                + "values ('person-a@example.test', 'x', 'Person A', 'USER', current_timestamp)");
+        jdbc.update("insert into bank_accounts (owner_id, name, default_account, role) select id, 'Depot', false, 'DEPOT' from users");
+        jdbc.update("insert into account_balances (owner_id, account_id, balance_date, amount) "
+                + "select owner_id, id, date '2026-12-01', 500 from bank_accounts");
+        jdbc.update("insert into depot_values (owner_id, account_id, value_date, amount) "
+                + "select owner_id, id, date '2026-12-01', 500 from bank_accounts");
+        jdbc.update("insert into transactions (owner_id, account_id, booking_date, amount, description, transfer) "
+                + "select owner_id, id, date '2026-12-01', 20, 'Einzahlung', true from bank_accounts");
+
+        Flyway.configure().dataSource(dataSource).load().migrate();
+
+        Long last = jdbc.queryForObject("select max(id) from transactions", Long.class);
+        assertThat(jdbc.queryForObject("select last_transaction_id from account_balances", Long.class)).isEqualTo(last);
+        assertThat(jdbc.queryForObject("select last_transaction_id from depot_values", Long.class)).isEqualTo(last);
+    }
 }

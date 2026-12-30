@@ -9,15 +9,23 @@ import java.util.List;
 
 /**
  * Rule P11 from docs/spezifikation.md, section 19: the app balance of an account is the last balance from the bank
- * plus all bookings of the account after its day (transfers included); without one the sum of all bookings. A new
- * balance from the bank shows the difference to the app balance on its day; the difference is not booked. P12: the
+ * plus all bookings of the account after it (transfers included); without one the sum of all bookings. On the day of the
+ * balance the order of entering decides (R109, section 31): {@link Statement#contains} is the one rule for every place. A
+ * new balance from the bank shows the difference to the app balance on its day; the difference is not booked. P12: the
  * lower limit and the expected balance.
  * No Spring dependencies.
  */
 public final class AccountBalance {
 
-    /** A booking of the account; amount with sign (R11). */
-    public record Entry(LocalDate date, BigDecimal amount) {
+    /**
+     * A booking of the account; amount with sign (R11). order: the place in the order of entering (its id), 0 for one of
+     * the bank, which a balance of its day always contains (R109).
+     */
+    public record Entry(LocalDate date, BigDecimal amount, long order) {
+
+        public Entry(LocalDate date, BigDecimal amount) {
+            this(date, amount, 0);
+        }
     }
 
     /** Whether the account of a balance is a depot with holdings (Bestand, R72), and whether they have its day (R43). */
@@ -25,11 +33,20 @@ public final class AccountBalance {
         NONE, OTHER_DAY, SAME_DAY
     }
 
-    /** A balance from the bank at the end of its day. */
-    public record Statement(LocalDate date, BigDecimal amount, Holdings holdings) {
+    /** A balance from the bank on its day; order: the last booking entered before it (R109). */
+    public record Statement(LocalDate date, BigDecimal amount, Holdings holdings, long order) {
 
         public Statement(LocalDate date, BigDecimal amount) {
             this(date, amount, Holdings.NONE);
+        }
+
+        public Statement(LocalDate date, BigDecimal amount, Holdings holdings) {
+            this(date, amount, holdings, 0);
+        }
+
+        /** R109: whether the amount has the booking in it: from a day before, or of the same day and entered before. */
+        public boolean contains(Entry entry) {
+            return entry.date().isBefore(date) || (entry.date().equals(date) && entry.order() <= order);
         }
     }
 
@@ -44,8 +61,8 @@ public final class AccountBalance {
     public static BigDecimal balance(Statement statement, List<Entry> entries, LocalDate day) {
         BigDecimal sum = statement == null ? BigDecimal.ZERO : statement.amount();
         for (Entry entry : entries) {
-            boolean afterStatement = statement == null || entry.date().isAfter(statement.date());
-            if (afterStatement && !entry.date().isAfter(day)) {
+            boolean contained = statement != null && statement.contains(entry);
+            if (!contained && !entry.date().isAfter(day)) {
                 sum = sum.add(entry.amount());
             }
         }
@@ -97,8 +114,8 @@ public final class AccountBalance {
 
     /**
      * E22 (R43, for the Auswertung and the history of the wealth, R63): the balance at the end of the day from the
-     * nearest balance from the bank: the next one on or after the day minus the bookings after the day up to it; after
-     * the newest one that plus the bookings after it (P11). A depot with holdings never counts back, always on from the
+     * nearest balance from the bank: on its day that plus the bookings entered after it (R109); before the next one that
+     * minus the bookings after the day it contains; after the newest one that plus the bookings after it (P11). A depot with holdings never counts back, always on from the
      * balance before (without one the sum of the bookings): the app does not know what the money bought (decision 153).
      * Null without any balance.
      */
@@ -108,13 +125,16 @@ public final class AccountBalance {
         }
         List<Statement> sorted = sorted(statements);
         Statement next = sorted.stream().filter(s -> !s.date().isBefore(day)).findFirst().orElse(null);
-        if (next == null || (next.holdings() != Holdings.NONE && next.date().isAfter(day))) {
+        if (next != null && next.date().equals(day)) {
+            return balance(next, entries, day);
+        }
+        if (next == null || next.holdings() != Holdings.NONE) {
             Statement previous = sorted.stream().filter(s -> s.date().isBefore(day)).reduce((a, b) -> b).orElse(null);
             return balance(previous, entries, day);
         }
         BigDecimal sum = next.amount();
         for (Entry entry : entries) {
-            if (entry.date().isAfter(day) && !entry.date().isAfter(next.date())) {
+            if (entry.date().isAfter(day) && next.contains(entry)) {
                 sum = sum.subtract(entry.amount());
             }
         }
@@ -155,9 +175,14 @@ public final class AccountBalance {
         return statements.stream().sorted(Comparator.comparing(Statement::date)).toList();
     }
 
-    /** P11: bank balance minus the app balance on its day, from the statement before it. */
+    /** P11: bank balance minus the app balance when it was entered, from the statement before it. */
     public static BigDecimal difference(Statement previous, List<Entry> entries, Statement bank) {
-        return bank.amount().subtract(balance(previous, entries, bank.date())).setScale(2, RoundingMode.HALF_UP);
+        return bank.amount().subtract(before(previous, entries, bank)).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** The app balance to compare a balance from the bank with: without what was entered after it (R109). */
+    private static BigDecimal before(Statement previous, List<Entry> entries, Statement bank) {
+        return balance(previous, entries.stream().filter(bank::contains).toList(), bank.date());
     }
 
     /**
@@ -169,7 +194,7 @@ public final class AccountBalance {
         List<Reconciled> history = new ArrayList<>();
         Statement previous = null;
         for (Statement statement : sorted) {
-            BigDecimal app = balance(previous, entries, statement.date());
+            BigDecimal app = before(previous, entries, statement);
             history.add(new Reconciled(statement, app, difference(previous, entries, statement)));
             previous = statement;
         }

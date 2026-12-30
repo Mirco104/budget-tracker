@@ -331,7 +331,7 @@ public class ImportService {
         }
         var statement = statementRepository.findByAccountAndDate(account, date)
                 .orElseGet(() -> new io.github.mirco104.budget.bankaccount.BankStatement(owner, account, date));
-        statement.setAmount(amount.setScale(2, java.math.RoundingMode.HALF_UP));
+        statement.enter(amount.setScale(2, java.math.RoundingMode.HALF_UP), transactionRepository.findLastId(owner));
         statementRepository.save(statement);
     }
 

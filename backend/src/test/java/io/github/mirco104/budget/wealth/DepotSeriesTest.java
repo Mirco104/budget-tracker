@@ -3,11 +3,11 @@ package io.github.mirco104.budget.wealth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mirco104.budget.bankaccount.AccountBalance;
+import io.github.mirco104.budget.bankaccount.AccountBalance.Statement;
 import io.github.mirco104.budget.user.WealthLevel;
 import io.github.mirco104.budget.wealth.DepotSeries.Booking;
 import io.github.mirco104.budget.wealth.Holdings.Trade;
 import io.github.mirco104.budget.wealth.Holdings.TradeKind;
-import io.github.mirco104.budget.wealth.NetWorth.Value;
 import io.github.mirco104.budget.wealth.Valuation.Price;
 import io.github.mirco104.budget.wealth.WealthHistory.AssetSeries;
 import java.math.BigDecimal;
@@ -26,7 +26,7 @@ class DepotSeriesTest {
         return new BigDecimal(value);
     }
 
-    private static DepotSeries depot(WealthLevel level, List<Trade> trades, List<Price> prices, List<Value> totals,
+    private static DepotSeries depot(WealthLevel level, List<Trade> trades, List<Price> prices, List<Statement> totals,
             List<AccountBalance.Statement> statements, List<Booking> bookings) {
         return new DepotSeries(level, trades.stream().map(Trade::date).toList(), List.of(new AssetSeries(trades, prices)),
                 totals, statements, bookings, true);
@@ -44,7 +44,7 @@ class DepotSeriesTest {
     @Test
     void theTotalCountsWithTheBookingsAfterItAndOnlyTransfersArePaidIn() {
         DepotSeries depot = depot(WealthLevel.TOTAL, List.of(), List.of(),
-                List.of(new Value(d("2026-01-01"), b("1000")), new Value(d("2026-03-01"), b("1700"))), List.of(),
+                List.of(new Statement(d("2026-01-01"), b("1000")), new Statement(d("2026-03-01"), b("1700"))), List.of(),
                 List.of(new Booking(d("2025-12-15"), b("300"), true), new Booking(d("2026-01-01"), b("50"), true),
                         new Booking(d("2026-02-01"), b("500"), true), new Booking(d("2026-02-10"), b("20"), false)));
 
@@ -63,7 +63,7 @@ class DepotSeriesTest {
 
     private static final List<Trade> TRADES = List.of(new Trade(d("2026-02-10"), TradeKind.HOLDING, b("10"), b("100"), b("0")));
     private static final List<Price> PRICES = List.of(new Price(d("2026-02-10"), b("120")));
-    private static final List<Value> TOTALS = List.of(new Value(d("2026-01-01"), b("1000")), new Value(d("2026-03-01"), b("1500")));
+    private static final List<Statement> TOTALS = List.of(new Statement(d("2026-01-01"), b("1000")), new Statement(d("2026-03-01"), b("1500")));
 
     @Test
     void withHoldingsOrTradesTheFirstTradeEndsTheTotalForGood() {
@@ -84,7 +84,7 @@ class DepotSeriesTest {
         assertThat(depot.totalCounts(d("2026-02-10"))).isFalse();
         assertThat(depot.totalCounts(d("2026-03-01"))).isTrue();
 
-        DepotSeries sameDay = depot(WealthLevel.TOTAL, TRADES, PRICES, List.of(new Value(d("2026-02-10"), b("900"))), List.of(), List.of());
+        DepotSeries sameDay = depot(WealthLevel.TOTAL, TRADES, PRICES, List.of(new Statement(d("2026-02-10"), b("900"))), List.of(), List.of());
         assertThat(sameDay.valueOn(d("2026-02-10"))).isEqualByComparingTo("900");
     }
 
@@ -103,7 +103,7 @@ class DepotSeriesTest {
         DepotSeries depot = depot(WealthLevel.TRADES,
                 List.of(new Trade(d("2026-02-10"), TradeKind.BUY, b("5"), b("100"), b("0"))),
                 List.of(new Price(d("2026-02-10"), b("100"))),
-                List.of(new Value(d("2026-01-01"), b("1000")), new Value(d("2026-02-01"), b("1100"))),
+                List.of(new Statement(d("2026-01-01"), b("1000")), new Statement(d("2026-02-01"), b("1100"))),
                 List.of(new AccountBalance.Statement(d("2026-01-31"), b("700"))),
                 List.of(new Booking(d("2026-02-10"), b("-500"), true)));
 
@@ -116,9 +116,9 @@ class DepotSeriesTest {
     /** R75, R76: a confirmed value is passive only while the holdings give the value of its day. */
     @Test
     void aConfirmedValueCountsWhereTheHoldingsDoNot() {
-        DepotSeries.Entry confirmed = new DepotSeries.Entry(new Value(d("2026-12-01"), b("900")), true);
-        DepotSeries.Entry older = new DepotSeries.Entry(new Value(d("2026-11-25"), b("700")), false);
-        DepotSeries.Entry later = new DepotSeries.Entry(new Value(d("2026-12-05"), b("900")), true);
+        DepotSeries.Entry confirmed = new DepotSeries.Entry(new Statement(d("2026-12-01"), b("900")), true);
+        DepotSeries.Entry older = new DepotSeries.Entry(new Statement(d("2026-11-25"), b("700")), false);
+        DepotSeries.Entry later = new DepotSeries.Entry(new Statement(d("2026-12-05"), b("900")), true);
         List<LocalDate> bought = List.of(d("2026-11-01"));
 
         assertThat(DepotSeries.counting(List.of(confirmed), bought)).isEmpty();
@@ -146,7 +146,7 @@ class DepotSeriesTest {
     /** R63 (decision 150): cash before the first balance is counted back; it was there from the start and is no jump. */
     @Test
     void theCashIsCountedBackAndCountsAsPaidInFromTheStart() {
-        DepotSeries depot = depot(WealthLevel.HOLDINGS, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1500"))),
+        DepotSeries depot = depot(WealthLevel.HOLDINGS, TRADES, PRICES, List.of(new Statement(d("2026-05-01"), b("1500"))),
                 List.of(new AccountBalance.Statement(d("2026-03-31"), b("300")),
                         new AccountBalance.Statement(d("2026-04-30"), b("360"))),
                 List.of(new Booking(d("2026-01-15"), b("50"), true), new Booking(d("2026-04-10"), b("20"), true)));
@@ -168,7 +168,7 @@ class DepotSeriesTest {
     @Test
     void theCashOfTheHoldingsIsNeverCountedBackBelowZero() {
         for (WealthLevel level : List.of(WealthLevel.HOLDINGS, WealthLevel.TRADES)) {
-            DepotSeries depot = depot(level, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1230"))),
+            DepotSeries depot = depot(level, TRADES, PRICES, List.of(new Statement(d("2026-05-01"), b("1230"))),
                     List.of(new AccountBalance.Statement(d("2026-02-10"), b("30"), AccountBalance.Holdings.SAME_DAY)),
                     List.of(new Booking(d("2026-01-15"), b("900"), true), new Booking(d("2026-02-10"), b("130"), true)));
 
@@ -183,12 +183,25 @@ class DepotSeriesTest {
 
     @Test
     void theHistoryAddsTheOpeningToWhatWasPaidIn() {
-        DepotSeries depot = depot(WealthLevel.HOLDINGS, TRADES, PRICES, List.of(new Value(d("2026-05-01"), b("1500"))),
+        DepotSeries depot = depot(WealthLevel.HOLDINGS, TRADES, PRICES, List.of(new Statement(d("2026-05-01"), b("1500"))),
                 List.of(new AccountBalance.Statement(d("2026-03-31"), b("300"))), List.of());
 
         WealthHistory.Point point = WealthHistory.points(List.of(d("2026-01-31")), List.of(depot), List.of(), List.of(),
                 java.util.Map.of(), false).get(0);
         assertThat(point.value()).isEqualByComparingTo("300");
         assertThat(point.paidIn()).isEqualByComparingTo("300");
+    }
+
+    /** R109: a booking entered after the total of its day counts; the money of a trade of its day is in the assets. */
+    @Test
+    void theOrderOfEnteringDecidesOnTheDayOfTheTotal() {
+        Statement total = new Statement(d("2026-01-10"), b("1000"), AccountBalance.Holdings.NONE, 5);
+        DepotSeries depot = depot(WealthLevel.TOTAL, List.of(), List.of(), List.of(total), List.of(), List.of(
+                new Booking(new AccountBalance.Entry(d("2026-01-10"), b("100"), 4), true, false),
+                new Booking(new AccountBalance.Entry(d("2026-01-10"), b("250"), 6), true, false),
+                new Booking(new AccountBalance.Entry(d("2026-01-10"), b("-250"), 7), true, true)));
+
+        assertThat(depot.valueOn(d("2026-01-10"))).isEqualByComparingTo("1250");
+        assertThat(depot.valueOn(d("2026-01-11"))).isEqualByComparingTo("1250");
     }
 }

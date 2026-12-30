@@ -74,12 +74,16 @@ public class WealthService {
             List<DepotPosition> positions, boolean whole) {
     }
 
+    /** accountsWithoutBalance (R110): their balance is not known, so they are in no sum and in no other list. */
     public record WealthResponse(
             LocalDate date, BigDecimal netWorth, BigDecimal accounts, BigDecimal depots, BigDecimal realAssets,
             BigDecimal debts, BigDecimal depotsCost, BigDecimal depotsPerformance, BigDecimal depotsReturnRate,
             BigDecimal depotsIncome,
             List<AccountItem> accountList, List<Depot> depotList, List<ItemResponse> realAssetList,
-            List<ItemResponse> debtList) {
+            List<ItemResponse> debtList, List<AccountRef> accountsWithoutBalance) {
+    }
+
+    public record AccountRef(long id, String name, AccountRole role) {
     }
 
     @Transactional(readOnly = true)
@@ -87,8 +91,10 @@ public class WealthService {
         User owner = currentUser.get();
         LocalDate today = LocalDate.now(clock);
 
-        List<AccountLine> lines = accountOverviewService.groups().stream()
-                .flatMap(group -> group.accounts().stream())
+        List<AccountLine> all = accountOverviewService.groups().stream().flatMap(group -> group.accounts().stream()).toList();
+        List<AccountRef> withoutBalance = all.stream().filter(AccountLine::balanceMissing)
+                .map(line -> new AccountRef(line.id(), line.name(), line.role())).toList();
+        List<AccountLine> lines = all.stream().filter(line -> !line.balanceMissing())
                 .filter(line -> !line.archived() || line.balance().signum() != 0)
                 .toList();
 
@@ -159,7 +165,7 @@ public class WealthService {
         return new WealthResponse(today, net.total(), accountTotal, depotValue, realTotal, debtTotal, depotCost,
                 depotValue.subtract(depotCost), AssetService.percent(depotValue.subtract(depotCost), depotCost),
                 sum(depots.stream().map(Depot::income).toList()),
-                accounts, depots, realAssets, debts);
+                accounts, depots, realAssets, debts, withoutBalance);
     }
 
     private static Depot whole(long accountId, String name, BigDecimal value, BigDecimal paidIn, boolean priceMissing,

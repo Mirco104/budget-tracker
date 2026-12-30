@@ -272,6 +272,7 @@ public class DepotStateService {
         Set<Long> seen = new HashSet<>();
         Map<Long, DepotDay> known = depots(request.date(), depotTotals.load(owner, request.date())).stream()
                 .collect(Collectors.toMap(d -> d.line().accountId(), d -> d));
+        long lastTransactionId = transactionRepository.findLastId(owner);
         for (DepotTotal input : request.depots()) {
             BankAccount depot = depot(input.accountId(), seen);
             BigDecimal total = input.total().setScale(2, RoundingMode.HALF_UP);
@@ -279,7 +280,7 @@ public class DepotStateService {
             boolean confirms = day != null && day.fromHoldings() && day.line().total().compareTo(total) == 0;
             DepotValue value = valueRepository.findByAccountAndDate(depot, request.date())
                     .orElseGet(() -> new DepotValue(owner, depot, request.date()));
-            value.set(total, confirms);
+            value.set(total, confirms, lastTransactionId);
             valueRepository.save(value);
         }
         return state(null);
