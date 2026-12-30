@@ -217,6 +217,20 @@ class ExportAndDeleteTest {
         entityManager.clear();
     }
 
+    /** scripts/test-copy.sh stops at a table without owner_id that its filter does not name. */
+    @Test
+    void theFilterOfTheTestEnvironmentKnowsEveryTableWithoutOwner() throws java.io.IOException {
+        String filter = java.nio.file.Files.readString(java.nio.file.Path.of("../scripts/test-env/filter-accounts.sql"));
+        List<String> withoutOwner = jdbc.queryForList("""
+                select lower(t.table_name) from information_schema.tables t
+                where lower(t.table_schema) = 'public' and t.table_type = 'BASE TABLE' and not exists (
+                    select 1 from information_schema.columns c where c.table_schema = t.table_schema
+                    and c.table_name = t.table_name and lower(c.column_name) = 'owner_id')""", String.class);
+
+        assertThat(withoutOwner).contains("quotes", "users")
+                .allSatisfy(table -> assertThat(filter).contains("'" + table + "'"));
+    }
+
     @Test
     void everyTableIsListedHere() {
         Set<String> listed = new TreeSet<>(EXPORTED.keySet());
