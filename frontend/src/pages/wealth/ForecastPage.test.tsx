@@ -98,6 +98,16 @@ describe('ForecastPage', () => {
     expect(JSON.parse(String(fetchMock.mock.calls.find(([, init]) => init?.body)?.[1]?.body))).toMatchObject({ years: 20, monthly: null, wish: 5000 })
   })
 
+  it('does not send a return or an amount beyond the limits', async () => {
+    renderPage()
+    const field = await screen.findByLabelText('Rendite Sparplan')
+    fireEvent.change(field, { target: { value: '60' } })
+    fireEvent.blur(field)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Die Zahl ist zu groß.')
+    const saved = JSON.parse(localStorage.getItem('budget.forecast') ?? '{}') as { planRate?: number | null }
+    expect(saved.planRate ?? null).toBeNull()
+  })
+
   it('keeps its input in the browser and puts the way back next to the field', async () => {
     const first = renderPage()
     expect(await screen.findByText(/In 1 Jahr \(/)).toBeInTheDocument()

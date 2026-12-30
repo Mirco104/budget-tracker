@@ -5,6 +5,7 @@ import io.github.mirco104.budget.wealth.TradeService.Preview;
 import io.github.mirco104.budget.wealth.TradeService.TradeRequest;
 import io.github.mirco104.budget.wealth.TradeService.TradeResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.springframework.http.HttpStatus;
@@ -30,8 +31,10 @@ public class TradeController {
 
     @GetMapping("/api/security-trades/matches")
     public Preview matches(@RequestParam long assetId, @RequestParam TradeKind kind, @RequestParam LocalDate date,
-            @RequestParam BigDecimal units, @RequestParam BigDecimal price,
-            @RequestParam(required = false) BigDecimal fee, @RequestParam(required = false) Long depotAccountId,
+            @RequestParam @Digits(integer = 11, fraction = 8) BigDecimal units,
+            @RequestParam @Digits(integer = 13, fraction = SecurityTrade.PRICE_SCALE) BigDecimal price,
+            @RequestParam(required = false) @Digits(integer = 17, fraction = 2) BigDecimal fee,
+            @RequestParam(required = false) Long depotAccountId,
             @RequestParam(required = false) Long accountId) {
         return tradeService.preview(assetId, kind, date, units, price, fee, depotAccountId, accountId);
     }

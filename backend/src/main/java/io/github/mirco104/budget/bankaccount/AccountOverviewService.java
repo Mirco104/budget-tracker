@@ -2,7 +2,6 @@ package io.github.mirco104.budget.bankaccount;
 
 import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.common.NotFoundException;
-import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
 import io.github.mirco104.budget.wealth.SecurityTrade;
@@ -74,9 +73,10 @@ public class AccountOverviewService {
         Map<Long, List<AccountBalance.Entry>> entries = entriesByAccount();
         Map<Long, List<BankStatement>> statements = statementRepository.findByOwnerOrderByDateAsc(currentUser.get())
                 .stream().collect(Collectors.groupingBy(s -> s.getAccount().getId()));
+        List<BankAccount> accounts = accountRepository.findAllOrdered(currentUser.get());
         List<RoleGroup> groups = new ArrayList<>();
         for (AccountRole role : AccountRole.values()) {
-            List<AccountLine> lines = accountRepository.findAllOrdered(currentUser.get()).stream()
+            List<AccountLine> lines = accounts.stream()
                     .filter(account -> account.getRole() == role)
                     .map(account -> {
                         BankStatement last = lastOnOrBefore(statements.get(account.getId()), today);
@@ -260,9 +260,7 @@ public class AccountOverviewService {
     }
 
     private Map<Long, List<AccountBalance.Entry>> entriesByAccount() {
-        return transactionRepository.findAllWithAccount(currentUser.get()).stream()
-                .collect(Collectors.groupingBy(t -> t.getAccount().getId(),
-                        Collectors.mapping(Transaction::balanceEntry, Collectors.toList())));
+        return transactionRepository.findBalanceEntries(currentUser.get());
     }
 
     private static BankStatement lastOnOrBefore(List<BankStatement> statements, LocalDate day) {

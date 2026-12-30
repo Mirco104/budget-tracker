@@ -63,6 +63,14 @@ public class DepotValue {
         return date;
     }
 
+    BigDecimal getAmount() {
+        return amount;
+    }
+
+    boolean isConfirmsHoldings() {
+        return confirmsHoldings;
+    }
+
     /** lastTransactionId: the last booking the user has when entering the value (R109). */
     public void set(BigDecimal amount, boolean confirmsHoldings, long lastTransactionId) {
         this.amount = amount;

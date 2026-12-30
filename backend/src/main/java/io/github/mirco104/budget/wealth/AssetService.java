@@ -24,8 +24,11 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Assets of the signed-in user (R56, R57 opening holding, R61 prices by hand). */
 @Service
@@ -42,6 +45,7 @@ public class AssetService {
     private final io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository;
     private final io.github.mirco104.budget.wealth.quote.QuoteService quoteService;
     private final io.github.mirco104.budget.wealth.quote.QuoteHistoryService historyService;
+    private final TransactionTemplate transaction;
 
     public AssetService(AssetRepository assetRepository, AssetPriceRepository priceRepository,
             SecurityTradeRepository tradeRepository, BankAccountRepository accountRepository, CurrentUser currentUser,
@@ -49,7 +53,9 @@ public class AssetService {
             io.github.mirco104.budget.transaction.TransactionRepository transactionRepository,
             io.github.mirco104.budget.wealth.quote.QuoteRepository quoteRepository,
             io.github.mirco104.budget.wealth.quote.QuoteService quoteService,
-            io.github.mirco104.budget.wealth.quote.QuoteHistoryService historyService) {
+            io.github.mirco104.budget.wealth.quote.QuoteHistoryService historyService,
+            PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.historyService = historyService;
         this.transactionRepository = transactionRepository;
         this.quoteRepository = quoteRepository;
@@ -191,8 +197,14 @@ public class AssetService {
         return new AssetDetail(positions.of(asset, today), prices, quotes, trades);
     }
 
-    @Transactional
+    /** The quote source is asked before the transaction, so a slow one holds no connection to the database. */
     public AssetDetail create(CreateAssetRequest request) {
+        String sourceKey = request.priceMode() != PriceMode.AUTO ? null
+                : findSource(request.assetClass(), code(request.isin()), code(request.symbol()), request.sourceKey());
+        return transaction.execute(status -> create(request, sourceKey));
+    }
+
+    private AssetDetail create(CreateAssetRequest request, String sourceKey) {
         User owner = currentUser.get();
         Asset asset = new Asset(owner, code(request.isin()), code(request.symbol()));
         // F3: without a key information document (e.g. crypto) the user chose the SRI
@@ -203,7 +215,7 @@ public class AssetService {
         asset.update(request.name().trim(), request.assetClass(), request.sri(),
                 source == SriSource.KID ? request.sri() : null, source,
                 request.priceMode() == null ? PriceMode.MANUAL : request.priceMode());
-        connectSource(asset, request.sourceKey(), true);
+        asset.setSourceKey(sourceKey);
         rejectDuplicate(asset, null);
         BankAccount openingDepot = request.openingUnits() == null ? null
                 : depot(request.depotAccountId(), "depotAccountId");
@@ -232,8 +244,21 @@ public class AssetService {
         return find(asset.getId());
     }
 
-    @Transactional
+    /** Like create, with the source asked first; an automatic asset keeps its key while class and code stay the same. */
     public AssetDetail update(long id, UpdateAssetRequest request) {
+        Asset asset = load(id);
+        String isin = code(request.isin());
+        String symbol = code(request.symbol());
+        String key = blankToNull(request.sourceKey());
+        boolean same = asset.getPriceMode() == PriceMode.AUTO && asset.getAssetClass() == request.assetClass()
+                && Objects.equals(isin, asset.getIsin()) && Objects.equals(symbol, asset.getSymbol())
+                && asset.getSourceKey() != null && (key == null || key.equals(asset.getSourceKey()));
+        String sourceKey = request.priceMode() != PriceMode.AUTO || same ? asset.getSourceKey()
+                : findSource(request.assetClass(), isin, symbol, key);
+        return transaction.execute(status -> update(id, request, sourceKey));
+    }
+
+    private AssetDetail update(long id, UpdateAssetRequest request, String sourceKey) {
         Asset asset = load(id);
         Integer sri = request.sri();
         Integer kidSri = asset.getKidSri();
@@ -248,14 +273,10 @@ public class AssetService {
             }
             sri = kidSri;
         }
-        String isin = code(request.isin());
-        String symbol = code(request.symbol());
-        boolean recheck = asset.getPriceMode() != PriceMode.AUTO || asset.getAssetClass() != request.assetClass()
-                || !java.util.Objects.equals(isin, asset.getIsin()) || !java.util.Objects.equals(symbol, asset.getSymbol());
-        asset.setCode(isin, symbol);
+        asset.setCode(code(request.isin()), code(request.symbol()));
         asset.update(request.name().trim(), request.assetClass(), sri, kidSri, request.sriSource(),
                 request.priceMode());
-        connectSource(asset, request.sourceKey(), recheck);
+        asset.setSourceKey(sourceKey);
         rejectDuplicate(asset, asset.getId());
         return find(id);
     }
@@ -306,23 +327,16 @@ public class AssetService {
 
     /**
      * R61, decision 126: an automatic asset needs a source that knows its class, a key (the chosen hit, else found by
-     * ISIN or symbol) and today's price from it; otherwise 400 on priceMode and nothing is saved. recheck is false
-     * only for an automatic asset whose class and code stay the same.
+     * ISIN or symbol) and today's price from it; otherwise 400 on priceMode and nothing is saved.
      */
-    private void connectSource(Asset asset, String requestedKey, boolean recheck) {
-        if (asset.getPriceMode() != PriceMode.AUTO) {
-            return;
-        }
-        if (!quoteService.supports(asset.getAssetClass())) {
+    private String findSource(AssetClass assetClass, String isin, String symbol, String requestedKey) {
+        if (!quoteService.supports(assetClass)) {
             throw new InvalidFieldException("priceMode",
                     "Für diese Anlage gibt es keine Kursquelle. Bitte Kurse von Hand eintragen.");
         }
         String key = blankToNull(requestedKey);
-        if (!recheck && asset.getSourceKey() != null && (key == null || key.equals(asset.getSourceKey()))) {
-            return;
-        }
         if (key == null) {
-            key = quoteService.keyFor(asset.getAssetClass(), asset.getIsin(), asset.getSymbol())
+            key = quoteService.keyFor(assetClass, isin, symbol)
                     .orElseThrow(() -> new InvalidFieldException("priceMode",
                             "Die Kursquelle kennt diese Anlage nicht. Bitte Kurse von Hand eintragen."));
         }
@@ -330,7 +344,7 @@ public class AssetService {
             throw new InvalidFieldException("priceMode",
                     "Für diese Anlage ist gerade kein Kurs abrufbar. Bitte Kurse von Hand eintragen.");
         }
-        asset.setSourceKey(key);
+        return key;
     }
 
     private static String code(String value) {

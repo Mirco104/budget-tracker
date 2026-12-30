@@ -10,10 +10,15 @@ import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-/** Section 28.5: the quote sources that are on, the key of an asset and the daily fetch into the cache (R61). */
+/**
+ * Section 28.5: the quote sources that are on, the key of an asset and the daily fetch into the cache (R61). The sources
+ * are asked outside of a transaction, so a slow one holds no connection to the database (decision 233).
+ */
 @Service
 public class QuoteService {
 
@@ -21,9 +26,12 @@ public class QuoteService {
 
     private final List<QuoteSource> sources;
     private final QuoteRepository quoteRepository;
+    private final TransactionTemplate transaction;
     private final Clock clock;
 
-    public QuoteService(List<QuoteSource> sources, QuoteRepository quoteRepository, Clock clock) {
+    public QuoteService(List<QuoteSource> sources, QuoteRepository quoteRepository,
+            PlatformTransactionManager transactionManager, Clock clock) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.sources = sources;
         this.quoteRepository = quoteRepository;
         this.clock = clock;
@@ -54,7 +62,6 @@ public class QuoteService {
      * Decision 126: hits of the sources that know the class, at most ten, with today's price from one request per
      * source; the prices are stored, so the lookup of a chosen hit asks no more. A failing source is left out.
      */
-    @Transactional
     public List<QuoteHit> search(AssetClass assetClass, String query) {
         String q = query == null ? "" : query.trim();
         if (q.length() < 2) {
@@ -94,13 +101,16 @@ public class QuoteService {
     }
 
     private void store(Map<String, BigDecimal> prices, LocalDate day) {
-        for (Map.Entry<String, BigDecimal> entry : prices.entrySet()) {
-            if (entry.getKey().length() > Quote.MAX_KEY) {
-                continue; // a key too long for the table only shows its price, it is not stored
-            }
-            quoteRepository.findById(new Quote.Key(entry.getKey(), day)).ifPresentOrElse(
-                    q -> q.setPrice(entry.getValue()),
-                    () -> quoteRepository.save(new Quote(entry.getKey(), day, entry.getValue())));
+        try {
+            transaction.executeWithoutResult(status -> prices.forEach((key, price) -> {
+                if (key.length() > Quote.MAX_KEY) {
+                    return; // a key too long for the table only shows its price, it is not stored
+                }
+                quoteRepository.findById(new Quote.Key(key, day)).ifPresentOrElse(
+                        q -> q.setPrice(price), () -> quoteRepository.save(new Quote(key, day, price)));
+            }));
+        } catch (DataIntegrityViolationException e) {
+            LOG.info("A parallel request stored the prices of {}", day);
         }
     }
 
@@ -108,7 +118,6 @@ public class QuoteService {
      * Decision 126: today's price of a key; a price already fetched today is used again, otherwise the source is asked
      * and the price is stored. Empty when no source has a price.
      */
-    @Transactional
     public Optional<Found> lookup(String key) {
         if (key == null || key.isBlank()) {
             return Optional.empty();
@@ -129,7 +138,7 @@ public class QuoteService {
                 continue;
             }
             if (price != null) {
-                quoteRepository.save(new Quote(key, today, price));
+                store(Map.of(key, price), today);
                 return Optional.of(new Found(source.name(), price, today));
             }
         }
@@ -137,7 +146,6 @@ public class QuoteService {
     }
 
     /** Fetches today's prices of the keys and stores them; a failing source is logged and skipped. */
-    @Transactional
     public int fetch(Set<String> keys) {
         if (keys.isEmpty() || sources.isEmpty()) {
             return 0;

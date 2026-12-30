@@ -967,9 +967,7 @@ public class ImportService {
         itemRepository.deleteByImportBatch(batch);
         transactionRepository.deleteByImportBatch(batch);
         batchRepository.deleteById(id);
-        if (!places.isEmpty()) {
-            transactionRepository.flush();
-            termService.enterDue(places);
-        }
+        transactionRepository.flush();
+        termService.enterAgain(places);
     }
 }

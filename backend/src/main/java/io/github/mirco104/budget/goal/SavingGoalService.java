@@ -84,7 +84,11 @@ public class SavingGoalService {
     }
 
     /** The values of the dialog before saving; id null for a new goal, an empty amount counts as 0. */
-    public record PreviewRequest(Long id, Long accountId, BigDecimal reserved, BigDecimal targetAmount,
+    public record PreviewRequest(Long id, Long accountId,
+            @Digits(integer = 10, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
+            BigDecimal reserved,
+            @Digits(integer = 10, fraction = 2, message = "Der Betrag darf höchstens 2 Nachkommastellen haben.")
+            BigDecimal targetAmount,
             LocalDate targetDate) {
     }
 

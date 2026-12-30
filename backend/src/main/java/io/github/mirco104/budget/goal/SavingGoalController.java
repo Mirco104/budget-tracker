@@ -51,7 +51,7 @@ public class SavingGoalController {
 
     /** R102: what the values of the dialog would leave free; changes nothing. */
     @PostMapping("/preview")
-    public PreviewResponse preview(@RequestBody PreviewRequest request) {
+    public PreviewResponse preview(@Valid @RequestBody PreviewRequest request) {
         dueEntries.enter();
         return goalService.preview(request);
     }

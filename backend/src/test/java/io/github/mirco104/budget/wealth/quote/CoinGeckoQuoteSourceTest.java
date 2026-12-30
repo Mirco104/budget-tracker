@@ -1,9 +1,17 @@
 package io.github.mirco104.budget.wealth.quote;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClientException;
 
 /** 39d: the free crypto source reads its answers; nothing is fetched in the test. */
 class CoinGeckoQuoteSourceTest {
@@ -33,5 +41,18 @@ class CoinGeckoQuoteSourceTest {
         assertThat(CoinGeckoQuoteSource.parseHits(search)).containsExactly(
                 new QuoteHit("COINGECKO:bitcoin", "Bitcoin", "BTC", null),
                 new QuoteHit("COINGECKO:bitcoin-cash", "Bitcoin Cash", "BCH", null));
+    }
+
+    /** A server that accepts the connection but never answers must not hold the request. */
+    @Test
+    void givesUpWithoutAnAnswer() throws IOException {
+        try (ServerSocket silent = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            CoinGeckoQuoteSource source = new CoinGeckoQuoteSource(
+                    "http://127.0.0.1:" + silent.getLocalPort(), "", Duration.ofMillis(200));
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                assertThatThrownBy(() -> source.latest(Set.of("COINGECKO:bitcoin"))).isInstanceOf(RestClientException.class);
+                assertThat(source.keyFor(null, "BTC")).isNull();
+            });
+        }
     }
 }

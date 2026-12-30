@@ -26,7 +26,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.WebApplicationContext;
 
 /** AP 39d: an automatic asset takes its price from a quote source; a price by hand still counts (R61, section 28.5). */
@@ -43,6 +45,7 @@ class QuoteSourceTest {
         final Map<String, BigDecimal> prices = new HashMap<>(Map.of("FAKE:coin-a", new BigDecimal("50"),
                 LONG_KEY, new BigDecimal("3"), TOO_LONG_KEY, new BigDecimal("4")));
         int calls;
+        boolean askedInTransaction;
 
         @Override
         public String name() {
@@ -81,6 +84,7 @@ class QuoteSourceTest {
         @Override
         public Map<String, BigDecimal> latest(Set<String> keys) {
             calls++;
+            askedInTransaction |= TransactionSynchronizationManager.isActualTransactionActive();
             Map<String, BigDecimal> found = new HashMap<>(prices);
             found.keySet().retainAll(keys);
             return found;
@@ -106,6 +110,9 @@ class QuoteSourceTest {
 
     @Autowired
     private FakeSource source;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private MockMvc mockMvc;
     private long depot;
@@ -223,5 +230,29 @@ class QuoteSourceTest {
                         .content("{\"name\": \"X\", \"assetClass\": \"ETF\", \"sri\": 4, \"sriSource\": \"OWN\", \"priceMode\": \"MANUAL\", \"depotAccountId\": %d}"
                                 .formatted(depot)))
                 .andExpect(status().isNotFound());
+    }
+
+    // Decision 233: a slow source must not hold a connection to the database
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void theSourceIsAskedOutsideOfATransaction() throws Exception {
+        try {
+            source.askedInTransaction = false;
+            source.calls = 0;
+            mockMvc.perform(get("/api/quotes/search").param("assetClass", "CRYPTO").param("q", "coin")).andExpect(status().isOk());
+            jdbc.update("delete from quotes where source_key like 'FAKE:%'");
+            mockMvc.perform(get("/api/quotes/lookup").param("key", "FAKE:coin-a")).andExpect(status().isOk());
+            jdbc.update("delete from quotes where source_key like 'FAKE:%'");
+            mockMvc.perform(post("/api/assets").contentType(MediaType.APPLICATION_JSON).content(asset("coina", "CRYPTO", null)))
+                    .andExpect(status().isCreated());
+            quoteJob.run();
+            org.assertj.core.api.Assertions.assertThat(source.calls).isEqualTo(4);
+            org.assertj.core.api.Assertions.assertThat(source.askedInTransaction).isFalse();
+        } finally {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/account")
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"password\": \"" + TestUsers.PASSWORD + "\"}"))
+                    .andExpect(status().isNoContent());
+            jdbc.update("delete from quotes where source_key like 'FAKE:%'");
+        }
     }
 }

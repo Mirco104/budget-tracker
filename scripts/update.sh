@@ -23,7 +23,7 @@ esac
 # configuration; still the old docker-compose.yml, before git pull) and wait until it is healthy. On the very first
 # start the backup is of an empty database, which does no harm.
 docker compose up -d --wait db
-scripts/backup.sh
+scripts/backup.sh vor-update
 
 git pull --ff-only
 

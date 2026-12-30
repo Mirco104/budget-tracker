@@ -52,6 +52,10 @@ public class ExemptionOrder {
         this.bank = bank;
     }
 
+    int getYear() {
+        return year;
+    }
+
     public io.github.mirco104.budget.bankaccount.Bank getBank() {
         return bank;
     }

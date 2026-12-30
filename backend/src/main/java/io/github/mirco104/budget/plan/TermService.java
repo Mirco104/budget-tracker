@@ -168,7 +168,8 @@ public class TermService {
                 currentUser.get(), from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS));
         around.forEach(t -> saved.put(t.getId(), t));
         // R104: ticked off for a term outside of the period, so it fulfils none in it
-        Set<Long> elsewhere = linkedIds(around.stream().map(Transaction::getId).toList());
+        Set<Long> elsewhere = new HashSet<>(termRepository.findLinkedTransactionIds(
+                currentUser.get(), from.minusDays(MATCH_WINDOW_DAYS), to.plusDays(MATCH_WINDOW_DAYS)));
         terms.forEach(term -> elsewhere.remove(term.linkedTransactionId()));
         List<Fulfillment.Booking> bookings = around.stream()
                 .filter(t -> !elsewhere.contains(t.getId()))
@@ -268,9 +269,16 @@ public class TermService {
         return places;
     }
 
-    /** Like enterDue; an entry with a known place (replacedBy) takes it. */
+    /** Enters again only the entries an undone import had replaced, each at its place (replacedBy). */
     @Transactional
-    public int enterDue(Map<String, Place> places) {
+    public void enterAgain(Map<String, Place> places) {
+        if (!places.isEmpty()) {
+            enterDue(places);
+        }
+    }
+
+    // Without places every due term, else only theirs: the others wait for the take-over of R97 (decision 234)
+    private int enterDue(Map<String, Place> places) {
         LocalDate today = LocalDate.now(clock);
         var user = currentUser.get();
         // R35: in stage 1 the app enters no bookings
@@ -294,6 +302,10 @@ public class TermService {
         int entered = 0;
         for (Evaluated e : evaluate(first, today).terms()) {
             PlannedItem item = e.item();
+            Place place = places.get(key(item.getItemKey(), e.term().date()));
+            if (place == null && !places.isEmpty()) {
+                continue;
+            }
             // A deleted entry is not entered again, also when the purchase makes the term open (decision 132)
             if (e.open() && !e.term().skipped() && item.getEntryMode() == EntryMode.AUTO && !e.term().dueDate().isAfter(today)) {
                 Transaction booking = book(item, item.getAmount(), e.term().dueDate());
@@ -301,7 +313,6 @@ public class TermService {
                 if (booking.getTransferPeer() != null) {
                     booking.getTransferPeer().markAuto();
                 }
-                Place place = places.get(key(item.getItemKey(), e.term().date()));
                 if (place != null) {
                     booking.placeAt(place.own());
                     if (booking.getTransferPeer() != null && place.target() != null) {

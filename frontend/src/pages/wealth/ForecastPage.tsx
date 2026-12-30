@@ -17,21 +17,26 @@ function parseSigned(text: string): number | null {
   return value !== null && /^\s*[-−]/.test(text) ? -value : value
 }
 
+// The limits of the backend: a value beyond them is said at the field and not sent
+const MOST = { '%': 50, '€': 9_999_999_999 }
+
 /** A number field that sends null while empty, so the suggestion counts again. */
 function NumberField({ label, value, suggestion, suffix, compact = false, onChange }: {
   label: string
   compact?: boolean
   value: number | null | undefined
   suggestion: number | null
-  suffix: string
+  suffix: keyof typeof MOST
   onChange: (value: number | null) => void
 }) {
   const [text, setText] = useState(value == null ? '' : String(value).replace('.', ','))
   // Said when the user leaves the field, not while typing
   const [left, setLeft] = useState(false)
-  // Only a return can be below 0; the backend takes no negative amount
-  const negative = suffix === '€' && (parseSigned(text) ?? 0) < 0
-  const wrong = left && text.trim() !== '' && (parseSigned(text) === null || negative)
+  const typed = parseSigned(text)
+  const tooMuch = typed !== null && Math.abs(typed) > MOST[suffix]
+  // Only a return can be below 0
+  const negative = typed !== null && typed < 0 && suffix === '€'
+  const wrong = left && text.trim() !== '' && (typed === null || tooMuch || negative)
   const own = value != null
   return (
     <label className={compact ? 'forecast-field compact' : 'forecast-field'}>
@@ -48,7 +53,8 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
             setText(e.target.value)
             setLeft(false)
             const next = parseSigned(e.target.value)
-            onChange(suffix === '€' && next !== null && next < 0 ? null : next)
+            const valid = next !== null && Math.abs(next) <= MOST[suffix] && (next >= 0 || suffix === '%')
+            onChange(valid ? next : null)
           }}
         />
         <span className="cell-note">{suffix}</span>
@@ -67,7 +73,10 @@ function NumberField({ label, value, suggestion, suffix, compact = false, onChan
           </button>
         )}
       </span>
-      <ErrorMessage>{wrong && (negative ? 'Der Betrag darf nicht negativ sein.' : 'Bitte eine Zahl wie 1.250,50 eingeben.')}</ErrorMessage>
+      <ErrorMessage>
+        {wrong &&
+          (negative ? 'Der Betrag darf nicht negativ sein.' : tooMuch ? 'Die Zahl ist zu groß.' : 'Bitte eine Zahl wie 1.250,50 eingeben.')}
+      </ErrorMessage>
     </label>
   )
 }
@@ -83,11 +92,11 @@ function loadInput(): ProjectionInput {
     if (!saved || typeof saved !== 'object') {
       return DEFAULT_INPUT
     }
-    const amount = (value?: number | null) => (value != null && value < 0 ? null : value)
+    const amount = (value?: number | null) => (value != null && (value < 0 || value > MOST['€']) ? null : value)
     return {
       ...DEFAULT_INPUT,
       ...saved,
-      // Versions before decision 245 stored negative amounts, which the backend refuses
+      // Versions before decision 245 stored amounts the backend refuses
       monthly: amount(saved.monthly),
       wish: amount(saved.wish),
       incomePerMonth: amount(saved.incomePerMonth),

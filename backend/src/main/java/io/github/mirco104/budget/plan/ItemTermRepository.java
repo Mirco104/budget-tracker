@@ -25,6 +25,13 @@ public interface ItemTermRepository extends JpaRepository<ItemTerm, Long> {
     @Query("select t.transaction.id from ItemTerm t where t.transaction.id in :ids")
     List<Long> findLinkedTransactionIds(Collection<Long> ids);
 
+    /** The bookings of the period that are linked to a term, however far away it is. */
+    @Query("""
+            select t.transaction.id from ItemTerm t
+            where t.owner = :owner and t.transaction.date between :from and :to
+            """)
+    List<Long> findLinkedTransactionIds(User owner, LocalDate from, LocalDate to);
+
     /** R104: the terms up from a day whose booking lies before their day and at most on the last day of the period. */
     @Query("""
             select t from ItemTerm t join fetch t.transaction b
