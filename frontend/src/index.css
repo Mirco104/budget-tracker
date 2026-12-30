@@ -2196,6 +2196,11 @@ button.budget-toggle {
   background: rgb(15 20 26 / 0.45);
 }
 
+/* It has the focus only while its button is locked */
+.dialog:focus {
+  outline: none;
+}
+
 .dialog {
   --dialog-pad-top: 20px;
   --dialog-pad-x: 24px;
