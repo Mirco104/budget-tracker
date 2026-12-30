@@ -33,7 +33,7 @@ function loadView(): View {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Partial<View> | null
     return {
-      summary: saved?.summary === 'flow' ? 'flow' : 'bars',
+      summary: saved?.summary === 'flow' || saved?.summary === 'pie' ? saved.summary : 'bars',
       tasksOpen: saved?.tasksOpen !== false,
     }
   } catch {

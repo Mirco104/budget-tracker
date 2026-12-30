@@ -30,7 +30,6 @@ public record DashboardResponse(
         BigDecimal unplannedMinimum,
         String unplannedMinimumLabel,
         BigDecimal surplus,
-        String surplusLabel,
         List<CategoryLine> categories,
         List<IncomeLine> income,
         SavingCard saving,
@@ -42,7 +41,7 @@ public record DashboardResponse(
     public DashboardResponse withCards(SavingCard savingCard, ExpectedCard expectedCard) {
         return new DashboardResponse(month, monthState, incomeTotal, averageIncome, minimumIncome, averageExpenses,
                 averageIncomeMonths, averageIncomeFrom, averageIncomeTo, expenses, unplanned, unplannedLabel,
-                unplannedMinimum, unplannedMinimumLabel, surplus, surplusLabel, categories, income, savingCard,
+                unplannedMinimum, unplannedMinimumLabel, surplus, categories, income, savingCard,
                 expectedCard, budget, reserves);
     }
 
@@ -58,7 +57,7 @@ public record DashboardResponse(
                 budgetTotals.oneOff());
         return new DashboardResponse(month, monthState, incomeTotal, averageIncome, minimumIncome, averageExpenses,
                 averageIncomeMonths, averageIncomeFrom, averageIncomeTo, split, unplanned, unplannedLabel,
-                unplannedMinimum, unplannedMinimumLabel, surplus, surplusLabel, categoryLines, income, saving,
+                unplannedMinimum, unplannedMinimumLabel, surplus, categoryLines, income, saving,
                 expected, budgetTotals, reserveMonths);
     }
 

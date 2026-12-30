@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals())
 // R92: the same sum as "Gesamt" on the Übersicht, so what a saving goal paid is not in it
 it('shows the accounts, what is left of the budget without what saving goals paid, and what is saved', async () => {
   const dashboard = {
-    surplus: 100, surplusLabel: 'Noch frei', saving: { actual: 200, reserves: 53.36, planned: 0, rate: null, lines: [] },
+    surplus: 100, saving: { actual: 200, reserves: 53.36, planned: 0, rate: null, lines: [] },
     expenses: { target: 400, actual: 1140, difference: -740 },
     budget: { target: 400, actual: 80, difference: 320 },
   }

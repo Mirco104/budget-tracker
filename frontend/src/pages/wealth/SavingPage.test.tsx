@@ -211,6 +211,34 @@ describe('SavingPage', () => {
     expect(JSON.parse(localStorage.getItem('budget.saving') ?? '{}')).toMatchObject({ summary: 'flow' })
   })
 
+  it('shows the saving of the month as a pie without the reserves', async () => {
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kuchen' }))
+
+    const ring = screen.getByRole('group', { name: 'Aufteilung Gespart' })
+    // The same sum as in the heading
+    expect(screen.getByText('460,00 €')).toHaveClass('w-saving-sum')
+    expect(ring).toHaveTextContent('460 €')
+    expect(within(ring).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Sparplan Welt 54,3 %', 'Tagesgeld 32,6 %', 'Urlaub · Sommer 13 %',
+    ])
+    expect(JSON.parse(localStorage.getItem('budget.saving') ?? '{}')).toMatchObject({ summary: 'pie' })
+  })
+
+  it('shows the evaluation of the split and what is in it already', async () => {
+    renderPage()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sparplan Welt ändern' }))
+    const dialog = screen.getByRole('dialog', { name: 'Sparplan ändern' })
+    expect(await within(dialog).findByRole('option', { name: 'Welt-ETF · schon dabei' })).toBeDisabled()
+    type(within(dialog).getByLabelText('Betrag Welt-ETF'), '100')
+
+    const evaluation = within(dialog).getByRole('region', { name: 'Auswertung' })
+    expect(within(evaluation).getAllByRole('listitem').map(textOf)).toEqual(['ETF40 % 100,00 €', 'offen60 % 150,00 €'])
+    expect(within(evaluation).getByRole('group', { name: 'Aufteilung Sparplan' })).toBeInTheDocument()
+  })
+
   it('changes a savings plan and keeps its first term', async () => {
     const { sent } = renderPage()
 

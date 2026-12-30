@@ -30,7 +30,6 @@ const dashboard: DashboardData = {
   unplannedMinimum: 1040,
   unplannedMinimumLabel: 'Nicht verplant',
   surplus: 1105,
-  surplusLabel: 'Monatlicher Überschuss',
   categories: [
     { id: 1, name: 'Wohnen', target: 800, actual: 780, difference: 20 },
     { id: 3, name: 'Versicherungen', target: 60, actual: 80, difference: -20 },
@@ -213,7 +212,7 @@ describe('DashboardPage', () => {
   })
 
   it('shows a month without income', async () => {
-    renderPage({ ...dashboard, incomeTotal: 0, surplus: -895, surplusLabel: 'Monatlicher Verlust', income: [] })
+    renderPage({ ...dashboard, incomeTotal: 0, surplus: -895, income: [] })
 
     expect(await screen.findByRole('button', { name: /^Einnahmen/ })).toBeInTheDocument()
     expect(tile('Einnahmen')).toHaveTextContent('0,00 €')

@@ -6,9 +6,9 @@ import { useBuyDistribution, useDistribution, type DistributionPart } from '../.
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { NoDepot } from './AddWealthDialog'
-import { OnceEvaluation } from './OnceEvaluation'
 import { boughtMessage, buyLabel } from './savingLabels'
 import { SplitEditor } from './SplitEditor'
+import { SplitWithEvaluation } from './SplitEvaluation'
 import { readUnits } from './readUnits'
 import { UnitsTable } from './UnitsTable'
 import { useOneAtATime } from './useOneAtATime'
@@ -138,34 +138,31 @@ export function OnceDialog({ onClose, onDone }: { onClose: () => void; onDone: (
   return (
     <Dialog key="plan" title="Einmalanlage planen" onClose={onClose} wide>
       <form onSubmit={next} className="booking-form" noValidate>
-        <div className="w-once">
-          <div className="w-once-in">
+        <SplitWithEvaluation split={split} total={total} label="Einmalanlage" shareOf="der Einmalanlage">
+          <label className="field">
+            Betrag
+            <span className="unit-input">
+              <input inputMode="decimal" aria-label="Betrag" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
+              <span className="unit">€</span>
+            </span>
+          </label>
+          {depots.length === 0 ? (
+            <NoDepot />
+          ) : (
             <label className="field">
-              Betrag
-              <span className="unit-input">
-                <input inputMode="decimal" aria-label="Betrag" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0,00" />
-                <span className="unit">€</span>
-              </span>
+              Aus Depot
+              <select value={depot} onChange={(e) => setDepotId(e.target.value)}>
+                {depot === '' && <option value="">Bitte wählen</option>}
+                {depots.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
             </label>
-            {depots.length === 0 ? (
-              <NoDepot />
-            ) : (
-              <label className="field">
-                Aus Depot
-                <select value={depot} onChange={(e) => setDepotId(e.target.value)}>
-                  {depot === '' && <option value="">Bitte wählen</option>}
-                  {depots.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <SplitEditor split={split} total={total} about={about} onAdded={() => setError(null)} />
-          </div>
-          <OnceEvaluation split={split} total={total} />
-        </div>
+          )}
+          <SplitEditor split={split} total={total} about={about} onAdded={() => setError(null)} />
+        </SplitWithEvaluation>
         <div className="dialog-actions">
           <ErrorMessage>{error}</ErrorMessage>
           <div />

@@ -417,8 +417,6 @@ export interface DashboardData {
   unplannedMinimum: number | null
   unplannedMinimumLabel: string | null
   surplus: number
-  /** "Monatlicher Überschuss"/"Monatlicher Verlust" for a past month, "Noch frei"/"Überschritten" otherwise (R7). */
-  surplusLabel: string
   categories: CategoryLine[]
   income: IncomeLine[]
   /** P9: planned saving of the month (monthly shares) and the saving rate in percent. */
