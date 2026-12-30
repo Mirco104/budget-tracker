@@ -46,7 +46,7 @@ public record AccountExport(
     public record TermExport(LocalDate date, boolean linked, boolean skipped) {
     }
 
-    /** R87, R88: a saving goal with its opening stand and the changes that are no booking, with sign. */
+    /** R98, R99: a saving goal with its opening stand and the changes that are no booking, with sign. */
     public record SavingGoalExport(String name, BigDecimal targetAmount, LocalDate targetDate, String account,
             boolean archived, List<AdjustmentExport> adjustments) {
     }

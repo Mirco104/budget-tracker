@@ -264,7 +264,7 @@ public class PlannedItem {
         return reserveAccount != null ? ReserveMode.ACCOUNT : ReserveMode.IN_APP;
     }
 
-    /** R94: the account the money of the reserve lies on. */
+    /** The account the money of the reserve lies on. */
     public BankAccount reserveLocation() {
         return getReserveMode() == ReserveMode.ACCOUNT && reserveAccount != null ? reserveAccount : account;
     }

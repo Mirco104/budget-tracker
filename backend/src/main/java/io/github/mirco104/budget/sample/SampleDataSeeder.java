@@ -116,6 +116,8 @@ public class SampleDataSeeder implements ApplicationRunner {
         d.fixed("-240", "Kfz-Versicherung", "Versicherungen", 6, "2025-04-01", null);
         // Concept 3.4, P8: a savings account that holds the reserve of the car insurance
         d.savingsAccountFor("Tagesgeld", "Kfz-Versicherung", "1800");
+        // R100: with a balance the account has a forecast
+        d.balance("2400");
 
         d.budget("20", "Gesundheit", FIRST_MONTH);
         d.budget("400", "Lebensmittel", FIRST_MONTH);
@@ -124,7 +126,7 @@ public class SampleDataSeeder implements ApplicationRunner {
         d.budget("100", "Urlaub", FIRST_MONTH);
         d.budget("60", "Persönlicher Bedarf", FIRST_MONTH);
         d.budget("450", "Lebensmittel", YearMonth.of(2026, 1));
-        // R87, R90, R95: a goal with target and date, one without on the savings account that paid an expense from the
+        // R98, R90: a goal with target and date, one without on the savings account that paid an expense from the
         // everyday account, and one that lies on the everyday account
         d.rate(d.goal("Notgroschen", "3000", "2027-12-31", "Tagesgeld", "600"), "150", "2026-01-28");
         SavingGoal holiday = d.goal("Urlaub", null, null, "Tagesgeld", "900");
@@ -275,6 +277,12 @@ public class SampleDataSeeder implements ApplicationRunner {
                     .ifPresent(item -> planService.linkReserve(item.getId(), account.getId(), null));
         }
 
+        /** The balance of the default account at the end of the last month. */
+        void balance(String amount) {
+            statementRepository.save(statement(bankAccountService.findBookable(null), LAST_MONTH.atEndOfMonth(),
+                    new BigDecimal(amount)));
+        }
+
         private io.github.mirco104.budget.bankaccount.BankStatement statement(
                 io.github.mirco104.budget.bankaccount.BankAccount account, LocalDate date, BigDecimal amount) {
             io.github.mirco104.budget.bankaccount.BankStatement statement =
@@ -305,7 +313,7 @@ public class SampleDataSeeder implements ApplicationRunner {
         }
 
         /**
-         * A saving goal (R87) with its stand on the first of September 2026 on the account, null for the default account;
+         * A saving goal (R98) with its stand on the first of September 2026 on the account, null for the default account;
          * target and date are optional.
          */
         SavingGoal goal(String name, String target, String date, String accountName, String opening) {

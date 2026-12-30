@@ -19,6 +19,7 @@ import io.github.mirco104.budget.bankaccount.AccountForecastResponse.Total;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.goal.SavingGoal;
 import io.github.mirco104.budget.goal.SavingGoalNeed;
+import io.github.mirco104.budget.plan.EntryMode;
 import io.github.mirco104.budget.plan.PlanCalculator;
 import io.github.mirco104.budget.plan.PlanCalculator.Group;
 import io.github.mirco104.budget.plan.PlannedItem;
@@ -153,7 +154,7 @@ public class AccountForecastService {
                 PlannedItem item = e.item();
                 BankAccount target = item.transferTarget();
                 TermLine line = new TermLine(item.getId(), e.term().date(), e.term().dueDate(), item.getName(),
-                        item.getAmount().abs(), null);
+                        item.getAmount().abs(), null, item.getEntryMode() != EntryMode.AUTO);
                 if (item.getAccount().getId().equals(account.getId())) {
                     (item.getAmount().signum() > 0 ? incoming : outgoing).add(line.with(target));
                 } else if (target != null && target.getId().equals(account.getId())) {
@@ -163,7 +164,7 @@ public class AccountForecastService {
             for (Transaction t : later) {
                 if (t.getAccount().getId().equals(account.getId())) {
                     (t.getAmount().signum() > 0 ? incoming : outgoing).add(new TermLine(null, t.getDate(), t.getDate(),
-                            t.getDescription(), t.getAmount().abs(), null)
+                            t.getDescription(), t.getAmount().abs(), null, false)
                             .with(t.getTransferPeer() == null ? null : t.getTransferPeer().getAccount()));
                 }
             }

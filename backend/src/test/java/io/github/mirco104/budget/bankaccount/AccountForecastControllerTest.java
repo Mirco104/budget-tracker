@@ -98,6 +98,7 @@ class AccountForecastControllerTest {
                         .andExpect(jsonPath("$.accounts[0].forecast.outgoing.terms[*].name")
                                 .value(contains("Miete", "Sparen", "Strom", "Handy")))
                         .andExpect(jsonPath("$.accounts[0].forecast.outgoing.terms[1].otherAccount").value("Tagesgeld"))
+                        .andExpect(jsonPath("$.accounts[0].forecast.outgoing.terms[1].tickable").value(true))
                         .andExpect(jsonPath("$.accounts[1].forecast.incoming.terms[0].otherAccount").value("Girokonto"));
                 // Ticked off, only the balances of today change
                 send("/api/terms/paid", "{\"itemId\": %d, \"date\": \"2026-12-15\", \"bookingDate\": \"2026-12-10\"}"

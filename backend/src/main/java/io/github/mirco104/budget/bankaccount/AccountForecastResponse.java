@@ -27,14 +27,16 @@ public record AccountForecastResponse(YearMonth month, Total total, List<Account
     }
 
     /**
-     * An open term: itemId and date name it for "Abhaken" (P7), both without meaning and itemId null for a booking of a
-     * later day; otherAccount is the other side of a transfer, null without one in the app.
+     * An open term: itemId and date name it for "Abhaken" (P7). It is not tickable when it is entered automatically on
+     * its day (P6) or is a booking of a later day (itemId null). otherAccount is the other side of a transfer, null
+     * without one in the app.
      */
     public record TermLine(Long itemId, LocalDate date, LocalDate dueDate, String name, BigDecimal amount,
-            String otherAccount) {
+            String otherAccount, boolean tickable) {
 
         TermLine with(BankAccount other) {
-            return new TermLine(itemId, date, dueDate, name, amount, other == null ? null : other.getName());
+            return new TermLine(itemId, date, dueDate, name, amount, other == null ? null : other.getName(),
+                    tickable);
         }
     }
 

@@ -425,7 +425,7 @@ public class PlanService {
     }
 
     /**
-     * R87, R88: the Sparrate leaves its goal or ends; the bookings of the terms between the months keep the goal, so its
+     * R98, R99: the Sparrate leaves its goal or ends; the bookings of the terms between the months keep the goal, so its
      * stand stays. from is null for all of them.
      */
     private void keepGoal(PlannedItem version, SavingGoal goal, YearMonth start, YearMonth end, YearMonth from) {
