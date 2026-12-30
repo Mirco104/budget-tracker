@@ -47,6 +47,10 @@ public interface ItemTermRepository extends JpaRepository<ItemTerm, Long> {
     @Query("delete from ItemTerm t where t.owner = :owner and t.itemKey = :itemKey")
     void deleteByItemKey(User owner, UUID itemKey);
 
+    /** R109: the terms whose automatic entry a booking of the import replaced. */
+    @Query("select t from ItemTerm t join fetch t.transaction x where x.importBatch = :batch and x.entryOrder is not null")
+    List<ItemTerm> findReplacedByBatch(io.github.mirco104.budget.importer.ImportBatch batch);
+
     /** US34: links to the bookings of an import go with the import, so their terms are open again. */
     @Modifying
     @Query("delete from ItemTerm t where t.transaction.id in (select x.id from Transaction x where x.importBatch = :batch)")
