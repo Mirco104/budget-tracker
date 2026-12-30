@@ -4622,6 +4622,11 @@ button.account-open:hover {
 .link-button.balance-history-open {
   align-self: flex-start;
 }
+.w-tile .missing-balance {
+  display: block;
+  padding-left: 0;
+}
+
 .balance-row {
   flex-wrap: wrap;
 }

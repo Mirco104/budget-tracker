@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useBalanceHistory, useReconcile, useSetLowerLimit } from '../api/accounts'
 import {
   useBankAccounts,
@@ -84,6 +84,15 @@ export function AccountDialog({
   const [limitText, setLimitText] = useState(initialLimit)
   const [date, setDate] = useState(initialDate ?? todayIso())
   const [balance, setBalance] = useState('')
+  // On a phone the focused field would stop behind the buttons of the window; "Zusammenführen …" adds a row to them once
+  // the accounts are loaded
+  const canMerge = mergeTargets.length > 0
+  const balanceEntry = useRef<HTMLFieldSetElement>(null)
+  useEffect(() => {
+    if (askBalance) {
+      balanceEntry.current?.scrollIntoView?.({ block: 'center' })
+    }
+  }, [askBalance, canMerge])
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [merging, setMerging] = useState(false)
@@ -280,7 +289,7 @@ export function AccountDialog({
           </div>
         </div>
         {/* Field test after 0.3.0: amount and day of a balance are one entry, in one box, also for a new account */}
-        <fieldset className={askBalance ? 'balance-entry asked' : 'balance-entry'}>
+        <fieldset ref={balanceEntry} className={askBalance ? 'balance-entry asked' : 'balance-entry'}>
           <legend>Kontostand laut Bank (optional)</legend>
           <div className="balance-entry-row">
             <input
