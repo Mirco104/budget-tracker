@@ -7414,7 +7414,14 @@ button.w-item:hover {
   text-align: left;
 }
 
+/* A long name wraps, class and code stay in one line */
+.w-hit .t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .w-hit .m {
+  flex: none;
   color: var(--muted);
   font-size: 0.85rem;
 }

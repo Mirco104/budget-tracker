@@ -1,6 +1,7 @@
 package io.github.mirco104.budget.wealth.identifier;
 
 import io.github.mirco104.budget.wealth.AssetClass;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -34,6 +35,8 @@ public final class FigiMatch {
     private static final Pattern TICKER = Pattern.compile("[A-Z0-9][A-Z0-9./-]{1,7}");
     /** A word of five letters or more, or several words. */
     private static final Pattern WORDS = Pattern.compile("\\p{L}{5,}|\\S+\\s.*\\S");
+    /** An ISIN while it is typed, or one with a wrong check digit: the country and the first digit. */
+    private static final Pattern ISIN_LIKE = Pattern.compile("[A-Z]{2}[0-9][A-Z0-9]{0,9}");
     private static final String RECEIPT = "Depositary Receipt";
     private static final Set<String> STOCKS = Set.of("Common Stock", "Preferred Stock", RECEIPT);
     private static final Set<String> BOND_SECTORS = Set.of("Govt", "Corp", "Muni");
@@ -65,11 +68,22 @@ public final class FigiMatch {
         if (exact != null) {
             return exact == Kind.ISIN ? List.of(exact) : List.of(exact, Kind.NAME);
         }
-        return n.length() < MIN_NAME ? List.of() : List.of(Kind.NAME);
+        return n.length() < MIN_NAME || looksLikeIsin(n) ? List.of() : List.of(Kind.NAME);
     }
 
+    /** Nothing found for it says nothing: the user is still typing the ISIN. */
+    public static boolean looksLikeIsin(String text) {
+        return ISIN_LIKE.matcher(normalize(text)).matches();
+    }
+
+    /** As OpenFIGI writes: capitals, AE, OE, UE and SS for German letters, no other accents ("MUENCHENER", "NESTLE"). */
     public static String normalize(String text) {
-        return text == null ? "" : text.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+        if (text == null) {
+            return "";
+        }
+        String upper = Normalizer.normalize(text.trim(), Normalizer.Form.NFC).replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT).replace("Ä", "AE").replace("Ö", "OE").replace("Ü", "UE").replace("ẞ", "SS");
+        return Normalizer.normalize(upper, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
     }
 
     /** ISIN (with a valid check digit), WKN or null for anything else. */
@@ -82,15 +96,18 @@ public final class FigiMatch {
 
     /**
      * One entry per name and class, because a code has a listing per exchange; receipts of a stock come last. Futures,
-     * options and the like are only offered for an ISIN or WKN, there without a class.
+     * options and the like are only offered for an ISIN or WKN, there without a class. A word in the field for the code
+     * can be a company as well as a symbol, so names that start with it come first.
      */
     public static List<Found> choose(Kind kind, String asked, List<Hit> hits) {
         boolean exact = kind == Kind.ISIN || kind == Kind.WKN;
+        boolean word = kind == Kind.TICKER && WORDS.matcher(asked).matches();
         Set<String> seen = new HashSet<>();
         return hits.stream()
                 .filter(h -> h.name() != null && !h.name().isBlank())
                 .filter(h -> exact || classOf(h) != null)
-                .sorted(Comparator.comparing(h -> RECEIPT.equals(h.securityType2())))
+                .sorted(Comparator.comparing((Hit h) -> word && !normalize(h.name()).startsWith(asked))
+                        .thenComparing(h -> RECEIPT.equals(h.securityType2())))
                 .filter(h -> seen.add(classOf(h) + ":" + normalize(h.name())))
                 .limit(LIMIT)
                 .map(h -> new Found(h.name().trim(), classOf(h), kind == Kind.NAME ? h.ticker() : asked))

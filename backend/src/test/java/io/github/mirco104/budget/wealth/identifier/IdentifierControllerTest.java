@@ -104,8 +104,28 @@ class IdentifierControllerTest {
     void isEmptyWithoutAMatchAndAsksNothingForAnIncompleteCode() throws Exception {
         mockMvc.perform(get(SEARCH).param("code", "ZZZZ99")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
-        mockMvc.perform(get(SEARCH).param("code", "IE00B4L5Y")).andExpect(jsonPath("$.length()").value(0));
+        for (String code : List.of("IE00B4L5Y", "IE00B4L5Y984", "A", "")) {
+            mockMvc.perform(get(SEARCH).param("code", code)).andExpect(status().isNoContent());
+        }
+        mockMvc.perform(get(SEARCH).param("name", "We")).andExpect(status().isNoContent());
         assertThat(figi.asked).containsExactly("WKN:ZZZZ99");
+        // looks like a WKN, but the user is still typing an ISIN
+        mockMvc.perform(get(SEARCH).param("code", "IE00B4")).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void refusesATextThatIsTooLong() throws Exception {
+        mockMvc.perform(get(SEARCH).param("code", "A".repeat(21))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Die Eingaben sind ungültig."));
+        mockMvc.perform(get(SEARCH).param("name", "a".repeat(101))).andExpect(status().isBadRequest());
+        mockMvc.perform(get(SEARCH).param("name", "a".repeat(100))).andExpect(status().isOk());
+        assertThat(figi.asked).hasSize(1);
+    }
+
+    @Test
+    void asksWithoutUmlauts() throws Exception {
+        mockMvc.perform(get(SEARCH).param("name", "Münchener")).andExpect(status().isOk());
+        assertThat(figi.asked).containsExactly("NAME:MUENCHENER");
     }
 
     @Test

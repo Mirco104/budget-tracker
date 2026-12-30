@@ -460,8 +460,33 @@ describe('DepotsPage', () => {
     fireEvent.click(await within(dialog).findByRole('button', { name: /ANLAGE B.*Fonds · BBB/ }, { timeout: 3000 }))
 
     expect(within(dialog).getByLabelText('Name')).toHaveValue('ANLAGE B')
+    // The button with the focus is gone, and the list stays closed
+    expect(within(dialog).getByLabelText('Name')).toHaveFocus()
+    expect(within(dialog).queryByRole('list', { name: 'Treffer' })).not.toBeInTheDocument()
     expect(within(dialog).getByLabelText('Klasse')).toHaveValue('FUND')
     expect(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)')).toHaveValue('BBB')
+  })
+
+  // Decision 221
+  it('keeps the WKN of an asset when a hit for the name is chosen', async () => {
+    renderWith(<AssetEditDialog position={{ ...etf, isin: null, symbol: 'A0RPWH' }} onClose={() => {}} />)
+
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Anlage' } })
+    fireEvent.click(await screen.findByRole('button', { name: /ANLAGE B/ }, { timeout: 3000 }))
+
+    expect(screen.getByLabelText('Name')).toHaveValue('ANLAGE B')
+    expect(screen.getByLabelText('ISIN, WKN oder Symbol (optional)')).toHaveValue('A0RPWH')
+  })
+
+  it('asks nothing for a name of two letters', async () => {
+    const fetchMock = renderWith(<DepotsPage />)
+
+    const dialog = await openHolding()
+    fireEvent.change(await within(dialog).findByLabelText('Name'), { target: { value: 'We' } })
+
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/identifiers/'))).toBe(false)
+    expect(within(dialog).queryByText('Kein Treffer.')).not.toBeInTheDocument()
   })
 
   it('keeps the input when nothing is chosen, and says when the search does not work', async () => {
@@ -474,6 +499,11 @@ describe('DepotsPage', () => {
     expect(await within(dialog).findByText('Suche gerade nicht möglich.')).toBeInTheDocument()
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
     expect(within(dialog).getByLabelText('ISIN, WKN oder Symbol (optional)')).toHaveValue('A0RPWH')
+
+    // Later the same text can be asked again
+    assetSearch = 'on'
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Erneut suchen' }))
+    expect(await within(dialog).findByRole('button', { name: /ANLAGE A/ })).toBeInTheDocument()
   })
 
   it('says nothing when the search is switched off', async () => {
@@ -540,6 +570,7 @@ describe('DepotsPage', () => {
     expect(await within(dialog).findByText('Kurs gefunden: Coin A (COINA)')).toBeInTheDocument()
     expect(within(dialog).getByRole('status')).toHaveTextContent('50,00 € · Testquelle, heute')
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Coin A')
+    expect(within(dialog).getByRole('button', { name: 'Andere Anlage' })).toHaveFocus()
     fireEvent.change(within(dialog).getByLabelText('Stück'), { target: { value: '2' } })
     fireEvent.change(within(dialog).getByLabelText('Ø Kaufkurs'), { target: { value: '40' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bestand eintragen' }))

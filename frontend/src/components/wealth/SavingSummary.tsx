@@ -14,7 +14,7 @@ const VIEWS: { value: SavingView; label: string }[] = [
   { value: 'pie', label: 'Kuchen' },
 ]
 
-/** R81: what is saved in the month, as a bar (Investieren, Sparziele and Rücklagen) as a flow or as a pie (R106). */
+/** R81: what is saved in the month, as a bar (Investieren, Sparziele and Rücklagen), as a flow or as a pie (R106). */
 export function SavingSummary({ flow, plans, colorOf, view, onView }: {
   flow: SavingsFlow
   plans: SavingsPlan[]

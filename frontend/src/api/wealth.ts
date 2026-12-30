@@ -343,12 +343,12 @@ export interface AssetFound {
   code: string
 }
 
-/** R108: null when the search is switched off (204); an answer stays, a failure is asked again with the next text. */
-export function useAssetSearch(by: 'code' | 'name', text: string) {
+/** R108: null when nothing was asked (204); an answer stays, a failure can be asked again. */
+export function useAssetSearch(by: 'code' | 'name', text: string, enabled: boolean) {
   return useQuery({
     queryKey: ['asset-search', by, text],
     queryFn: async () => (await request<AssetFound[] | undefined>(`/identifiers/search?${by}=${encodeURIComponent(text)}`)) ?? null,
-    enabled: text.length >= 2,
+    enabled,
     staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,

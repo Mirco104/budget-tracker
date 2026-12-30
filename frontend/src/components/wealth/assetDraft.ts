@@ -24,6 +24,8 @@ function suggestedSri(assetClass: AssetClass): number | null {
 }
 
 const ISIN = /^[A-Za-z]{2}[A-Za-z0-9]{9}[0-9]$/
+/** Six letters or digits with at least one digit; six letters alone are a symbol. */
+const WKN = /^(?=.*[0-9])[A-Za-z0-9]{6}$/
 /**
  * R108: the class of a chosen asset. Unknown it stays, and OpenFIGI calls commodities ETF too, so "Rohstoff" chosen by
  * the user stays as well.
@@ -32,9 +34,15 @@ export function classOfFound(current: AssetClass, found: AssetFound): AssetClass
   return found.assetClass === null || (current === 'COMMODITY' && found.assetClass === 'ETF') ? current : found.assetClass
 }
 
+/** Decision 221: an ISIN or WKN in the field stays, the hit of a name only brings a symbol, which is not unique. */
+export function codeOfFound(current: string, found: AssetFound): string {
+  const code = current.trim()
+  return ISIN.test(code) || WKN.test(code) ? code.toUpperCase() : found.code
+}
+
 /** R108: a chosen asset sets name, class and code; the price mode stays "Von Hand". */
 export function withFound(draft: AssetDraft, found: AssetFound): AssetDraft {
-  return { ...draft, name: found.name.slice(0, 100), code: found.code, assetClass: classOfFound(draft.assetClass, found) }
+  return { ...draft, name: found.name.slice(0, 100), code: codeOfFound(draft.code, found), assetClass: classOfFound(draft.assetClass, found) }
 }
 
 /** A class the user chose; the SRI follows its suggestion (F3), one the user chose stays. */

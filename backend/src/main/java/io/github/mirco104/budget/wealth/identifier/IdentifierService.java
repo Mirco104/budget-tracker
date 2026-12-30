@@ -54,7 +54,7 @@ public class IdentifierService {
         this.clock = clock;
     }
 
-    /** Empty when OpenFIGI is switched off; 503 when it does not answer or the limit is reached. */
+    /** Empty when nothing was asked (switched off, text too short or an ISIN not complete yet); 503 when it does not answer or the limit is reached. */
     public Optional<List<Found>> byCode(String code) {
         return search(FigiMatch.kindsOfCode(code), code);
     }
@@ -65,7 +65,7 @@ public class IdentifierService {
 
     private Optional<List<Found>> search(List<Kind> kinds, String text) {
         OpenFigiClient figi = client.getIfAvailable();
-        if (figi == null) {
+        if (figi == null || kinds.isEmpty()) {
             return Optional.empty();
         }
         for (Kind kind : kinds) {
@@ -74,7 +74,7 @@ public class IdentifierService {
                 return Optional.of(found);
             }
         }
-        return Optional.of(List.of());
+        return FigiMatch.looksLikeIsin(text) && !kinds.contains(Kind.ISIN) ? Optional.empty() : Optional.of(List.of());
     }
 
     private List<Found> ask(OpenFigiClient figi, Question question) {

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { errorText } from '../../api/client'
 import {
   useAddPrice,
@@ -26,7 +26,7 @@ import { Loading } from '../ui/Loading'
 import { ASSET_CLASSES, assetClassLabel, formatPrice, formatUnits, tradeKindLabel } from './labels'
 import { QuoteAttribution } from './QuoteAttribution'
 import { SriBadge } from './SriBadge'
-import { classOfFound, splitCode } from './assetDraft'
+import { classOfFound, codeOfFound, splitCode } from './assetDraft'
 import { PriceModeField, QuoteSearch } from './AssetFields'
 import { AssetHits, type TypedSearch } from './AssetHits'
 import { SriPicker } from './SriPicker'
@@ -334,6 +334,8 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
   // Decision 126: ISIN or symbol can be corrected; automatic prices need a hit with a price after a change
   const [code, setCode] = useState(position.isin ?? position.symbol ?? '')
   const [typed, setTyped] = useState<TypedSearch>(null)
+  const codeInput = useRef<HTMLInputElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const [hit, setHit] = useState<QuoteHit | null>(null)
@@ -353,7 +355,7 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
   function chooseFound(found: AssetFound) {
     setTyped(null)
     setName(found.name.slice(0, 100))
-    setCode(found.code)
+    setCode(codeOfFound(code, found))
     setAssetClass(classOfFound(assetClass, found))
   }
 
@@ -408,6 +410,7 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
           <label className="field">
             Name
             <input
+              ref={nameInput}
               value={name}
               maxLength={100}
               autoComplete="off"
@@ -417,12 +420,13 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
               }}
             />
           </label>
-          <AssetHits typed={search} by="name" onChoose={chooseFound} />
+          <AssetHits typed={search} by="name" input={nameInput} onChoose={chooseFound} />
         </div>
-        <div className="field-row">
+        <div className="field">
           <label className="field">
             ISIN, WKN oder Symbol (optional)
             <input
+              ref={codeInput}
               value={priceMode === 'AUTO' ? (hit?.symbol ?? position.symbol ?? position.isin ?? '') : code}
               maxLength={20}
               autoComplete="off"
@@ -433,18 +437,18 @@ export function AssetEditDialog({ position, onClose, onBack }: { position: Posit
               }}
             />
           </label>
-          <label className="field">
-            Klasse
-            <select value={assetClass} onChange={(e) => setAssetClass(e.target.value as AssetClass)}>
-              {ASSET_CLASSES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <AssetHits typed={search} by="code" input={codeInput} onChoose={chooseFound} />
         </div>
-        <AssetHits typed={search} by="code" onChoose={chooseFound} />
+        <label className="field">
+          Klasse
+          <select value={assetClass} onChange={(e) => setAssetClass(e.target.value as AssetClass)}>
+            {ASSET_CLASSES.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="field">
           <SriPicker value={sri} note={fromKid || addsKid ? ' · aus dem Basisinformationsblatt' : ' · selbst gewählt'} onChange={setSri} />
           {position.kidSri !== null && !fromKid && (

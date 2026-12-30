@@ -32,6 +32,15 @@ describe('withFound', () => {
     expect(withFound(draft, found)).toEqual({ ...draft, name: 'ANLAGE A', assetClass: 'STOCK', code: 'AAA' })
   })
 
+  // Decision 221
+  it('keeps an ISIN or WKN and replaces only a symbol or nothing', () => {
+    const codeAfter = (code: string) => withFound({ ...newDraft(undefined), code }, found).code
+    expect(codeAfter('IE00B4L5Y983')).toBe('IE00B4L5Y983')
+    expect(codeAfter(' a0rpwh ')).toBe('A0RPWH')
+    expect(codeAfter('EUNL')).toBe('AAA')
+    expect(codeAfter('')).toBe('AAA')
+  })
+
   it('keeps the class when OpenFIGI does not know a better one', () => {
     const gold = withClass(newDraft(undefined), 'COMMODITY', undefined)
     expect(withFound(gold, { ...found, assetClass: 'ETF' }).assetClass).toBe('COMMODITY')

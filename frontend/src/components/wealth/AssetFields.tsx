@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuoteLookup, useQuoteSearch, useQuoteSources, type AssetClass, type AssetFound, type PriceMode, type QuoteHit } from '../../api/wealth'
 import { formatDate, todayIso } from '../../format'
 import { useDebounced } from '../../useDebounced'
@@ -26,6 +26,8 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
   }
 
   const [typed, setTyped] = useState<TypedSearch>(null)
+  const codeInput = useRef<HTMLInputElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
   // Another class or price mode ends the search
   const search = automatic || crypto ? null : typed
 
@@ -62,6 +64,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
           <label className="field">
             ISIN, WKN oder Symbol (optional)
             <input
+              ref={codeInput}
               value={draft.code}
               maxLength={20}
               placeholder={crypto ? 'BTC' : 'IE00B4L5Y983'}
@@ -72,7 +75,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
               }}
             />
           </label>
-          <AssetHits typed={search} by="code" onChoose={chooseFound} />
+          <AssetHits typed={search} by="code" input={codeInput} onChoose={chooseFound} />
         </div>
       ) : (
         <QuoteSearch
@@ -87,6 +90,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
         <label className="field">
           Name
           <input
+            ref={nameInput}
             value={draft.name}
             maxLength={100}
             autoComplete="off"
@@ -96,7 +100,7 @@ export function AssetFields({ draft, onChange }: { draft: AssetDraft; onChange: 
             }}
           />
         </label>
-        <AssetHits typed={search} by="name" onChoose={chooseFound} />
+        <AssetHits typed={search} by="name" input={nameInput} onChoose={chooseFound} />
       </div>
       <div className="field">
         <SriPicker value={draft.sri} note={crypto ? ' · selbst gewählt' : ''} onChange={(sri) => set({ sri, sriChosen: true })} />
@@ -165,8 +169,14 @@ export function QuoteSearch({
 }) {
   const asked = useDebounced(query, 400)
   const search = useQuoteSearch(assetClass, asked, hit === null)
+  // Choosing and going back each remove the button with the focus, so the next field or button takes it
+  const [moved, setMoved] = useState(false)
+  function move(next: QuoteHit | null) {
+    setMoved(true)
+    onHit(next)
+  }
   if (hit !== null) {
-    return <QuoteStatus hit={hit} onChange={() => onHit(null)} />
+    return <QuoteStatus hit={hit} focused={moved} onChange={() => move(null)} />
   }
   const hits = search.data ?? []
   return (
@@ -174,6 +184,7 @@ export function QuoteSearch({
       <span id="quote-search-label">Anlage suchen</span>
       <input
         aria-labelledby="quote-search-label"
+        autoFocus={moved}
         value={query}
         placeholder="Name oder Symbol"
         autoComplete="off"
@@ -186,7 +197,7 @@ export function QuoteSearch({
         <ul className="w-hits" aria-label="Treffer">
           {hits.map((h) => (
             <li key={h.key}>
-              <button type="button" className="w-hit" onClick={() => onHit(h)}>
+              <button type="button" className="w-hit" onClick={() => move(h)}>
                 <span className="t">{h.name ?? h.symbol}</span>
                 <span className="m">
                   {[h.name ? h.symbol : null, h.price !== null ? formatPrice(h.price) : null].filter(Boolean).join(' · ')}
@@ -201,7 +212,7 @@ export function QuoteSearch({
 }
 
 /** Decision 126: the visible confirmation that the chosen hit has a price today, or why not. */
-export function QuoteStatus({ hit, onChange }: { hit: QuoteHit; onChange: () => void }) {
+export function QuoteStatus({ hit, focused, onChange }: { hit: QuoteHit; focused: boolean; onChange: () => void }) {
   const lookup = useQuoteLookup(hit.key)
   const title = [hit.name, hit.symbol ? `(${hit.symbol})` : null].filter(Boolean).join(' ')
   return (
@@ -229,7 +240,7 @@ export function QuoteStatus({ hit, onChange }: { hit: QuoteHit; onChange: () => 
       )}
       <div className="w-row">
         <QuoteAttribution className="quote-attribution hint" />
-        <button type="button" className="mini" onClick={onChange}>
+        <button type="button" className="mini" autoFocus={focused} onClick={onChange}>
           Andere Anlage
         </button>
         {lookup.isError && (

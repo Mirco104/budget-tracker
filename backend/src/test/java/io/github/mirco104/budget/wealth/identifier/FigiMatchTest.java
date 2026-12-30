@@ -51,6 +51,34 @@ class FigiMatchTest {
         assertThat(FigiMatch.kindsOfName(null)).isEmpty();
     }
 
+    // Decision 221
+    @Test
+    void asksWithoutUmlautsAndAccents() {
+        assertThat(FigiMatch.normalize(" Münchener  Rück ")).isEqualTo("MUENCHENER RUECK");
+        assertThat(FigiMatch.normalize("Mu\u0308nchener")).isEqualTo("MUENCHENER"); // u with a combining diaeresis
+        assertThat(FigiMatch.normalize("Größe Ähre Öl Nestlé")).isEqualTo("GROESSE AEHRE OEL NESTLE");
+    }
+
+    @Test
+    void knowsAnIsinThatIsNotFinished() {
+        assertThat(FigiMatch.looksLikeIsin("IE00B4")).isTrue();
+        assertThat(FigiMatch.looksLikeIsin("IE00B4L5Y984")).isTrue();
+        assertThat(FigiMatch.looksLikeIsin("EUNL")).isFalse();
+        assertThat(FigiMatch.looksLikeIsin("ZZZZ99")).isFalse();
+        assertThat(FigiMatch.kindsOfName("IE00B4L5Y")).isEmpty();
+    }
+
+    @Test
+    void putsNamesThatStartWithTheWordFirst() {
+        List<Hit> hits = List.of(etf("FONDS X", "ANLAGE"), etf("ANLAGE A", "ANLAGE"));
+
+        assertThat(FigiMatch.choose(Kind.TICKER, "ANLAGE", hits)).extracting(Found::name)
+                .containsExactly("ANLAGE A", "FONDS X");
+        // a short code is a symbol, the order of OpenFIGI stays
+        assertThat(FigiMatch.choose(Kind.TICKER, "ANL", hits)).extracting(Found::name)
+                .containsExactly("FONDS X", "ANLAGE A");
+    }
+
     @Test
     void mapsTheKindToAClass() {
         assertThat(classOf(hit("ETP", "Mutual Fund", "Equity"))).isEqualTo(AssetClass.ETF);
