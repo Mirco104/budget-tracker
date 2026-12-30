@@ -2,15 +2,21 @@
 -- asks for a transfer because of a goal or reserve.
 -- Never change this file once merged.
 
--- 31.3: a goal without target and date that is called like its Sparrate was made by the app. It is hidden like a deleted
--- one, so its money is free and past months stay; the Sparrate goes on without a goal.
+-- 31.3: a goal the app made for a Sparrate is hidden like a deleted one, so its money is free and past months stay; the
+-- Sparrate goes on without a goal. Such goals exist only where section 30 already ran: called like the Sparrate, without
+-- target and date, with a take-over that is worked out (PotConversion) and no stand the user entered. Any other stays.
 update saving_goals set archived = true
 where archived = false
   and (target_amount is null or target_amount = 0)
   and target_date is null
   and exists (select 1 from planned_items i
               where i.saving_goal_id = saving_goals.id and i.saving = true
-                and lower(trim(i.name)) = lower(trim(saving_goals.name)));
+                and lower(trim(i.name)) = lower(trim(saving_goals.name)))
+  and exists (select 1 from pot_adjustments a
+              where a.saving_goal_id = saving_goals.id and a.kind = 'TAKEN_OVER'
+                and a.amount is not null and a.pending_stand is null)
+  and not exists (select 1 from pot_adjustments a
+                  where a.saving_goal_id = saving_goals.id and a.kind in ('OPENING', 'MANUAL'));
 
 -- A leftover assigned before still counts; a month closed without a goal has no meaning any more
 delete from month_closings where saving_goal_id is null;

@@ -159,15 +159,15 @@ class PotMigrationTest {
         }
     }
 
-    // Section 31.3: a goal without target and date that is called like its Sparrate is gone, its Sparrate and the past stay
+    // Section 31.3: before section 30 the user made every goal, so also one that is only the name of its Sparrate stays
     @Test
-    void aGoalThatIsOnlyTheNameOfItsSparrateDisappears() throws Exception {
+    void aGoalThatIsOnlyTheNameOfItsSparrateStays() throws Exception {
         MockMvc personF = as("person-f@example.test");
         for (int run = 0; run < 2; run++) {
-            assertThat(JsonPath.<List<String>>read(read(personF, "/api/saving-goals"), "$[*].name")).containsExactly("Auto", "Rad");
+            assertThat(JsonPath.<List<String>>read(read(personF, "/api/saving-goals"), "$[*].name")).containsExactly("Auto", "Rad", "Tagesgeld");
             String plan = read(personF, "/api/plan?month=" + MONTH.plusMonths(1));
             assertThat(JsonPath.<Double>read(plan, "$.saving")).isEqualTo(150.0);
-            assertThat(JsonPath.<List<String>>read(plan, "$.items[?(@.name == 'tagesgeld ')].savingGoalName")).containsOnlyNulls();
+            assertThat(JsonPath.<List<String>>read(plan, "$.items[?(@.name == 'tagesgeld ')].savingGoalName")).containsExactly("Tagesgeld");
             assertThat(JsonPath.<List<String>>read(plan, "$.items[?(@.name == 'Auto')].savingGoalName")).containsExactly("Auto");
             assertThat(JsonPath.<Double>read(read(personF, "/api/dashboard?month=" + LAST), "$.saving.actual")).isEqualTo(100.0);
         }
