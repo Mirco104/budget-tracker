@@ -1,6 +1,7 @@
 import { useDashboard } from '../api/dashboard'
 import { Area, AreaChart, ResponsiveContainer, YAxis } from 'recharts'
 import { useAccountForecast } from '../api/accounts'
+import { errorText } from '../api/client'
 import { useWealth, useWealthHistory } from '../api/wealth'
 import { currentMonth, formatEuro, formatMonthName, formatSigned } from '../format'
 import { ROUTES } from '../router'
@@ -15,7 +16,8 @@ export function HomePage() {
   const month = currentMonth()
   const dashboard = useDashboard(month)
   const wealth = useWealth()
-  const accounts = useAccountForecast().data
+  const forecast = useAccountForecast()
+  const accounts = forecast.data
   const history = useWealthHistory('YTD', true).data
   const data = dashboard.data
   // The same sum as "Gesamt" on the Übersicht: what the budget pays, without what saving goals and reserves paid (R92)
@@ -27,6 +29,12 @@ export function HomePage() {
     <section>
       <PageHeader title="Meine Finanzen" />
       <div className="home">
+        {forecast.error && !accounts && (
+          <div className="card home-card">
+            <strong>Konten</strong>
+            <p className="error">{errorText(forecast.error, 'Die Konten konnten nicht geladen werden.')}</p>
+          </div>
+        )}
         {/* R100: the same three numbers as on Konten */}
         {accounts && accounts.total.accounts + accounts.total.missing > 0 && (
           <a className="card home-card home-accounts" href={ROUTES.accounts} aria-label="Konten">
@@ -39,6 +47,7 @@ export function HomePage() {
             <span className="badge">Plan und Ist</span>
           </span>
           {dashboard.isPending && <Loading text="Lade Budget …" />}
+          {dashboard.error && !data && <span className="error">{errorText(dashboard.error, 'Das Budget konnte nicht geladen werden.')}</span>}
           {data && (
             <>
               {budget && budget.target > 0 ? (
@@ -83,6 +92,8 @@ export function HomePage() {
                   </>
                 )}
               </>
+            ) : wealth.error ? (
+              <span className="error">{errorText(wealth.error, 'Das Vermögen konnte nicht geladen werden.')}</span>
             ) : (
               <Loading text="Lade Vermögen …" />
             )}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HomePage } from './HomePage'
 
@@ -33,4 +33,16 @@ it('shows the accounts, what is left of the budget without what saving goals pai
   expect(accounts).toHaveAttribute('href', '#/konten')
   expect(accounts).toHaveTextContent('Alle Konten heute13.120,00 €Ende Dezember, voraussichtlich14.406,50 €Davon frei10.719,78 €1 Kontostand fehlt')
   expect(screen.getByText('53,36 € für Rücklagen eingeplant')).toBeInTheDocument()
+})
+
+it('says what could not be loaded', async () => {
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 500 }))))
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <HomePage />
+    </QueryClientProvider>,
+  )
+  // Accounts, budget and wealth, each in its card
+  await waitFor(() => expect(screen.getAllByText(/Etwas ist schiefgelaufen/)).toHaveLength(3))
+  expect(screen.queryByText(/Lade/)).not.toBeInTheDocument()
 })

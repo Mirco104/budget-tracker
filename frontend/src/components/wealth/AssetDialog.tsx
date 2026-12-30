@@ -46,6 +46,7 @@ export function AssetDialog({ id, onClose, edit = false, pricing = false }: { id
   return (
     <Dialog title={data?.position.name ?? 'Anlage'} onClose={onClose}>
       {asset.isPending && <Loading text="Lade Anlage …" />}
+      {asset.error && !data && <p className="error">{errorText(asset.error, 'Die Anlage konnte nicht geladen werden.')}</p>}
       {data && (
         <AssetView
           position={data.position}

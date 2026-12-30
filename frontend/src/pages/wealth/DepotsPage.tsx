@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { errorText } from '../../api/client'
 import { useQuoteSources, useWealth, type Depot } from '../../api/wealth'
 import { AccountDialog } from '../../components/AccountDialog'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
@@ -64,6 +65,7 @@ export function DepotsPage() {
         </div>
       </PageHeader>
       {wealth.isPending && <Loading text="Lade Depots …" />}
+      {wealth.error && !data && <p className="error">{errorText(wealth.error, 'Die Depots konnten nicht geladen werden.')}</p>}
       {data && depots.length === 0 && <NoDepot />}
       {data && depots.length > 0 && (
         <>

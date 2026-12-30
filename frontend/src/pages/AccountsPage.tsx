@@ -4,6 +4,7 @@ import { useAccountForecast, useAccounts } from '../api/accounts'
 import { useCategories } from '../api/categories'
 import { errorText } from '../api/client'
 import { useSavingGoals } from '../api/goals'
+import { useWealth, type Depot } from '../api/wealth'
 import { usePayTerm, useUnpayTerm } from '../api/terms'
 import type { AccountLine, ForecastTerm } from '../api/types'
 import { ROLE_HINTS, ROLE_NAMES } from '../accountRoles'
@@ -18,7 +19,7 @@ import { Loading } from '../components/ui/Loading'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Toast } from '../components/ui/Toast'
 import { useBookingDialog } from '../components/useBookingDialog'
-import { seriesColor } from '../components/wealth/wealthHelpers'
+import { depotContent, seriesColor } from '../components/wealth/wealthHelpers'
 import { currentMonth, formatDate, formatEuro, todayIso } from '../format'
 import { hiddenPages } from '../stages'
 
@@ -30,6 +31,9 @@ export function AccountsPage() {
   const accounts = useAccounts()
   const forecast = useAccountForecast()
   const goals = useSavingGoals().data ?? []
+  // A depot is worth here what it is on Vermögen
+  const wealth = useWealth()
+  const depotOf = (id: number) => wealth.data?.depotList.find((d) => d.accountId === id)
   const pay = usePayTerm()
   const unpay = useUnpayTerm()
   // One tick at a time, also on a double click before the buttons are locked
@@ -131,6 +135,7 @@ export function AccountsPage() {
             month={data.month}
             badge={line?.archived ? 'archiviert' : line?.defaultAccount && cards.length > 1 ? 'Standard' : null}
             belowLimit={line?.belowLimit ?? false}
+            depotValue={depotOf(account.id)?.value}
             colorOf={colorOf}
             ticked={ticked}
             onTick={bookings ? (term, done) => void tick(term, done) : undefined}
@@ -160,9 +165,10 @@ export function AccountsPage() {
             <h2>{ROLE_NAMES.DEPOT}</h2>
             <InfoTip label={`Was bedeutet ${ROLE_NAMES.DEPOT}?`}>{ROLE_HINTS.DEPOT}</InfoTip>
           </div>
+          <ErrorMessage>{wealth.error && !wealth.data && errorText(wealth.error, 'Die Depots konnten nicht geladen werden.')}</ErrorMessage>
           <ul className="item-list">
             {depots.map((account) => (
-              <AccountRow key={account.id} account={account} onOpen={() => setEditAccount(account)} />
+              <AccountRow key={account.id} account={account} depot={depotOf(account.id) ?? null} onOpen={() => setEditAccount(account)} />
             ))}
           </ul>
         </section>
@@ -181,7 +187,7 @@ export function AccountsPage() {
         <section className="card" aria-label="Archiviert">
           <ul className="item-list">
             {archived.map((account) => (
-              <AccountRow key={account.id} account={account} onOpen={() => setEditAccount(account)} />
+              <AccountRow key={account.id} account={account} depot={depotOf(account.id)} onOpen={() => setEditAccount(account)} />
             ))}
           </ul>
         </section>
@@ -212,9 +218,11 @@ export function AccountsPage() {
 
 /**
  * 27f4 (decision 60): name, hint and the app balance (P11); the whole row opens the window of the account. For depots
- * and archived accounts, and in the setup wizard (decision 82).
+ * and archived accounts, and in the setup wizard (decision 82). A depot shows its value and what it holds as on Vermögen
+ * (depot, null while
+ * it is loading).
  */
-export function AccountRow({ account, onOpen }: { account: AccountLine; onOpen: () => void }) {
+export function AccountRow({ account, depot, onOpen }: { account: AccountLine; depot?: Depot | null; onOpen: () => void }) {
   return (
     <li>
       <button type="button" className="account-row account-open" onClick={onOpen} aria-label={`Konto ${account.name} bearbeiten`}>
@@ -224,8 +232,12 @@ export function AccountRow({ account, onOpen }: { account: AccountLine; onOpen: 
             {account.defaultAccount && <span className="badge">Standard</span>}
           </span>
           <span className="tx-meta">
-            {account.statementDate
-              ? `Bank am ${formatDate(account.statementDate)}: ${formatEuro(account.statementAmount)}`
+            {depot !== undefined
+              ? depot && depotContent(depot)
+              : account.role === 'DEPOT' && !account.statementDate
+                ? null
+                : account.statementDate
+                  ? `Bank am ${formatDate(account.statementDate)}: ${formatEuro(account.statementAmount)}`
               : 'noch kein Kontostand eingetragen'}
             {/* P12: an own limit is named, 0 € only when the balance is below it */}
             {account.lowerLimit !== null && (account.belowLimit || account.lowerLimitMode === 'CUSTOM') && (
@@ -237,7 +249,7 @@ export function AccountRow({ account, onOpen }: { account: AccountLine; onOpen: 
           </span>
         </span>
         <span className={account.belowLimit ? 'item-amount below-limit' : 'item-amount'}>
-          {formatEuro(account.balance)}
+          {depot !== undefined ? depot && formatEuro(depot.value) : formatEuro(account.balance)}
         </span>
       </button>
     </li>

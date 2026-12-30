@@ -110,6 +110,8 @@ function renderPage(start = false, handler?: (url: string, init?: RequestInit) =
           ]
       : url.startsWith('/api/bank-accounts/1/balances')
         ? { appBalance: 1250, bankBalance: 1200, difference: -50, start }
+        : url === '/api/wealth'
+          ? { depotList: [] }
         : url === '/api/accounts/forecast'
           ? forecast
           : url === '/api/saving-goals'
@@ -365,6 +367,26 @@ describe('AccountsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/bank-accounts/2' && init?.method === 'PUT')
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ name: 'Tagesgeld', role: 'DEPOT' })
+  })
+
+  // The same value as on Vermögen, whatever its cash is; no balance is asked for
+  it('shows a depot with its value', async () => {
+    const depot = { ...groups[1].accounts[0], id: 7, name: 'Depot A', role: 'DEPOT', balance: 500, statementDate: null, statementAmount: null, lowerLimit: null, lowerLimitMode: 'OFF', belowLimit: false }
+    const depots = [
+      { accountId: 7, name: 'Depot A', cash: 0, value: 10500, positions: [], whole: true },
+      { accountId: 8, name: 'Depot B', cash: 50, value: 900, positions: [{}], whole: false },
+    ]
+    renderPage(false, (url) =>
+      url === '/api/accounts'
+        ? [...groups.slice(0, 2), { role: 'DEPOT', total: 500, accounts: [depot, { ...depot, id: 8, name: 'Depot B' }] }]
+        : url === '/api/wealth' ? { depotList: depots } : undefined,
+    )
+    const card = await screen.findByRole('region', { name: 'Depot' })
+    expect(await within(card).findByText('10.500,00 €')).toBeInTheDocument()
+    expect(within(card).getByText('Gesamtwert')).toBeInTheDocument()
+    expect(within(card).getByText('900,00 €')).toBeInTheDocument()
+    expect(textOf(card)).toContain('1 Position · Guthaben 50,00 € separat')
+    expect(textOf(card)).not.toContain('Kontostand')
   })
 
   // P12 (27h): the lower limit replaces the comfort amount
