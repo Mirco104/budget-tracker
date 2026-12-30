@@ -34,7 +34,10 @@ public record PlannedItemResponse(
         String savingGoalName,
         Long reserveAccountId,
         // R52: IN_APP, ACCOUNT or NONE for a rare expense item, else null
-        ReserveMode reserveMode) {
+        ReserveMode reserveMode,
+        // R69: the savings or depot account a saving item goes to ("Auf Konto"), null for "nicht in der App"
+        Long targetAccountId,
+        String targetAccountName) {
 
     static PlannedItemResponse from(PlannedItem item) {
         return new PlannedItemResponse(
@@ -57,9 +60,11 @@ public record PlannedItemResponse(
                 item.getValidTo(),
                 PlanCalculator.groupOf(item.data()),
                 PlanCalculator.monthlyShare(item.getAmount(), item.getRhythmUnit(), item.getRhythmCount()),
-                item.getSavingGoal() == null ? null : item.getSavingGoal().getId(),
-                item.getSavingGoal() == null ? null : item.getSavingGoal().getName(),
+                item.activeGoal() == null ? null : item.activeGoal().getId(),
+                item.activeGoal() == null ? null : item.activeGoal().getName(),
                 item.getReserveAccount() == null ? null : item.getReserveAccount().getId(),
-                item.getReserveMode());
+                item.getReserveMode(),
+                item.getTargetAccount() == null ? null : item.getTargetAccount().getId(),
+                item.getTargetAccount() == null ? null : item.getTargetAccount().getName());
     }
 }

@@ -1,14 +1,9 @@
 package io.github.mirco104.budget.notification;
 
-import io.github.mirco104.budget.bankaccount.AccountBalance;
+import io.github.mirco104.budget.bankaccount.AccountForecastService;
 import io.github.mirco104.budget.bankaccount.AccountOverviewService;
-import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.bankaccount.BankAccountService;
-import io.github.mirco104.budget.closing.MonthClosing;
-import io.github.mirco104.budget.closing.MonthClosingService;
 import io.github.mirco104.budget.common.InvalidFieldException;
-import io.github.mirco104.budget.dashboard.DashboardService;
-import io.github.mirco104.budget.plan.Fulfillment;
 import io.github.mirco104.budget.plan.PlanCalculator;
 import io.github.mirco104.budget.plan.PlanService;
 import io.github.mirco104.budget.plan.PlanSuggestionService;
@@ -34,7 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 27h (decision 65): the notifications of the bell. Month closing of the month before the current one (P10), an
+ * 27h (decision 65): the notifications of the bell. An
  * account that falls below its lower limit (P12), a price change of a planned item (P13) and an overplanned plan of the
  * current month (P4). The key of a notification names its subject (limit:<account>, price:<item_key>,
  * overplanned); "Erledigt" stores the subject with the value the notification had (month, amount), one row per
@@ -51,8 +46,7 @@ public class NotificationService {
     private static final int PRICE_MONTHS = 13;
 
     private final DismissedNotificationRepository dismissedRepository;
-    private final MonthClosingService closingService;
-    private final DashboardService dashboardService;
+    private final AccountForecastService forecastService;
     private final BankAccountService bankAccountService;
     private final AccountOverviewService accountOverviewService;
     private final TermService termService;
@@ -63,15 +57,14 @@ public class NotificationService {
     private final PlanSuggestionService suggestionService;
 
     public NotificationService(
-            DismissedNotificationRepository dismissedRepository, MonthClosingService closingService,
-            DashboardService dashboardService, BankAccountService bankAccountService,
+            DismissedNotificationRepository dismissedRepository, AccountForecastService forecastService,
+            BankAccountService bankAccountService,
             AccountOverviewService accountOverviewService, TermService termService, PlanService planService,
             TransactionRepository transactionRepository, CurrentUser currentUser, Clock clock,
             PlanSuggestionService suggestionService) {
         this.suggestionService = suggestionService;
         this.dismissedRepository = dismissedRepository;
-        this.closingService = closingService;
-        this.dashboardService = dashboardService;
+        this.forecastService = forecastService;
         this.bankAccountService = bankAccountService;
         this.accountOverviewService = accountOverviewService;
         this.termService = termService;
@@ -82,19 +75,19 @@ public class NotificationService {
     }
 
     public enum Kind {
-        MONTH_CLOSING, LOWER_LIMIT, PRICE_CHANGE, OVERPLANNED, BALANCE_DUE
+        LOWER_LIMIT, PRICE_CHANGE, OVERPLANNED, BALANCE_DUE
     }
 
     /**
-     * One notification; only the fields of its kind are set. MONTH_CLOSING: month, amount (the leftover).
-     * LOWER_LIMIT: accountId, accountName, balance (today), expected, limit. PRICE_CHANGE: itemId, itemName,
+     * One notification; only the fields of its kind are set. LOWER_LIMIT: accountId, accountName, from (the first
+     * day below the limit), lowest (the lowest balance then), limit (R103). PRICE_CHANGE: itemId, itemName,
      * oldAmount, newAmount (with sign). OVERPLANNED: month, amount (how much is overplanned). BALANCE_DUE (R36,
      * stage 2): month (the previous one), accountId and accountName of the first everyday account without a balance
      * on its last day.
      */
     public record Notification(
             String key, Kind kind, String month, BigDecimal amount, Long accountId, String accountName,
-            BigDecimal balance, BigDecimal expected, BigDecimal limit, Long itemId, String itemName,
+            LocalDate from, BigDecimal lowest, BigDecimal limit, Long itemId, String itemName,
             BigDecimal oldAmount, BigDecimal newAmount) {
     }
 
@@ -106,10 +99,8 @@ public class NotificationService {
     public List<Notification> notifications() {
         Map<String, String> dismissed = dismissedRepository.findByOwner(currentUser.get()).stream()
                 .collect(Collectors.toMap(DismissedNotification::getKey, DismissedNotification::getValue));
-        // The month closing is answered, not dismissed
         return entries().stream()
-                .filter(e -> e.notification().kind() == Kind.MONTH_CLOSING
-                        || !e.value().equals(dismissed.get(e.notification().key())))
+                .filter(e -> !e.value().equals(dismissed.get(e.notification().key())))
                 .map(Entry::notification)
                 .toList();
     }
@@ -123,7 +114,7 @@ public class NotificationService {
             return;
         }
         Entry entry = entries().stream()
-                .filter(e -> e.notification().kind() != Kind.MONTH_CLOSING && e.notification().key().equals(key))
+                .filter(e -> e.notification().key().equals(key))
                 .findFirst()
                 .orElseThrow(() -> new InvalidFieldException("key", "Diese Benachrichtigung gibt es nicht."));
         remember(key, entry.value());
@@ -139,7 +130,6 @@ public class NotificationService {
     private List<Entry> entries() {
         YearMonth current = YearMonth.now(clock);
         List<Entry> result = new ArrayList<>();
-        monthClosing(current).ifPresent(result::add);
         result.addAll(lowerLimits(current));
         result.addAll(priceChanges(current));
         overplanned(current).ifPresent(result::add);
@@ -172,52 +162,22 @@ public class NotificationService {
                 .filter(candidate -> candidate.getId() == itemId)
                 .findFirst()
                 .orElseThrow(() -> new InvalidFieldException("itemId", "Diesen Posten gibt es nicht."));
-        planService.update(itemId, new PlannedItemRequest(item.getName(), amount, item.isSaving(),
-                item.getCategory() == null ? null : item.getCategory().getId(), item.getAccount().getId(),
-                item.getRhythmUnit(), item.getRhythmCount(), item.getAnchorDate(), item.getEntryMode(),
-                item.isWorkdaysOnly(), YearMonth.now(clock),
-                item.getSavingGoal() == null ? null : item.getSavingGoal().getId()));
+        PlannedItemRequest old = PlannedItemRequest.of(item, YearMonth.now(clock));
+        planService.update(itemId, old.withAmount(amount));
     }
 
-    // P10, decision 65: only the month before the current one, while it is open and something is left
-    private java.util.Optional<Entry> monthClosing(YearMonth current) {
-        YearMonth month = MonthClosing.monthToAsk(current);
-        BigDecimal leftover = closingService.leftover(month);
-        boolean closed = closingService.find(month).isPresent();
-        if (!MonthClosing.asks(leftover, closed, month, dashboardService.firstEntryMonth())) {
-            return java.util.Optional.empty();
-        }
-        return java.util.Optional.of(new Entry(new Notification("closing:" + month, Kind.MONTH_CLOSING,
-                month.toString(), leftover, null, null, null, null, null, null, null, null, null), month.toString()));
-    }
-
-    // P12: the balance today plus the terms of the month on the account that are still expected or missed; after
-    // "Erledigt" it comes back in the next month
+    // R103: the first shortage of an account with an own lower limit; after "Erledigt" it comes back in the next month
     private List<Entry> lowerLimits(YearMonth current) {
-        LocalDate today = LocalDate.now(clock);
-        Map<Long, List<BigDecimal>> open = new HashMap<>();
-        termService.terms(current.atDay(1), current.atEndOfMonth()).stream()
-                .filter(e -> e.status() == Fulfillment.Status.EXPECTED || e.status() == Fulfillment.Status.MISSED)
-                .forEach(e -> open.computeIfAbsent(e.item().getAccount().getId(), id -> new ArrayList<>())
-                        .add(e.item().getAmount()));
-        List<Entry> result = new ArrayList<>();
-        for (BankAccount account : bankAccountService.findAllOrdered()) {
-            BigDecimal limit = account.limit();
-            if (account.isArchived() || limit == null) {
-                continue;
-            }
-            BigDecimal balance = accountOverviewService.balance(account, today);
-            BigDecimal expected = AccountBalance.expected(balance, open.getOrDefault(account.getId(), List.of()));
-            if (AccountBalance.below(expected, limit)) {
-                result.add(new Entry(new Notification(LIMIT_PREFIX + account.getId(), Kind.LOWER_LIMIT,
-                        current.toString(), null, account.getId(), account.getName(), balance, expected,
-                        limit.setScale(2, RoundingMode.HALF_UP), null, null, null, null), current.toString()));
-            }
-        }
-        return result;
+        return forecastService.load().accounts().stream()
+                .filter(a -> a.shortage() != null && a.account().limit() != null)
+                .map(a -> new Entry(new Notification(LIMIT_PREFIX + a.account().getId(), Kind.LOWER_LIMIT,
+                        current.toString(), null, a.account().getId(), a.account().getName(), a.shortage().from(),
+                        a.shortage().lowest(), a.account().limit().setScale(2, RoundingMode.HALF_UP), null, null, null,
+                        null), current.toString()))
+                .toList();
     }
 
-    // P13: the last two fulfilled terms of an item valid now have the same amount, other than the item's
+    // P13: the last two booked terms of an item valid now have the same amount, other than the item's
     private List<Entry> priceChanges(YearMonth current) {
         List<PlannedItem> valid = planService.findAll().stream()
                 .filter(item -> item.getRhythmUnit() != null && PlanCalculator.validIn(item.data(), current))
@@ -227,7 +187,7 @@ public class NotificationService {
         }
         Map<UUID, List<Long>> fulfilledBy = new LinkedHashMap<>();
         termService.terms(current.minusMonths(PRICE_MONTHS).atDay(1), LocalDate.now(clock)).stream()
-                .filter(e -> e.status() == Fulfillment.Status.FULFILLED && e.transactionId() != null)
+                .filter(e -> e.transactionId() != null)
                 .forEach(e -> fulfilledBy.computeIfAbsent(e.item().getItemKey(), key -> new ArrayList<>())
                         .add(e.transactionId()));
         Map<Long, BigDecimal> amounts = new HashMap<>();

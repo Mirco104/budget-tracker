@@ -1,7 +1,9 @@
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 /** Pages with their address (US29); the hash keeps the app a single static page. */
 export const ROUTES = {
+  // Section 28: the start page "Meine Finanzen" with the two areas Budget and Vermögen
+  home: '#/start',
   overview: '#/uebersicht',
   transactions: '#/transaktionen',
   planning: '#/planung',
@@ -9,9 +11,32 @@ export const ROUTES = {
   accounts: '#/konten',
   settings: '#/einstellungen',
   setup: '#/einrichtung',
+  // Section 28: the pages of the area Vermögen
+  wealth: '#/vermoegen',
+  wealthSetup: '#/vermoegen/einrichtung',
+  depots: '#/vermoegen/depots',
+  saving: '#/vermoegen/sparen',
+  forecast: '#/vermoegen/prognose',
+  tax: '#/vermoegen/steuern',
 } as const
 
 export type Page = keyof typeof ROUTES
+
+/** Section 29: the page Sparen was called Sparpläne before; its old address leads to it. */
+export const FORMER_SAVING_ROUTE = '#/vermoegen/sparplaene'
+
+/** Section 28: the pages of the area Vermögen; all others belong to the area Budget. */
+export const WEALTH_PAGES: Page[] = ['wealth', 'wealthSetup', 'depots', 'saving', 'forecast', 'tax']
+
+export type Area = 'budget' | 'wealth'
+
+/** The area a page belongs to; the start page belongs to none. */
+export function areaOf(page: Page): Area | null {
+  if (page === 'home') {
+    return null
+  }
+  return WEALTH_PAGES.includes(page) ? 'wealth' : 'budget'
+}
 
 /** R41: sub pages of the Auswertung in their order; each stage unlocks one more. */
 export const EVALUATION_ROUTES = {
@@ -26,12 +51,20 @@ const FORMER_OUTLOOK_ROUTE = '#/auswertung/vorausschau'
 
 export type EvaluationPage = keyof typeof EVALUATION_ROUTES
 
-// A page also owns the addresses below it, e.g. "#/auswertung/rueckblick"
-function pageOf(hash: string): Page {
-  const match = (Object.keys(ROUTES) as Page[]).find(
+// A page also owns the addresses below it, e.g. "#/auswertung/rueckblick"; the longest address wins, so
+// "#/vermoegen/depots" is the page Depots and not the page Vermögen. An empty address is the start page.
+export function pageOf(hash: string): Page {
+  if (hash === '' || hash === '#' || hash === '#/') {
+    return 'home'
+  }
+  if (hash === FORMER_SAVING_ROUTE) {
+    return 'saving'
+  }
+  const matches = (Object.keys(ROUTES) as Page[]).filter(
     (page) => ROUTES[page] === hash || hash.startsWith(`${ROUTES[page]}/`) || hash.startsWith(`${ROUTES[page]}?`),
   )
-  return match ?? 'overview'
+  matches.sort((a, b) => ROUTES[b].length - ROUTES[a].length)
+  return matches[0] ?? 'overview'
 }
 
 function subscribe(onChange: () => void) {
@@ -46,6 +79,31 @@ export function useHash(): string {
 /** The page in the address bar; an empty or unknown address shows the overview. */
 export function usePage(): Page {
   return pageOf(useHash())
+}
+
+/**
+ * A page opened by a link or a tab starts at the top. Back and forward lead to an entry of the browser history that was
+ * shown before; there the browser restores the position itself. "Erwartet" is a section and scrolls to itself while the
+ * list above it still loads; a jump to the top in between would leave it out of sight.
+ */
+export function useStartAtTop() {
+  const hash = useHash()
+  const shown = useRef(pathOf(hash))
+  useLayoutEffect(() => {
+    const state = window.history.state as { shown?: boolean } | null
+    if (!state?.shown) {
+      window.history.replaceState({ ...state, shown: true }, '')
+      // Another filter in the address of the same page moves nothing
+      if (pathOf(hash) !== shown.current && hash !== EXPECTED_ROUTE) {
+        window.scrollTo(0, 0)
+      }
+    }
+    shown.current = pathOf(hash)
+  }, [hash])
+}
+
+function pathOf(hash: string): string {
+  return hash.split('?')[0]
 }
 
 /** Sub pages of the settings (US10); "#/einstellungen" alone shows the categories. */

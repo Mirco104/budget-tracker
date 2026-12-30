@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -42,90 +43,17 @@ public class ReserveCalculator {
 
     /**
      * One planned item version with a rhythm (P5); handled are its term dates that already have a booking or are
-     * skipped, so they are not forecast twice (P1).
+     * skipped, so they are not forecast twice (P1). stand is what its reserve really has (R89), null for an item
+     * paid at once.
      */
     public record SeriesData(
-            long id, String description, String categoryName, BigDecimal amount, RhythmUnit unit, int count,
-            TermSchedule schedule, Set<LocalDate> handled) {
+            long id, UUID itemKey, String description, String categoryName, BigDecimal amount, RhythmUnit unit, int count,
+            TermSchedule schedule, Set<LocalDate> handled, BigDecimal stand) {
 
         /** P8: a rare item has a spacing over one month. */
         boolean rare() {
             return unit == RhythmUnit.MONTH && count > 1;
         }
-    }
-
-    /**
-     * P8: a rare planned item (spacing over one month) for its reserve pot: amount is the payment without sign, months
-     * the spacing, validFrom the first month the item is planned (the pot does not start before it).
-     */
-    public record PotItem(
-            long itemId, String name, Long categoryId, BigDecimal amount, int months, TermSchedule schedule,
-            YearMonth validFrom) {
-    }
-
-    /**
-     * P8: the pot of an item in a month. balance is what is in it before the payment of the month, monthly the share
-     * put aside each month; fromPot is the part of the payments of the month the pot pays, shortfall the rest, which
-     * counts into the budget of the category. due tells whether a term lies in the month, nextDue is the next term
-     * from the month on.
-     */
-    public record Pot(
-            long itemId, String name, Long categoryId, BigDecimal amount, BigDecimal monthly, BigDecimal balance,
-            boolean due, LocalDate nextDue, BigDecimal paid, BigDecimal fromPot, BigDecimal shortfall, int months) {
-    }
-
-    /**
-     * P8: the pot of the item in the month. paid is the sum of the payments of the month from the pot (without sign);
-     * linkedBalance is the balance of a linked savings account (P11), null for a calculated pot: then the balance is
-     * the monthly share times the months since the last term before the month, the month counted, at most since the
-     * item is planned.
-     */
-    public static Pot pot(PotItem item, YearMonth month, BigDecimal paid, BigDecimal linkedBalance) {
-        return pot(item, month, paid, linkedBalance, BigDecimal.ZERO);
-    }
-
-    /** The month of the cycle the pot of the item in the month started in (after the last term before it). */
-    public static YearMonth cycleStart(PotItem item, YearMonth month) {
-        LocalDate previous = item.schedule().previousTerm(month.atDay(1));
-        YearMonth start = previous == null ? item.validFrom() : YearMonth.from(previous).plusMonths(1);
-        return start.isBefore(item.validFrom()) ? item.validFrom() : start;
-    }
-
-    /**
-     * R51 (E27): as above, moved is what transfers moved into the pot minus out of it since the start of its cycle; it
-     * adds to the calculated balance.
-     */
-    public static Pot pot(PotItem item, YearMonth month, BigDecimal paid, BigDecimal linkedBalance, BigDecimal moved) {
-        BigDecimal monthly = item.amount().divide(BigDecimal.valueOf(item.months()), MathContext.DECIMAL64);
-        LocalDate previous = item.schedule().previousTerm(month.atDay(1));
-        YearMonth start = previous == null ? item.validFrom() : YearMonth.from(previous).plusMonths(1);
-        if (start.isBefore(item.validFrom())) {
-            start = item.validFrom();
-        }
-        long months = Math.max(0, ChronoUnit.MONTHS.between(start, month) + 1);
-        BigDecimal balance = linkedBalance != null ? linkedBalance.max(BigDecimal.ZERO)
-                : monthly.multiply(BigDecimal.valueOf(Math.min(months, item.months()))).add(moved).max(BigDecimal.ZERO);
-        LocalDate nextDue = item.schedule().termsBetween(month.atDay(1), month.plusMonths(item.months()).atEndOfMonth())
-                .stream().findFirst().orElse(null);
-        boolean due = nextDue != null && YearMonth.from(nextDue).equals(month);
-        BigDecimal fromPot = paid.min(balance).max(BigDecimal.ZERO);
-        return new Pot(item.itemId(), item.name(), item.categoryId(), money(item.amount()), money(monthly),
-                money(balance), due, nextDue, money(paid), money(fromPot), money(paid.subtract(fromPot)), item.months());
-    }
-
-    /**
-     * R52, R53 (IN_APP): the pot of the month from bookings. rate is the rate booked into it in the month, standBefore
-     * the stand before the payments of the month, fromPot what the silent transfers took out for them.
-     */
-    public static Pot fromBookings(PotItem item, YearMonth month, BigDecimal paid, BigDecimal rate,
-            BigDecimal standBefore, BigDecimal fromPot) {
-        LocalDate nextDue = item.schedule().termsBetween(month.atDay(1), month.plusMonths(item.months()).atEndOfMonth())
-                .stream().findFirst().orElse(null);
-        boolean due = nextDue != null && YearMonth.from(nextDue).equals(month);
-        BigDecimal taken = fromPot.min(paid).max(BigDecimal.ZERO);
-        return new Pot(item.itemId(), item.name(), item.categoryId(), money(item.amount()), money(rate),
-                money(standBefore.max(BigDecimal.ZERO)), due, nextDue, money(paid), money(taken),
-                money(paid.subtract(taken)), item.months());
     }
 
     /** A single transaction; amount is signed (R11). */
@@ -205,37 +133,41 @@ public class ReserveCalculator {
                 .filter(s -> s.amount().signum() < 0)
                 .toList();
 
-        List<ReserveLine> reserves = new ArrayList<>();
-        BigDecimal monthlyReserve = BigDecimal.ZERO;
-        BigDecimal reserveBalance = BigDecimal.ZERO;
-        BigDecimal reserveTotal = BigDecimal.ZERO;
+        // The versions of an item share one reserve: the version with the next payment stands for it
+        Map<UUID, ReserveLine> lines = new LinkedHashMap<>();
         for (SeriesData s : expenseSeries) {
-            int interval = s.count();
-            Optional<LocalDate> next = s.rare()
-                    ? s.schedule().termsBetween(month.atDay(1), forecastEnd).stream()
-                            .filter(date -> !s.handled().contains(date)).findFirst()
-                    : Optional.empty();
-            if (next.isEmpty()) {
-                continue;
-            }
-            long monthsUntilDue = ChronoUnit.MONTHS.between(month, YearMonth.from(next.get()));
-            BigDecimal cost = s.amount().abs();
-            BigDecimal monthly = cost.divide(BigDecimal.valueOf(interval), MathContext.DECIMAL64);
-            BigDecimal saved = monthly.multiply(BigDecimal.valueOf(Math.max(0, interval - monthsUntilDue)));
-            monthlyReserve = monthlyReserve.add(monthly);
-            reserveBalance = reserveBalance.add(saved);
-            reserveTotal = reserveTotal.add(cost);
-            reserves.add(new ReserveLine(
-                    s.id(), s.description(), s.categoryName(), cost, s.unit(), s.count(), next.get(),
-                    money(monthly), money(saved), (int) Math.min(interval, monthsUntilDue)));
+            reserveLine(s, month, forecastEnd).ifPresent(line -> lines.merge(s.itemKey(), line,
+                    (a, b) -> b.nextDate().isBefore(a.nextDate()) ? b : a));
         }
-        reserves.sort(Comparator.comparing(ReserveLine::nextDate).thenComparing(ReserveLine::itemId));
+        List<ReserveLine> reserves = lines.values().stream()
+                .sorted(Comparator.comparing(ReserveLine::nextDate).thenComparing(ReserveLine::itemId)).toList();
+        List<ReserveLine> setAside = reserves.stream().filter(ReserveLine::reserve).toList();
 
         List<ForecastMonth> forecast = IntStream.range(0, FORECAST_MONTHS)
                 .mapToObj(i -> forecastMonth(expenseSeries, singles, month.plusMonths(i)))
                 .toList();
-        return new ReserveResponse(month.toString(), money(monthlyReserve), money(reserveBalance), money(reserveTotal),
+        return new ReserveResponse(month.toString(), sum(setAside.stream().map(l -> share(l.amount(), l.rhythmCount()))),
+                sum(setAside.stream().map(ReserveLine::saved)), sum(setAside.stream().map(ReserveLine::amount)),
                 reserves, forecast);
+    }
+
+    private static BigDecimal share(BigDecimal cost, int months) {
+        return cost.divide(BigDecimal.valueOf(months), MathContext.DECIMAL64);
+    }
+
+    private static Optional<ReserveLine> reserveLine(SeriesData s, YearMonth month, LocalDate forecastEnd) {
+        if (!s.rare()) {
+            return Optional.empty();
+        }
+        BigDecimal cost = s.amount().abs();
+        boolean reserve = s.stand() != null;
+        return s.schedule().termsBetween(month.atDay(1), forecastEnd).stream()
+                .filter(date -> !s.handled().contains(date)).findFirst()
+                .map(next -> new ReserveLine(s.id(), s.description(), s.categoryName(), cost, s.unit(), s.count(), next,
+                        reserve,
+                        money(reserve ? share(cost, s.count()) : BigDecimal.ZERO),
+                        money(reserve ? s.stand() : BigDecimal.ZERO),
+                        (int) Math.min(s.count(), ChronoUnit.MONTHS.between(month, YearMonth.from(next)))));
     }
 
     // Surplus E - A as in R7; a month without entries has 0 everywhere

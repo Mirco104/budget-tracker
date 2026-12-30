@@ -8,11 +8,11 @@ const GAP = 6
 const ROOM_BELOW = 180
 
 /**
- * Info symbol (?) with a short explanation (decision 37). It opens while the mouse is over it or it has the focus;
+ * Info symbol (?), with warn an orange "!" (R103), with a short explanation (decision 37). It opens while the mouse is over it or it has the focus;
  * a click (or a tap on the phone) keeps it open until a second click, a click next to it or Escape.
  * The bubble is placed fixed to the window, so a table or card with overflow hidden does not cut it off.
  */
-export function InfoTip({ label, children }: { label: string; children: ReactNode }) {
+export function InfoTip({ label, warn = false, children }: { label: string; warn?: boolean; children: ReactNode }) {
   const [shown, setShown] = useState(false)
   const [pinned, setPinned] = useState(false)
   const [style, setStyle] = useState<CSSProperties>({})
@@ -71,8 +71,8 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
       <button
         ref={buttonRef}
         type="button"
-        className="info-tip-button"
-        aria-label={`Erklärung: ${label}`}
+        className={warn ? 'info-tip-button warn' : 'info-tip-button'}
+        aria-label={warn ? label : `Erklärung: ${label}`}
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
         onFocus={() => setShown(true)}
@@ -84,7 +84,7 @@ export function InfoTip({ label, children }: { label: string; children: ReactNod
           }
         }}
       >
-        <Icon name="info" size={16} />
+        {warn ? '!' : <Icon name="info" size={16} />}
       </button>
       {open && (
         <span role="tooltip" id={id} className="info-tip-bubble" style={style}>

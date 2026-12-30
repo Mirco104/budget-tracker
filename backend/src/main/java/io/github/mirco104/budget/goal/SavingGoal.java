@@ -15,8 +15,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * A saving goal (concept 3.6): an amount, optionally a target date and an account it lies on (ticket #145); its monthly
- * rate is a saving item.
+ * A saving goal (R98): a name, optionally a target amount, a date and the account its money lies on. How much is
+ * reserved is calculated (R99, PotCalculator).
  */
 @Entity
 @Table(name = "saving_goals")
@@ -41,6 +41,10 @@ public class SavingGoal {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "account_id")
     private BankAccount account;
+
+    // R96: hidden instead of deleted, because past months still count its bookings
+    @Column(nullable = false)
+    private boolean archived;
 
     protected SavingGoal() {
     }
@@ -81,5 +85,13 @@ public class SavingGoal {
 
     public void setAccount(BankAccount account) {
         this.account = account;
+    }
+
+    public boolean isArchived() {
+        return archived;
+    }
+
+    public void archive() {
+        this.archived = true;
     }
 }

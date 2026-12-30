@@ -1,18 +1,11 @@
 package io.github.mirco104.budget.account;
 
-import io.github.mirco104.budget.account.AccountExport.Account;
-import io.github.mirco104.budget.account.AccountExport.BankAccountExport;
-import io.github.mirco104.budget.account.AccountExport.CategoryExport;
-import io.github.mirco104.budget.account.AccountExport.TransactionExport;
+import io.github.mirco104.budget.pot.PotAdjustmentRepository;
 import io.github.mirco104.budget.bankaccount.BankAccountRepository;
 import io.github.mirco104.budget.bankaccount.BankAccountSourceRepository;
 import io.github.mirco104.budget.importer.ImportBatchRepository;
-import io.github.mirco104.budget.category.CategoryOrder;
 import io.github.mirco104.budget.category.CategoryRepository;
-import io.github.mirco104.budget.account.AccountExport.PlannedItemExport;
-import io.github.mirco104.budget.account.AccountExport.TermExport;
 import io.github.mirco104.budget.common.ConflictException;
-import io.github.mirco104.budget.plan.ItemTerm;
 import io.github.mirco104.budget.plan.ItemTermRepository;
 import io.github.mirco104.budget.plan.PlannedItemRepository;
 import io.github.mirco104.budget.common.InvalidFieldException;
@@ -25,17 +18,13 @@ import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserRepository;
 import io.github.mirco104.budget.user.UserService;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.stream.Collectors;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** US16: change display name, e-mail and password, export all own data, delete the account with all data. */
+/** US16: change display name, e-mail and password, delete the account with all data. */
 @Service
 public class AccountService {
 
@@ -51,12 +40,15 @@ public class AccountService {
     private final InvitationRepository invitationRepository;
     private final PasswordResetRepository passwordResetRepository;
     private final BankAccountRepository bankAccountRepository;
+    private final io.github.mirco104.budget.bankaccount.BankRepository bankRepository;
     private final BankAccountSourceRepository sourceRepository;
     private final ImportBatchRepository importBatchRepository;
     private final Clock clock;
     private final io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository;
     private final io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository;
     private final io.github.mirco104.budget.device.DeviceTokenService deviceTokenService;
+    private final io.github.mirco104.budget.wealth.WealthCleanup wealthCleanup;
+    private final PotAdjustmentRepository adjustmentRepository;
 
     // 27h: the month closings and the dismissed notifications of the bell
     private final io.github.mirco104.budget.closing.ClosedMonthRepository closedMonthRepository;
@@ -75,7 +67,13 @@ public class AccountService {
             io.github.mirco104.budget.notification.DismissedNotificationRepository dismissedNotificationRepository,
             io.github.mirco104.budget.passkey.PasskeyRepository passkeyRepository,
             io.github.mirco104.budget.device.DeviceTokenRepository deviceTokenRepository,
-            io.github.mirco104.budget.device.DeviceTokenService deviceTokenService) {
+            io.github.mirco104.budget.device.DeviceTokenService deviceTokenService,
+            io.github.mirco104.budget.wealth.WealthCleanup wealthCleanup,
+            io.github.mirco104.budget.bankaccount.BankRepository bankRepository,
+            PotAdjustmentRepository adjustmentRepository) {
+        this.adjustmentRepository = adjustmentRepository;
+        this.wealthCleanup = wealthCleanup;
+        this.bankRepository = bankRepository;
         this.passkeyRepository = passkeyRepository;
         this.deviceTokenRepository = deviceTokenRepository;
         this.deviceTokenService = deviceTokenService;
@@ -147,6 +145,22 @@ public class AccountService {
         return user;
     }
 
+    /** R71: the precision only changes what the app asks for, shows and counts from (R76), never data. */
+    @Transactional
+    public User changeWealthLevel(ChangeWealthLevelRequest request) {
+        User user = signedInUser();
+        user.changeWealthLevel(request.level());
+        return user;
+    }
+
+    /** R85: the setup of the wealth part is done or starts again. */
+    @Transactional
+    public User changeWealthSetup(ChangeSetupRequest request) {
+        User user = signedInUser();
+        user.changeWealthSetupDone(request.done());
+        return user;
+    }
+
     @Transactional
     public User changeDisplayName(ChangeDisplayNameRequest request) {
         User user = signedInUser();
@@ -175,42 +189,6 @@ public class AccountService {
         return user;
     }
 
-    @Transactional(readOnly = true)
-    public AccountExport export() {
-        // US45: all data of the account, so a session from a device token confirms first
-        currentUser.requireFullLogin();
-        User user = signedInUser();
-        List<BankAccountExport> bankAccounts = bankAccountRepository.findAllOrdered(user).stream()
-                .map(a -> new BankAccountExport(a.getName(), a.getIban(), a.isDefaultAccount(), a.isArchived()))
-                .toList();
-        List<CategoryExport> categories = categoryRepository.findAllByOwner(user).stream()
-                .sorted(CategoryOrder.TREE)
-                .map(category -> new CategoryExport(category.getName(),
-                        category.getParent() == null ? null : category.getParent().getName(), category.isArchived()))
-                .toList();
-        List<TransactionExport> transactions = transactionRepository.findByOwnerOrderByDateAscIdAsc(user).stream()
-                .map(t -> new TransactionExport(t.getDate(), t.getAmount(), t.getDescription(),
-                        t.getCategory() == null ? null : t.getCategory().getPath(), t.getAccount().getName(),
-                        t.isTransfer(), t.isAuto(), t.getCounterparty(), t.getBankCategory()))
-                .toList();
-        Map<java.util.UUID, List<TermExport>> terms = termRepository.findByOwner(user).stream()
-                .sorted(java.util.Comparator.comparing(ItemTerm::getTermDate))
-                .collect(Collectors.groupingBy(ItemTerm::getItemKey, Collectors.mapping(
-                        t -> new TermExport(t.getTermDate(), t.getTransaction() != null, t.isSkipped()),
-                        Collectors.toList())));
-        List<PlannedItemExport> items = itemRepository.findAllOf(user).stream()
-                .map(i -> new PlannedItemExport(i.getItemKey(), i.getName(), i.getAmount(), i.isSaving(),
-                        i.getCategory() == null ? null : i.getCategory().getPath(), i.getAccount().getName(),
-                        i.getRhythmUnit(), i.getRhythmCount(), i.getAnchorDate(), i.getEntryMode(), i.isWorkdaysOnly(),
-                        i.getValidFrom(), i.getValidTo(), terms.getOrDefault(i.getItemKey(), List.of())))
-                .toList();
-        return new AccountExport(
-                Instant.now(clock),
-                new Account(user.getEmail(), user.getDisplayName(), user.getRole(), user.getCreatedAt()),
-                bankAccounts,
-                categories, transactions, items);
-    }
-
     /** Afterwards no data of the user exists any more (US16). The caller ends the session. */
     @Transactional
     public void delete(DeleteAccountRequest request) {
@@ -220,11 +198,16 @@ public class AccountService {
         if (user.getRole() == Role.SYSTEM_ADMIN) {
             throw new ConflictException("Der Systemadmin kann sein Konto nicht löschen.");
         }
+        // Transfers point at each other and an income at its asset
+        transactionRepository.unlinkAll(user);
+        // Section 28: the wealth part before the accounts and bookings it refers to
+        wealthCleanup.deleteAllOf(user);
         dismissedNotificationRepository.deleteByOwner(user);
         closedMonthRepository.deleteByOwner(user);
         termRepository.deleteByOwner(user);
         itemRepository.deleteByOwner(user);
         transactionRepository.deleteByOwner(user);
+        adjustmentRepository.deleteByOwner(user);
         goalRepository.deleteByOwner(user);
         statementRepository.deleteByOwner(user);
         transactionRepository.deleteByOwner(user);
@@ -232,6 +215,7 @@ public class AccountService {
         categoryRepository.deleteByOwner(user);
         sourceRepository.deleteByOwner(user);
         bankAccountRepository.deleteByOwner(user);
+        bankRepository.deleteByOwner(user);
         invitationRepository.deleteByCreatedBy(user);
         passwordResetRepository.deleteByUserOrCreatedBy(user);
         passkeyRepository.deleteByOwner(user);

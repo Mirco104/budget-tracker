@@ -2,6 +2,7 @@ package io.github.mirco104.budget.account;
 
 import io.github.mirco104.budget.auth.AuthService;
 import io.github.mirco104.budget.auth.MeResponse;
+import io.github.mirco104.budget.plan.DueEntries;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -22,9 +23,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountService accountService;
+    private final AccountExportService exportService;
     private final AuthService authService;
+    private final DueEntries dueEntries;
 
-    public AccountController(AccountService accountService, AuthService authService) {
+    public AccountController(AccountService accountService, AccountExportService exportService,
+            AuthService authService, DueEntries dueEntries) {
+        this.exportService = exportService;
+        this.dueEntries = dueEntries;
         this.accountService = accountService;
         this.authService = authService;
     }
@@ -50,6 +56,16 @@ public class AccountController {
         return MeResponse.from(accountService.changeSetup(request));
     }
 
+    @PutMapping("/wealth-level")
+    public MeResponse changeWealthLevel(@Valid @RequestBody ChangeWealthLevelRequest request) {
+        return MeResponse.from(accountService.changeWealthLevel(request));
+    }
+
+    @PutMapping("/wealth-setup")
+    public MeResponse changeWealthSetup(@Valid @RequestBody ChangeSetupRequest request) {
+        return MeResponse.from(accountService.changeWealthSetup(request));
+    }
+
     @PutMapping("/email")
     public MeResponse changeEmail(@Valid @RequestBody ChangeEmailRequest request) {
         return MeResponse.from(accountService.changeEmail(request));
@@ -57,9 +73,10 @@ public class AccountController {
 
     @GetMapping("/export")
     public ResponseEntity<AccountExport> export() {
+        dueEntries.enter();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"budget-export.json\"")
-                .body(accountService.export());
+                .body(exportService.export());
     }
 
     /** Deletes the account with all data and ends the session. */

@@ -50,6 +50,15 @@ public class User {
     @Column(nullable = false)
     private boolean setupDone;
 
+    // R71: how precisely the user follows the wealth; it never changes data
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 8)
+    private WealthLevel wealthLevel = WealthLevel.HOLDINGS;
+
+    // R85: the setup of the wealth part was finished or put off
+    @Column(nullable = false)
+    private boolean wealthSetupDone;
+
     // Decision 90: automatic entries (P6) start on this day; set when leaving stage 1, null = from "Gilt ab"
     private java.time.LocalDate autoEntriesFrom;
 
@@ -93,6 +102,18 @@ public class User {
     }
 
     /** R35: expects 1 to 4, checked by the request. */
+    // Section 28 (R64): the unselected keys of the allocation as a JSON list; null = "Ohne Sachwerte" (F4)
+    @jakarta.persistence.Column(name = "allocation_excluded", length = 4000)
+    private String allocationExcluded;
+
+    public String getAllocationExcluded() {
+        return allocationExcluded;
+    }
+
+    public void setAllocationExcluded(String allocationExcluded) {
+        this.allocationExcluded = allocationExcluded;
+    }
+
     public void changeIstStage(int istStage) {
         this.istStage = istStage;
     }
@@ -107,6 +128,22 @@ public class User {
 
     public boolean isSetupDone() {
         return setupDone;
+    }
+
+    public WealthLevel getWealthLevel() {
+        return wealthLevel;
+    }
+
+    public void changeWealthLevel(WealthLevel wealthLevel) {
+        this.wealthLevel = wealthLevel;
+    }
+
+    public boolean isWealthSetupDone() {
+        return wealthSetupDone;
+    }
+
+    public void changeWealthSetupDone(boolean wealthSetupDone) {
+        this.wealthSetupDone = wealthSetupDone;
     }
 
     public java.time.LocalDate getAutoEntriesFrom() {

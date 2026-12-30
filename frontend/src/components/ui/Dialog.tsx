@@ -5,6 +5,8 @@ import { Icon } from './Icon'
 interface Props {
   title: string
   onClose: () => void
+  /** Two columns side by side on a wide screen. */
+  wide?: boolean
   children: ReactNode
 }
 
@@ -19,7 +21,7 @@ const DialogStack = createContext<string[]>([])
  * one (decision 66, e.g. "Neue Kategorie" from the booking) lies above it: it shows a layers icon (screen readers hear
  * the dialogs below), sits a bit lower and has a blue frame, so the one below still shows.
  */
-export function Dialog({ title, onClose, children }: Props) {
+export function Dialog({ title, onClose, wide = false, children }: Props) {
   const titleId = useId()
   const panel = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -33,11 +35,40 @@ export function Dialog({ title, onClose, children }: Props) {
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null
     // The first field, not the close button, so typing can start right away
-    const first = panel.current?.querySelector<HTMLElement>(
-      'input:not([type="radio"]):not([disabled]), select, textarea',
-    )
+    // A dialog that starts with a choice marks its first option
+    const first =
+      panel.current?.querySelector<HTMLElement>('[data-first-focus]') ??
+      panel.current?.querySelector<HTMLElement>('input:not([type="radio"]):not([disabled]), select, textarea')
     first?.focus()
     return () => opener?.focus?.()
+  }, [])
+
+  // A focused button that is locked while saving, or that is gone, loses the focus to the page: then Escape and Tab no
+  // longer reach the dialog. The panel takes the focus, and the button gets it back when it can be used again.
+  const lost = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const element = panel.current
+    if (!element) {
+      return
+    }
+    const keep = () => {
+      const active = document.activeElement as HTMLElement | null
+      if (Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"]')).at(-1) !== element) {
+        return
+      }
+      if (active === element) {
+        if (lost.current?.isConnected && !lost.current.matches(':disabled')) {
+          lost.current.focus({ preventScroll: true })
+        }
+      } else if (!active || active === document.body || (element.contains(active) && active.matches(':disabled'))) {
+        const from = lost.current
+        element.focus({ preventScroll: true })
+        lost.current = from
+      }
+    }
+    const observer = new MutationObserver(keep)
+    observer.observe(element, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] })
+    return () => observer.disconnect()
   }, [])
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -56,7 +87,7 @@ export function Dialog({ title, onClose, children }: Props) {
     }
     const first = items[0]
     const last = items[items.length - 1]
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
       event.preventDefault()
       last.focus()
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -82,10 +113,15 @@ export function Dialog({ title, onClose, children }: Props) {
       >
         <div
           ref={panel}
-          className={stacked ? 'dialog stacked' : 'dialog'}
+          className={`dialog${stacked ? ' stacked' : ''}${wide ? ' wide' : ''}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
+          tabIndex={-1}
+          // Remembers where the focus was; a click on the empty dialog forgets it
+          onFocus={(event) => {
+            lost.current = event.target === event.currentTarget ? null : event.target
+          }}
           onKeyDown={handleKeyDown}
         >
           {/* Stays at the top while the content scrolls, so the title and the close button are always in reach */}

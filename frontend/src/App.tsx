@@ -18,10 +18,19 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { PlanningPage } from './pages/PlanningPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { TransactionsRoute } from './pages/TransactionsPage'
-import { IMPORT_ROUTE, ROUTES, useHash, usePage, type Page } from './router'
+import { areaOf, IMPORT_ROUTE, ROUTES, useHash, usePage, useStartAtTop, type Page } from './router'
+import { HomePage } from './pages/HomePage'
+import { ForecastPage } from './pages/wealth/ForecastPage'
+import { SavingPage } from './pages/wealth/SavingPage'
+import { TaxPage } from './pages/wealth/TaxPage'
+import { WealthOverviewPage } from './pages/wealth/WealthOverviewPage'
+import { DepotsPage } from './pages/wealth/DepotsPage'
+import { WealthSetupPage } from './pages/wealth/WealthSetupPage'
+import { Toast } from './components/ui/Toast'
 import { useImportOpen } from './importSession'
 import { ImportPage } from './pages/ImportPage'
 import { hiddenPages } from './stages'
+import { QuoteAttribution } from './components/wealth/QuoteAttribution'
 import { Loading, LoadingBar } from './components/ui/Loading'
 
 // Loaded when the tab is first opened: the page brings Recharts, which would otherwise double the initial bundle
@@ -32,7 +41,7 @@ const EvaluationPage = lazy(() =>
 // US40: the setup wizard brings Recharts for its Sankey diagram as well
 const SetupPage = lazy(() => import('./pages/SetupPage').then((module) => ({ default: module.SetupPage })))
 
-// The main tabs (US29); the settings live in the account menu
+// The main tabs (US29); the settings live in the account menu. Section 28: each area has its own tabs.
 const TABS: { page: Page; label: string; icon: IconName }[] = [
   { page: 'overview', label: 'Übersicht', icon: 'overview' },
   { page: 'transactions', label: 'Transaktionen', icon: 'transactions' },
@@ -40,6 +49,29 @@ const TABS: { page: Page; label: string; icon: IconName }[] = [
   { page: 'evaluation', label: 'Auswertung', icon: 'evaluation' },
   { page: 'accounts', label: 'Konten', icon: 'accounts' },
 ]
+
+const WEALTH_TABS: { page: Page; label: string; icon: IconName }[] = [
+  { page: 'wealth', label: 'Übersicht', icon: 'overview' },
+  { page: 'depots', label: 'Depots', icon: 'depot' },
+  { page: 'saving', label: 'Sparen', icon: 'planning' },
+  { page: 'forecast', label: 'Prognose', icon: 'forecast' },
+  { page: 'tax', label: 'Steuern', icon: 'tax' },
+]
+
+/** Section 28: the switch Budget | Vermögen in the header; on the start page neither is chosen. */
+function AreaSwitch({ page }: { page: Page }) {
+  const area = areaOf(page)
+  return (
+    <nav className="segmented area-switch" aria-label="Bereich">
+      <a href={ROUTES.overview} aria-current={area === 'budget' ? 'true' : undefined}>
+        Budget
+      </a>
+      <a href={ROUTES.wealth} aria-current={area === 'wealth' ? 'true' : undefined}>
+        Vermögen
+      </a>
+    </nav>
+  )
+}
 
 // US15: an invitation link opens the app with ?einladung=<token>
 function invitationToken(): string | null {
@@ -99,25 +131,26 @@ function App() {
   )
 }
 
-function Brand() {
+function Brand({ href }: { href?: string }) {
+  const Tag = href ? 'a' : 'div'
   return (
-    <div className="brand">
+    <Tag className="brand" href={href}>
       <span className="brand-mark" aria-hidden="true">
         B
       </span>
-      Budget-Tracker
+      <span className="brand-name">Budget-Tracker</span>
       {/* Ticket #129: side by side, on the phone one above the other */}
       <span className="brand-badges">
         <ReleaseBadge />
         <ModeBadge />
       </span>
-    </div>
+    </Tag>
   )
 }
 
 // Static pages in public/, reachable with and without sign-in (section 15); ticket #129: the version, the commit on hover;
 // ticket #159: a click on it shows the changes
-function LegalLinks() {
+function LegalLinks({ signedIn = false }: { signedIn?: boolean }) {
   const [changes, setChanges] = useState(false)
   return (
     <footer className="legal">
@@ -132,6 +165,8 @@ function LegalLinks() {
       >
         Version {APP_VERSION}
       </button>
+      {/* Section 28.5: the attribution of a quote source that is on, e.g. CoinGecko */}
+      {signedIn && <QuoteAttribution />}
       {changes && <ChangelogDialog onClose={() => setChanges(false)} />}
     </footer>
   )
@@ -150,10 +185,15 @@ function SignedOut({ children }: { children: ReactNode }) {
 
 function SignedIn({ me }: { me: Me }) {
   const logout = useLogout()
-  const page = usePage()
+  const address = usePage()
+  // R85: until the setup of the wealth part is done every address of the area opens it; the budget stays reachable
+  const wealthSetupOpen = me.setupDone && !me.wealthSetupDone && areaOf(address) === 'wealth' && address !== 'wealthSetup'
+  const page = wealthSetupOpen ? 'wealthSetup' : address
+  const [toast, setToast] = useState<string | null>(null)
   // The month of overview and planning (27f2); it stays when switching pages. Transaktionen has its own period.
   const [month, setMonth] = useState(currentMonth)
   const hash = useHash()
+  useStartAtTop()
   // US40, US41: until the setup is done the app opens it; the import may run in between (start with bank files)
   const setupOpen = !me.setupDone && page !== 'setup' && hash !== IMPORT_ROUTE
   // While the setup runs (also its import) tabs, notifications and the profile menu are hidden: they would only lead back
@@ -169,18 +209,23 @@ function SignedIn({ me }: { me: Me }) {
       window.location.hash = ROUTES.setup
     } else if (pageHidden) {
       window.location.hash = ROUTES.overview
+    } else if (wealthSetupOpen) {
+      // In place of the address that led here, so "Zurück" of the browser does not come back to it
+      window.location.replace(ROUTES.wealthSetup)
     }
-  }, [setupOpen, pageHidden])
+  }, [setupOpen, pageHidden, wealthSetupOpen])
 
   return (
     <>
       <LoadingBar />
       <header className="app-header">
         <div className="app-header-inner">
-          <Brand />
-          {!inSetup && (
+          <Brand href={inSetup ? undefined : ROUTES.home} />
+          {!inSetup && <AreaSwitch page={page} />}
+          {/* R105: on Meine Finanzen no area is chosen yet, so there is no menu */}
+          {!inSetup && page !== 'wealthSetup' && page !== 'home' && (
           <nav className="tabs" aria-label="Hauptnavigation">
-            {TABS.filter((tab) => !hidden.includes(tab.page)).map((tab) => (
+            {(areaOf(page) === 'wealth' ? WEALTH_TABS : TABS).filter((tab) => !hidden.includes(tab.page)).map((tab) => (
               <a
                 key={tab.page}
                 className="tab"
@@ -208,6 +253,13 @@ function SignedIn({ me }: { me: Me }) {
       </header>
 
       <main className="content">
+        {page === 'home' && <HomePage />}
+        {page === 'wealth' && <WealthOverviewPage />}
+        {page === 'wealthSetup' && <WealthSetupPage me={me} onClosed={setToast} />}
+        {page === 'depots' && <DepotsPage />}
+        {page === 'saving' && <SavingPage />}
+        {page === 'forecast' && <ForecastPage />}
+        {page === 'tax' && <TaxPage />}
         {page === 'overview' && <DashboardPage month={month} onMonthChange={setMonth} />}
         {page === 'transactions' && !pageHidden && !onImport && <TransactionsRoute />}
         {(onImport || importOpen) && (
@@ -228,7 +280,8 @@ function SignedIn({ me }: { me: Me }) {
             <SetupPage me={me} />
           </Suspense>
         )}
-        <LegalLinks />
+        {toast !== null && <Toast message={toast} onDone={() => setToast(null)} />}
+        <LegalLinks signedIn />
       </main>
     </>
   )

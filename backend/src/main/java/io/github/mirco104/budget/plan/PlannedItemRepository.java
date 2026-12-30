@@ -10,9 +10,11 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> {
 
-    // Fetches category and account, the plan and the term list need their names
+    // Fetches category with its parent (path), accounts and goal, the plan and the term list need them after the session is closed
     @Query("""
-            select i from PlannedItem i left join fetch i.category join fetch i.account
+            select i from PlannedItem i left join fetch i.category c left join fetch c.parent
+            join fetch i.account left join fetch i.targetAccount
+            left join fetch i.savingGoal
             where i.owner = :owner order by i.name, i.validFrom
             """)
     List<PlannedItem> findAllOf(User owner);
@@ -20,6 +22,11 @@ public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> 
     Optional<PlannedItem> findByIdAndOwner(Long id, User owner);
 
     List<PlannedItem> findByItemKeyAndOwner(UUID itemKey, User owner);
+
+    /** Locks all versions of an item, always in the same order. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from PlannedItem i where i.itemKey = :itemKey and i.owner = :owner order by i.id")
+    List<PlannedItem> lockVersions(UUID itemKey, User owner);
 
     boolean existsByCategoryId(Long categoryId);
 
@@ -58,6 +65,22 @@ public interface PlannedItemRepository extends JpaRepository<PlannedItem, Long> 
     void moveReserveAccount(
             io.github.mirco104.budget.bankaccount.BankAccount source,
             io.github.mirco104.budget.bankaccount.BankAccount target);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update PlannedItem i set i.targetAccount = :target where i.targetAccount = :source")
+    void moveTargetAccount(
+            io.github.mirco104.budget.bankaccount.BankAccount source,
+            io.github.mirco104.budget.bankaccount.BankAccount target);
+
+    /** R69: after a merge the source of a saving item may be its target; then the money does not move. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update PlannedItem i set i.targetAccount = null where i.targetAccount = :account and i.account = :account")
+    void clearTargetOnItself(io.github.mirco104.budget.bankaccount.BankAccount account);
+
+    /** R69: deleting an account leaves the saving items that went to it without target. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update PlannedItem i set i.targetAccount = null where i.targetAccount = :account")
+    void clearTargetAccount(io.github.mirco104.budget.bankaccount.BankAccount account);
 
     /** Deleting an account leaves the reserves linked to it without account (P8). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

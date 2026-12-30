@@ -1,24 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSavingGoals } from '../api/goals'
 import {
   useAcceptPriceChange,
-  useCloseMonth,
   useDismissNotification,
   useNotifications,
   type AppNotification,
 } from '../api/notifications'
 import { errorText } from '../api/client'
 import { formatEuro, formatMonth } from '../format'
+import { shortageText } from '../labels'
 import { ROUTES } from '../router'
-import { closingAccountId, goalOrFirst } from './goalChoice'
-import { ClosingAccountSelect } from './ClosingAccountSelect'
-import { SavingGoalSelect } from './SavingGoalSelect'
 import { Icon } from './ui/Icon'
 
 /**
- * 27h (decision 65): the bell with a counter. It lists the month closing (P10), an account below its lower limit
- * (P12), a price change (P13) and an overplanned month, each as a card with a heading; each can be marked "Erledigt",
- * the month closing is answered.
+ * 27h (decision 65): the bell with a counter. It lists an account that falls below its lower limit (P12, R103), a price
+ * change (P13), a balance to enter (R36) and an overplanned month, each as a card with a heading and "Erledigt".
  */
 export function Bell() {
   const notifications = useNotifications().data ?? []
@@ -87,8 +82,6 @@ export function Bell() {
 
 function titleOf(n: AppNotification): string {
   switch (n.kind) {
-    case 'MONTH_CLOSING':
-      return `Monatsabschluss ${formatMonth(n.month ?? '')}`
     case 'LOWER_LIMIT':
       return `Untergrenze: ${n.accountName ?? ''}`
     case 'PRICE_CHANGE':
@@ -121,17 +114,10 @@ function NotificationItem({ notification: n, onNavigate }: { notification: AppNo
   )
 
   let body
-  if (n.kind === 'MONTH_CLOSING') {
-    body = <MonthClosingItem month={n.month ?? ''} amount={n.amount ?? 0} onError={setError} />
-  } else if (n.kind === 'LOWER_LIMIT') {
-    const below = (n.balance ?? 0) < (n.limit ?? 0)
+  if (n.kind === 'LOWER_LIMIT') {
     body = (
       <>
-        <p>
-          {below
-            ? `${n.accountName} liegt bei ${formatEuro(n.balance)} und damit unter der Untergrenze von ${formatEuro(n.limit)}.`
-            : `${n.accountName} fällt nach den erwarteten Zahlungen voraussichtlich auf ${formatEuro(n.expected)}, unter die Untergrenze von ${formatEuro(n.limit)}.`}
-        </p>
+        <p>{shortageText(n.from ?? '', n.lowest ?? 0, n.limit ?? 0)}</p>
         <div className="bell-actions">
           <a className="button-link" href={ROUTES.accounts} onClick={onNavigate}>
             Zu den Konten
@@ -203,53 +189,5 @@ function NotificationItem({ notification: n, onNavigate }: { notification: AppNo
         </p>
       )}
     </article>
-  )
-}
-
-/**
- * P10: "180 € sind übrig geblieben. Soll es auf ein Sparziel gerechnet werden?" with the saving goals, a new saving
- * goal right here, and "Nicht zuordnen".
- */
-function MonthClosingItem({ month, amount, onError }: { month: string; amount: number; onError: (e: string | null) => void }) {
-  const goals = useSavingGoals().data ?? []
-  const close = useCloseMonth()
-  const [goalId, setGoalId] = useState('')
-  const [accountId, setAccountId] = useState('')
-  const chosen = goalOrFirst(goalId, goals)
-
-  async function submit(savingGoalId: number | null) {
-    onError(null)
-    try {
-      await close.mutateAsync({
-        month,
-        savingGoalId,
-        accountId: savingGoalId === null ? null : closingAccountId(chosen, goals, accountId),
-      })
-    } catch (e) {
-      onError(errorText(e, 'Der Monat konnte nicht abgeschlossen werden.'))
-    }
-  }
-
-  return (
-    <>
-      <p>{formatEuro(amount)} sind übrig geblieben. Soll es auf ein Sparziel gerechnet werden?</p>
-      <div className="bell-actions">
-        <SavingGoalSelect value={chosen} onChange={setGoalId} />
-        <ClosingAccountSelect goalId={chosen} goals={goals} value={accountId} onChange={setAccountId} />
-        {chosen !== '' && (
-          <button type="button" className="primary" disabled={close.isPending} onClick={() => void submit(Number(chosen))}>
-            Zuordnen
-          </button>
-        )}
-      </div>
-      <button
-        type="button"
-        className="link-button bell-skip"
-        disabled={close.isPending}
-        onClick={() => void submit(null)}
-      >
-        Nicht zuordnen (das Geld bleibt unverplant auf dem Konto)
-      </button>
-    </>
   )
 }

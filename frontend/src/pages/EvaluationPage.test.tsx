@@ -85,8 +85,22 @@ const reserves: ReserveData = {
       rhythmUnit: 'MONTH',
       rhythmCount: 12,
       nextDate: '2027-08-01',
+      reserve: true,
       monthly: 100,
       saved: 400,
+      ratesLeft: 8,
+    },
+    {
+      itemId: 13,
+      description: 'Klassenfahrt',
+      categoryName: 'Wohnen',
+      amount: 300,
+      rhythmUnit: 'MONTH',
+      rhythmCount: 12,
+      nextDate: '2027-08-20',
+      reserve: false,
+      monthly: 0,
+      saved: 0,
       ratesLeft: 8,
     },
   ],
@@ -94,7 +108,7 @@ const reserves: ReserveData = {
 }
 
 function month(m: string, values: Partial<EvaluationMonth> = {}): EvaluationMonth {
-  return { month: m, income: 3000, expenses: 1800, fixed: 1200, variable: 600, saving: 300, rest: 900, balance: 5000, balanceGap: null, ...values }
+  return { month: m, income: 3000, expenses: 1800, fixed: 1200, variable: 600, saving: 300, setAside: 0, rest: 900, balance: 5000, balanceGap: null, ...values }
 }
 
 const evaluation: EvaluationData = {
@@ -102,7 +116,7 @@ const evaluation: EvaluationData = {
   to: '2026-11',
   months: 2,
   requestedMonths: 12,
-  averages: { income: 3000, expenses: 1900, fixed: 1200, variable: 700, saving: 300, rest: 800, savingRate: 10 },
+  averages: { income: 3000, expenses: 1900, fixed: 1200, variable: 700, saving: 300, setAside: 0, rest: 800, savingRate: 10 },
   previous: null,
   history: [month('2026-10', { balanceGap: 140 }), month('2026-11', { expenses: 2000, variable: 800, rest: 700, balance: 5700 })],
   plan: {
@@ -122,6 +136,7 @@ const evaluation: EvaluationData = {
       checks: 1,
       gaps: 1,
       gapTotal: 140,
+      holdings: false,
       months: [
         { month: '2026-10', balance: 5000, entered: true, gap: 140 },
         { month: '2026-11', balance: 5700, entered: true, gap: null },
@@ -137,6 +152,7 @@ const evaluation: EvaluationData = {
       checks: 0,
       gaps: 0,
       gapTotal: null,
+      holdings: false,
       months: [
         { month: '2026-10', balance: null, entered: false, gap: null },
         { month: '2026-11', balance: null, entered: false, gap: null },
@@ -370,8 +386,8 @@ describe('EvaluationPage', () => {
     expect(within(table).getByText('Miete')).toBeInTheDocument()
     expect(within(table).getByText('1.200,00 € jährlich')).toBeInTheDocument()
     expect(screen.getByText('Die nächsten 12 Monate')).toBeInTheDocument()
-    expect(await screen.findByText('400,00 € von 1.200,00 € zurückgelegt')).toBeInTheDocument()
-    expect(screen.getByText('Jeden Monat legst du 100,00 € dafür zurück')).toBeInTheDocument()
+    expect(await screen.findByText('400,00 € von 1.200,00 € in Rücklagen')).toBeInTheDocument()
+    expect(screen.getByText('Jeden Monat 100,00 € eingeplant')).toBeInTheDocument()
     // The reserves are grouped by due month, collapsed until a month is opened
     const reserveTable = screen.getByRole('table', { name: 'Kosten, die nicht jeden Monat kommen' })
     const august = within(reserveTable).getByRole('button', { name: /August 2027/ })
@@ -381,6 +397,9 @@ describe('EvaluationPage', () => {
     expect(august).toHaveAttribute('aria-expanded', 'true')
     expect(within(reserveTable).getByText('Hausrat')).toBeInTheDocument()
     expect(within(reserveTable).getByText('jährlich, am 01.08.2027')).toBeInTheDocument()
+    // R89: the month and the item name what is really set aside, an item paid at once has no reserve
+    expect(within(reserveTable).getAllByText('400,00 € von 1.200,00 €')).toHaveLength(2)
+    expect(within(reserveTable).getByText('wird auf einmal bezahlt')).toBeInTheDocument()
   })
 
   // R43
@@ -405,11 +424,28 @@ describe('EvaluationPage', () => {
     // Without the months before there is no comparison line
     expect(screen.queryByText(/ggü\./)).not.toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Monat für Monat' })).toBeInTheDocument()
+    expect(screen.queryByText('Rücklagen (€)')).not.toBeInTheDocument()
     const missed = screen.getByText('92,00 € über Plan')
     expect(missed).toHaveClass('negative')
     expect(screen.getByText('1 von 2 Monaten unter den Budgets')).toBeInTheDocument()
     const accounts = screen.getByRole('table', { name: 'Konten' })
     expect(within(accounts).getByText('+1.400,00 €')).toBeInTheDocument()
+  })
+
+  // R92: income − expenses − saved − set aside = left
+  it('shows what was set aside or paid from it, so the numbers add up', async () => {
+    renderPage(4, {
+      evaluation: {
+        ...evaluation,
+        averages: { ...evaluation.averages!, setAside: -40, rest: 840 },
+        history: [month('2026-10', { setAside: 47, rest: 853 }), month('2026-11', { setAside: -127, rest: 1027 })],
+      },
+    })
+
+    expect(await screen.findByText(/^mit 40,00\s€ aus Rücklagen und Sparzielen$/)).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: 'Monat für Monat' })
+    expect(within(table).getByRole('columnheader', { name: 'Rücklagen (€)' })).toBeInTheDocument()
+    expect(within(table).getByRole('cell', { name: '47,00' })).toBeInTheDocument()
   })
 
   // Ticket #302: against a plan of 0 every month would count as reached
@@ -440,6 +476,16 @@ describe('EvaluationPage', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByDisplayValue('Kreditkarte')).toBeInTheDocument()
     expect(within(dialog).getByLabelText('Stichtag des Kontostands')).toHaveValue('2026-11-30')
+  })
+
+  // Decision 153: the purchases of a Bestand are not booked, so nothing is checked and no reason is named
+  it('says only that a depot with a Bestand is not checked', async () => {
+    const depot = { ...evaluation.accounts[0], name: 'Depot A', statements: 1, checks: 0, gaps: 0, gapTotal: null, holdings: true }
+    renderPage(4, { evaluation: { ...evaluation, accounts: [depot, { ...depot, id: 9, statements: 3, checks: 1 }] } })
+
+    const accounts = await screen.findByRole('table', { name: 'Konten' })
+    expect(within(accounts).getAllByText('nicht geprüft')).toHaveLength(4)
+    expect(within(accounts).queryByText('Buchungen gehen auf')).not.toBeInTheDocument()
   })
 
   it('names the change against the months before', async () => {

@@ -46,6 +46,24 @@ public class BankAccount {
     @Column(nullable = false)
     private boolean archived;
 
+    // R67, decision 130: the bank of the account, for the exemption order; null until the user chooses one
+    @jakarta.persistence.ManyToOne(fetch = jakarta.persistence.FetchType.LAZY)
+    @jakarta.persistence.JoinColumn(name = "bank_id")
+    private Bank bank;
+
+    public Bank getBank() {
+        return bank;
+    }
+
+    /** The name of the bank, null without one. */
+    public String getBankName() {
+        return bank == null ? null : bank.getName();
+    }
+
+    public void setBank(Bank bank) {
+        this.bank = bank;
+    }
+
     // P12 (27h, decision 65): below it the balance is orange on Konten and the bell warns; replaces the comfort amount
     @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
     @Column(name = "lower_limit_mode", nullable = false, length = 6)

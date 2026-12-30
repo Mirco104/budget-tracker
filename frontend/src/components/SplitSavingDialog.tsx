@@ -4,6 +4,7 @@ import { useUpdatePlannedItem } from '../api/plan'
 import type { PlannedItem } from '../api/types'
 import { formatEuro, formatMonth, parseAmountInput } from '../format'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 
 interface Props {
   /** The part not planned yet (P4), in euro. */
@@ -62,6 +63,7 @@ export function SplitSavingDialog({ amount, items, month, onNewItem, onClose, on
             workdaysOnly: item.workdaysOnly,
             validFrom: month,
             savingGoalId: item.savingGoalId ?? null,
+            targetAccountId: item.targetAccountId ?? null,
           },
         })
       }
@@ -112,12 +114,8 @@ export function SplitSavingDialog({ amount, items, month, onNewItem, onClose, on
       <button type="button" className="link-button" onClick={onNewItem}>
         + Neuer Sparposten
       </button>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
       <div className="dialog-actions">
+        <ErrorMessage>{error}</ErrorMessage>
         <div />
         <div className="dialog-buttons">
           <button type="button" onClick={onClose}>

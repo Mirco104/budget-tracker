@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useBankAccounts } from '../api/bankAccounts'
 import { useCategories } from '../api/categories'
 import { errorText } from '../api/client'
-import { useReserves } from '../api/reserves'
 import { useCategorizeTransactions, useTransactionRange, useTransactionsBetween } from '../api/transactions'
 import type { Category, Transaction } from '../api/types'
 import { AddBookingButton, AddBookingFab } from '../components/Booking'
@@ -30,10 +29,13 @@ function kindOf(entry: Transaction): string {
   return entry.fix ? 'FIX' : 'VARIABLE'
 }
 
-/** 27f4: for the filter Einnahmen / Ausgaben; a transfer (R27) is neither. */
+/** 27f4: for the filter Einnahmen / Ausgaben; a transfer (R27) and income that does not count (R59) are neither. */
 function directionOf(entry: Transaction): string {
   if (entry.transfer) {
     return 'TRANSFER'
+  }
+  if (!entry.counted) {
+    return 'NONE'
   }
   return entry.amount > 0 ? 'INCOME' : 'EXPENSE'
 }
@@ -127,8 +129,6 @@ export function TransactionsPage({
   const transactions = useTransactionsBetween(period.from, period.to, complete)
   const categories = useCategories(currentMonth())
   const bankAccounts = useBankAccounts()
-  // Compact reserve pot (R14, decision 15); details on the Auswertung page.
-  const reserves = useReserves()
   const booking = useBookingDialog({ categories: categories.data, defaultDate: today })
   // Ticket #136: the selection mode with the chosen bookings and the category for them
   const [selecting, setSelecting] = useState(false)
@@ -299,13 +299,6 @@ export function TransactionsPage({
       </div>
 
       {categories.error && <p className="error">Kategorien konnten nicht geladen werden: {categories.error.message}</p>}
-
-      {reserves.data && reserves.data.reserves.length > 0 && (
-        <p className="hint">
-          Rücklagen: monatlich {formatEuro(reserves.data.monthlyReserve)} zurücklegen, jetzt angespart{' '}
-          {formatEuro(reserves.data.reserveBalance)}.
-        </p>
-      )}
 
       {!complete && preset === 'custom' && <p className="hint">Bitte „Von“ und „Bis“ vollständig angeben.</p>}
       {complete && transactions.isPending && <Loading text="Lade Transaktionen …" />}

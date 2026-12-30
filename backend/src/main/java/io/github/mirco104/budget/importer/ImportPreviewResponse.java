@@ -33,6 +33,10 @@ public record ImportPreviewResponse(
         Source withBalance(LocalDate date, BigDecimal amount) {
             return new Source(key, name, accountId, suggestedName, date, amount);
         }
+
+        Source withAccount(Long account) {
+            return new Source(key, name, account, suggestedName, balanceDate, balanceAmount);
+        }
     }
 
     /**
@@ -48,11 +52,11 @@ public record ImportPreviewResponse(
      * R31: rows that look like a monthly series that does not exist yet: their lines, the first occurrence, the median
      * amount with the smallest and the largest amount by size (issue #119), the description of the latest row, its source
      * and the category most of the rows were suggested (null without one). saving: all its rows are suggested as the kind
-     * Sparen (decision 67); then there is no category.
+     * Sparen (decision 67); then there is no category, and targetAccountId is the own account they all go to (R69).
      */
     public record SeriesSuggestion(
             List<Integer> lines, LocalDate startDate, BigDecimal amount, BigDecimal lowest, BigDecimal highest,
-            String description, String source, Long categoryId, boolean saving) {
+            String description, String source, Long categoryId, boolean saving, Long targetAccountId) {
     }
 
     /**

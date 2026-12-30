@@ -72,6 +72,20 @@ const PATHS = {
       <circle cx="12" cy="12" r="3" />
     </>
   ),
+  // Section 28: the tabs of the area Vermögen
+  depot: <path d="M4 18l4-6 4 3 4-7 4 4" />,
+  forecast: (
+    <>
+      <path d="M4 19h16M5 15l5-4 3 2 6-6" />
+      <path d="M15 7h4v4" />
+    </>
+  ),
+  tax: (
+    <>
+      <path d="M6 3h9l4 4v14H6z" />
+      <path d="M9 12h7M9 16h5" />
+    </>
+  ),
   'eye-off': (
     <path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
   ),

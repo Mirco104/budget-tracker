@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
+import { invalidatePots } from './pots'
 import type { Term, Transaction } from './types'
 
-/** Terms with their planned date from and to (ISO dates), with status (P5); due automatic entries are made first. */
+/** Terms due from and to (ISO dates), with status (P5); due automatic entries are made first. */
 export function fetchTerms(from: string, to: string): Promise<Term[]> {
   return request<Term[]>(`/terms?from=${from}&to=${to}`)
 }
@@ -11,7 +12,7 @@ export function useTerms(from: string, to: string) {
   return useQuery({ queryKey: ['terms', from, to], queryFn: () => fetchTerms(from, to) })
 }
 
-/** R53 (E37): what a new expense is, for the preselection of "Geplante Ausgabe". */
+/** R90: what a new expense is, for the preselection of "Bezahlt aus". */
 export interface TermProbe {
   date: string
   amount: number
@@ -19,7 +20,7 @@ export interface TermProbe {
   categoryId: number | null
 }
 
-/** R53 (E37): the term a new expense with these values would fulfil (P5); null without one. */
+/** R90: the term a new expense with these values would fulfil (P5); null without one. */
 export function useTermMatch(probe: TermProbe | null) {
   return useQuery({
     queryKey: ['term-match', probe],
@@ -51,9 +52,10 @@ function termQuery(itemId: number, date: string): string {
 function useRefresh() {
   const queryClient = useQueryClient()
   return () =>
-    Promise.all(
-      ['terms', 'transactions', 'dashboard', 'reserves'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
-    )
+    Promise.all([
+      invalidatePots(queryClient),
+      ...['terms', 'transactions'].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
+    ])
 }
 
 export function usePayTerm() {

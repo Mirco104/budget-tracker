@@ -22,6 +22,8 @@ public interface BankAccountRepository extends JpaRepository<BankAccount, Long> 
 
     boolean existsByOwnerAndIbanAndIdNot(User owner, String iban, Long id);
 
+    boolean existsByBank(Bank bank);
+
     /** US16: deleting a user; transactions and series must be gone first. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from BankAccount a where a.owner = :owner")

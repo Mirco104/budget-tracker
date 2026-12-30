@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../api/types'
 import { SettingsPage } from './SettingsPage'
 
-const user: Me = { id: 2, email: 'person-b@example.test', displayName: 'Person B', role: 'USER', istStage: 4, setupDone: true }
-const admin: Me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'ADMIN', istStage: 4, setupDone: true }
+const user: Me = { id: 2, email: 'person-b@example.test', displayName: 'Person B', role: 'USER', istStage: 4, setupDone: true, wealthLevel: 'HOLDINGS', wealthSetupDone: true }
+const admin: Me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'ADMIN', istStage: 4, setupDone: true, wealthLevel: 'HOLDINGS', wealthSetupDone: true }
 
 function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }))
@@ -246,6 +246,51 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Einrichtung starten' }))
     await waitFor(() => expect(window.location.hash).toBe('#/einrichtung'))
     expect(JSON.parse(writeCalls(fetchMock)[1][1]?.body as string)).toEqual({ done: false })
+  })
+
+  // R84: the precision of the wealth part
+  it('switches the precision after a short question', async () => {
+    const fetchMock = renderSettings(user, (_url, init) => json({ ...user, wealthLevel: (JSON.parse(init.body as string) as { level: string }).level }), '#/einstellungen/einrichtung')
+
+    expect(screen.getByRole('radio', { name: 'Bestand' })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: 'Käufe' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Zu „Käufe“ wechseln?' })
+    expect(dialog).toHaveTextContent('Dein letzter Bestand ist der Start, ab jetzt erfasst du Käufe.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Wechseln' }))
+
+    expect(await screen.findByText('Du verfolgst jetzt „Käufe“.')).toBeInTheDocument()
+    expect(writeCalls(fetchMock).map(([url, init]) => [url, init?.body])).toEqual([['/api/account/wealth-level', '{"level":"TRADES"}']])
+  })
+
+  it('starts the setup of the wealth part again', async () => {
+    const fetchMock = renderSettings(user, () => json({ ...user, wealthSetupDone: false }), '#/einstellungen/einrichtung')
+    fireEvent.click(screen.getByRole('button', { name: 'Vermögen einrichten' }))
+
+    await waitFor(() => expect(window.location.hash).toBe('#/vermoegen/einrichtung'))
+    expect(writeCalls(fetchMock).map(([url, init]) => [url, init?.body])).toEqual([['/api/account/wealth-setup', JSON.stringify({ done: false })]])
+  })
+
+  it('goes from Gesamtwert to Bestand only by entering the holdings, both in one request', async () => {
+    const fetchMock = renderSettings({ ...user, wealthLevel: 'TOTAL' }, () => json({}), '#/einstellungen/einrichtung')
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      json(url.startsWith('/api/depots/state') && !init?.method
+        ? { due: true, lastDate: null, depots: [{ accountId: 3, name: 'Depot A', cash: 20, stateDate: null, total: 5000, totalDate: '2026-12-01', holdings: [] }] }
+        : []),
+    )
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Bestand' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Bestand eintragen' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    expect(screen.getByRole('radio', { name: 'Gesamtwert' })).toBeChecked()
+    expect(writeCalls(fetchMock)).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Bestand' }))
+    await screen.findByLabelText('Guthaben Depot A')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Speichern' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(writeCalls(fetchMock)).toHaveLength(1))
+    expect(writeCalls(fetchMock)[0][0]).toBe('/api/depots/state/holdings')
+    expect(JSON.parse(writeCalls(fetchMock)[0][1]?.body as string)).toMatchObject({ level: 'HOLDINGS', depots: [{ accountId: 3, cash: 20, holdings: [] }] })
   })
 
   // Decision 90: leaving stage 1 asks whether and from when income and fixed costs are entered automatically

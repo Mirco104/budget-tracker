@@ -11,7 +11,7 @@ const categories: Category[] = [
   { id: 4, name: 'Gehalt/Lohn (netto)', icon: 'wallet', archived: false, incomeOnly: true, parentId: null, path: 'Gehalt/Lohn (netto)' },
 ]
 
-const newUser: Me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: 2, setupDone: false }
+const newUser: Me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: 2, setupDone: false, wealthLevel: 'HOLDINGS', wealthSetupDone: true }
 
 const emptyPlan: Plan = {
   month: '2026-11', income: 0, fixed: 0, budgets: 0, saving: 0, unplanned: 0, savingRate: null, planTotal: 0,
@@ -65,7 +65,7 @@ const budgetSuggestions: BudgetSuggestion[] = [
 
 function renderSetup(
   hash: string,
-  { me = newUser, plan = emptyPlan, suggestions = [] as BudgetSuggestion[], range = { from: null, to: null } as { from: string | null; to: string | null }, categoryList = categories } = {},
+  { me = newUser, plan = emptyPlan, suggestions = [] as BudgetSuggestion[], range = { from: null, to: null } as { from: string | null; to: string | null }, more = [] as unknown[], categoryList = categories } = {},
 ) {
   window.location.hash = hash
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -86,7 +86,9 @@ function renderSetup(
     } else if (url.startsWith('/api/categories')) {
       body = init?.method === 'POST' ? { ...categories[0], id: 99, ...JSON.parse(init.body as string) } : categoryList
     } else if (url === '/api/accounts') {
-      body = [{ role: 'EVERYDAY', total: 1500, accounts: [girokonto] }]
+      body = [{ role: 'EVERYDAY', total: 1500, accounts: [girokonto] }, { role: 'SAVINGS', total: 0, accounts: more }]
+    } else if (url === '/api/bank-accounts') {
+      body = [girokonto, ...more]
     }
     void method
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
@@ -247,6 +249,46 @@ describe('SetupPage', () => {
     expect(await within(dialog).findByText('Wird keine Zahlung selbst eingetragen, werden die variablen Kosten evtl. verfälscht.')).toBeInTheDocument()
   })
 
+  // Decision 144: the money of a suggested Sparrate comes from the default account and arrives on another one
+  it('fills in the accounts of a Sparrate', async () => {
+    const savings = { ...girokonto, id: 2, name: 'Tagesgeld', role: 'SAVINGS', defaultAccount: false }
+    const depot = { ...savings, id: 3, name: 'Depot A', role: 'DEPOT' }
+    renderSetup('#/einrichtung/7', { plan: { ...fullPlan, items: [] }, more: [depot, savings] })
+
+    for (const [button, target] of [
+      ['Notgroschen hinzufügen', '2'],
+      ['ETF-Sparplan hinzufügen', '3'],
+      ['Monatlich sparen', '2'],
+    ]) {
+      fireEvent.click(await screen.findByRole('button', { name: button }))
+      const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
+      expect(within(dialog).getByLabelText('Von Konto')).toHaveValue('1')
+      await waitFor(() => expect(within(dialog).getByLabelText('Auf Konto')).toHaveValue(target))
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+    }
+  })
+
+  it('offers no savings plan without a depot', async () => {
+    renderSetup('#/einrichtung/7', { plan: { ...fullPlan, items: [] } })
+
+    expect(await screen.findByRole('button', { name: 'Notgroschen hinzufügen' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'ETF-Sparplan hinzufügen' })).not.toBeInTheDocument()
+  })
+
+  it('puts a suggested saving goal on the savings account', async () => {
+    const fetchMock = renderSetup('#/einrichtung/8', { plan: fullPlan, more: [{ ...girokonto, id: 2, name: 'Tagesgeld', role: 'SAVINGS', defaultAccount: false }] })
+
+    const suggestions = await screen.findByRole('region', { name: 'Vorschläge' })
+    const row = within(suggestions).getByText('Auto').closest('li') as HTMLElement
+    const take = within(row).getByRole('button', { name: 'Übernehmen' })
+    await waitFor(() => expect(take).toBeEnabled())
+    fireEvent.click(take)
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([u, init]) => u === '/api/saving-goals' && init?.method === 'POST')
+      expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ name: 'Auto', accountId: 2 })
+    })
+  })
+
   // Decision 143: "Nebenkosten" stands below "Wohnen" for new users and on the top level for users from before
   it('puts typical fixed costs on the default subcategories, on the old category or on "Wohnen"', async () => {
     const wohnen = categories.find((c) => c.name === 'Wohnen')!
@@ -325,7 +367,7 @@ describe('SetupPage', () => {
     })
   })
 
-  // Decision 88: the income as a bar that fills step by step; later steps "kommt noch", the rest "Noch frei"
+  // Decision 88: the income as a bar that fills step by step; later steps "kommt noch", the rest "Nicht verplant"
   it('shows the plan so far as a bar with later steps to come and the budget suggestions from the bookings', async () => {
     renderSetup('#/einrichtung/6', { plan: fullPlan, suggestions: budgetSuggestions })
 
@@ -333,7 +375,7 @@ describe('SetupPage', () => {
     expect(bar).toHaveTextContent('Fixkosten 900,00 €')
     expect(bar).toHaveTextContent('Variable Kosten 400,00 €')
     expect(bar).toHaveTextContent('Sparen kommt noch')
-    expect(bar).toHaveTextContent('Noch frei 1.200,00 €')
+    expect(bar).toHaveTextContent('Nicht verplant 1.200,00 €')
     expect(bar).toHaveTextContent('Einkommen im Plan2.500,00 €')
     expect(screen.getByRole('link', { name: /Fixkosten/ })).toHaveAttribute('href', '#/einrichtung/5')
     const suggestions = await screen.findByRole('region', { name: 'Vorschläge aus deinen Buchungen' })
@@ -375,5 +417,26 @@ describe('SetupPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Später einrichten' }))
     await waitFor(() => expect(calls(fetchMock, '/api/account/setup')).toEqual([{ done: true }]))
+  })
+
+  // R110: the balance is asked in the row of the account and saved with "Weiter"
+  it('asks for a missing balance in the row of the account', async () => {
+    const savings = { ...girokonto, id: 2, name: 'Tagesgeld A', role: 'SAVINGS', defaultAccount: false, statementDate: null, statementAmount: null, balance: 0, balanceMissing: true }
+    const everyday = { ...savings, id: 3, name: 'Konto B', role: 'EVERYDAY' }
+    const depot = { ...savings, id: 4, name: 'Depot A', role: 'DEPOT', balanceMissing: false }
+    const fetchMock = renderSetup('#/einrichtung/3', { me: { ...newUser, istStage: 2 }, more: [savings, everyday, depot] })
+    const field = await screen.findByLabelText('Kontostand heute Konto B')
+    // A depot has cash, and no "0,00 €" nobody entered
+    expect(screen.getByLabelText('Guthaben heute Depot A')).toBeInTheDocument()
+    expect(screen.queryByText('noch kein Kontostand eingetragen')).not.toBeInTheDocument()
+    // Stage 2 needs the balance of every everyday account
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
+    fireEvent.change(field, { target: { value: '1.250,50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+
+    await waitFor(() => expect(window.location.hash).toBe('#/einrichtung/4'))
+    const posts = fetchMock.mock.calls.filter(([url]) => url.endsWith('/balances'))
+    // The savings account was skipped
+    expect(posts.map(([url, init]) => [url, JSON.parse(String(init?.body)).amount])).toEqual([['/api/bank-accounts/3/balances', 1250.5]])
   })
 })

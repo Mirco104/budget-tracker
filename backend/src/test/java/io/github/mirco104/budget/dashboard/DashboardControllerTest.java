@@ -132,8 +132,7 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.averageIncomeTo").value(current.minusMonths(1).toString()))
                 .andExpect(line("Lebensmittel", "target", 200.00))
                 .andExpect(jsonPath("$.unplanned").value(2000.00))
-                .andExpect(jsonPath("$.unplannedMinimum").value(1800.00))
-                .andExpect(jsonPath("$.surplusLabel").value("Noch frei"));
+                .andExpect(jsonPath("$.unplannedMinimum").value(1800.00));
 
         // A future month uses only the months before today's month as well
         mockMvc.perform(get("/api/dashboard").param("month", current.plusMonths(2).toString()))

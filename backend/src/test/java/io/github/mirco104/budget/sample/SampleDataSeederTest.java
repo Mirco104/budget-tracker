@@ -10,7 +10,6 @@ import io.github.mirco104.budget.TestUsers;
 import io.github.mirco104.budget.category.CategoryService;
 import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
-import io.github.mirco104.budget.transaction.TransactionService;
 import io.github.mirco104.budget.user.Role;
 import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserRepository;
@@ -44,6 +43,9 @@ class SampleDataSeederTest {
     private static final LocalDate LAST_DAY = LocalDate.of(2026, 10, 31);
 
     @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -51,9 +53,6 @@ class SampleDataSeederTest {
 
     @Autowired
     private CategoryService categoryService;
-
-    @Autowired
-    private TransactionService transactionService;
 
     @Autowired
     private TransactionRepository transactionRepository;
@@ -71,7 +70,10 @@ class SampleDataSeederTest {
     private io.github.mirco104.budget.bankaccount.BankAccountService bankAccountService;
 
     @Autowired
-    private io.github.mirco104.budget.goal.SavingGoalService goalService;
+    private io.github.mirco104.budget.goal.SavingGoalRepository goalRepository;
+
+    @Autowired
+    private io.github.mirco104.budget.pot.PotAdjustmentRepository adjustmentRepository;
 
     @Autowired
     private io.github.mirco104.budget.bankaccount.BankStatementRepository statementRepository;
@@ -83,8 +85,8 @@ class SampleDataSeederTest {
 
     @BeforeEach
     void seed() {
-        seeder = new SampleDataSeeder(userRepository, userService, categoryService, transactionService, planService,
-                itemRepository, termService, transactionRepository, bankAccountService, goalService, statementRepository,
+        seeder = new SampleDataSeeder(userRepository, userService, categoryService, planService,
+                itemRepository, termService, transactionRepository, bankAccountService, goalRepository, adjustmentRepository, statementRepository,
                 "sample-only-password");
         seeder.run(new DefaultApplicationArguments());
     }
@@ -146,6 +148,33 @@ class SampleDataSeederTest {
         // The new salary series from 2026
         mockMvc.perform(get("/api/dashboard").param("month", "2026-03"))
                 .andExpect(jsonPath("$.incomeTotal").value(3000.00));
+    }
+
+    // R98, R100: the goals of Person A, the reserve on the savings account and the flight paid from a goal
+    @Test
+    void itemsKnowTheirGoalAfterTheSessionIsClosed() {
+        entityManager.flush();
+        entityManager.clear();
+        List<io.github.mirco104.budget.plan.PlannedItem> items = itemRepository.findAllOf(
+                userRepository.findByEmail("person-a@example.test").orElseThrow());
+        entityManager.clear();
+
+        // The controllers read them without a session (terms, plan)
+        assertThat(items).filteredOn(i -> i.activeGoal() != null).extracting(i -> i.activeGoal().getName())
+                .containsOnly("Notgroschen");
+    }
+
+    @Test
+    void personAHasSavingGoalsAndAReserve() throws Exception {
+        MockMvc mockMvc = TestUsers.mockMvcFor(context, user("person-a@example.test"));
+
+        mockMvc.perform(get("/api/saving-goals"))
+                .andExpect(jsonPath("$[*].name").value(org.hamcrest.Matchers.contains("Fahrrad", "Notgroschen", "Urlaub")))
+                .andExpect(jsonPath("$[1].reserved").value(600.0))
+                .andExpect(jsonPath("$[2].reserved").value(420.0));
+        mockMvc.perform(get("/api/accounts/forecast"))
+                .andExpect(jsonPath("$.accounts[*].name").value(org.hamcrest.Matchers.contains("Girokonto", "Tagesgeld")))
+                .andExpect(jsonPath("$.accounts[1].goals[0].name").value("Notgroschen"));
     }
 
     private User user(String email) {

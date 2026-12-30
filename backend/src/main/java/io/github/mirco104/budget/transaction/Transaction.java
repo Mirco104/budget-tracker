@@ -1,5 +1,7 @@
 package io.github.mirco104.budget.transaction;
 
+import io.github.mirco104.budget.bankaccount.AccountRole;
+import io.github.mirco104.budget.bankaccount.AccountBalance;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.importer.ImportBatch;
@@ -33,6 +35,10 @@ public class Transaction {
     private String description;
 
     // "date" is an SQL keyword
+    // R109: the place in the order of entering when it is not that of the id
+    @Column(name = "entry_order")
+    private Long entryOrder;
+
     @Column(name = "booking_date", nullable = false)
     private LocalDate date;
 
@@ -66,7 +72,8 @@ public class Transaction {
     @Column(nullable = false)
     private boolean auto;
 
-    // P8: paid explicitly from the reserve pot of the rare item with this key, or from a saving goal
+    // R90, R91 (section 30.3): on an expense the reserve it is paid from, on the carrying booking of a transfer the one
+    // it is for; the same for the saving goal below
     private java.util.UUID reserveItemKey;
 
     // 27f4 (decision 60): the user took the booking out of the reserve whose term it fulfils
@@ -77,23 +84,10 @@ public class Transaction {
     @JoinColumn(name = "saving_goal_id")
     private io.github.mirco104.budget.goal.SavingGoal savingGoal;
 
-    // R48: the pots a transfer takes money out of and puts money into, on its carrying booking (section 27.2)
-    private java.util.UUID potFromItemKey;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pot_from_goal_id")
-    private io.github.mirco104.budget.goal.SavingGoal potFromGoal;
-
-    private java.util.UUID potToItemKey;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pot_to_goal_id")
-    private io.github.mirco104.budget.goal.SavingGoal potToGoal;
-
-    // R53: the expense a silent transfer out of a reserve belongs to
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "pot_source_id")
-    private Transaction potSource;
+    // R97, R102: what the goal or reserve paid when it was not simply the calculated amount: before section 30, or because
+    // the goal showed less than its stand; null when it is calculated (R88, R89)
+    @Column(name = "pot_paid", precision = 12, scale = 2)
+    private BigDecimal potPaid;
 
     // R30: set for a transaction from an import; the fingerprint keeps a row from being imported twice
     @ManyToOne(fetch = FetchType.LAZY)
@@ -154,6 +148,27 @@ public class Transaction {
         this.category = transfer && !saving ? null : category;
         this.transfer = transfer;
         this.account = account;
+    }
+
+    // Section 28 (R59, R70): the asset a booking belongs to (income or the money side of a trade) and its units
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "asset_id")
+    private io.github.mirco104.budget.wealth.Asset asset;
+
+    @Column(precision = 19, scale = 8)
+    private BigDecimal units;
+
+    public io.github.mirco104.budget.wealth.Asset getAsset() {
+        return asset;
+    }
+
+    public BigDecimal getUnits() {
+        return units;
+    }
+
+    public void setAsset(io.github.mirco104.budget.wealth.Asset asset, BigDecimal units) {
+        this.asset = asset;
+        this.units = asset == null ? null : units;
     }
 
     public Long getId() {
@@ -231,8 +246,49 @@ public class Transaction {
         return transfer;
     }
 
+    /**
+     * P1, R59: whether the booking counts in income and expenses: no transfer and no income on a savings or depot
+     * account. TransactionRepository.findCountedBetween selects by the same rule.
+     */
+    public boolean isCounted() {
+        return !transfer && (amount.signum() <= 0 || account.getRole() == AccountRole.EVERYDAY);
+    }
+
     public BankAccount getAccount() {
         return account;
+    }
+
+    /**
+     * P11, R109: the booking for the balance of its account, with its place in the order of entering. One of the import
+     * has none (0), so a balance of its day contains it, unless it took the place of an entry.
+     */
+    public AccountBalance.Entry balanceEntry() {
+        return balanceEntry(date, amount, entryOrder, importBatch != null, id);
+    }
+
+    static AccountBalance.Entry balanceEntry(LocalDate date, BigDecimal amount, Long entryOrder, boolean imported, long id) {
+        return new AccountBalance.Entry(date, amount, entryOrder != null ? entryOrder : imported ? 0 : id);
+    }
+
+    /** R109: this booking replaces an entry, so a balance contains it only if it contained the entry. */
+    public void takePlaceOf(Transaction replaced) {
+        long place = replaced.balanceEntry().order();
+        entryOrder = importBatch != null ? place : Math.min(place, balanceEntry().order());
+    }
+
+    /** R109: the place taken over from a replaced entry, null for the own one. */
+    public Long getEntryOrder() {
+        return entryOrder;
+    }
+
+    /** R109: takes the place of an entry that is gone. */
+    public void placeAt(long order) {
+        entryOrder = order;
+    }
+
+    /** R109, R111: a balance of its day contains this booking, like one of the import. */
+    public void placeBeforeBalances() {
+        entryOrder = 0L;
     }
 
     /** P6: a booking the app entered from the plan; a CSV import may replace it. */
@@ -244,8 +300,8 @@ public class Transaction {
         this.auto = true;
     }
 
-    /** P8: "aus Rücklage / Ersparnissen bezahlen"; both null for a booking from the monthly budget. */
-    public void payFrom(java.util.UUID reserveItemKey, io.github.mirco104.budget.goal.SavingGoal savingGoal) {
+    /** R90, R91: the reserve or the saving goal an expense is paid from or a transfer is for, at most one of them. */
+    public void assignTo(java.util.UUID reserveItemKey, io.github.mirco104.budget.goal.SavingGoal savingGoal) {
         this.reserveItemKey = reserveItemKey;
         this.savingGoal = savingGoal;
     }
@@ -267,7 +323,7 @@ public class Transaction {
         if (reserveItemKey != null) {
             return reserveItemKey;
         }
-        return noReserve || savingGoal != null || amount.signum() >= 0 ? null : termItemKey;
+        return noReserve || transfer || savingGoal != null || amount.signum() >= 0 ? null : termItemKey;
     }
 
     public java.util.UUID getReserveItemKey() {
@@ -304,45 +360,18 @@ public class Transaction {
         this.category = saving ? category : transfer ? null : this.category;
     }
 
-    /** R48: the pots of a transfer; a pot is a reserve (item key) or a saving goal, never both on one side. */
-    public void setPots(java.util.UUID fromItemKey, io.github.mirco104.budget.goal.SavingGoal fromGoal,
-            java.util.UUID toItemKey, io.github.mirco104.budget.goal.SavingGoal toGoal) {
-        this.potFromItemKey = fromItemKey;
-        this.potFromGoal = fromGoal;
-        this.potToItemKey = toItemKey;
-        this.potToGoal = toGoal;
+    public BigDecimal getPotPaid() {
+        return potPaid;
     }
 
-    public java.util.UUID getPotFromItemKey() {
-        return potFromItemKey;
+    /** R102: at most what the goal showed when the expense was saved; null when it is calculated. */
+    public void setPotPaid(BigDecimal potPaid) {
+        this.potPaid = potPaid;
     }
 
-    public io.github.mirco104.budget.goal.SavingGoal getPotFromGoal() {
-        return potFromGoal;
-    }
-
-    public java.util.UUID getPotToItemKey() {
-        return potToItemKey;
-    }
-
-    public io.github.mirco104.budget.goal.SavingGoal getPotToGoal() {
-        return potToGoal;
-    }
-
-    public boolean hasPotFrom() {
-        return potFromItemKey != null || potFromGoal != null;
-    }
-
-    public boolean hasPotTo() {
-        return potToItemKey != null || potToGoal != null;
-    }
-
-    public Transaction getPotSource() {
-        return potSource;
-    }
-
-    public void setPotSource(Transaction potSource) {
-        this.potSource = potSource;
+    /** 27f3: the other side of this outflow on the target account, not saved yet. */
+    Transaction inflowOn(BankAccount target) {
+        return new Transaction(owner, amount.negate(), description, date, null, target, true);
     }
 
     /** 27f3: the other side of a transfer pair, null for a single booking. */

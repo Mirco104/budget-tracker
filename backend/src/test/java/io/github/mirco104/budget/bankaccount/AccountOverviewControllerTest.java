@@ -65,18 +65,61 @@ class AccountOverviewControllerTest {
                 .andExpect(jsonPath("$.role").value("SAVINGS"));
     }
 
+    /** R110: without a balance an account is marked and counts in no total. */
+    @Test
+    void anAccountWithoutABalanceIsMarkedAndCountsNowhere() throws Exception {
+        book("{\"amount\": -40, \"description\": \"Einkauf\", \"date\": \"%s\"}".formatted(today));
+        mockMvc.perform(put("/api/bank-accounts/{id}/lower-limit", tagesgeld).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"mode\": \"CUSTOM\", \"amount\": 500}")).andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/accounts"))
+                .andExpect(jsonPath("$[0].accounts[0].balanceMissing").value(true))
+                .andExpect(jsonPath("$[0].total").value(0))
+                .andExpect(jsonPath("$[1].accounts[0].balanceMissing").value(true))
+                .andExpect(jsonPath("$[1].accounts[0].belowLimit").value(false));
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.netWorth").value(0))
+                .andExpect(jsonPath("$.accountList.length()").value(0))
+                .andExpect(jsonPath("$.accountsWithoutBalance.length()").value(2));
+
+        balance(girokonto, today, "100");
+        mockMvc.perform(get("/api/accounts"))
+                .andExpect(jsonPath("$[0].accounts[0].balanceMissing").value(false))
+                .andExpect(jsonPath("$[0].total").value(100.00));
+        mockMvc.perform(get("/api/wealth"))
+                .andExpect(jsonPath("$.netWorth").value(100.00))
+                .andExpect(jsonPath("$.accountList[0].id").value(girokonto))
+                .andExpect(jsonPath("$.accountsWithoutBalance[0].name").value("Tagesgeld"));
+    }
+
+    /** R109: entered by hand after the balance of the same day, the booking changes the balance everywhere. */
+    @Test
+    void aBookingEnteredAfterTheBalanceOfItsDayChangesIt() throws Exception {
+        book("{\"amount\": -40, \"description\": \"Vorher\", \"date\": \"%s\"}".formatted(today));
+        balance(girokonto, today, "100");
+        book("{\"amount\": -10, \"description\": \"Nachher\", \"date\": \"%s\"}".formatted(today));
+
+        mockMvc.perform(get("/api/accounts")).andExpect(jsonPath("$[0].accounts[0].balance").value(90.00));
+        mockMvc.perform(get("/api/wealth")).andExpect(jsonPath("$.netWorth").value(90.00));
+        // Entered again, the balance has everything in it
+        balance(girokonto, today, "95");
+        mockMvc.perform(get("/api/accounts")).andExpect(jsonPath("$[0].accounts[0].balance").value(95.00));
+    }
+
     @Test
     void savingCountsAsSavingAndBookingsOnSavingsAccountsCountByTheirKind() throws Exception {
+        balance(girokonto, today.minusDays(1), "0");
+        balance(tagesgeld, today.minusDays(1), "0");
         book("{\"amount\": 2000, \"description\": \"Gehalt\", \"date\": \"%s\", \"categoryId\": %d}"
                 .formatted(today, category("Gehalt/Lohn (netto)")));
         // Sparen: a transfer from the everyday account
         book("{\"amount\": -300, \"description\": \"Auf Tagesgeld\", \"date\": \"%s\", \"saving\": true}".formatted(today));
-        // 27f4 (decision 60, P1): interest on the savings account is income like on every account
+        // R59 (section 28, F1, replaces decision 60 for income): interest on the savings account stays set aside, no income
         book("{\"amount\": 5, \"description\": \"Zinsen\", \"date\": \"%s\", \"categoryId\": %d, \"accountId\": %d}"
                 .formatted(today, category("Kapitalerträge"), tagesgeld));
 
         mockMvc.perform(get("/api/dashboard").param("month", YearMonth.from(today).toString()))
-                .andExpect(jsonPath("$.incomeTotal").value(2005.00))
+                .andExpect(jsonPath("$.incomeTotal").value(2000.00))
                 .andExpect(jsonPath("$.expenses.actual").value(0.00))
                 .andExpect(jsonPath("$.saving.actual").value(300.00));
         mockMvc.perform(get("/api/accounts"))
@@ -232,13 +275,9 @@ class AccountOverviewControllerTest {
         // 27f2: the pot keeps its calculated balance (one month of 100 €); the account covers it
         mockMvc.perform(get("/api/dashboard").param("month", YearMonth.from(today).toString()))
                 .andExpect(jsonPath("$.reserves[0].balance").value(100.00));
-        mockMvc.perform(get("/api/reserves/by-account"))
-                .andExpect(jsonPath("$[0].accountName").value("Tagesgeld"))
-                .andExpect(jsonPath("$[0].saved").value(100.00))
-                .andExpect(jsonPath("$[0].target").value(1200.00))
-                .andExpect(jsonPath("$[0].accountBalance").value(700.00))
-                .andExpect(jsonPath("$[0].missing").value(0.00))
-                .andExpect(jsonPath("$[0].pots[0].name").value("Kfz-Versicherung"));
+        mockMvc.perform(get("/api/pots/choices").param("date", today.toString()))
+                .andExpect(jsonPath("$.reserves[0].accountId").value(tagesgeld))
+                .andExpect(jsonPath("$.reserves[0].available").value(100.00));
     }
 
     // Review of the 0.5.0 release: an account only linked as the account of a reserve can be deleted; the reserve stays
@@ -255,9 +294,10 @@ class AccountOverviewControllerTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(delete("/api/bank-accounts/{id}", tagesgeld)).andExpect(status().isNoContent());
-        mockMvc.perform(get("/api/reserves/by-account"))
-                .andExpect(jsonPath("$[0].accountId").doesNotExist())
-                .andExpect(jsonPath("$[0].pots[0].name").value("Kfz-Versicherung"));
+        // It lies on the account of its item then
+        mockMvc.perform(get("/api/pots/choices").param("date", today.toString()))
+                .andExpect(jsonPath("$.reserves[0].accountId").value(girokonto))
+                .andExpect(jsonPath("$.reserves[0].name").value("Kfz-Versicherung"));
     }
 
     @Test
@@ -279,18 +319,18 @@ class AccountOverviewControllerTest {
 
         mockMvc.perform(get("/api/dashboard").param("month", YearMonth.from(today).toString()))
                 .andExpect(jsonPath("$.expenses.actual").value(1200.00))
-                .andExpect(jsonPath("$.fromReserves").value(1200.00))
+                .andExpect(jsonPath("$.expenses.fromSetAside").value(1200.00))
                 .andExpect(jsonPath("$.categories[?(@.name == 'Mobilität')].actual").value(100.00));
         // After the payment the pot is empty: the account has to hold nothing for it any more
-        mockMvc.perform(get("/api/reserves/by-account"))
-                .andExpect(jsonPath("$[0].saved").value(0.00))
-                .andExpect(jsonPath("$[0].accountBalance").value(100.00))
-                .andExpect(jsonPath("$[0].missing").value(0.00));
+        mockMvc.perform(get("/api/pots/choices").param("date", today.toString()))
+                .andExpect(jsonPath("$.reserves[0].available").value(0.00));
     }
 
     // P12 (27h): the lower limit replaces the comfort amount; everyday accounts start at 0 €, others without one
     @Test
     void aBalanceBelowTheLowerLimitIsMarked() throws Exception {
+        balance(girokonto, today.minusDays(1), "0");
+        balance(tagesgeld, today.minusDays(1), "0");
         book("{\"amount\": 400, \"description\": \"Einzahlung\", \"date\": \"%s\", \"accountId\": %d, \"transfer\": true}"
                 .formatted(today, tagesgeld));
         mockMvc.perform(get("/api/accounts"))

@@ -5,18 +5,20 @@ import { AccountSelect } from './AccountSelect'
 import { useLinkReserve } from '../api/accounts'
 import { CategoryPicker } from './CategoryPicker'
 import { ApiError } from '../api/client'
+import { useSavingGoals } from '../api/goals'
 import { useCreatePlannedItem, useDeletePlannedItem, usePastTerms, useUpdatePlannedItem } from '../api/plan'
 import type { Category, EntryMode, PlanGroup, PlannedItem, PlannedItemInput, RhythmUnit, ReserveMode } from '../api/types'
 import { formatEuro, formatMonth, parseAmountInput, shiftMonth } from '../format'
 import { RHYTHM_PRESETS } from '../labels'
 import { anchorFromDay, dayOfAnchor } from '../planning'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 import { useErrorInView } from './ui/useErrorInView'
-import { SavingGoalSelect } from './SavingGoalSelect'
 import { Segmented } from './ui/Segmented'
 
 type Kind = 'income' | 'expense' | 'saving'
-type Field = 'name' | 'amount' | 'categoryId' | 'rhythm' | 'dueMonth' | 'day' | 'anchorDate' | 'validFrom' | 'accountId'
+const FIELDS = ['name', 'amount', 'categoryId', 'rhythm', 'dueMonth', 'day', 'anchorDate', 'validFrom'] as const
+type Field = (typeof FIELDS)[number]
 type Errors = Partial<Record<Field, string>>
 
 const KINDS: { value: Kind; label: string }[] = [
@@ -67,8 +69,9 @@ interface Props {
     name?: string
     amount?: number
     categoryId?: number
-    savingGoalId?: number
     accountId?: number
+    /** R69: a saving item for investing, e.g. "ETF-Sparplan", goes to a depot rather than to a savings account. */
+    depot?: boolean
     day?: number
     /** "UNIT:COUNT" like the field "Wie oft", e.g. "MONTH:12" for a yearly payment (setup wizard). */
     rhythm?: string
@@ -90,6 +93,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const linkReserve = useLinkReserve()
   const remove = useDeletePlannedItem()
   const bankAccounts = useBankAccounts().data ?? []
+  const goals = useSavingGoals().data ?? []
 
   const initialRhythm = item
     ? item.rhythmUnit === null
@@ -111,8 +115,10 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   )
   const [accountId, setAccountId] = useState(item ? String(item.accountId) : preset?.accountId ? String(preset.accountId) : '')
   const [goalId, setGoalId] = useState(
-    item?.savingGoalId ? String(item.savingGoalId) : preset?.savingGoalId ? String(preset.savingGoalId) : '',
+    item?.savingGoalId ? String(item.savingGoalId) : '',
   )
+  // R69: "Auf Konto"; null until chosen, '' is "nicht in der App"
+  const [chosenTarget, setChosenTarget] = useState<string | null>(item?.targetAccountId ? String(item.targetAccountId) : null)
   const [rhythm, setRhythm] = useState(initialRhythm)
   const [day, setDay] = useState(anchor ? String(anchor.day) : preset?.day ? String(preset.day) : '1')
   // Ticket #298: null until chosen. A preset month would enter a payment that never happened (P6). A monthly item that
@@ -147,6 +153,18 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
   const shareText = formatEuro((parseAmountInput(amount) ?? 0) / (rhythmCount ?? 1))
   const itemAccount = bankAccounts.find((a) => String(a.id) === accountId) ?? bankAccounts.find((a) => a.defaultAccount)
   const savingAccounts = bankAccounts.filter((a) => !a.archived && a.role !== undefined && a.role !== 'EVERYDAY')
+  // The money never goes to the account it comes from
+  const sourceId = String(itemAccount?.id ?? '')
+  const targets = savingAccounts.filter((a) => String(a.id) !== sourceId)
+  const wantedTarget = chosenTarget ?? String(suggestedTarget() ?? '')
+  const targetId = wantedTarget === sourceId ? '' : wantedTarget
+
+  // R98: a Sparrate that is not invested may name a goal on the account it goes to
+  const goalChoices =
+    kind === 'saving' && targets.find((a) => String(a.id) === targetId)?.role !== 'DEPOT'
+      ? goals.filter((g) => String(g.accountId ?? '') === targetId)
+      : []
+  const goal = goalChoices.find((g) => String(g.id) === goalId)
 
   // 27f2: an automatic item enters its past terms from "Gilt ab" on; the dialog says how many before saving. P14:
   // another day or rhythm may apply only from a later month, which the backend decides and the dialog says. Only
@@ -169,11 +187,28 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           validFrom,
         }
       : null
-  const preview = usePastTerms(pastQuery, item?.id).data
+  const { data: preview, error: refused } = usePastTerms(pastQuery, item?.id)
+  // P14: a change the backend would refuse says why here already, not a month from which it does not apply
+  const refusal = refused instanceof ApiError ? refused.problem.errors?.find((e) => e.field === 'validFrom')?.message : undefined
   const pastTerms = preview?.count ?? 0
   const appliesFrom = (pastQuery && preview?.validFrom) || validFrom
   // The preview of the values before stays while new ones load; it never lies before "Gilt ab"
   const postponed = appliesFrom > validFrom
+
+  /** Decision 144: "Auf Konto" until the user chooses it. */
+  function suggestedTarget(): number | undefined {
+    const savings = targets.filter((a) => a.role === 'SAVINGS')
+    const depots = targets.filter((a) => a.role === 'DEPOT')
+    if (item?.group === 'SAVING') {
+      // A saved Sparrate shows what is saved. Only when its savings account or depot stops being the source, that
+      // account was meant as the target
+      return itemAccount?.role === 'EVERYDAY' ? [...savings, ...depots].find((a) => a.id === item.accountId)?.id : undefined
+    }
+    if (preset?.depot && depots.length > 0) {
+      return depots[0].id
+    }
+    return (savings[0] ?? (depots.length === 1 ? depots[0] : undefined))?.id
+  }
 
   function chooseRhythm(next: string) {
     setRhythm(next)
@@ -254,7 +289,8 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
       entryMode: mode,
       workdaysOnly: unit !== null && workdaysOnly,
       validFrom,
-      savingGoalId: kind === 'saving' && goalId !== '' ? Number(goalId) : null,
+      savingGoalId: goal?.id ?? null,
+      targetAccountId: kind === 'saving' && targetId !== '' ? Number(targetId) : null,
     }
   }
 
@@ -266,7 +302,10 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
       onDone(typeof message === 'string' ? message : message(result))
     } catch (error) {
       if (error instanceof ApiError && error.problem.errors?.length) {
-        setErrors(Object.fromEntries(error.problem.errors.map((e) => [SERVER_FIELDS[e.field] ?? e.field, e.message])))
+        const found = error.problem.errors.map((e) => ({ field: SERVER_FIELDS[e.field] ?? e.field, message: e.message }))
+        setErrors(Object.fromEntries(found.map((e) => [e.field, e.message])))
+        // One of a field without a place for errors, e.g. the saving goal
+        setGeneralError(found.find((e) => !FIELDS.some((field) => field === e.field))?.message ?? null)
       } else {
         setGeneralError(error instanceof Error ? error.message : 'Speichern fehlgeschlagen.')
       }
@@ -281,6 +320,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
     }
     const found = validate()
     setErrors(found)
+    setGeneralError(null)
     if (Object.keys(found).length > 0) {
       return
     }
@@ -322,11 +362,11 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           <input
             value={name}
             maxLength={100}
-            placeholder={kind === 'income' ? 'z. B. Gehalt' : kind === 'saving' ? 'z. B. Notgroschen' : 'z. B. Miete'}
+            placeholder={kind === 'income' ? 'z. B. Gehalt' : kind === 'saving' ? 'z. B. Sparen' : 'z. B. Miete'}
             onChange={(e) => setName(e.target.value)}
             aria-invalid={errors.name ? true : undefined}
           />
-          {errors.name && <span className="error">{errors.name}</span>}
+          <ErrorMessage>{errors.name}</ErrorMessage>
         </label>
 
         <div className="field-row">
@@ -346,7 +386,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               )}
               <option value={NONE}>ohne festen Termin</option>
             </select>
-            {errors.rhythm && <span className="error">{errors.rhythm}</span>}
+            <ErrorMessage>{errors.rhythm}</ErrorMessage>
           </label>
           <label className="field">
             {unit === null ? 'Betrag im Monat' : 'Betrag pro Zahlung'}
@@ -357,7 +397,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               onChange={(e) => setAmount(e.target.value)}
               aria-invalid={errors.amount ? true : undefined}
             />
-            {errors.amount && <span className="error">{errors.amount}</span>}
+            <ErrorMessage>{errors.amount}</ErrorMessage>
           </label>
         </div>
 
@@ -397,7 +437,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
                 />
                 <span aria-hidden="true">{rare ? '.' : '. des Monats'}</span>
               </span>
-              {errors.day && <span className="error">{errors.day}</span>}
+              <ErrorMessage>{errors.day}</ErrorMessage>
             </label>
           </div>
         )}
@@ -410,7 +450,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               onChange={(e) => setFirstDate(e.target.value)}
               aria-invalid={errors.anchorDate ? true : undefined}
             />
-            {errors.anchorDate && <span className="error">{errors.anchorDate}</span>}
+            <ErrorMessage>{errors.anchorDate}</ErrorMessage>
           </label>
         )}
         {/* Next to the date that causes it, also in view on a phone */}
@@ -426,7 +466,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
 
         {withReserve && (
           <label className="field">
-            Jeden Monat {shareText} zurücklegen?
+            Jeden Monat {shareText} einplanen?
             <select value={reserve} onChange={(e) => setReserve(e.target.value)}>
               <option value="IN_APP">Ja, das Geld bleibt auf dem {itemAccount?.name ?? 'Konto'}</option>
               {savingAccounts.map((a) => (
@@ -439,18 +479,6 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           </label>
         )}
 
-        {kind === 'saving' && (
-          <div className="field">
-            <span id="item-goal-label">Sparziel (optional)</span>
-            <SavingGoalSelect
-              labelledBy="item-goal-label"
-              noneLabel="ohne Sparziel"
-              value={goalId}
-              onChange={setGoalId}
-            />
-          </div>
-        )}
-
         <div className="field">
           <span id="item-category-label">Kategorie{kind === 'saving' ? ' (optional)' : ''}</span>
           <CategoryPicker
@@ -461,14 +489,42 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             placeholder={kind === 'saving' ? 'ohne Kategorie' : 'Kategorie wählen …'}
             invalid={errors.categoryId !== undefined}
           />
-          {errors.categoryId && <span className="error">{errors.categoryId}</span>}
+          <ErrorMessage>{errors.categoryId}</ErrorMessage>
         </div>
 
         {bankAccounts.length > 0 && (
-          <div className="field">
-            <span id="item-account-label">Konto</span>
-            <AccountSelect labelledBy="item-account-label" value={accountId} onChange={setAccountId} />
+          <div className="field-row">
+            <div className="field">
+              <span id="item-account-label">{kind === 'saving' ? 'Von Konto' : 'Konto'}</span>
+              <AccountSelect labelledBy="item-account-label" value={accountId} onChange={setAccountId} />
+            </div>
+            {kind === 'saving' && (
+              <div className="field">
+                <span id="item-target-label">Auf Konto</span>
+                <AccountSelect
+                  labelledBy="item-target-label"
+                  value={targetId}
+                  onChange={setChosenTarget}
+                  empty="nicht in der App"
+                  exclude={sourceId}
+                  roles={['SAVINGS', 'DEPOT']}
+                />
+              </div>
+            )}
           </div>
+        )}
+        {goalChoices.length > 0 && (
+          <label className="field">
+            Sparziel (optional)
+            <select value={goal ? goalId : ''} onChange={(e) => setGoalId(e.target.value)}>
+              <option value="">Ohne</option>
+              {goalChoices.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
 
         <div className="field-row">
@@ -496,7 +552,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
               onChange={(e) => setValidFrom(e.target.value)}
               aria-invalid={errors.validFrom ? true : undefined}
             />
-            {errors.validFrom && <span className="error">{errors.validFrom}</span>}
+            <ErrorMessage>{errors.validFrom}</ErrorMessage>
           </label>
         </div>
         {unit !== null && (
@@ -505,7 +561,8 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
             Nur an Werktagen (am Wochenende oder Feiertag am nächsten Werktag)
           </label>
         )}
-        {item && appliesFrom !== item.validFrom && (
+        {pastQuery && refusal && <p className="hint">{refusal}</p>}
+        {item && !refusal && appliesFrom !== item.validFrom && (
           <p className="hint">
             {postponed
               ? `${formatMonth(shiftMonth(appliesFrom, -1))} hat schon einen erledigten Termin. Die Änderung gilt ab ${formatMonth(appliesFrom)}.`
@@ -513,14 +570,10 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           </p>
         )}
 
-        {generalError && (
-          <p className="error" role="alert">
-            {generalError}
-          </p>
-        )}
 
         {confirmingDelete && item ? (
           <div className="dialog-actions confirm" role="group" aria-label="Löschen bestätigen">
+            <ErrorMessage>{generalError}</ErrorMessage>
             <span>Ab {formatMonth(validFrom)} beenden oder den Posten ganz löschen? Buchungen bleiben.</span>
             <div className="dialog-buttons">
               <button type="button" onClick={() => setConfirmingDelete(false)} disabled={submitting}>
@@ -547,6 +600,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
           </div>
         ) : (
           <div className="dialog-actions">
+            <ErrorMessage>{generalError}</ErrorMessage>
             <div>
               {item && (
                 <button type="button" className="danger" onClick={() => setConfirmingDelete(true)} disabled={submitting}>

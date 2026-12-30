@@ -35,6 +35,29 @@ public record PlannedItemRequest(
         Boolean workdaysOnly,
         @NotNull(message = "„Gilt ab“ ist Pflicht.")
         YearMonth validFrom,
-        // Concept 3.6: the saving goal of a saving item, optional
-        Long savingGoalId) {
+        // R98: the saving goal of a saving item on its target account, optional
+        Long savingGoalId,
+        // R69: the savings or depot account a saving item goes to ("Auf Konto"); null for "nicht in der App"
+        Long targetAccountId) {
+
+    /** The version of an item as a request from the month on. */
+    public static PlannedItemRequest of(PlannedItem item, YearMonth month) {
+        return new PlannedItemRequest(item.getName(), item.getAmount(), item.isSaving(),
+                item.getCategory() == null ? null : item.getCategory().getId(), item.getAccount().getId(),
+                item.getRhythmUnit(), item.getRhythmCount(), item.getAnchorDate(), item.getEntryMode(),
+                item.isWorkdaysOnly(), month, item.activeGoal() == null ? null : item.activeGoal().getId(),
+                item.getTargetAccount() == null ? null : item.getTargetAccount().getId());
+    }
+
+    /** The same values with another amount. */
+    public PlannedItemRequest withAmount(BigDecimal newAmount) {
+        return new PlannedItemRequest(name, newAmount, saving, categoryId, accountId, rhythmUnit, rhythmCount, anchorDate,
+                entryMode, workdaysOnly, validFrom, savingGoalId, targetAccountId);
+    }
+
+    /** The same values without a saving goal. */
+    PlannedItemRequest withoutGoal() {
+        return new PlannedItemRequest(name, amount, saving, categoryId, accountId, rhythmUnit, rhythmCount, anchorDate,
+                entryMode, workdaysOnly, validFrom, null, targetAccountId);
+    }
 }

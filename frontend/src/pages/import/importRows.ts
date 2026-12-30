@@ -46,6 +46,13 @@ export function replacesValue(entry: ImportEntry): string {
   return entry.replaces?.categoryId === null ? SAVING : String(entry.replaces?.categoryId)
 }
 
+/** P6: the row is taken over next to the automatic entry of the same term, so the money counts twice. */
+export function countsTwice(entry: ImportEntry, choice: Choice): boolean {
+  return (
+    entry.replaces?.autoEntryId != null && choice.selected && (choice.replace === false || choice.category === TRANSFER)
+  )
+}
+
 /**
  * The suggestion of a row: a recognized transfer (R27); else the category the user chose in this preview for a row with
  * the same key (R29), which only suggests and never sets (after the test, 07.11.2026); else the suggestion of the
@@ -161,7 +168,8 @@ export function plannedPosts(entries: ImportEntry[]): PlannedPost[] {
 
 /**
  * R30, US33: what each row starts with. Decision 105 (changes decision 46 for these rows): a row that fulfils a term
- * starts with the category of its item and ticks the term off, unless it is a transfer; every other row starts without a
+ * starts with the category of its item (Sparen for a saving item) and ticks the term off or replaces its automatic entry;
+ * a transfer does so for a saving item only; every other row starts without a
  * category, its suggestion is offered next to the field. A possible duplicate is not imported unless the user says so.
  * A row of an archived category starts open.
  */
@@ -178,7 +186,7 @@ export function initialChoices(
       continue
     }
     const wanted = stage !== 2 || recurring.has(entry.line) || entry.replaces !== null
-    const value = entry.replaces && !entry.transfer ? replacesValue(entry) : ''
+    const value = entry.replaces && (!entry.transfer || replacesValue(entry) === SAVING) ? replacesValue(entry) : ''
     const known = value === SAVING || categories.some((c) => String(c.id) === value)
     choices[entry.fingerprint] = {
       selected: entry.status === 'NEW' && wanted,
@@ -188,6 +196,30 @@ export function initialChoices(
     }
   }
   return choices
+}
+
+/**
+ * The choices after the preview was calculated again for other accounts: a row the preview sees as before keeps what the
+ * user chose, every other row starts again.
+ */
+export function carriedChoices(
+  before: Record<string, Choice>,
+  current: Record<string, Choice>,
+  after: Record<string, Choice>,
+): Record<string, Choice> {
+  return Object.fromEntries(
+    Object.entries(after).map(([key, choice]) => [
+      key,
+      current[key] && JSON.stringify(before[key]) === JSON.stringify(choice) ? current[key] : choice,
+    ]),
+  )
+}
+
+/** The account of each source as the preview was calculated: null for a new one. */
+export function accountIds(sourceAccounts: Record<string, string>): Record<string, number | null> {
+  return Object.fromEntries(
+    Object.entries(sourceAccounts).map(([key, value]) => [key, value === NEW_ACCOUNT ? null : Number(value)]),
+  )
 }
 
 /** Decision 92: per source with a balance in the file whether it is taken over (ticked at the start). */

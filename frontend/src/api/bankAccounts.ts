@@ -28,7 +28,8 @@ function useInvalidateAfterAccountChange() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all(
-      ['bank-accounts', 'transactions', 'accounts', 'dashboard'].map((key) =>
+      // Section 28: a depot, its name or its role also shows in the wealth pages and on the assets; decision 130: it can bring a new bank
+      ['bank-accounts', 'transactions', 'accounts', 'dashboard', 'wealth', 'assets', 'banks', 'tax', 'pots', 'saving-goals', 'savings-plans'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] }),
       ),
     )
@@ -70,7 +71,7 @@ export function useMergeBankAccount() {
     // Bookings, items, reserve pots and balances change their account
     onSuccess: () =>
       Promise.all(
-        ['bank-accounts', 'transactions', 'accounts', 'dashboard', 'plan', 'terms', 'reserves', 'notifications'].map(
+        ['bank-accounts', 'transactions', 'accounts', 'dashboard', 'plan', 'terms', 'reserves', 'notifications', 'pots', 'saving-goals', 'savings-plans'].map(
           (key) => queryClient.invalidateQueries({ queryKey: [key] }),
         ),
       ),

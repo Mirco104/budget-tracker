@@ -2,9 +2,10 @@ package io.github.mirco104.budget.bankaccount;
 
 import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.common.NotFoundException;
-import io.github.mirco104.budget.transaction.Transaction;
 import io.github.mirco104.budget.transaction.TransactionRepository;
 import io.github.mirco104.budget.user.CurrentUser;
+import io.github.mirco104.budget.wealth.SecurityTrade;
+import io.github.mirco104.budget.wealth.SecurityTradeRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,15 +26,18 @@ public class AccountOverviewService {
     private final BankAccountRepository accountRepository;
     private final BankStatementRepository statementRepository;
     private final TransactionRepository transactionRepository;
+    private final SecurityTradeRepository tradeRepository;
     private final CurrentUser currentUser;
     private final Clock clock;
 
     public AccountOverviewService(
             BankAccountRepository accountRepository, BankStatementRepository statementRepository,
-            TransactionRepository transactionRepository, CurrentUser currentUser, Clock clock) {
+            TransactionRepository transactionRepository, SecurityTradeRepository tradeRepository,
+            CurrentUser currentUser, Clock clock) {
         this.accountRepository = accountRepository;
         this.statementRepository = statementRepository;
         this.transactionRepository = transactionRepository;
+        this.tradeRepository = tradeRepository;
         this.currentUser = currentUser;
         this.clock = clock;
     }
@@ -40,14 +45,16 @@ public class AccountOverviewService {
     /**
      * One account with its app balance today and its last balance from the bank (null without one). lowerLimit is the
      * amount of the lower limit (null without one) and belowLimit tells whether the balance lies below it (P12).
+     * balanceMissing (R110): nobody entered a balance, so balance is only the sum of the bookings and counts in no total;
+     * never for a depot, whose cash comes from its bookings, and for an archived account.
      */
     public record AccountLine(
             long id, String name, String iban, AccountRole role, boolean defaultAccount, boolean archived,
             BigDecimal balance, LocalDate statementDate, BigDecimal statementAmount, LowerLimitMode lowerLimitMode,
-            BigDecimal lowerLimit, boolean belowLimit) {
+            BigDecimal lowerLimit, boolean belowLimit, Long bankId, String bank, boolean balanceMissing) {
     }
 
-    /** The accounts of one role with the sum of their balances. */
+    /** The accounts of one role with the sum of their balances, without missing ones (R110). */
     public record RoleGroup(AccountRole role, BigDecimal total, List<AccountLine> accounts) {
     }
 
@@ -66,22 +73,27 @@ public class AccountOverviewService {
         Map<Long, List<AccountBalance.Entry>> entries = entriesByAccount();
         Map<Long, List<BankStatement>> statements = statementRepository.findByOwnerOrderByDateAsc(currentUser.get())
                 .stream().collect(Collectors.groupingBy(s -> s.getAccount().getId()));
+        List<BankAccount> accounts = accountRepository.findAllOrdered(currentUser.get());
         List<RoleGroup> groups = new ArrayList<>();
         for (AccountRole role : AccountRole.values()) {
-            List<AccountLine> lines = accountRepository.findAllOrdered(currentUser.get()).stream()
+            List<AccountLine> lines = accounts.stream()
                     .filter(account -> account.getRole() == role)
                     .map(account -> {
                         BankStatement last = lastOnOrBefore(statements.get(account.getId()), today);
                         BigDecimal balance = AccountBalance.balance(last == null ? null : last.statement(),
                                 entries.getOrDefault(account.getId(), List.of()), today);
                         BigDecimal limit = account.limit();
+                        boolean missing = last == null && role != AccountRole.DEPOT && !account.isArchived();
                         return new AccountLine(account.getId(), account.getName(), account.getIban(), role,
                                 account.isDefaultAccount(), account.isArchived(), balance,
                                 last == null ? null : last.getDate(), last == null ? null : last.getAmount(),
-                                account.getLowerLimitMode(), limit, AccountBalance.below(balance, limit));
+                                account.getLowerLimitMode(), limit, !missing && AccountBalance.below(balance, limit),
+                                account.getBank() == null ? null : account.getBank().getId(), account.getBankName(),
+                                missing);
                     })
                     .toList();
-            BigDecimal total = lines.stream().map(AccountLine::balance).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal total = lines.stream().filter(line -> !line.balanceMissing()).map(AccountLine::balance)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
             groups.add(new RoleGroup(role, total.setScale(2, RoundingMode.HALF_UP), lines));
         }
         return groups;
@@ -120,11 +132,12 @@ public class AccountOverviewService {
         Map<Long, List<AccountBalance.Entry>> entries = entriesByAccount();
         Map<Long, List<BankStatement>> statements = statementRepository.findByOwnerOrderByDateAsc(currentUser.get())
                 .stream().collect(Collectors.groupingBy(s -> s.getAccount().getId()));
+        Map<Long, Set<LocalDate>> holdingDays = SecurityTrade.holdingDays(tradeRepository.findAllOf(currentUser.get()));
         return accountRepository.findAllOrdered(currentUser.get()).stream()
                 .filter(account -> !account.isArchived())
                 .map(account -> new AccountHistory(account.getId(), account.getName(),
-                        statements.getOrDefault(account.getId(), List.of()).stream().map(BankStatement::statement)
-                                .toList(),
+                        statements.getOrDefault(account.getId(), List.of()).stream()
+                                .map(s -> s.statement(holdingDays)).toList(),
                         entries.getOrDefault(account.getId(), List.of())))
                 .toList();
     }
@@ -201,14 +214,14 @@ public class AccountOverviewService {
                 .toList();
         BankStatement previous = before.isEmpty() ? null : before.getLast();
         List<AccountBalance.Entry> entries = entriesByAccount().getOrDefault(accountId, List.of());
-        AccountBalance.Statement bank = new AccountBalance.Statement(date, amount.setScale(2, RoundingMode.HALF_UP));
         BigDecimal app = AccountBalance.balance(previous == null ? null : previous.statement(), entries, date);
         BankStatement statement = statementRepository.findByAccountAndDate(account, date)
                 .orElseGet(() -> new BankStatement(currentUser.get(), account, date));
-        statement.setAmount(bank.amount());
+        statement.enter(amount.setScale(2, RoundingMode.HALF_UP), transactionRepository.findLastId(currentUser.get()));
         statementRepository.save(statement);
-        return new ReconcileResult(app, bank.amount(),
-                AccountBalance.difference(previous == null ? null : previous.statement(), entries, bank), previous == null);
+        return new ReconcileResult(app, statement.getAmount(),
+                AccountBalance.difference(previous == null ? null : previous.statement(), entries, statement.statement()),
+                previous == null);
     }
 
     /** Ticket #135: the balances from the bank of the account, newest first (P11). */
@@ -247,13 +260,7 @@ public class AccountOverviewService {
     }
 
     private Map<Long, List<AccountBalance.Entry>> entriesByAccount() {
-        return transactionRepository.findAllWithAccount(currentUser.get()).stream()
-                .collect(Collectors.groupingBy(t -> t.getAccount().getId(),
-                        Collectors.mapping(AccountOverviewService::entry, Collectors.toList())));
-    }
-
-    private static AccountBalance.Entry entry(Transaction t) {
-        return new AccountBalance.Entry(t.getDate(), t.getAmount());
+        return transactionRepository.findBalanceEntries(currentUser.get());
     }
 
     private static BankStatement lastOnOrBefore(List<BankStatement> statements, LocalDate day) {

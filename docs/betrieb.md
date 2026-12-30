@@ -55,11 +55,29 @@ scripts/update.sh --no-https  # Test im Heimnetz ohne Caddy
 
 Das Skript macht nacheinander:
 
-1. die Datenbank starten, falls sie nicht läuft (`docker compose up -d --wait db`; läuft sie schon, passiert nichts), und immer ein Backup mit `scripts/backup.sh` (beim ersten Start von der leeren Datenbank),
+1. die Datenbank starten, falls sie nicht läuft (`docker compose up -d --wait db`; läuft sie schon, passiert nichts), und immer ein Backup mit `scripts/backup.sh vor-update` (`backups/vor-update-<Datum>.dump`, 90 Tage aufbewahrt; beim ersten Start von der leeren Datenbank),
 2. `git pull --ff-only`,
 3. `APP_COMMIT=$(git rev-parse --short HEAD) docker compose --profile https up -d --build`.
 
 Bricht ein Schritt ab, laufen die folgenden nicht. Die Flyway-Migrationen laufen beim Start der App automatisch. `APP_COMMIT` sorgt dafür, dass die Fußzeile neben der Version auch den Commit kennt (das Image selbst hat kein `.git`); wer `docker compose` von Hand startet, sieht nur die Version.
+
+## Kursquellen (Vermögen)
+
+Kurse kommen nur aus **sicher kostenlosen** Quellen (Spezifikation 28.5, F2); jede ist ab Werk aus. Ohne Quelle funktioniert alles mit Kursen von Hand. Abgefragt werden nur die Schlüssel der Anlagen (z. B. `COINGECKO:bitcoin`), nie Stück oder Nutzer; die Kurse liegen in der Tabelle `quotes`. Der Job läuft täglich um 22:30 Uhr und beim Anlegen einer automatischen Anlage.
+
+- **CoinGecko** (Krypto): `QUOTES_COINGECKO_ENABLED=true` in `.env`, dazu `QUOTES_COINGECKO_KEY` mit dem Demo-Schlüssel aus dem eigenen CoinGecko-Konto (kostenlos, 100 Abfragen pro Minute, 10.000 im Monat; ohne Schlüssel nur etwa 5 pro Minute und nicht für den Betrieb gedacht). Der Schlüssel gehört nur in `.env`, nie ins Repository; lokal liest die Startkonfiguration `backend/.env`.
+  - Quellenangabe: Die App zeigt „Data provided by CoinGecko“ mit Link im Fuß jeder Seite, bei der Suche und in einer automatischen Anlage (Nutzungsbedingungen 4.1.3).
+  - Abfragen: täglich ein Abruf für alle Coins, beim Anlegen die Suche (nach einer Tipp-Pause) und ein Kurs für den gewählten Treffer.
+  - Nutzen andere die App, brauchen sie Nutzungsbedingungen und Datenschutz, die CoinGecko als Eigentümer der Daten nennen und seine Haftung ausschließen (Bedingungen 7.1); die Datenschutzseite enthält einen ersten Absatz dazu. Der kostenlose Tarif ist nur für private, nicht gewerbliche Nutzung erlaubt; deshalb ist der Adapter ab Werk aus. Vor einem öffentlichen oder gewerblichen Betrieb bei CoinGecko klären.
+  - Endet die Nutzung, verlangt CoinGecko das Löschen der Daten: Schalter aus und `delete from quotes where source_key like 'COINGECKO:%';` (automatische Anlagen danach auf *Von Hand* stellen).
+- **Kraken** (Vergangenheit von Krypto, Entscheidung 128): `QUOTES_KRAKEN_ENABLED=true` in `.env`, ohne Schlüssel; nur zusammen mit CoinGecko sinnvoll, denn Kraken füllt nur die Tage vor dem ersten Kurs von CoinGecko.
+  - Abfragen: einmal je Coin für alle Nutzer, im Hintergrund jede Minute höchstens 5 Coins; je Coin die Liste der Paare (höchstens einmal am Tag), Tages- und Wochenkerzen, mindestens 2 Sekunden zwischen zwei Abfragen. Was geladen ist, steht in `quote_histories` (`LOADED`, `NONE` ohne passendes Paar, `FAILED` wird am nächsten Tag wiederholt).
+  - Quellenangabe: „Kurse bis <Datum>: Kraken“ unter dem Kursverlauf einer Anlage und „Kurse: Kraken“ im Fuß der Seite.
+  - Erlaubnis: Die ältere API-Dokumentation von Kraken verlangt für nicht-persönliche kommerzielle Nutzung der öffentlichen Marktdaten vorher eine Erlaubnis (marketdata@kraken.com). Vor einer öffentlichen oder kommerziellen Nutzung der App klären.
+  - Endet die Nutzung von Kraken: Schalter aus und `delete from quotes where origin = 'KRAKEN'; delete from quote_histories;` (die Kurse von CoinGecko bleiben).
+- Für ETFs und Aktien nach ISIN ist noch keine kostenlose, erlaubte Quelle eingebaut (K6).
+
+**Anlage finden** (Entscheidung 131, R108): OpenFIGI (Bloomberg) liefert zu ISIN, WKN, Symbol oder Name die passenden Wertpapiere mit Name und Art, keine Kurse. Ab Werk an, ohne Schlüssel; ausschalten mit `IDENTIFIERS_OPENFIGI_ENABLED=false`. Gesendet wird nur der eingetippte Text (nach einer Tipp-Pause); jede Antwort gilt einen Tag für alle Nutzer. Ohne Schlüssel erlaubt OpenFIGI je IP und Minute 25 Abfragen nach ISIN, WKN oder Symbol und 5 nach einem Namen (beide zählen zusammen); die App bleibt darunter. Darüber oder bei einem Fehler steht am Feld „Suche gerade nicht möglich“, die Eingabe von Hand geht weiter. Die Kennungen stehen laut Bedingungen (Public Domain Dedication) für jeden Zweck frei, auch kommerziell; eine Quellenangabe ist nicht verlangt, die App darf nur nicht so tun, als empfehle Bloomberg sie. Die Datenschutzseite nennt OpenFIGI.
 
 ## Version
 
@@ -67,7 +85,7 @@ Die App hat eine Version nach SemVer mit Vorabkennung (Ticket #129, Entscheidung
 
 Eine neue Version:
 
-1. In `CHANGELOG.md` einen neuen Abschnitt `## <Version> (unveröffentlicht)` oben anlegen (Ticket #159); die App zeigt ihn beim Klick auf die Version. Bis zum Release kommt jede für Nutzer sichtbare Änderung in diesen Abschnitt. Jeder Abschnitt teilt seine Punkte in `### Neu` (neue Funktionen) und `### Änderungen` (Änderungen und Korrekturen an Bestehendem), in dieser Reihenfolge; eine Gruppe ohne Punkte entfällt. Die App zeigt die beiden Gruppen mit eigener Überschrift.
+1. In `CHANGELOG.md` einen neuen Abschnitt `## <Version> (unveröffentlicht)` oben anlegen (Ticket #159); die App zeigt ihn beim Klick auf die Version. Bis zum Release kommt jede für Nutzer sichtbare Änderung in diesen Abschnitt. Jeder Abschnitt teilt seine Punkte in `### Neu` (neue Funktionen) und `### Änderungen` (Änderungen und Korrekturen an Bestehendem), in dieser Reihenfolge; eine Gruppe ohne Punkte entfällt. **Kurz halten:** Ein Punkt ist `**Name:**` und ein kurzer Satz, höchstens 120 Zeichen; höchstens 8 Punkte je Gruppe, kleine Korrekturen zusammen in einem Punkt (`version.test.ts` prüft Länge und Anzahl). Die App zeigt die beiden Gruppen mit eigener Überschrift.
 2. Die Version in `frontend/package.json` (dazu `npm install --package-lock-only` für `package-lock.json`) und in `backend/pom.xml` gleich setzen; die CI prüft das (`node scripts/check-version.mjs`).
 3. **Vor dem Merge auf `main`** „(unveröffentlicht)“ durch das Datum ersetzen: `## <Version> (TT.MM.JJJJ)`. Der Merge ist das Release. Solange der Abschnitt „(unveröffentlicht)“ heißt, zeigt die CI im Pull Request eine Warnung „Version noch unveröffentlicht“, und die Vorlage für Pull Requests (`.github/pull_request_template.md`) erinnert in der Liste „Vor dem Merge“ daran.
 4. Nach dem Merge setzt die GitHub Action *Release tag* (`.github/workflows/release-tag.yml`) das Tag `v<Version>` auf den Merge-Commit, wenn es noch nicht existiert **und der Abschnitt ein Datum hat** (`check-version.mjs --released`). Fehlt das Datum, schlägt die Action fehl und setzt kein Tag; ein Commit auf `main`, der das Datum nachträgt, startet sie erneut (sie läuft bei Änderungen an `frontend/package.json`, `CHANGELOG.md` oder an sich selbst) und setzt das Tag dann auf diesen Commit. Von Hand startet man sie unter *Actions*.
@@ -80,7 +98,7 @@ Neue Funktionen erhöhen die mittlere Zahl, reine Fehlerbehebungen die letzte.
 
 ## Backup
 
-`scripts/backup.sh` schreibt einen Dump (`pg_dump`, Custom-Format) nach `backups/` und löscht Dumps, die älter als 7 Tage sind. Täglich per Cron, z. B.:
+`scripts/backup.sh` schreibt einen Dump (`pg_dump`, Custom-Format) nach `backups/` und löscht Dumps, die älter als 7 Tage sind (die von `scripts/update.sh` nach 90 Tagen). Täglich per Cron, z. B.:
 
 ```
 30 3 * * * /opt/budget-tracker/scripts/backup.sh >> /var/log/budget-backup.log 2>&1
@@ -103,6 +121,36 @@ scripts/restore.sh backups/budget-<Datum>.dump
 Das Skript stoppt die App, ersetzt alle Daten in der Datenbank durch den Stand des Dumps und startet die App wieder. Es leert dazu erst das ganze Schema; so darf der Dump auch von einer älteren Version stammen, etwa das Backup von `scripts/update.sh` nach einem missglückten Update: Beim Start spielt die App die fehlenden Migrationen auf die wiederhergestellten Daten. Alles läuft in einer Transaktion; scheitert etwas, bleiben die bisherigen Daten, und die App startet wieder mit ihnen. Weil die App neu startet, müssen sich alle Nutzer neu anmelden, außer auf Geräten mit „Auf diesem Gerät angemeldet bleiben“ (US45); deren Geräte-Token liegt in der Datenbank und gilt nach der Wiederherstellung so, wie es im Dump stand.
 
 Getestet am 02.11.2026 mit Docker Desktop und Testdaten: Backup erstellt und kopiert, eine Transaktion gelöscht, wiederhergestellt; die Transaktion war wieder da. Dumps älter als 7 Tage wurden gelöscht, jüngere blieben. Seit dem 14.12.2026 prüft die CI das bei jedem PR im Update-Test: Backup mit dem Skript des Ziel-Branches, Update auf den PR, eine Buchung dazu, Wiederherstellen mit dem Skript des PRs; danach müssen die Daten wieder dem Stand vor dem Update entsprechen. Lokal getestet am 14.12.2026: Backup aus 0.1.0-alpha (V24) auf 0.9.1-alpha eingespielt (die App spielt V25 bis V31.1 nach); zufällige, halbe, leere und gekürzte Dumps, eine fehlende Datei und ein Dump, der erst beim letzten Befehl scheitert, ändern nichts an den Daten, und die App läuft weiter; relativer Pfad, gestoppte App oder Datenbank und zweimal hintereinander funktionieren; neue Buchungen danach gehen.
+
+## Zurück zur alten Version
+
+Nur die alte Version starten reicht nicht: Sie startet nicht auf der Datenbank, die das Update umgebaut hat. Zurück geht es nur mit dem Backup von vor dem Update; **was danach eingetragen wurde, ist weg.**
+
+**Vor einem großen Update** den Dump von `scripts/update.sh` sichern. Beim Update auf 0.11.0-alpha läuft noch das alte Skript: Sein Dump heißt `budget-<Datum>.dump` und wird nach 7 Tagen gelöscht. Deshalb gleich nach dem Update kopieren (danach heißt er `vor-update-<Datum>.dump` und bleibt 90 Tage):
+
+```bash
+ls -t backups/                                                        # der Dump von eben
+cp backups/budget-<Datum>.dump backups/vor-0.11.0-alpha.dump           # diesen Namen löscht kein Skript
+```
+
+**Zurück**, hier auf 0.10.2-alpha, im Ordner der App (ohne Caddy `--profile https` weglassen). Diese Anleitung vorher öffnen: Nach `git checkout` liegt hier die alte Fassung ohne sie.
+
+```bash
+docker compose stop app
+scripts/backup.sh                                                     # Stand von jetzt, falls doch noch etwas fehlt
+git fetch --tags
+git checkout v0.10.2-alpha
+APP_COMMIT=$(git rev-parse --short HEAD) docker compose build app
+docker compose create app                                             # Container der alten Version, noch nicht gestartet
+scripts/restore.sh backups/vor-0.11.0-alpha.dump                      # spielt den Dump ein und startet die alte Version
+docker compose --profile https up -d
+```
+
+Die Reihenfolge ist wichtig: `restore.sh` startet am Ende den vorhandenen Container. Ohne `build` und `create` davor wäre das noch die neue Version, und sie würde die alten Daten sofort wieder umbauen. Schlägt `build` oder `create` fehl, erst das lösen und `restore.sh` nicht starten.
+
+Die Tags reichen als Ziel ab 0.9.1-alpha zurück; das `restore.sh` davor leert das Schema nicht. Vor dem nächsten Update zurück auf den Branch: `git checkout main`, dann `scripts/update.sh`.
+
+Die CI spielt diesen Weg bei jedem PR im Update-Test durch (zurück auf den Ziel-Branch, gleiche Befehle), danach müssen die Daten dem Stand vor dem Update entsprechen.
 
 ## Testumgebung
 

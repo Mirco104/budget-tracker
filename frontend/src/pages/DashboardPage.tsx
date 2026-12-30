@@ -1,16 +1,17 @@
 import { ClosedMonthCard } from '../components/ClosedMonthCard'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Icon } from '../components/ui/Icon'
 import { InfoTip } from '../components/ui/InfoTip'
-import { EXPECTED_ROUTE, transactionsPeriodHref } from '../router'
+import { transactionsPeriodHref } from '../router'
 import { useCategories } from '../api/categories'
 import { useDashboard } from '../api/dashboard'
 import { usePlan } from '../api/plan'
 import { useMe } from '../api/auth'
 import { useVariableFromBalance, type VariableFromBalance as VariableData } from '../api/accounts'
+import { ExpectedSection } from '../components/ExpectedSection'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
 import { useTransactions } from '../api/transactions'
-import type { CategoryLine, DashboardData, IstStage, Plan, PlannedItem, ReservePot, Transaction } from '../api/types'
+import type { Category, CategoryLine, DashboardData, IstStage, Plan, PlannedItem, ReservePot, Transaction } from '../api/types'
 import { AddBookingButton, AddBookingFab } from '../components/Booking'
 import { useBookingDialog } from '../components/useBookingDialog'
 import { CategoryIcon } from '../components/ui/CategoryIcon'
@@ -81,6 +82,9 @@ function DashboardContent({
   const [incomeOpen, setIncomeOpen] = useState(false)
   // 27f4: the expenses open on the budget table by default
   const [expensesOpen, setExpensesOpen] = useState(true)
+  // R104: what was ticked off here stays in the list until the page is left, also after a look at another month
+  const [expectedOpen, setExpectedOpen] = useState(false)
+  const handled = useState<string[]>([])
   const plan = usePlan(month)
   const [editItem, setEditItem] = useState<PlannedItem | null>(null)
   const openItem = (itemId: number) => {
@@ -182,14 +186,18 @@ function DashboardContent({
               Alles andere ist variabel.
             </InfoTip>
           </p>
-          {data.fromReserves != null && (
-            <p className="breakdown">
-              <span>davon aus Rücklagen und Sparzielen bezahlt {formatEuro(data.fromReserves)}</span>{' '}
-              <InfoTip label="Warum zählt das Budget weniger?">
-                Die Budgets zählen für eine Zahlung aus der Rücklage nur die Monatsrate und für eine Zahlung aus einem
-                Sparziel nur, was das Sparziel nicht gedeckt hat; die Ausgaben oben zählen die ganze Zahlung.
-              </InfoTip>
-            </p>
+          {/* R92: the sum stands above, here what pays it */}
+          {data.expenses.fromSetAside > 0 && (
+            <dl className="summary-split">
+              <div>
+                <dt>aus dem Budget</dt>
+                <dd className="num">{formatEuro(data.expenses.fromBudget)}</dd>
+              </div>
+              <div>
+                <dt>aus Sparzielen und Rücklagen</dt>
+                <dd className="num">{formatEuro(data.expenses.fromSetAside)}</dd>
+              </div>
+            </dl>
           )}
           {expensesOpen && stage === 2 && (
             <div className="summary-body">
@@ -202,11 +210,11 @@ function DashboardContent({
                 <li className="budget-item budget-total">
                   <div className="budget-head">
                     <span className="budget-name">Alle Budgets zusammen</span>
-                    <BudgetNumbers line={allBudgets(data.expenses.oneOff, plan.data?.budgets ?? null)} />
+                    <BudgetNumbers line={allBudgets(data.expenses.oneOffFromBudget, plan.data?.budgets ?? null)} />
                   </div>
                   <ProgressBar
-                    value={plan.data?.budgets ? data.expenses.oneOff / plan.data.budgets : 0}
-                    over={plan.data !== undefined && data.expenses.oneOff > plan.data.budgets}
+                    value={plan.data?.budgets ? data.expenses.oneOffFromBudget / plan.data.budgets : 0}
+                    over={plan.data !== undefined && data.expenses.oneOffFromBudget > plan.data.budgets}
                   />
                 </li>
               </ul>
@@ -256,25 +264,21 @@ function DashboardContent({
             </div>
           )}
         </section>
-        {data.saving && <SavingCard saving={data.saving} onOpenItem={openItem} />}
+        {data.saving && <SavingCard saving={data.saving} />}
       </div>
 
       {showOnboarding && <Onboarding />}
 
 
       {data.expected && (
-        <a className="link-card" href={EXPECTED_ROUTE}>
-          <span className="budget-name">Erwartet</span>
-          <span className="budget-amount">
-            <span>
-              {data.expected.count === 1 ? '1 Zahlung' : `${data.expected.count} Zahlungen`} im {formatMonthName(month)}
-            </span>
-            {data.expected.count > 0 && <span className="budget-left">zusammen {formatSigned(data.expected.total)}</span>}
-          </span>
-          <span className="summary-chevron" aria-hidden="true">
-            ›
-          </span>
-        </a>
+        <ExpectedCard
+          month={month}
+          expected={data.expected}
+          categories={categories.data ?? []}
+          open={expectedOpen}
+          onToggle={() => setExpectedOpen((v) => !v)}
+          kept={handled}
+        />
       )}
 
       {editItem && categories.data && (
@@ -290,73 +294,83 @@ function DashboardContent({
   )
 }
 
-/**
- * P9, 27f3: what was saved in the month. 27f4: a card like Einnahmen and Ausgaben; its head shows saved of planned,
- * open one row per saving item with what its bookings brought this month and a bar. A row opens the saving item.
- */
-function SavingCard({
-  saving,
-  onOpenItem,
-}: {
-  saving: NonNullable<DashboardData['saving']>
-  onOpenItem: (itemId: number) => void
+/** R104: what is still expected in the month, to tick off right here. */
+function ExpectedCard({ month, expected, categories, open, onToggle, kept }: {
+  month: string
+  expected: NonNullable<DashboardData['expected']>
+  categories: Category[]
+  open: boolean
+  onToggle: () => void
+  kept: ComponentProps<typeof ExpectedSection>['kept']
 }) {
-  const [open, setOpen] = useState(false)
-  const actual = saving.actual ?? 0
   return (
-    <section className={open ? 'summary-row open' : 'summary-row'} aria-label="Sparen">
-      <button type="button" className="summary-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span className="summary-label">Sparen</span>
-        <span className="summary-value saving">{formatEuro(actual)}</span>
-        <span className="summary-note">
-          von {formatEuro(saving.planned)} geplant
-          {saving.rate !== null && ` · geplante Sparquote ${saving.rate.toLocaleString('de-DE')} %`}
+    <section className={open ? 'summary-row open expected-card' : 'summary-row expected-card'} aria-label="Erwartet">
+      <button
+        type="button"
+        className="summary-head"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span className="summary-label">Erwartet</span>
+        <span className="summary-value">
+          {expected.count === 1 ? '1 Zahlung' : `${expected.count} Zahlungen`} im {formatMonthName(month)}
         </span>
+        {expected.count > 0 && <span className="summary-note">zusammen {formatSigned(expected.total)}</span>}
         <span className="summary-chevron" aria-hidden="true">
           {open ? '▴' : '▾'}
         </span>
       </button>
       {open && (
         <div className="summary-body">
-          {/* R54: Sparen split into Vermögensaufbau and the pots */}
-          {saving.pots !== undefined && saving.pots !== 0 && (
-            <ul className="budget-list" aria-label="Aufteilung">
-              <li className="budget-item">
-                <div className="budget-head">
-                  <span className="budget-name">Vermögensaufbau</span>
-                  <span className="budget-amount saving">{formatEuro(saving.wealth ?? actual - saving.pots)}</span>
-                </div>
-              </li>
-              <li className="budget-item">
-                <div className="budget-head">
-                  <span className="budget-name">Rücklagen und Sparziele</span>
-                  <span className="budget-amount saving">{formatEuro(saving.pots)}</span>
-                </div>
-              </li>
-            </ul>
-          )}
-          {saving.items.length === 0 ? (
-            <p className="hint">Noch keine Sparposten in der Planung.</p>
-          ) : (
-            <ul className="budget-list">
-              {saving.items.map((item) => (
-                <li key={item.itemId} className="budget-item">
-                  <button type="button" className="budget-head budget-toggle" onClick={() => onOpenItem(item.itemId)}>
-                    <span className="budget-name">{item.name}</span>
-                    <span className="budget-amount">
-                      <span className="saving">
-                        {formatEuro(item.actual ?? 0)} von {formatEuro(item.monthly)}
-                      </span>
-                    </span>
-                  </button>
-                  <div className="saving-progress">
-                    <ProgressBar value={item.monthly > 0 ? (item.actual ?? 0) / item.monthly : 0} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ExpectedSection key={month} from={`${month}-01`} to={lastDayOf(month)} categories={categories} embedded kept={kept} />
         </div>
+      )}
+    </section>
+  )
+}
+
+/** R92: what was saved in the month, per saving goal and savings plan, and what was set aside for reserves next to it. */
+function SavingCard({ saving }: { saving: NonNullable<DashboardData['saving']> }) {
+  const [unfolded, setOpen] = useState(true)
+  // Without a line there is nothing to fold
+  const folds = saving.lines.length > 0
+  const open = folds && unfolded
+  const head = (
+    <>
+      <span className="summary-label">Gespart</span>
+      <span className="summary-value saving">{formatEuro(saving.actual)}</span>
+      <span className="summary-note">
+        von {formatEuro(saving.planned)} geplant
+        {saving.rate !== null && ` · geplante Sparquote ${saving.rate.toLocaleString('de-DE')} %`}
+      </span>
+    </>
+  )
+  return (
+    <section className={open ? 'summary-row open' : 'summary-row'} aria-label="Gespart">
+      {folds ? (
+        <button type="button" className="summary-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {head}
+          <span className="summary-chevron" aria-hidden="true">
+            {open ? '▴' : '▾'}
+          </span>
+        </button>
+      ) : (
+        <div className="summary-head">{head}</div>
+      )}
+      {open && (
+        <dl className="summary-split">
+          {saving.lines.map((line) => (
+            <div key={line.name}>
+              <dt>{line.name}</dt>
+              <dd className="num">{formatEuro(line.amount)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {saving.reserves > 0 && (
+        <p className="breakdown">
+          <span>{formatEuro(saving.reserves)} für Rücklagen eingeplant</span>
+        </p>
       )}
     </section>
   )
@@ -469,9 +483,12 @@ function CategoryBookings({
           <span className="booking-description">
             {entry.description}
             {entry.fix && <span className="badge">fix</span>}
-            {/* 27f4 (decision 60): the payment itself says where its money came from */}
-            {entry.reserveItemKey && <span className="badge">aus Rücklage</span>}
-            {entry.savingGoalId != null && <span className="badge">gedeckt aus Sparziel</span>}
+            {/* R90: the payment itself says where its money came from */}
+            {entry.paidFrom && entry.paidFrom.amount > 0 && (
+              <span className="badge">
+                {entry.paidFrom.name} {formatEuro(entry.paidFrom.amount)}
+              </span>
+            )}
           </span>
           <span className={`booking-amount${entry.amount < 0 ? '' : ' positive'}`}>{formatEuro(entry.amount)}</span>
           </button>
@@ -499,7 +516,7 @@ function ReserveRow({ pot, onOpen }: { pot: ReservePot; onOpen: () => void }) {
         <span className="booking-description">
           Rücklage {pot.name}
           <span className="tx-meta">
-            zurückgelegt für {formatEuro(pot.amount)} {rhythmLabel('MONTH', pot.months)}
+            eingeplant für {formatEuro(pot.amount)} {rhythmLabel('MONTH', pot.months)}
             {due}
             {/* R54: a payment the reserve covers in full counts no further and is no warning */}
             {paid && !short && ` · gedeckt aus Rücklage ${pot.name}`}
@@ -531,7 +548,7 @@ function Onboarding() {
         <li>
           <a href={ROUTES.transactions}>Erste Buchung erfassen</a>: Einnahmen und Ausgaben eintragen.
         </li>
-        <li>Hier die Übersicht ansehen: du siehst sofort, was noch frei ist.</li>
+        <li>Hier die Übersicht ansehen: du siehst sofort, was noch übrig ist.</li>
       </ol>
     </section>
   )

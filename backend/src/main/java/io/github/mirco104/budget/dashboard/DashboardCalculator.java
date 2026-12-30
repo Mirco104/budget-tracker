@@ -42,7 +42,8 @@ public class DashboardCalculator {
         Map<Long, BigDecimal> recurringExpenses = recurringExpensesByCategory(transactions, month);
 
         // R2
-        BigDecimal incomeTotal = positiveSum(nets);
+        BigDecimal incomeWithout = incomeWithoutCategory(transactions, month);
+        BigDecimal incomeTotal = positiveSum(nets).add(incomeWithout);
         BigDecimal averageIncome = average.average();
 
         // R3, R5, R6; R10: every category with a target or expenses, in input order
@@ -67,7 +68,7 @@ public class DashboardCalculator {
             expensesActual = expensesActual.add(actual);
         }
         // R37: an expense without a category in a row of its own, in no budget
-        BigDecimal withoutCategory = expenseOf(nets.getOrDefault(null, zero()));
+        BigDecimal withoutCategory = expensesWithoutCategory(transactions, month);
         if (withoutCategory.signum() > 0) {
             expensesRecurring = expensesRecurring.add(
                     withoutCategory.min(recurringExpenses.getOrDefault(null, zero())));
@@ -82,20 +83,16 @@ public class DashboardCalculator {
         BigDecimal unplanned = averageIncome == null ? null : money(averageIncome).subtract(expensesTarget);
         BigDecimal unplannedMinimum = minimumIncome == null ? null : money(minimumIncome).subtract(expensesTarget);
 
-        // R7: a past month has a surplus, the current and later months show what is still free
+        // R7
         BigDecimal surplus = incomeTotal.subtract(expensesActual);
         MonthState monthState = month.isBefore(currentMonth) ? MonthState.PAST
                 : month.equals(currentMonth) ? MonthState.CURRENT : MonthState.FUTURE;
-        String surplusLabel = monthState == MonthState.PAST
-                ? surplus.signum() >= 0 ? "Monatlicher Überschuss" : "Monatlicher Verlust"
-                : surplus.signum() >= 0 ? "Noch frei" : "Überschritten";
 
         // R9: every category with a positive net
         List<IncomeLine> incomeLines = new ArrayList<>(categories.stream()
                 .filter(category -> netOf(nets, category).signum() > 0)
                 .map(category -> new IncomeLine(category.id(), category.name(), netOf(nets, category)))
                 .toList());
-        BigDecimal incomeWithout = nets.getOrDefault(null, zero());
         if (incomeWithout.signum() > 0) {
             incomeLines.add(new IncomeLine(null, WITHOUT_CATEGORY, incomeWithout));
         }
@@ -116,24 +113,38 @@ public class DashboardCalculator {
                 unplannedMinimum,
                 unplannedLabel(unplannedMinimum),
                 surplus,
-                surplusLabel,
                 categoryLines,
                 incomeLines,
                 null,
                 null,
                 null,
-                List.of(),
-                null);
+                List.of());
     }
 
     /** R37: the row of the bookings without a category. */
     public static final String WITHOUT_CATEGORY = "Ohne Kategorie";
 
-    // R1: sum of the signed amounts of the month, per category (null for the bookings without one, R37)
+    // R37: a booking without a category counts by its sign; only a category says which refund belongs to which expense
+    private static BigDecimal incomeWithoutCategory(List<TransactionData> transactions, YearMonth month) {
+        return sumWithoutCategory(transactions, month, 1);
+    }
+
+    private static BigDecimal expensesWithoutCategory(List<TransactionData> transactions, YearMonth month) {
+        return sumWithoutCategory(transactions, month, -1).negate();
+    }
+
+    private static BigDecimal sumWithoutCategory(List<TransactionData> transactions, YearMonth month, int sign) {
+        return money(transactions.stream()
+                .filter(t -> t.categoryId() == null && t.amount().signum() == sign && YearMonth.from(t.date()).equals(month))
+                .map(TransactionData::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    // R1: sum of the signed amounts of the month, per category; without the bookings that have none (R37)
     private static Map<Long, BigDecimal> netsByCategory(List<TransactionData> transactions, YearMonth month) {
         Map<Long, BigDecimal> sums = new HashMap<>();
         for (TransactionData transaction : transactions) {
-            if (YearMonth.from(transaction.date()).equals(month)) {
+            if (transaction.categoryId() != null && YearMonth.from(transaction.date()).equals(month)) {
                 sums.merge(transaction.categoryId(), transaction.amount(), BigDecimal::add);
             }
         }
@@ -162,16 +173,16 @@ public class DashboardCalculator {
         return net.signum() < 0 ? net.negate() : zero();
     }
 
-    /** Income E of a month (R2): the sum of all positive nets per category; for Ē(M) (R23). */
+    /** Income E of a month (R2): the sum of all positive nets per category and R37; for Ē(M) (R23). */
     public static BigDecimal incomeOf(List<TransactionData> transactions, YearMonth month) {
-        return positiveSum(netsByCategory(transactions, month));
+        return positiveSum(netsByCategory(transactions, month)).add(incomeWithoutCategory(transactions, month));
     }
 
-    /** Expenses A of a month (R2): the sum of all I(k); for Ā(M) (R23). */
+    /** Expenses A of a month (R2): the sum of all I(k) and R37; for Ā(M) (R23). */
     public static BigDecimal expensesOf(List<TransactionData> transactions, YearMonth month) {
         return netsByCategory(transactions, month).values().stream()
                 .map(DashboardCalculator::expenseOf)
-                .reduce(zero(), BigDecimal::add);
+                .reduce(expensesWithoutCategory(transactions, month), BigDecimal::add);
     }
 
     private static BigDecimal positiveSum(Map<Long, BigDecimal> nets) {

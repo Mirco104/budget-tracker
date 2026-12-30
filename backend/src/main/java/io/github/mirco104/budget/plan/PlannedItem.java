@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.plan;
 
+import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.category.Category;
 import io.github.mirco104.budget.importer.ImportBatch;
@@ -94,10 +95,16 @@ public class PlannedItem {
     @jakarta.persistence.Column(name = "reserve_mode")
     private ReserveMode reserveMode;
 
-    // Concept 3.6: the saving goal of a saving item
+    // R98: the saving goal of a saving item, null without one
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "saving_goal_id")
     private io.github.mirco104.budget.goal.SavingGoal savingGoal;
+
+    // R69, decision 144: the savings or depot account a saving item goes to ("Auf Konto"), null for "nicht in der App";
+    // the column is older than the savings accounts
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "depot_account_id")
+    private BankAccount targetAccount;
 
     // R31: the import that created the item, null for one created by hand
     @ManyToOne(fetch = FetchType.LAZY)
@@ -162,6 +169,11 @@ public class PlannedItem {
         return savingGoal;
     }
 
+    /** The saving goal the user sees; null for a deleted one, which only keeps past months as they were (decision 204). */
+    public io.github.mirco104.budget.goal.SavingGoal activeGoal() {
+        return savingGoal == null || savingGoal.isArchived() ? null : savingGoal;
+    }
+
     public void setSavingGoal(io.github.mirco104.budget.goal.SavingGoal savingGoal) {
         this.savingGoal = savingGoal;
     }
@@ -219,6 +231,11 @@ public class PlannedItem {
         this.entryMode = entryMode;
     }
 
+    /** P5: the day the term is due, with "nur an Werktagen" the next working day. */
+    public LocalDate dueDate(LocalDate term) {
+        return workdaysOnly ? TermSchedule.nextWorkingDay(term) : term;
+    }
+
     public boolean isWorkdaysOnly() {
         return workdaysOnly;
     }
@@ -252,8 +269,54 @@ public class PlannedItem {
         return reserveAccount != null ? ReserveMode.ACCOUNT : ReserveMode.IN_APP;
     }
 
+    /** The account the money of the reserve lies on. */
+    public BankAccount reserveLocation() {
+        return getReserveMode() == ReserveMode.ACCOUNT && reserveAccount != null ? reserveAccount : account;
+    }
+
     public void setReserveMode(ReserveMode reserveMode) {
         this.reserveMode = reserveMode;
+    }
+
+    /** Null as well when the account became an everyday account later: saving no longer goes there (decision 144). */
+    public BankAccount getTargetAccount() {
+        return targetAccount == null || targetAccount.getRole() == AccountRole.EVERYDAY ? null : targetAccount;
+    }
+
+    /**
+     * R69: where the transfer of a term arrives: the target account of a saving item, null without one or on its own
+     * account. An archived account takes no bookings any more.
+     */
+    public BankAccount transferTarget() {
+        BankAccount target = getTargetAccount();
+        return !isSaving() || target == null || target.isArchived() || target.getId().equals(account.getId()) ? null
+                : target;
+    }
+
+    /** R80: the target account when it is a depot, null for a savings account or without one. */
+    public BankAccount targetDepot() {
+        return isDepot(targetAccount) ? targetAccount : null;
+    }
+
+    /** R79: the depot of a savings plan (its target, else without a target its own account), null without one. */
+    public BankAccount planDepot() {
+        return getTargetAccount() != null ? targetDepot() : isDepot(account) ? account : null;
+    }
+
+    /**
+     * R80: whether the money goes to an account that is no depot; then there is nothing to buy, whatever the split.
+     * Also when that account became an everyday account later: a split at rest must not come back for past terms.
+     */
+    public boolean setsAside() {
+        return targetAccount != null && !isDepot(targetAccount);
+    }
+
+    private static boolean isDepot(BankAccount account) {
+        return account != null && account.getRole() == AccountRole.DEPOT;
+    }
+
+    public void setTargetAccount(BankAccount targetAccount) {
+        this.targetAccount = targetAccount;
     }
 
     /** R52: the reserve account and mode of the version before. */

@@ -5,7 +5,7 @@ import App from './App'
 import { currentMonth, shiftMonth } from './format'
 
 // Fictional signed-in user; all other calls stay pending
-const me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: 4, setupDone: true }
+const me = { id: 1, email: 'person-a@example.test', displayName: 'Person A', role: 'USER', istStage: 4, setupDone: true, wealthLevel: 'HOLDINGS', wealthSetupDone: true }
 
 function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }))
@@ -19,7 +19,11 @@ function renderWithClient() {
   )
 }
 
+/** Signed in; without an address in the bar the overview of the budget, like most tests expect. */
 async function renderApp() {
+  if (!window.location.hash) {
+    window.history.replaceState(null, '', '/#/uebersicht')
+  }
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => (url === '/api/auth/me' ? json(me) : new Promise(() => {}))),
@@ -94,11 +98,40 @@ describe('App', () => {
     expect(screen.queryByText('Ein Import ist noch offen.', { exact: false })).not.toBeInTheDocument()
   })
 
-  it('shows the brand and opens the overview by default', async () => {
-    await renderApp()
+  // Section 28: after signing in the start page "Meine Finanzen" opens, neither area is chosen
+  it('shows the brand and opens the start page by default', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => (url === '/api/auth/me' ? json(me) : new Promise(() => {}))),
+    )
+    renderWithClient()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Meine Finanzen' })).toBeInTheDocument()
 
     expect(screen.getByText('Budget-Tracker')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Übersicht' })).toBeInTheDocument()
+    // R105: no area is chosen yet, so there are no tabs
+    expect(screen.queryByRole('navigation', { name: 'Hauptnavigation' })).not.toBeInTheDocument()
+    const area = screen.getByRole('navigation', { name: 'Bereich' })
+    expect(within(area).getByRole('link', { name: 'Budget' })).not.toHaveAttribute('aria-current')
+    expect(within(area).getByRole('link', { name: 'Vermögen' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: /^Vermögennetto/ })).toHaveAttribute('href', '#/vermoegen')
+  })
+
+  // Section 28: the switch Budget | Vermögen changes the tabs; each area has its own
+  it('switches between the areas Budget and Vermögen with their own tabs', async () => {
+    await renderApp()
+    const area = screen.getByRole('navigation', { name: 'Bereich' })
+    expect(within(area).getByRole('link', { name: 'Budget' })).toHaveAttribute('aria-current', 'true')
+
+    goTo('#/vermoegen/depots')
+    expect(screen.getByRole('heading', { level: 1, name: 'Depots' })).toBeInTheDocument()
+    expect(within(area).getByRole('link', { name: 'Vermögen' })).toHaveAttribute('aria-current', 'true')
+    const tabs = within(screen.getByRole('navigation', { name: 'Hauptnavigation' })).getAllByRole('link')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Übersicht', 'Depots', 'Sparen', 'Prognose', 'Steuern'])
+    expect(screen.getByRole('link', { name: 'Depots' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('link', { name: 'Planung' })).not.toBeInTheDocument()
+
+    goTo('#/vermoegen')
+    expect(screen.getByRole('heading', { level: 1, name: 'Vermögen' })).toBeInTheDocument()
   })
 
   // R39, R41: stage 1 hides Transaktionen, its address leads to the overview; the Auswertung stays
@@ -166,6 +199,31 @@ describe('App', () => {
     await renderApp()
 
     expect(screen.getByRole('heading', { level: 1, name: 'Transaktionen' })).toBeInTheDocument()
+  })
+
+  it('starts a new page at the top, but leaves the position to the browser on the way back', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    await renderApp()
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    goTo('#/planung')
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
+
+    act(() => window.history.back())
+    expect(await screen.findByRole('heading', { level: 1, name: 'Übersicht' })).toBeInTheDocument()
+    expect(scrollTo).toHaveBeenCalledTimes(1)
+    scrollTo.mockRestore()
+  })
+
+  it('leaves the position to the section "Erwartet" and when only the filter in the address changes', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    window.history.replaceState(null, '', '/#/transaktionen')
+    await renderApp()
+
+    goTo('#/transaktionen?von=2026-11-01&bis=2026-11-30')
+    goTo('#/transaktionen/erwartet')
+    expect(scrollTo).not.toHaveBeenCalled()
+    scrollTo.mockRestore()
   })
 
   it('shows the overview for an unknown address', async () => {
@@ -310,7 +368,7 @@ describe('App', () => {
     await screen.findByRole('heading', { name: 'Anmelden' })
     fireEvent.click(screen.getByRole('button', { name: /^Version / }))
     const dialog = screen.getByRole('dialog', { name: 'Änderungen' })
-    expect(within(dialog).getByRole('region', { name: /^0\.1\.0-alpha/ })).toHaveTextContent('Import von Kontoauszügen')
+    expect(within(dialog).getByRole('region', { name: /^0\.1\.0-alpha/ })).toHaveTextContent('Kontoauszüge von C24')
     fireEvent.keyDown(dialog, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

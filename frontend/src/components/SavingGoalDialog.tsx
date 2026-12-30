@@ -1,45 +1,83 @@
 import { useState, type FormEvent } from 'react'
+import { useBankAccounts } from '../api/bankAccounts'
 import { errorText } from '../api/client'
-import { useCreateSavingGoal, useDeleteSavingGoal, useUpdateSavingGoal } from '../api/goals'
+import { useCreateSavingGoal, useDeleteSavingGoal, useGoalPreview, useUpdateSavingGoal } from '../api/goals'
 import type { SavingGoal } from '../api/types'
-import { parseAmountInput } from '../format'
+import { formatAmount, formatEuro, parseAmountInput } from '../format'
+import { useDebounced } from '../useDebounced'
 import { AccountSelect } from './AccountSelect'
+import { neededText } from './accounts/forecast'
+import { defaultGoalAccount } from './goalChoice'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 
-function amountText(value: number | null): string {
-  return value === null ? '' : value.toFixed(2).replace('.', ',')
+const amountText = (value: number | null) => (value === null || value === 0 ? '' : formatAmount(value))
+
+/** An optional amount: 0 when empty, null when it is no amount from 0 on. */
+function optionalAmount(text: string): number | null {
+  if (text.trim() === '') {
+    return 0
+  }
+  const value = parseAmountInput(text)
+  return value === null || value < 0 ? null : value
 }
 
-/**
- * 27f4: a saving goal with name, target amount and target date (both optional); a new one when goal is null. Ticket
- * #145: optionally the account it lies on, which then has to cover it on Konten.
- */
-export function SavingGoalDialog({
-  goal,
-  onClose,
-  onCreated,
-}: {
+/** The last day of a chosen month; the stored day stays while its month does. */
+function dateOf(month: string, stored: string | null): string | null {
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    return null
+  }
+  if (stored?.startsWith(month)) {
+    return stored
+  }
+  const last = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()
+  return `${month}-${last}`
+}
+
+/** R98: a saving goal, a new one when goal is null, with what stays free on its account (R102). */
+export function SavingGoalDialog({ goal, onClose, onDone }: {
   goal: SavingGoal | null
   onClose: () => void
-  /** Decision 66: gets a new goal, e.g. to choose it in the selection that opened the window. */
-  onCreated?: (goal: SavingGoal) => void
+  /** With the confirmation to show. */
+  onDone: (message: string) => void
 }) {
+  const accounts = useBankAccounts().data
   const create = useCreateSavingGoal()
   const update = useUpdateSavingGoal()
   const remove = useDeleteSavingGoal()
   const [name, setName] = useState(goal?.name ?? '')
   const [target, setTarget] = useState(amountText(goal?.targetAmount ?? null))
-  const [date, setDate] = useState(goal?.targetDate ?? '')
-  const [accountId, setAccountId] = useState(goal?.accountId != null ? String(goal.accountId) : '')
+  const [month, setMonth] = useState(goal?.targetDate?.slice(0, 7) ?? '')
+  const [reserved, setReserved] = useState(amountText(goal?.reserved ?? null))
+  // null until chosen, '' is "nicht in der App"
+  const [chosenAccount, setChosenAccount] = useState<string | null>(goal ? String(goal.accountId ?? '') : null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
 
-  async function run(action: () => Promise<unknown>) {
+  const accountId = chosenAccount ?? defaultGoalAccount(accounts ?? [])
+  const reservedAmount = optionalAmount(reserved)
+  const targetAmount = optionalAmount(target)
+  const values =
+    reservedAmount === null || targetAmount === null
+      ? null
+      : {
+          accountId: accountId === '' ? null : Number(accountId),
+          reserved: reservedAmount,
+          targetAmount: targetAmount || null,
+          targetDate: dateOf(month, goal?.targetDate ?? null),
+        }
+  // Asked as text, so an object of every render does not restart the timer
+  const asked = useDebounced(values && accounts ? JSON.stringify({ id: goal?.id ?? null, ...values }) : '', 200)
+  const preview = useGoalPreview(asked === '' || busy ? null : JSON.parse(asked)).data
+  const tooMuch = preview?.free != null && preview.free < 0
+  const accountName = accounts?.find((a) => String(a.id) === accountId)?.name
+
+  async function run(action: () => Promise<string>) {
     setError(null)
     setBusy(true)
     try {
-      await action()
-      onClose()
+      onDone(await action())
     } catch (e) {
       setError(errorText(e, 'Speichern fehlgeschlagen.'))
       setBusy(false)
@@ -48,35 +86,61 @@ export function SavingGoalDialog({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) {
+      return
+    }
     if (name.trim() === '') {
       setError('Der Name ist Pflicht.')
       return
     }
-    const amount = target.trim() === '' ? null : parseAmountInput(target)
-    if (target.trim() !== '' && amount === null) {
+    if (values === null) {
       setError('Bitte einen Betrag wie 1.234,56 eingeben.')
       return
     }
-    const input = {
-      name: name.trim(),
-      targetAmount: amount,
-      targetDate: date === '' ? null : date,
-      accountId: accountId === '' ? null : Number(accountId),
-    }
-    void run(() =>
-      goal
-        ? update.mutateAsync({ id: goal.id, input })
-        : create.mutateAsync(input).then((created) => onCreated?.(created)),
-    )
+    void run(async () => {
+      const input = { name: name.trim(), ...values }
+      await (goal ? update.mutateAsync({ id: goal.id, input }) : create.mutateAsync(input))
+      return 'Sparziel gespeichert.'
+    })
+  }
+
+  function handleDelete() {
+    void run(async () => {
+      const { freed, accountName: place } = await remove.mutateAsync(goal!.id)
+      return freed > 0 && place !== null ? `${formatEuro(freed)} sind wieder frei.` : 'Sparziel gelöscht.'
+    })
   }
 
   return (
-    <Dialog title={goal ? 'Sparziel bearbeiten' : 'Neues Sparziel'} onClose={onClose}>
+    <Dialog title={goal ? goal.name : 'Neues Sparziel'} onClose={onClose}>
       <form className="booking-form" noValidate onSubmit={handleSubmit}>
         <label className="field">
           Name
           <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
         </label>
+        <div className="field-row">
+          <div className="field">
+            <span id="goal-account-label">Konto</span>
+            <AccountSelect
+              labelledBy="goal-account-label"
+              value={accountId}
+              onChange={setChosenAccount}
+              empty="nicht in der App"
+              roles={['SAVINGS', 'EVERYDAY']}
+            />
+          </div>
+          <label className="field">
+            Heute reserviert
+            <input inputMode="decimal" placeholder="0,00" value={reserved} onChange={(e) => setReserved(e.target.value)} />
+          </label>
+        </div>
+        {preview?.free != null && (
+          <div className={tooMuch ? 'w-effect out' : 'w-effect neutral'} role="status">
+            {tooMuch
+              ? `Höchstens ${formatEuro(preview.most)} auf ${accountName} frei`
+              : `Danach frei auf ${accountName}: ${formatEuro(preview.free)}`}
+          </div>
+        )}
         <div className="field-row">
           <label className="field">
             Zielbetrag (optional)
@@ -84,36 +148,45 @@ export function SavingGoalDialog({
           </label>
           <label className="field">
             Zieldatum (optional)
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
           </label>
         </div>
-        <div className="field">
-          <span id="goal-account-label">Liegt auf (optional)</span>
-          <AccountSelect labelledBy="goal-account-label" value={accountId} onChange={setAccountId} empty="ohne Konto" />
-          <span className="hint">Auf Konten siehst du dann, ob das Konto genug für das Sparziel hat.</span>
-        </div>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+        {preview && !preview.reached && values?.targetAmount && values.targetDate && (
+          <p className="hint">{neededText(preview.neededMonthly, values.targetDate)}</p>
         )}
-        <div className="dialog-actions">
-          <div>
-            {goal && (
-              <button type="button" className="danger" disabled={busy} onClick={() => void run(() => remove.mutateAsync(goal.id))}>
-                Löschen
+        {confirming ? (
+          <div className="dialog-actions confirm" role="group" aria-label="Löschen bestätigen">
+            <ErrorMessage>{error}</ErrorMessage>
+            <span>Sparziel wirklich löschen?</span>
+            <div className="dialog-buttons">
+              <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
+                Zurück
               </button>
-            )}
+              <button type="button" className="danger" disabled={busy} onClick={handleDelete}>
+                Endgültig löschen
+              </button>
+            </div>
           </div>
-          <div className="dialog-buttons">
-            <button type="button" onClick={onClose}>
-              Abbrechen
-            </button>
-            <button type="submit" disabled={busy}>
-              Speichern
-            </button>
+        ) : (
+          <div className="dialog-actions">
+            <ErrorMessage>{error}</ErrorMessage>
+            <div>
+              {goal && (
+                <button type="button" className="danger" disabled={busy} onClick={() => setConfirming(true)}>
+                  Löschen
+                </button>
+              )}
+            </div>
+            <div className="dialog-buttons">
+              <button type="button" onClick={onClose}>
+                Abbrechen
+              </button>
+              <button type="submit" disabled={busy || tooMuch}>
+                Speichern
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </form>
     </Dialog>
   )

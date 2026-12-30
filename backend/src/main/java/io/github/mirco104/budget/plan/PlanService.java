@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.plan;
 
+import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.bankaccount.BankAccountService;
 import io.github.mirco104.budget.category.Category;
@@ -25,8 +26,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import io.github.mirco104.budget.goal.SavingGoal;
+import io.github.mirco104.budget.wealth.SavingsPlan;
+import io.github.mirco104.budget.wealth.SavingsPlanSplit;
+import io.github.mirco104.budget.wealth.SavingsPlanSplitRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,12 +51,15 @@ public class PlanService {
     private final Clock clock;
     private final SavingGoalRepository goalRepository;
     private final DismissedNotificationRepository dismissedRepository;
+    private final SavingsPlanSplitRepository splitRepository;
 
     public PlanService(
             PlannedItemRepository itemRepository, ItemTermRepository termRepository, TermService termService,
             CategoryService categoryService,
             BankAccountService bankAccountService, CurrentUser currentUser, Clock clock,
-            SavingGoalRepository goalRepository, DismissedNotificationRepository dismissedRepository) {
+            SavingGoalRepository goalRepository, DismissedNotificationRepository dismissedRepository,
+            SavingsPlanSplitRepository splitRepository) {
+        this.splitRepository = splitRepository;
         this.dismissedRepository = dismissedRepository;
         this.clock = clock;
         this.goalRepository = goalRepository;
@@ -152,7 +161,7 @@ public class PlanService {
     @Transactional
     public PlannedItemResponse create(PlannedItemRequest request) {
         PlannedItem item = new PlannedItem(currentUser.get(), UUID.randomUUID(), LocalDate.now(clock));
-        apply(item, request, request.validFrom());
+        apply(item, request, request.validFrom(), null);
         return PlannedItemResponse.from(itemRepository.save(item));
     }
 
@@ -175,14 +184,16 @@ public class PlanService {
 
     /**
      * Decision 67: a monthly saving item created by the import, without category and entered when ticked off (decision
-     * 51; in stage 1 by the user, decision 106); the rows of the import fulfil its terms.
+     * 51; in stage 1 by the user, decision 106); the rows of the import fulfil its terms, and their other side is its target.
      */
     @Transactional
     public PlannedItem createMonthlySavingForImport(
-            String name, BigDecimal amount, BankAccount account, LocalDate anchor, ImportBatch batch) {
+            String name, BigDecimal amount, BankAccount account, Long targetAccountId, LocalDate anchor,
+            ImportBatch batch) {
         PlannedItem item = new PlannedItem(currentUser.get(), UUID.randomUUID(), LocalDate.now(clock));
         item.update(name.trim(), amount.setScale(2, RoundingMode.HALF_UP), true, null, account, RhythmUnit.MONTH, 1,
                 anchor, importEntryMode(), false, YearMonth.from(anchor));
+        item.setTargetAccount(target(targetAccountId, true, account));
         if (batch != null) {
             item.markImported(batch);
         }
@@ -205,7 +216,7 @@ public class PlanService {
         PlannedItem item = find(id);
         YearMonth from = effectiveFrom(item, request, termService.doneTerms(item));
         if (from.equals(item.getValidFrom())) {
-            apply(item, request, from);
+            apply(item, request, from, item);
             return PlannedItemResponse.from(item);
         }
         if (from.isBefore(item.getValidFrom())) {
@@ -215,7 +226,7 @@ public class PlanService {
                 throw new InvalidFieldException("validFrom",
                         "„Gilt ab“ darf nicht vor dem Beginn dieser Fassung liegen.");
             }
-            apply(item, request, from);
+            apply(item, request, from, item);
             return PlannedItemResponse.from(item);
         }
         if (item.getValidTo() != null && from.isAfter(item.getValidTo())) {
@@ -224,7 +235,7 @@ public class PlanService {
         YearMonth end = item.getValidTo();
         item.endWith(from.minusMonths(1));
         PlannedItem next = new PlannedItem(currentUser.get(), item.getItemKey(), item.getAutoFrom());
-        apply(next, request, from);
+        apply(next, request, from, item);
         // R52: a new version keeps how the item sets its share aside
         next.copyReserveFrom(item);
         next.endWith(end);
@@ -258,6 +269,9 @@ public class PlanService {
     public void delete(long id, YearMonth from) {
         PlannedItem item = find(id);
         List<PlannedItem> versions = itemRepository.findByItemKeyAndOwner(item.getItemKey(), currentUser.get());
+        // R88: a saving goal keeps what the Sparrate brought it
+        versions.forEach(version -> keepGoal(version, version.getSavingGoal(), version.getValidFrom(),
+                version.getValidTo(), from));
         if (from == null) {
             termRepository.deleteByItemKey(currentUser.get(), item.getItemKey());
             // 27h: the dismissed price change of the item goes with it
@@ -274,7 +288,8 @@ public class PlanService {
         }
     }
 
-    private void apply(PlannedItem item, PlannedItemRequest request, YearMonth validFrom) {
+    // before is the version the request changes, the item itself or the one it follows; null for a new item
+    private void apply(PlannedItem item, PlannedItemRequest request, YearMonth validFrom, PlannedItem before) {
         if (request.amount().signum() == 0) {
             throw new InvalidFieldException("amount", "Der Betrag darf nicht 0 sein.");
         }
@@ -303,15 +318,158 @@ public class PlanService {
             // Without a date there is no term to enter automatically
             mode = EntryMode.MANUAL;
         }
+        SavingGoal goalBefore = before == null ? null : before.getSavingGoal();
+        BankAccount targetBefore = before == null ? null : before.getTargetAccount();
+        YearMonth startBefore = before == null ? null : before.getValidFrom();
+        YearMonth endBefore = before == null ? null : before.getValidTo();
         item.update(request.name().trim(), amount, saving, category,
                 bankAccountService.findBookable(request.accountId()), unit, request.rhythmCount(),
                 request.anchorDate(), mode, Boolean.TRUE.equals(request.workdaysOnly()), validFrom);
-        if (request.savingGoalId() != null && !saving) {
-            throw new InvalidFieldException("savingGoalId", "Nur ein Sparposten gehört zu einem Sparziel.");
+        item.setTargetAccount(target(request.targetAccountId(), saving, item.getAccount()));
+        if (!saving) {
+            if (request.savingGoalId() != null) {
+                throw new InvalidFieldException("savingGoalId", "Nur eine Sparrate gehört zu einem Sparziel.");
+            }
+            item.setSavingGoal(null);
+            return;
         }
-        item.setSavingGoal(request.savingGoalId() == null ? null
-                : goalRepository.findByIdAndOwner(request.savingGoalId(), currentUser.get())
-                        .orElseThrow(() -> new InvalidFieldException("savingGoalId", "Das Sparziel gibt es nicht.")));
+        SavingGoal now = goal(request, item, goalBefore, targetBefore);
+        item.setSavingGoal(now);
+        if (goalBefore != null && (now == null || !now.getId().equals(goalBefore.getId()))) {
+            keepGoal(before, goalBefore, startBefore, before == item ? endBefore : null, validFrom);
+        }
+    }
+
+    /**
+     * R98: the saving goal the Sparrate is for, null without one; it must lie on the target account of the item. One the
+     * version had already may stay as it is, and leaves a Sparrate that is invested now.
+     */
+    private SavingGoal goal(PlannedItemRequest request, PlannedItem item, SavingGoal before, BankAccount targetBefore) {
+        if (request.savingGoalId() == null) {
+            return null;
+        }
+        boolean kept = before != null && before.getId().equals(request.savingGoalId());
+        SavingGoal goal = kept ? before : goalRepository.findByIdAndOwner(request.savingGoalId(), currentUser.get())
+                .filter(g -> !g.isArchived())
+                .orElseThrow(() -> new InvalidFieldException("savingGoalId", "Das Sparziel gibt es nicht."));
+        if (invested(item)) {
+            if (kept) {
+                return null;
+            }
+            throw new InvalidFieldException("savingGoalId",
+                    "Eine Sparrate auf ein Depot ist ein Sparplan und gehört zu keinem Sparziel.");
+        }
+        boolean sameTarget = Objects.equals(idOf(targetBefore), idOf(item.getTargetAccount()));
+        if (!(kept && sameTarget) && !Objects.equals(idOf(goal.getAccount()), idOf(item.getTargetAccount()))) {
+            throw new InvalidFieldException("savingGoalId", "Das Sparziel liegt auf einem anderen Konto als „Auf Konto“.");
+        }
+        return goal;
+    }
+
+    private static Long idOf(BankAccount account) {
+        return account == null ? null : account.getId();
+    }
+
+    /** R80: whether the money of the item buys something: it goes to a depot, lies on one or has a split. */
+    @Transactional(readOnly = true)
+    public boolean invested(PlannedItem item) {
+        if (item.planDepot() != null) {
+            return true;
+        }
+        YearMonth now = YearMonth.now(clock);
+        return !item.setsAside() && !SavingsPlan.splitAt(
+                SavingsPlanSplit.versions(splitRepository.findOf(currentUser.get(), item.getItemKey())),
+                item.getValidFrom().isAfter(now) ? item.getValidFrom() : now).isEmpty();
+    }
+
+    /**
+     * The money of the goal lies on another account now. Its Sparraten go there too, or on without the goal when that is
+     * no savings account for them.
+     */
+    @Transactional
+    public void moveGoal(SavingGoal goal, BankAccount account) {
+        if (Objects.equals(idOf(goal.getAccount()), idOf(account))) {
+            return;
+        }
+        List<PlannedItem> rates = ratesOf(goal);
+        boolean follow = account != null && rates.stream().allMatch(rate -> canReceive(rate, account));
+        if (follow) {
+            rates.forEach(rate -> rate.setTargetAccount(account));
+        } else {
+            withoutGoal(goal);
+        }
+        goal.setAccount(account);
+    }
+
+    /** R98: the Sparraten of the goal go on without it from this month on; past months stay with it. */
+    @Transactional
+    public void withoutGoal(SavingGoal goal) {
+        YearMonth month = YearMonth.now(clock);
+        for (PlannedItem rate : ratesOf(goal)) {
+            update(rate.getId(), PlannedItemRequest.of(rate,
+                    rate.getValidFrom().isAfter(month) ? rate.getValidFrom() : month).withoutGoal());
+        }
+    }
+
+    // The versions that count now or later
+    private List<PlannedItem> ratesOf(SavingGoal goal) {
+        YearMonth month = YearMonth.now(clock);
+        return findAll().stream().filter(i -> i.getSavingGoal() != null && i.getSavingGoal().getId().equals(goal.getId())
+                && (i.getValidTo() == null || !i.getValidTo().isBefore(month))).toList();
+    }
+
+    // R69: a Sparrate brings money only to another account that is a savings account
+    private static boolean canReceive(PlannedItem item, BankAccount account) {
+        return account.getRole() == AccountRole.SAVINGS && !account.isArchived()
+                && !account.getId().equals(item.getAccount().getId());
+    }
+
+    /**
+     * R98, R99: the Sparrate leaves its goal or ends; the bookings of the terms between the months keep the goal, so its
+     * stand stays. from is null for all of them.
+     */
+    private void keepGoal(PlannedItem version, SavingGoal goal, YearMonth start, YearMonth end, YearMonth from) {
+        if (goal == null) {
+            return;
+        }
+        termRepository.findByOwner(currentUser.get()).stream()
+                .filter(row -> row.getItemKey().equals(version.getItemKey()) && row.getTransaction() != null)
+                .filter(row -> {
+                    YearMonth month = YearMonth.from(row.getTermDate());
+                    return !month.isBefore(start) && (end == null || !month.isAfter(end))
+                            && (from == null || !month.isBefore(from));
+                })
+                .map(row -> row.getTransaction())
+                .map(t -> t.getTransferPeer() != null && t.getAmount().signum() > 0 ? t.getTransferPeer() : t)
+                .filter(t -> t.getSavingGoal() == null)
+                .forEach(t -> t.assignTo(null, goal));
+    }
+
+    /** A Sparrate that is invested now leaves its goal, which keeps its stand. */
+    @Transactional
+    public void leaveGoal(PlannedItem version) {
+        keepGoal(version, version.getSavingGoal(), version.getValidFrom(), version.getValidTo(), null);
+        version.setSavingGoal(null);
+    }
+
+    // R69: only a saving item has a target account, one of the role Sparen or Depot; on its own account nothing moves
+    private BankAccount target(Long id, boolean saving, BankAccount source) {
+        if (id == null) {
+            return null;
+        }
+        if (!saving) {
+            throw new InvalidFieldException("targetAccountId", "Nur ein Sparposten hat ein Zielkonto.");
+        }
+        BankAccount target;
+        try {
+            target = bankAccountService.findBookable(id);
+        } catch (InvalidFieldException e) {
+            throw new InvalidFieldException("targetAccountId", e.getMessage());
+        }
+        if (target.getRole() != AccountRole.SAVINGS && target.getRole() != AccountRole.DEPOT) {
+            throw new InvalidFieldException("targetAccountId", "Bitte ein Spar- oder Depotkonto wählen.");
+        }
+        return target.getId().equals(source.getId()) ? null : target;
     }
 
     /** P8: links the pot of a rare item (all versions) to an account (27f4: of any role), or unlinks it. */

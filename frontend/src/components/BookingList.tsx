@@ -57,6 +57,7 @@ export function BookingList({ entries, categories, today, showAccount = false, o
   const iconOf = (id: number | null) => categories.find((category) => category.id === id)?.icon ?? 'tag'
 
   function rowContent(entry: Transaction) {
+    const kind = entry.purpose ? `${entry.purpose.kind === 'RESERVE' ? 'Rücklage' : 'Sparen für'} ${entry.purpose.name}` : entry.saving ? 'Sparen' : entry.transfer ? 'Umbuchung' : withCategories ? (entry.categoryName ?? 'Ohne Kategorie') : null
     return (
       <>
         {entry.transfer ? (
@@ -69,22 +70,33 @@ export function BookingList({ entries, categories, today, showAccount = false, o
         <span className="tx-main">
           <span className="tx-description">{entry.description}</span>
           <span className="tx-meta">
-            {entry.saving ? 'Sparen' : entry.transfer ? 'Umbuchung' : withCategories ? (entry.categoryName ?? 'Ohne Kategorie') : null}
-            {showAccount && <span className="tx-account"> · {entry.accountName}</span>}
+            {kind}
+            {showAccount && (
+              <span className="tx-account">
+                {kind !== null && ' · '}
+                {entry.accountName}
+              </span>
+            )}
             {entry.fix && (
               <span className="badge" title="Fix sind regelmäßige Zahlungen, die du in der Planung eingetragen hast, z. B. Miete, Versicherungen, Abos. Alles andere ist variabel.">
                 <Icon name="repeat" size={12} />
                 fix
               </span>
             )}
-            {entry.reserveItemKey && <span className="badge">aus Rücklage</span>}
-            {entry.savingGoalId != null && <span className="badge">aus Sparziel</span>}
+            {/* R90: what paid the expense and how much of it; R91: what a transfer is for */}
+            {entry.paidFrom && entry.paidFrom.amount > 0 && (
+              <span className="badge">
+                {entry.paidFrom.name} {formatEuro(entry.paidFrom.amount)}
+              </span>
+            )}
+            {/* R59: interest and returns that stay set aside */}
+            {!entry.transfer && !entry.counted && <span className="badge">keine Einnahme</span>}
             {entry.auto && <span className="badge auto">automatisch</span>}
             {entry.date > today && <span className="badge planned">geplant</span>}
           </span>
         </span>
         <span
-          className={entry.transfer ? 'tx-amount transfer' : entry.amount > 0 ? 'tx-amount positive' : 'tx-amount'}
+          className={!entry.counted ? 'tx-amount transfer' : entry.amount > 0 ? 'tx-amount positive' : 'tx-amount'}
         >
           {formatSigned(entry.amount)}
         </span>

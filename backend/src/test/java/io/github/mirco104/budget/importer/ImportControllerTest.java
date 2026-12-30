@@ -1040,7 +1040,7 @@ class ImportControllerTest {
                 .andExpect(jsonPath("$[0].saving").value(true))
                 .andExpect(jsonPath("$[0].transfer").value(true));
         mockMvc.perform(get("/api/dashboard").param("month", "2026-09"))
-                .andExpect(jsonPath("$.saving.items[0].actual").value(200.00))
+                .andExpect(jsonPath("$.saving.lines[0].amount").value(200.00))
                 .andExpect(jsonPath("$.saving.actual").value(200.00));
 
         // The next month meets the saving item by its word and suggests no series

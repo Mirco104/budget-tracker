@@ -14,7 +14,6 @@ import io.github.mirco104.budget.user.User;
 import io.github.mirco104.budget.user.UserService;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,34 +77,6 @@ class SavingGoalAccountTest {
     }
 
     @Test
-    void theAccountOfTheGoalHasToHoldWhatTheGoalSaved() throws Exception {
-        YearMonth previous = YearMonth.from(today).minusMonths(1);
-        book("{\"amount\": 1000, \"description\": \"Gehalt\", \"date\": \"%s\", \"categoryId\": %d}"
-                .formatted(previous.atDay(1), category("Gehalt/Lohn (netto)")));
-        book("{\"amount\": -300, \"description\": \"Einkauf\", \"date\": \"%s\", \"categoryId\": %d}"
-                .formatted(previous.atDay(2), category("Lebensmittel")));
-        long goal = id(goal("{\"name\": \"Notgroschen\", \"accountId\": %d}".formatted(tagesgeld)));
-        // P10: the leftover of the last month (700 €) goes to the goal
-        mockMvc.perform(post("/api/month-closings/{month}", previous).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"savingGoalId\": %d}".formatted(goal)))
-                .andExpect(status().isOk());
-        book("{\"amount\": 500, \"description\": \"Einzahlung\", \"date\": \"%s\", \"accountId\": %d, \"transfer\": true}"
-                .formatted(today, tagesgeld));
-
-        mockMvc.perform(get("/api/reserves/by-account"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].accountName").value("Tagesgeld"))
-                .andExpect(jsonPath("$[0].saved").value(0.00))
-                .andExpect(jsonPath("$[0].goalsSaved").value(700.00))
-                .andExpect(jsonPath("$[0].needed").value(700.00))
-                .andExpect(jsonPath("$[0].accountBalance").value(500.00))
-                .andExpect(jsonPath("$[0].missing").value(200.00))
-                .andExpect(jsonPath("$[0].goals[0].name").value("Notgroschen"))
-                .andExpect(jsonPath("$[0].goals[0].saved").value(700.00))
-                .andExpect(jsonPath("$[0].pots.length()").value(0));
-    }
-
-    @Test
     void mergingTheAccountMovesTheGoalAndDeletingItUnlinksTheGoal() throws Exception {
         long goal = id(goal("{\"name\": \"Notgroschen\", \"accountId\": %d}".formatted(tagesgeld)));
         long depot = id(mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
@@ -128,19 +99,7 @@ class SavingGoalAccountTest {
         return mockMvc.perform(post("/api/saving-goals").contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
-    private void book(String json) throws Exception {
-        mockMvc.perform(post("/api/transactions").contentType(MediaType.APPLICATION_JSON).content(json))
-                .andExpect(status().isCreated());
-    }
-
     private static long id(ResultActions result) throws Exception {
         return ((Number) JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.id")).longValue();
-    }
-
-    private long category(String name) {
-        return categoryRepository.findAllByOwner(user).stream()
-                .filter(c -> c.getName().equals(name))
-                .findFirst().orElseThrow()
-                .getId();
     }
 }

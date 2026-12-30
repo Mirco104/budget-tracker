@@ -4,6 +4,7 @@ import { errorText } from '../api/client'
 import type { BalanceLine } from '../api/types'
 import { formatDate, formatEuro, formatSigned } from '../format'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 import { Loading } from './ui/Loading'
 
 /**
@@ -44,9 +45,7 @@ export function BalanceHistoryDialog({
       {history.isPending ? (
         <Loading text="Kontostände werden geladen …" />
       ) : history.isError ? (
-        <p className="error" role="alert">
-          {errorText(history.error, 'Die Kontostände konnten nicht geladen werden.')}
-        </p>
+        <ErrorMessage>{errorText(history.error, 'Die Kontostände konnten nicht geladen werden.')}</ErrorMessage>
       ) : lines.length === 0 ? (
         <p className="hint">Noch kein Kontostand eingetragen.</p>
       ) : (
@@ -91,12 +90,8 @@ export function BalanceHistoryDialog({
           ))}
         </ul>
       )}
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
       <div className="dialog-actions">
+        <ErrorMessage>{error}</ErrorMessage>
         <span />
         <div className="dialog-buttons">
           <button type="button" onClick={onClose}>

@@ -59,8 +59,8 @@ class UserAdminControllerTest {
     void listsAllAccountsWithoutFinancialData() throws Exception {
         asAdmin.perform(get("/api/users"))
                 .andExpect(status().isOk())
-                // Found by e-mail: on a database shared by all tests the first test class sets the clock it was created with
-                .andExpect(jsonPath("$[?(@.email == 'person-a@example.test')].role").value("SYSTEM_ADMIN"))
+                // Not by position: a context with a fixed clock (e.g. 2031) may create person-a later than the test users
+                .andExpect(jsonPath("$[?(@.email == 'person-a@example.test')].role", hasItem("SYSTEM_ADMIN")))
                 .andExpect(jsonPath("$[*].email", hasItem("person-c@example.test")))
                 .andExpect(jsonPath("$[0].createdAt").exists())
                 .andExpect(jsonPath("$[0].lastLoginAt").hasJsonPath())

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useBalanceHistory, useReconcile, useSetLowerLimit } from '../api/accounts'
 import {
   useBankAccounts,
@@ -9,10 +9,12 @@ import {
 } from '../api/bankAccounts'
 import { errorText } from '../api/client'
 import type { AccountLine, AccountRole, LowerLimitMode } from '../api/types'
+import { BankSelect } from './BankSelect'
 import { formatDate, formatEuro, formatSigned, parseAmountInput, todayIso } from '../format'
 import { ROLE_HINTS, ROLE_NAMES } from '../accountRoles'
 import { BalanceHistoryDialog } from './BalanceHistoryDialog'
 import { Dialog } from './ui/Dialog'
+import { ErrorMessage } from './ui/ErrorMessage'
 import { InfoTip } from './ui/InfoTip'
 
 function toAmountText(amount: number | null): string {
@@ -27,8 +29,11 @@ function toAmountText(amount: number | null): string {
 export function AccountDialog({
   account,
   initialName = '',
+  initialRole = 'EVERYDAY',
   initialDate,
   onCreated,
+  askBank = false,
+  askBalance = false,
   onClose,
 }: {
   account: AccountLine | null
@@ -36,8 +41,14 @@ export function AccountDialog({
   initialDate?: string
   /** Decision 66: the name a new account starts with, e.g. the suggestion of the import. */
   initialName?: string
+  /** Decision 126: the Kontoart a new account starts with, e.g. Depot from "Depot anlegen". */
+  initialRole?: AccountRole
   /** Decision 66: gets the id of a new account, e.g. to choose it in the selection that opened the window. */
   onCreated?: (id: number) => void
+  /** Decision 141: opened to choose the bank, so the field is marked and has the focus. */
+  askBank?: boolean
+  /** R110: opened to enter the missing balance, so the window starts there. */
+  askBalance?: boolean
   onClose: () => void
 }) {
   const create = useCreateBankAccount()
@@ -60,7 +71,10 @@ export function AccountDialog({
 
   const [name, setName] = useState(account?.name ?? initialName)
   const [iban, setIban] = useState(account?.iban ?? '')
-  const [role, setRole] = useState<AccountRole>(account?.role ?? 'EVERYDAY')
+  const [role, setRole] = useState<AccountRole>(account?.role ?? initialRole)
+  const [bankId, setBankId] = useState<number | null>(account?.bankId ?? null)
+  // Decision 130: the name typed for a new bank, null while none is typed
+  const [newBank, setNewBank] = useState<string | null>(null)
   const [defaultAccount, setDefaultAccount] = useState(account?.defaultAccount ?? false)
   // P12: a new everyday account starts at 0 €, a savings or depot account without a limit
   const initialMode: LowerLimitMode | null = account?.lowerLimitMode ?? null
@@ -70,6 +84,15 @@ export function AccountDialog({
   const [limitText, setLimitText] = useState(initialLimit)
   const [date, setDate] = useState(initialDate ?? todayIso())
   const [balance, setBalance] = useState('')
+  // On a phone the focused field would stop behind the buttons of the window; "Zusammenführen …" adds a row to them once
+  // the accounts are loaded
+  const canMerge = mergeTargets.length > 0
+  const balanceEntry = useRef<HTMLFieldSetElement>(null)
+  useEffect(() => {
+    if (askBalance) {
+      balanceEntry.current?.scrollIntoView?.({ block: 'center' })
+    }
+  }, [askBalance, canMerge])
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [merging, setMerging] = useState(false)
@@ -95,8 +118,7 @@ export function AccountDialog({
       return
     }
     // Negative balances are allowed: "-12,50"
-    const negative = balance.trim().startsWith('-')
-    const parsed = balance.trim() === '' ? null : parseAmountInput(balance.trim().replace(/^-/, ''))
+    const parsed = parseAmountInput(balance)
     if (balance.trim() !== '' && parsed === null) {
       setError('Bitte einen Kontostand wie 1.234,56 eingeben.')
       return
@@ -104,27 +126,33 @@ export function AccountDialog({
     setError(null)
     const ibanValue = iban.trim() === '' ? null : iban.trim()
     try {
+      // A typed bank without "Anlegen" is saved with the account, both or none
+      const typedBank = newBank?.trim() || undefined
       let id = account?.id
       if (account === null) {
-        id = (await create.mutateAsync({ name: name.trim(), iban: ibanValue, role })).id
+        id = (await create.mutateAsync({ name: name.trim(), iban: ibanValue, role, bankId: bankId ?? undefined, newBank: typedBank })).id
         onCreated?.(id)
       } else if (
         name.trim() !== account.name ||
         ibanValue !== account.iban ||
         role !== account.role ||
+        typedBank !== undefined ||
+        bankId !== (account.bankId ?? null) ||
         defaultAccount !== account.defaultAccount
       ) {
-        await update.mutateAsync({
+        const saved = await update.mutateAsync({
           id: account.id,
-          input: { name: name.trim(), iban: ibanValue, archived: account.archived, defaultAccount, role },
+          input: { name: name.trim(), iban: ibanValue, archived: account.archived, defaultAccount, role, bankId, newBank: typedBank },
         })
+        setBankId(saved.bankId ?? null)
+        setNewBank(null)
       }
       const limitChanged = account === null ? limitMode !== null : mode !== initialMode || limitText.trim() !== initialLimit
       if (id !== undefined && limitChanged) {
         await setLowerLimit.mutateAsync({ accountId: id, mode, amount: limitValue })
       }
       if (id !== undefined && parsed !== null) {
-        await reconcile.mutateAsync({ accountId: id, date, amount: negative ? -parsed : parsed })
+        await reconcile.mutateAsync({ accountId: id, date, amount: parsed })
         if (account === null) {
           // Field test after 0.3.0: the first balance of a new account is its start (P11); nothing to compare
           onClose()
@@ -148,7 +176,7 @@ export function AccountDialog({
     try {
       await update.mutateAsync({
         id: account.id,
-        input: { name: account.name, iban: account.iban, archived, defaultAccount: false, role: account.role },
+        input: { name: account.name, iban: account.iban, archived, defaultAccount: false, role: account.role, bankId: account.bankId ?? null },
       })
       onClose()
     } catch (e) {
@@ -215,6 +243,10 @@ export function AccountDialog({
           />
         </label>
         <span className="hint">Mit IBAN erkennt der Import Umbuchungen auf dieses Konto.</span>
+        <div className={askBank ? 'field asked' : 'field'}>
+          <span>Bank (optional)</span>
+          <BankSelect firstFocus={askBank} value={bankId} onChange={setBankId} newBank={newBank} onNewBank={setNewBank} onError={setError} />
+        </div>
         {account !== null && !account.archived && (
           <label className="check-field">
             <input
@@ -257,13 +289,14 @@ export function AccountDialog({
           </div>
         </div>
         {/* Field test after 0.3.0: amount and day of a balance are one entry, in one box, also for a new account */}
-        <fieldset className="balance-entry">
+        <fieldset ref={balanceEntry} className={askBalance ? 'balance-entry asked' : 'balance-entry'}>
           <legend>Kontostand laut Bank (optional)</legend>
           <div className="balance-entry-row">
             <input
               inputMode="decimal"
               placeholder="0,00"
               aria-label="Kontostand laut Bank (optional)"
+              data-first-focus={askBalance || undefined}
               value={balance}
               onChange={(e) => setBalance(e.target.value)}
             />
@@ -287,11 +320,6 @@ export function AccountDialog({
           )}
           {account === null && <span className="hint">Der erste Kontostand ist der Startwert des Kontos.</span>}
         </fieldset>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
         {/* Review 23.11.2026: the first balance of an account is its start (P11); a difference to it says nothing */}
         {result && result.start && (
           <p className="plan-done" role="status">
@@ -307,6 +335,7 @@ export function AccountDialog({
         )}
         {merging ? (
           <div className="dialog-actions confirm merge-confirm" role="group" aria-label="Zusammenführen">
+            <ErrorMessage>{error}</ErrorMessage>
             <label className="field">
               In Konto
               <select value={mergeTarget} onChange={(e) => setMergeTarget(e.target.value)}>
@@ -340,6 +369,7 @@ export function AccountDialog({
           </div>
         ) : confirmingDelete ? (
           <div className="dialog-actions confirm" role="group" aria-label="Löschen bestätigen">
+            <ErrorMessage>{error}</ErrorMessage>
             <span>„{account?.name}“ löschen?</span>
             <div className="dialog-buttons">
               <button type="button" onClick={() => setConfirmingDelete(false)} disabled={busy}>
@@ -352,6 +382,7 @@ export function AccountDialog({
           </div>
         ) : (
           <div className="dialog-actions">
+            <ErrorMessage>{error}</ErrorMessage>
             <div className="dialog-buttons">
               {account !== null && !account.defaultAccount && (
                 <button type="button" disabled={busy} onClick={() => void archive(!account.archived)}>

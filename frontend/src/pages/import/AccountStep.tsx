@@ -15,6 +15,7 @@ export function AccountStep({
   preview,
   accounts,
   stage,
+  recognized,
   sourceAccounts,
   onSourceAccount,
   balances,
@@ -26,6 +27,8 @@ export function AccountStep({
   preview: ImportPreview
   accounts: BankAccount[]
   stage: IstStage
+  /** The account the app knew itself per source, null without one. */
+  recognized: Record<string, number | null>
   sourceAccounts: Record<string, string>
   onSourceAccount: (key: string, value: string) => void
   balances: Record<string, boolean>
@@ -123,6 +126,7 @@ export function AccountStep({
         <SourceAccount
           key={source.key}
           source={source}
+          recognized={recognized[source.key]}
           accounts={accounts}
           value={sourceAccounts[source.key]}
           onChange={(value) => onSourceAccount(source.key, value)}
@@ -229,18 +233,20 @@ export function AccountStep({
  */
 function SourceAccount({
   source,
+  recognized,
   accounts,
   value,
   onChange,
 }: {
   source: ImportSource
+  recognized: number | null
   accounts: BankAccount[]
   value: string
   onChange: (value: string) => void
 }) {
   const labelId = useId()
   const [creating, setCreating] = useState(false)
-  const known = source.accountId !== null && value === String(source.accountId)
+  const known = recognized !== null && value === String(recognized)
 
   return (
     <div className="field">

@@ -52,7 +52,7 @@ export function PlanTab({ stage }: { stage: IstStage }) {
           {p.savingRate !== null && `Sparquote ${formatPercent(p.savingRate)}`}
         </Tile>
         <Tile label="Nicht verplant" value={formatEuro(p.unplanned)} color="var(--plan-rest)">
-          frei für Sparen oder Sonstiges
+          für Sparen oder Sonstiges
         </Tile>
       </dl>
       <Card
@@ -222,12 +222,30 @@ function ReservesCard() {
   return (
     <Card
       title="Kosten, die nicht jeden Monat kommen"
-      note="Zum Beispiel Versicherungen, Steuern oder der Urlaub. Damit das Geld da ist, wenn sie fällig sind, legst du jeden Monat einen Teil zurück: die Rücklage."
+      note="Zum Beispiel Versicherungen, Steuern oder der Urlaub. Damit das Geld da ist, wenn sie fällig sind, planst du jeden Monat einen Teil ein: die Rücklage."
     >
       {isPending && <Loading text="Lade Rücklagen …" />}
       {error && <p className="error">Rücklagen konnten nicht geladen werden: {errorText(error, 'Unbekannter Fehler')}</p>}
       {data && <Reserves data={data} />}
     </Card>
+  )
+}
+
+/** R89: what the reserves of the items have; an item paid at once has none. */
+function ReserveProgress({ lines }: { lines: ReserveData['reserves'] }) {
+  const reserves = lines.filter((line) => line.reserve)
+  if (reserves.length === 0) {
+    return <span className="row-note">wird auf einmal bezahlt</span>
+  }
+  const saved = reserves.reduce((sum, line) => sum + line.saved, 0)
+  const amount = reserves.reduce((sum, line) => sum + line.amount, 0)
+  return (
+    <>
+      <ProgressBar value={amount > 0 ? saved / amount : 0} />
+      <span className="row-note">
+        {formatEuro(saved)} von {formatEuro(amount)}
+      </span>
+    </>
   )
 }
 
@@ -266,9 +284,9 @@ function Reserves({ data }: { data: ReserveData }) {
       <div className="reserve-total">
         <div>
           <strong>
-            {formatEuro(data.reserveBalance)} von {formatEuro(data.reserveTotal)} zurückgelegt
+            {formatEuro(data.reserveBalance)} von {formatEuro(data.reserveTotal)} in Rücklagen
           </strong>
-          <span className="hint">Jeden Monat legst du {formatEuro(data.monthlyReserve)} dafür zurück</span>
+          <span className="hint">Jeden Monat {formatEuro(data.monthlyReserve)} eingeplant</span>
         </div>
         <ProgressBar value={data.reserveTotal > 0 ? data.reserveBalance / data.reserveTotal : 0} />
       </div>
@@ -278,7 +296,7 @@ function Reserves({ data }: { data: ReserveData }) {
             <th>Fällig / Posten</th>
             <th className="number">Betrag (€)</th>
             <th className="number optional">Pro Monat (€)</th>
-            <th className="reserve-progress">Zurückgelegt</th>
+            <th className="reserve-progress">Rücklage</th>
           </tr>
         </thead>
         <tbody>
@@ -286,7 +304,6 @@ function Reserves({ data }: { data: ReserveData }) {
             const expanded = open.has(month)
             const amount = lines.reduce((sum, line) => sum + line.amount, 0)
             const monthly = lines.reduce((sum, line) => sum + line.monthly, 0)
-            const saved = lines.reduce((sum, line) => sum + line.saved, 0)
             return (
               <Fragment key={month}>
                 <tr className="history-month expandable" onClick={() => toggle(month)}>
@@ -299,10 +316,7 @@ function Reserves({ data }: { data: ReserveData }) {
                   <td className="number">{formatAmount(amount)}</td>
                   <td className="number optional">{formatAmount(monthly)}</td>
                   <td className="reserve-progress">
-                    <ProgressBar value={amount > 0 ? saved / amount : 0} />
-                    <span className="row-note">
-                      {formatEuro(saved)} von {formatEuro(amount)}
-                    </span>
+                    <ReserveProgress lines={lines} />
                   </td>
                 </tr>
                 {expanded &&
@@ -317,10 +331,7 @@ function Reserves({ data }: { data: ReserveData }) {
                       <td className="number">{formatAmount(line.amount)}</td>
                       <td className="number optional">{formatAmount(line.monthly)}</td>
                       <td className="reserve-progress">
-                        <ProgressBar value={line.amount > 0 ? line.saved / line.amount : 0} />
-                        <span className="row-note">
-                          {formatEuro(line.saved)} von {formatEuro(line.amount)}
-                        </span>
+                        <ReserveProgress lines={[line]} />
                       </td>
                     </tr>
                   ))}

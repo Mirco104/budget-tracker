@@ -2,6 +2,7 @@ package io.github.mirco104.budget.plan;
 
 import io.github.mirco104.budget.common.InvalidFieldException;
 import io.github.mirco104.budget.transaction.TransactionResponse;
+import io.github.mirco104.budget.transaction.TransactionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
@@ -29,8 +30,10 @@ public class TermController {
 
     private final TermService termService;
     private final DueEntries dueEntries;
+    private final TransactionService transactionService;
 
-    public TermController(TermService termService, DueEntries dueEntries) {
+    public TermController(TermService termService, DueEntries dueEntries, TransactionService transactionService) {
+        this.transactionService = transactionService;
         this.termService = termService;
         this.dueEntries = dueEntries;
     }
@@ -44,7 +47,7 @@ public class TermController {
             LocalDate bookingDate) {
     }
 
-    /** Terms with their planned date from and to; automatic entries that are due are made first (P6). */
+    /** Terms due from and to (P5), the same as on Konten (R100); automatic entries that are due are made first (P6). */
     @GetMapping
     public List<TermResponse> terms(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -56,14 +59,14 @@ public class TermController {
             throw new InvalidFieldException("to", "Der Zeitraum darf höchstens 24 Monate lang sein.");
         }
         dueEntries.enter();
-        return termService.terms(from, to).stream().map(TermResponse::from).toList();
+        return termService.dueTerms(from, to).stream().map(TermResponse::from).toList();
     }
 
     /** R53 (E37): the term a new expense with these values would fulfil; 204 without one. */
     @GetMapping("/match")
     public org.springframework.http.ResponseEntity<TermResponse> match(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam BigDecimal amount,
+            @RequestParam @Digits(integer = 10, fraction = 2) BigDecimal amount,
             @RequestParam(required = false) String description,
             @RequestParam(required = false) Long categoryId) {
         return termService.matchFor(date, amount, description == null ? "" : description, categoryId)
@@ -75,7 +78,10 @@ public class TermController {
     @PostMapping("/paid")
     @ResponseStatus(HttpStatus.CREATED)
     public TransactionResponse pay(@Valid @RequestBody PayRequest request) {
-        return termService.pay(request.itemId(), request.date(), request.amount(), request.bookingDate());
+        // A double click: the second request waits for the first and gets 409
+        long booking = dueEntries.locked(
+                () -> termService.pay(request.itemId(), request.date(), request.amount(), request.bookingDate()));
+        return transactionService.find(booking);
     }
 
     @DeleteMapping("/paid")
@@ -88,7 +94,10 @@ public class TermController {
     @PostMapping("/skip")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void skip(@Valid @RequestBody TermRef term) {
-        termService.skip(term.itemId(), term.date());
+        dueEntries.locked(() -> {
+            termService.skip(term.itemId(), term.date());
+            return null;
+        });
     }
 
     @DeleteMapping("/skip")

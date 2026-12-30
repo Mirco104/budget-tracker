@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './client'
+import { invalidatePots } from './pots'
 import type { Transaction, TransactionInput } from './types'
 
 export function fetchTransactions(month: string): Promise<Transaction[]> {
@@ -56,7 +57,9 @@ function useInvalidateAfterChange() {
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ['transactions'] }),
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      // A booking may fulfil a term, bring money to a depot or change the stand of a goal or reserve
+      queryClient.invalidateQueries({ queryKey: ['terms'] }),
+      invalidatePots(queryClient),
     ])
 }
 
@@ -91,5 +94,25 @@ export function useCategorizeTransactions() {
   return useMutation({
     mutationFn: ({ ids, categoryId }: { ids: number[]; categoryId: number }) => categorizeTransactions(ids, categoryId),
     onSuccess,
+  })
+}
+
+/** R102: a saving goal that gets smaller because the free money of its account is not enough. */
+export interface GoalEffect {
+  name: string
+  amount: number
+}
+
+/** What saving the booking takes from the saving goals; transactionId null for a new one, input null asks nothing. */
+export function useBookingEffect(transactionId: number | null, input: TransactionInput | null) {
+  return useQuery({
+    queryKey: ['pots', 'effect', transactionId, input],
+    enabled: input !== null,
+    queryFn: () =>
+      request<GoalEffect[]>(`/transactions/effect${transactionId === null ? '' : `?transactionId=${transactionId}`}`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    retry: false,
   })
 }

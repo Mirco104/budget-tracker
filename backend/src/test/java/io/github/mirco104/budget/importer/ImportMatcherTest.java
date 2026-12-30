@@ -186,6 +186,23 @@ class ImportMatcherTest {
         assertThat(duplicates).containsExactlyEntriesOf(Map.of(0, 20L));
     }
 
+    @Test
+    void withoutTheIbanOfTheOtherSideARecognizedTransferGoesFirst() {
+        List<Row> rows = List.of(
+                new Row(0, "A", GIRO, date(4), "-250", null),
+                new Row(1, "A", GIRO, date(5), "-250", "DE02120300000000202051"));
+        List<ImportMatcher.Side> sides = List.of(
+                new ImportMatcher.Side(new Existing(20, GIRO, date(4), "-250", false), 99, false));
+
+        // The IBAN of the other account is not stored, so an unknown one may be it; the transfer beats the closer row
+        assertThat(ImportMatcher.possibleDuplicates(rows, List.of(), sides, List.of(), java.util.Set.of(1), java.util.Set.of()))
+                .containsExactlyEntriesOf(Map.of(1, 20L));
+        // The IBAN of a third own account is no transfer to that side
+        assertThat(ImportMatcher.possibleDuplicates(rows.subList(1, 2), List.of(), sides,
+                List.of(new ImportMatcher.OwnAccount(5, "DE02120300000000202051")), java.util.Set.of(1), java.util.Set.of()))
+                .isEmpty();
+    }
+
     private static LocalDate date(int day) {
         return LocalDate.of(2026, 11, day);
     }
@@ -286,5 +303,20 @@ class ImportMatcherTest {
     @SuppressWarnings("unused")
     private static BigDecimal money(String value) {
         return new BigDecimal(value);
+    }
+
+    /** R104: ticked off on the 1st for the 20th; the bank may book on any day up to it, each end with the usual days. */
+    @Test
+    void aBookingTickedOffEarlyIsAPossibleDuplicateUpToItsTerm() {
+        Existing early = new Existing(20, GIRO, date(3), "-80", false).until(date(20));
+        for (int day : List.of(1, 3, 10, 20, 22)) {
+            assertThat(ImportMatcher.possibleDuplicates(List.of(new Row(0, "A", GIRO, date(day), "-80", null)), List.of(early)))
+                    .as("day " + day).containsEntry(0, 20L);
+        }
+        assertThat(ImportMatcher.possibleDuplicates(List.of(new Row(0, "A", GIRO, date(23), "-80", null)), List.of(early)))
+                .isEmpty();
+        // A booking on the day itself goes first
+        assertThat(ImportMatcher.possibleDuplicates(List.of(new Row(0, "A", GIRO, date(10), "-80", null)),
+                List.of(early, new Existing(21, GIRO, date(10), "-80", false)))).containsEntry(0, 21L);
     }
 }

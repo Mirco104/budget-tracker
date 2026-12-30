@@ -46,9 +46,16 @@ class ReserveCalculatorTest {
     // A planned item with a month rhythm; handled are term dates with a booking or skipped (former exceptions)
     private static SeriesData series(long id, String description, String amount, int months,
             String start, String end, String... handled) {
+        return series(id, new java.util.UUID(0, id), description, amount, months, start, end, "0", handled);
+    }
+
+    // stand is what the reserve of the item has (R89)
+    private static SeriesData series(long id, java.util.UUID key, String description, String amount, int months,
+            String start, String end, String stand, String... handled) {
         LocalDate anchor = LocalDate.parse(start);
         return new SeriesData(
                 id,
+                key,
                 description,
                 "Kategorie " + id,
                 money(amount),
@@ -56,7 +63,8 @@ class ReserveCalculatorTest {
                 months,
                 new TermSchedule(RhythmUnit.MONTH, months, anchor, YearMonth.from(anchor),
                         end == null ? null : YearMonth.from(LocalDate.parse(end))),
-                Arrays.stream(handled).map(LocalDate::parse).collect(Collectors.toSet()));
+                Arrays.stream(handled).map(LocalDate::parse).collect(Collectors.toSet()),
+                money(stand));
     }
 
     private static SingleData single(long id, String description, String date, String amount) {
@@ -318,38 +326,33 @@ class ReserveCalculatorTest {
 
     // --- reserve pot ---
 
+    // R42: what is set aside is the real stand of the reserve (R89), not what it should be by now
     @Test
-    void potIsFullInTheMonthTheExpenseIsDue() {
+    void theReservesShowTheirRealStand() {
         ReserveResponse response = onlySeries(OCTOBER,
-                series(1, "Haftpflicht", "-240.00", 12, "2026-10-15", null));
+                series(1, new java.util.UUID(0, 1), "Haftpflicht", "-420.00", 12, "2027-03-15", null, "35.00"),
+                series(2, new java.util.UUID(0, 2), "Kfz", "-90.00", 3, "2026-11-01", null, "60.00"));
 
         assertThat(response.reserves()).extracting(ReserveLine::itemId, ReserveLine::nextDate,
                         line -> line.monthly().toPlainString(), line -> line.saved().toPlainString())
-                .containsExactly(tuple(1L, LocalDate.parse("2026-10-15"), "20.00", "240.00"));
-        assertThat(response.monthlyReserve()).isEqualByComparingTo("20.00");
-        assertThat(response.reserveBalance()).isEqualByComparingTo("240.00");
+                .containsExactly(tuple(2L, LocalDate.parse("2026-11-01"), "30.00", "60.00"),
+                        tuple(1L, LocalDate.parse("2027-03-15"), "35.00", "35.00"));
+        assertThat(response.monthlyReserve()).isEqualByComparingTo("65.00");
+        assertThat(response.reserveBalance()).isEqualByComparingTo("95.00");
+        assertThat(response.reserveTotal()).isEqualByComparingTo("510.00");
     }
 
+    // Two versions of one item have one reserve; the next payment stands for it
     @Test
-    void potStartsWithOneMonthlyRateAfterTheDueMonthAndGrowsEachMonth() {
-        SeriesData haftpflicht = series(1, "Haftpflicht", "-240.00", 12, "2026-10-15", null);
-
-        assertThat(onlySeries(month("2026-11"), haftpflicht).reserveBalance()).isEqualByComparingTo("20.00");
-        // R42: the total is the amount of the item, whatever is put aside
-        assertThat(onlySeries(month("2026-11"), haftpflicht).reserveTotal()).isEqualByComparingTo("240.00");
-        assertThat(onlySeries(month("2027-03"), haftpflicht).reserveBalance()).isEqualByComparingTo("100.00");
-        assertThat(onlySeries(month("2027-03"), haftpflicht).reserves().get(0).nextDate())
-                .isEqualTo(LocalDate.parse("2027-10-15"));
-    }
-
-    @Test
-    void quarterlyExpenseSavesInThirds() {
-        // Occurrences Feb, May, Aug, Nov: in October the next one is one month away
+    void anItemWithTwoVersionsIsOneReserve() {
+        java.util.UUID key = new java.util.UUID(0, 1);
         ReserveResponse response = onlySeries(OCTOBER,
-                series(1, "Kfz", "-90.00", 3, "2026-02-01", null));
+                series(2, key, "Kfz", "-120.00", 3, "2027-02-01", null, "60.00"),
+                series(1, key, "Kfz", "-90.00", 3, "2026-11-01", "2027-01-31", "60.00"));
 
-        assertThat(response.reserves().get(0).monthly()).isEqualByComparingTo("30.00");
-        assertThat(response.reserves().get(0).saved()).isEqualByComparingTo("60.00");
+        assertThat(response.reserves()).extracting(ReserveLine::itemId).containsExactly(1L);
+        assertThat(response.reserveBalance()).isEqualByComparingTo("60.00");
+        assertThat(response.reserveTotal()).isEqualByComparingTo("90.00");
     }
 
     @Test
@@ -363,8 +366,6 @@ class ReserveCalculatorTest {
         ReserveResponse quarterly = onlySeries(OCTOBER,
                 series(2, "Kfz", "-90.00", 3, "2026-02-01", null, "2026-11-01"));
         assertThat(quarterly.reserves().get(0).nextDate()).isEqualTo(LocalDate.parse("2027-02-01"));
-        // Four months away, more than one interval: nothing needs to be saved yet
-        assertThat(quarterly.reserves().get(0).saved()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -377,6 +378,23 @@ class ReserveCalculatorTest {
         assertThat(response.reserves()).isEmpty();
         assertThat(response.monthlyReserve()).isEqualByComparingTo("0.00");
         assertThat(response.reserveBalance()).isEqualByComparingTo("0.00");
+    }
+
+    // R89: "Nein, ich zahle es auf einmal" is listed, but nothing is set aside for it
+    @Test
+    void anItemPaidAtOnceIsNoPartOfTheReserves() {
+        SeriesData trip = new SeriesData(1, new java.util.UUID(0, 1), "Klassenfahrt", "Kinder", money("-300.00"),
+                RhythmUnit.MONTH, 12, new TermSchedule(RhythmUnit.MONTH, 12, LocalDate.parse("2027-03-01"), OCTOBER, null),
+                java.util.Set.of(), null);
+
+        ReserveResponse response = onlySeries(OCTOBER, trip,
+                series(2, new java.util.UUID(0, 2), "Kfz", "-90.00", 3, "2026-11-01", null, "60.00"));
+
+        assertThat(response.reserves()).extracting(ReserveLine::itemId, ReserveLine::reserve,
+                        line -> line.monthly().toPlainString(), line -> line.saved().toPlainString())
+                .containsExactly(tuple(2L, true, "30.00", "60.00"), tuple(1L, false, "0.00", "0.00"));
+        assertThat(response.monthlyReserve()).isEqualByComparingTo("30.00");
+        assertThat(response.reserveTotal()).isEqualByComparingTo("90.00");
     }
 
     @Test
@@ -517,7 +535,7 @@ class ReserveCalculatorTest {
                 single(11, "Geschenk", "2026-10-20", "-20.00"));
         List<SeriesData> series = List.of(
                 series(1, "Miete", "-900.00", 1, "2026-01-01", null),
-                series(2, "Haftpflicht", "-240.00", 12, "2026-10-15", null),
+                series(2, new java.util.UUID(0, 2), "Haftpflicht", "-240.00", 12, "2026-10-15", null, "240.00"),
                 series(3, "Fitness", "-15.00", 1, "2026-01-05", null, "2026-10-05"));
 
         ReserveResponse response = calculator.outlook(series, singles, OCTOBER);
@@ -537,7 +555,7 @@ class ReserveCalculatorTest {
 
         // From November 2026 the next occurrence is 2027-10-15 (k = 11)
         ReserveResponse november = calculator.outlook(series, List.of(), month("2026-11"));
-        assertThat(november.reserveBalance()).isEqualByComparingTo("20.00");
+        assertThat(november.reserveBalance()).isEqualByComparingTo("240.00");
         assertThat(november.reserves().get(0).ratesLeft()).isEqualTo(11);
     }
 }

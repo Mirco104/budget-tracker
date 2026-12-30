@@ -13,5 +13,12 @@ public record CreateBankAccountRequest(
         String iban,
 
         // 27f3: optional, Alltag without it
-        AccountRole role) {
+        AccountRole role,
+
+        // Decision 130: optional, one of the user's banks
+        Long bankId,
+
+        // Decision 130: the name of a bank to create with the account, wins over bankId; an existing one is taken
+        @Size(max = 50, message = "Der Name der Bank darf höchstens 50 Zeichen haben.")
+        String newBank) {
 }

@@ -72,7 +72,7 @@ const plan: Plan = {
       rhythmCount: null, anchorDate: null, entryMode: 'MANUAL', group: 'BUDGET', monthlyShare: 400,
     }),
     item({
-      id: 4, name: 'Notgroschen', amount: -300, saving: true, categoryId: null, categoryName: null, entryMode: 'TICK',
+      id: 4, name: 'Notgroschen', amount: -300, saving: true, targetAccountId: 5, categoryId: null, categoryName: null, entryMode: 'TICK',
       group: 'SAVING', monthlyShare: 300,
     }),
   ],
@@ -295,7 +295,7 @@ describe('PlanningPage', () => {
     // Decision 70 (ticket #163): a new item is ticked off unless the user chooses otherwise
     expect(within(dialog).getByLabelText('Eintragen')).toHaveValue('TICK')
     // R52: a rare expense asks how its monthly share is set aside; default: it stays on the account
-    const reserve = within(dialog).getByLabelText('Jeden Monat 18,36 € zurücklegen?')
+    const reserve = within(dialog).getByLabelText('Jeden Monat 18,36 € einplanen?')
     expect(reserve).toHaveValue('IN_APP')
     fireEvent.change(reserve, { target: { value: 'NONE' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
@@ -321,6 +321,7 @@ describe('PlanningPage', () => {
       workdaysOnly: false,
       validFrom: month,
       savingGoalId: null,
+      targetAccountId: null,
     })
   })
 
@@ -369,7 +370,7 @@ describe('PlanningPage', () => {
 
     await waitFor(() => expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/planned-items/4' && init?.method === 'PUT')).toBe(true))
     const call = fetchMock.mock.calls.find(([url, init]) => url === '/api/planned-items/4' && init?.method === 'PUT')
-    expect(JSON.parse(call![1]!.body as string)).toMatchObject({ amount: -1100, saving: true, validFrom: currentMonth() })
+    expect(JSON.parse(call![1]!.body as string)).toMatchObject({ amount: -1100, saving: true, targetAccountId: 5, validFrom: currentMonth() })
   })
 
   // 27f3: the budget of "Sonstiges" is named in the head

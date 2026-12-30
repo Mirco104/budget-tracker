@@ -294,7 +294,7 @@ function ExportButton() {
       <button type="button" disabled={exportAccount.isPending} onClick={() => void handleExport()}>
         Daten exportieren
       </button>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </div>
   )
 }

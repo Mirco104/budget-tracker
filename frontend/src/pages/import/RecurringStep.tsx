@@ -125,6 +125,11 @@ export function RecurringStep({
                           {bookings(post.entries.length)}:{' '}
                           {post.entries.map((entry) => entry.date && formatDate(entry.date)).join(', ')}
                         </span>
+                        {!isTicked(post) && post.entries.some((entry) => entry.replaces?.autoEntryId != null) && (
+                          <span className="warning import-plan-dates">
+                            Zählt doppelt: Der automatische Eintrag bleibt.
+                          </span>
+                        )}
                         {!saving && !category && (
                           <span className="hint">
                             Die Kategorie des Postens ist archiviert; wähle sie im nächsten Schritt je Buchung.

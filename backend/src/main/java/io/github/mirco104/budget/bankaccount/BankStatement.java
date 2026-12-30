@@ -12,6 +12,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.Set;
 
 /** A balance of an account from the bank at the end of a day (P11), entered by hand. */
 @Entity
@@ -36,6 +38,10 @@ public class BankStatement {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
 
+    // R109: the last booking entered before this balance; later ones of the same day are not in it
+    @Column(name = "last_transaction_id", nullable = false)
+    private long lastTransactionId;
+
     protected BankStatement() {
     }
 
@@ -45,8 +51,10 @@ public class BankStatement {
         this.date = date;
     }
 
-    public void setAmount(BigDecimal amount) {
+    /** lastTransactionId: the last booking the user has when entering the balance (R109). */
+    public void enter(BigDecimal amount, long lastTransactionId) {
         this.amount = amount;
+        this.lastTransactionId = lastTransactionId;
     }
 
     public Long getId() {
@@ -66,6 +74,14 @@ public class BankStatement {
     }
 
     public AccountBalance.Statement statement() {
-        return new AccountBalance.Statement(date, amount);
+        return new AccountBalance.Statement(date, amount, AccountBalance.Holdings.NONE, lastTransactionId);
+    }
+
+    /** holdingDays are the days with a holding per depot (R43). */
+    public AccountBalance.Statement statement(Map<Long, Set<LocalDate>> holdingDays) {
+        Set<LocalDate> days = holdingDays.getOrDefault(account.getId(), Set.of());
+        return new AccountBalance.Statement(date, amount, days.isEmpty() ? AccountBalance.Holdings.NONE
+                : days.contains(date) ? AccountBalance.Holdings.SAME_DAY : AccountBalance.Holdings.OTHER_DAY,
+                lastTransactionId);
     }
 }

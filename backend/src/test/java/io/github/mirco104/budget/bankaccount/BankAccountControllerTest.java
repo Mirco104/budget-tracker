@@ -76,6 +76,23 @@ class BankAccountControllerTest {
     }
 
     @Test
+    void aNewDepotCanChooseItsBank() throws Exception {
+        // Decision 126: "Depot anlegen" sets the bank right away, so the depot shows on the tax page
+        // Decision 130: the bank is one of the user's banks, chosen by id
+        Number bank = com.jayway.jsonpath.JsonPath.read(mockMvc.perform(post("/api/banks")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Bank A\"}"))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        create("{\"name\": \"Depot A\", \"role\": \"DEPOT\", \"bankId\": " + bank + "}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("DEPOT"))
+                .andExpect(jsonPath("$.bankId").value(bank.longValue()))
+                .andExpect(jsonPath("$.bank").value("Bank A"));
+        create("{\"name\": \"Depot B\", \"role\": \"DEPOT\", \"bankId\": 999999}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("bankId"));
+    }
+
+    @Test
     void rejectsInvalidIbanAndDuplicates() throws Exception {
         create("{\"name\": \"Tagesgeld\", \"iban\": \"DE88370400440532013000\"}")
                 .andExpect(status().isBadRequest())

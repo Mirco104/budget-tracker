@@ -30,7 +30,7 @@ class SpendingCalculatorTest {
             expense(5, "2026-11-30", "20.00", "Supermarkt Nord", null));
 
     private SpendingCalculator.Result calculate(YearMonth compare, List<Expense> compareExpenses, LocalDate today) {
-        return SpendingCalculator.of(EXPENSES, List.of(OCTOBER, NOVEMBER), compare, compareExpenses, today,
+        return SpendingCalculator.of(EXPENSES, EXPENSES, List.of(OCTOBER, NOVEMBER), compare, compareExpenses, today,
                 new BigDecimal("300.00"));
     }
 
@@ -49,7 +49,7 @@ class SpendingCalculatorTest {
 
     @Test
     void medianOfAnEvenNumberIsTheMeanOfTheTwoMiddleOnes() {
-        SpendingCalculator.Result result = SpendingCalculator.of(EXPENSES.subList(0, 4), List.of(OCTOBER, NOVEMBER),
+        SpendingCalculator.Result result = SpendingCalculator.of(EXPENSES.subList(0, 4), EXPENSES.subList(0, 4), List.of(OCTOBER, NOVEMBER),
                 DECEMBER, List.of(), LocalDate.of(2026, 12, 6), BigDecimal.ZERO);
 
         // 8, 40, 52, 100
@@ -101,7 +101,7 @@ class SpendingCalculatorTest {
                 expense(2, "2026-10-09", "50.00", "B", null),
                 expense(3, "2026-10-05", "70.00", "C", null));
 
-        SpendingCalculator.Result result = SpendingCalculator.of(expenses, List.of(OCTOBER), DECEMBER, List.of(),
+        SpendingCalculator.Result result = SpendingCalculator.of(expenses, expenses, List.of(OCTOBER), DECEMBER, List.of(),
                 LocalDate.of(2026, 12, 6), BigDecimal.ZERO);
 
         assertThat(result.largest()).extracting(Expense::id).containsExactly(3L, 2L, 1L);
@@ -152,7 +152,7 @@ class SpendingCalculatorTest {
 
     @Test
     void withoutExpensesEverythingIsEmpty() {
-        SpendingCalculator.Result result = SpendingCalculator.of(List.of(), List.of(OCTOBER), DECEMBER, List.of(),
+        SpendingCalculator.Result result = SpendingCalculator.of(List.of(), List.of(), List.of(OCTOBER), DECEMBER, List.of(),
                 LocalDate.of(2026, 12, 6), BigDecimal.ZERO);
 
         assertThat(result.count()).isZero();

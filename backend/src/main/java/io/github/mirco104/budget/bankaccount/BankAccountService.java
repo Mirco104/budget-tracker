@@ -28,12 +28,23 @@ public class BankAccountService {
     private final DismissedNotificationRepository dismissedRepository;
     private final ItemTermRepository termRepository;
     private final SavingGoalRepository goalRepository;
+    private final io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository;
+    private final BankService bankService;
+    private final io.github.mirco104.budget.wealth.DepotValueRepository depotValueRepository;
+    private final io.github.mirco104.budget.wealth.DepotMerge depotMerge;
 
     public BankAccountService(
             BankAccountRepository bankAccountRepository, TransactionRepository transactionRepository,
             PlannedItemRepository itemRepository, BankStatementRepository statementRepository, BankAccountSourceRepository sourceRepository,
             CurrentUser currentUser, DismissedNotificationRepository dismissedRepository,
-            ItemTermRepository termRepository, SavingGoalRepository goalRepository) {
+            ItemTermRepository termRepository, SavingGoalRepository goalRepository,
+            io.github.mirco104.budget.wealth.SecurityTradeRepository tradeRepository, BankService bankService,
+            io.github.mirco104.budget.wealth.DepotValueRepository depotValueRepository,
+            io.github.mirco104.budget.wealth.DepotMerge depotMerge) {
+        this.depotMerge = depotMerge;
+        this.depotValueRepository = depotValueRepository;
+        this.tradeRepository = tradeRepository;
+        this.bankService = bankService;
         this.goalRepository = goalRepository;
         this.termRepository = termRepository;
         this.dismissedRepository = dismissedRepository;
@@ -69,6 +80,7 @@ public class BankAccountService {
                 account.setLowerLimit(LowerLimitMode.OFF, null);
             }
         }
+        account.setBank(bankOf(request.bankId(), request.newBank()));
         return BankAccountResponse.from(account, false);
     }
 
@@ -107,6 +119,7 @@ public class BankAccountService {
         if (request.role() != null) {
             account.setRole(request.role());
         }
+        account.setBank(bankOf(request.bankId(), request.newBank()));
         return BankAccountResponse.from(account, isUsed(account));
     }
 
@@ -125,6 +138,7 @@ public class BankAccountService {
         // Ticket #145: a goal on the account stays, without account; so does a reserve linked to it (P8)
         goalRepository.clearAccount(account);
         itemRepository.clearReserveAccount(account);
+        itemRepository.clearTargetAccount(account);
         // 27h: the dismissed lower limit notification of the account goes with it
         dismissedRepository.deleteByOwnerAndKey(currentUser.get(), NotificationService.LIMIT_PREFIX + id);
         bankAccountRepository.deleteById(id);
@@ -162,7 +176,11 @@ public class BankAccountService {
         int moved = transactionRepository.moveAccount(source, target);
         itemRepository.moveAccount(source, target);
         itemRepository.moveReserveAccount(source, target);
+        itemRepository.moveTargetAccount(source, target);
+        itemRepository.clearTargetOnItself(target);
         goalRepository.moveAccount(source, target);
+        // Section 28: the assets of a merged depot move to the target
+        depotMerge.merge(source, target);
         sourceRepository.moveAccount(source, target);
         statementRepository.deleteByAccount(source);
         dismissedRepository.deleteByOwnerAndKey(currentUser.get(), NotificationService.LIMIT_PREFIX + id);
@@ -198,10 +216,17 @@ public class BankAccountService {
                 .orElseThrow(() -> new NotFoundException("Konto " + id + " wurde nicht gefunden."));
     }
 
+    // Decision 130: in the transaction of the account, so a new bank never stays without it
+    private Bank bankOf(Long bankId, String newBank) {
+        return newBank == null || newBank.isBlank() ? bankService.reference(bankId, "bankId") : bankService.named(newBank);
+    }
+
     private boolean isUsed(BankAccount account) {
         return transactionRepository.existsByAccountId(account.getId())
                 || itemRepository.existsByAccountId(account.getId())
-                || statementRepository.existsByAccountId(account.getId());
+                || statementRepository.existsByAccountId(account.getId())
+                // Section 28 (R56): a depot with assets is in use
+                || tradeRepository.existsByDepot(account) || depotValueRepository.existsByAccount(account);
     }
 
     private void checkName(String name, Long id) {

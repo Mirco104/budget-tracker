@@ -4,8 +4,8 @@ import io.github.mirco104.budget.bankaccount.AccountRole;
 import java.math.BigDecimal;
 
 /**
- * R49: whether a transfer counts as Sparen and with which sign. Money is set aside on a savings or depot account and in
- * a pot (R51), available on an everyday account outside a pot; "nicht in der App" is neither. No Spring dependencies.
+ * R49: whether a transfer counts as Sparen and with which sign. Money is set aside on a savings or depot account and
+ * available on an everyday account; "nicht in der App" is neither. No Spring dependencies.
  */
 public final class SavingFlow {
 
@@ -17,11 +17,8 @@ public final class SavingFlow {
     private SavingFlow() {
     }
 
-    /** The side of an account with or without a pot; a null role is an account not kept in the app. */
-    public static Side side(AccountRole role, boolean pot) {
-        if (pot) {
-            return Side.SET_ASIDE;
-        }
+    /** The side of an account; a null role is an account not kept in the app. */
+    public static Side side(AccountRole role) {
         if (role == null) {
             return Side.OUTSIDE;
         }
@@ -64,5 +61,22 @@ public final class SavingFlow {
      */
     public static Side unknownTarget(Side from) {
         return from == Side.AVAILABLE ? Side.SET_ASIDE : Side.AVAILABLE;
+    }
+
+    /**
+     * R58 (section 28): the saving amount of a trade with cash as its money side. A buy is a transfer from the account
+     * into the asset, which is set aside: from available money it is Sparen (+cash). A sale onto available money is
+     * Entsparen (−cash). From or to set-aside money (the depot cash) and outside the app it is neutral.
+     */
+    public static BigDecimal tradeSaving(boolean buy, Side money, BigDecimal cash) {
+        if (money != Side.AVAILABLE) {
+            return BigDecimal.ZERO;
+        }
+        return buy ? cash.abs() : cash.abs().negate();
+    }
+
+    /** R59: income counts as income only on available money; on a savings or depot account it stays set aside. */
+    public static boolean incomeCounts(Side account) {
+        return account == Side.AVAILABLE;
     }
 }

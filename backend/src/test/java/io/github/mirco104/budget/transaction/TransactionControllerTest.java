@@ -91,6 +91,40 @@ class TransactionControllerTest {
                 .andExpect(jsonPath("$.description").value("Kino"));
     }
 
+    /** #301 (P1, R2, R59): the net per category of the counted bookings gives the income and expenses of the overview. */
+    @Test
+    void theCountedBookingsOfAMonthGiveTheSumsOfTheOverview() throws Exception {
+        String savings = mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Tagesgeld\", \"role\": \"SAVINGS\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int savingsId = com.jayway.jsonpath.JsonPath.read(savings, "$.id");
+        long food = categoryId("Lebensmittel");
+        String onSavings = "{\"amount\": %s, \"description\": \"%s\", \"date\": \"2026-10-20\", \"accountId\": %d, \"categoryId\": %d}";
+        postTransaction(body("2000", "Lohn", "2026-10-01", categoryId("Gehalt/Lohn (netto)"))).andExpect(status().isCreated());
+        postTransaction(body("-100", "Markt", "2026-10-05", food)).andExpect(status().isCreated());
+        postTransaction(body("30", "Erstattung", "2026-10-06", food)).andExpect(jsonPath("$.counted").value(true));
+        postTransaction(onSavings.formatted("5.50", "Zinsen", savingsId, categoryId("Gehalt/Lohn (netto)")))
+                .andExpect(jsonPath("$.counted").value(false));
+        postTransaction(onSavings.formatted("-2", "Steuer", savingsId, food)).andExpect(jsonPath("$.counted").value(true));
+        postTransaction("{\"amount\": -50, \"description\": \"Umbuchung\", \"date\": \"2026-10-21\", \"transfer\": true}")
+                .andExpect(jsonPath("$.counted").value(false))
+                .andExpect(jsonPath("$.calculationCategoryId").value(nullValue()));
+
+        String list = mockMvc.perform(get("/api/transactions").param("month", "2026-10"))
+                .andReturn().getResponse().getContentAsString();
+        java.util.Map<Object, java.math.BigDecimal> nets = new java.util.HashMap<>();
+        for (java.util.Map<String, Object> t : com.jayway.jsonpath.JsonPath
+                .<java.util.List<java.util.Map<String, Object>>>read(list, "$[?(@.counted == true)]")) {
+            nets.merge(t.get("calculationCategoryId"), new java.math.BigDecimal(t.get("amount").toString()),
+                    java.math.BigDecimal::add);
+        }
+        double income = nets.values().stream().mapToDouble(n -> Math.max(0, n.doubleValue())).sum();
+        double expenses = nets.values().stream().mapToDouble(n -> Math.max(0, -n.doubleValue())).sum();
+        mockMvc.perform(get("/api/dashboard").param("month", "2026-10"))
+                .andExpect(jsonPath("$.incomeTotal").value(2000.00)).andExpect(jsonPath("$.incomeTotal").value(income))
+                .andExpect(jsonPath("$.expenses.actual").value(72.00)).andExpect(jsonPath("$.expenses.actual").value(expenses));
+    }
+
     // --- POST /api/transactions (US3): validation ---
 
     @ParameterizedTest

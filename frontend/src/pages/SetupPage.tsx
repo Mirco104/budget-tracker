@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useChangeSetup, useChangeStage } from '../api/account'
 import { useAccounts } from '../api/accounts'
+import { useBankAccounts } from '../api/bankAccounts'
 import { useTransactionRange } from '../api/transactions'
 import { useCategories, useCreateCategory } from '../api/categories'
 import { errorText } from '../api/client'
 import { useCreateSavingGoal, useSavingGoals } from '../api/goals'
 import { useDismissNotification } from '../api/notifications'
 import { useBudgetSuggestions, usePlan, usePlanSuggestions, type PlanSuggestion } from '../api/plan'
-import type { AccountLine, BudgetSuggestion, Category, EntryMode, IstStage, Me, Plan, PlanGroup, PlannedItem } from '../api/types'
+import type { AccountLine, BudgetSuggestion, Category, EntryMode, IstStage, Me, Plan, PlanGroup, PlannedItem, SavingGoal } from '../api/types'
 import { AccountDialog } from '../components/AccountDialog'
+import { ErrorMessage } from '../components/ui/ErrorMessage'
+import { balanceLabel, useSetupBalances, type SetupBalances } from '../components/useSetupBalances'
 import { BufferDone } from '../components/BufferDone'
 import { useBufferToOther } from '../components/useBufferToOther'
 import { PlannedItemDialog } from '../components/PlannedItemDialog'
+import { defaultGoalAccount } from '../components/goalChoice'
 import { SavingGoalDialog } from '../components/SavingGoalDialog'
+import { SetupLead, SetupOutline, SetupStepper } from '../components/SetupParts'
 import { StageChoice } from '../components/StageChoice'
 import { StageQuestions } from '../components/StageQuestions'
 import { StageSwitchDialog } from '../components/StageSwitchDialog'
@@ -73,7 +78,7 @@ const STEP_LINES: Record<number, string> = {
   4: 'Was kommt jeden Monat rein?',
   5: 'Was geht jeden Monat fest ab?',
   6: 'Wie viel willst du für variable Kosten ausgeben?',
-  7: 'Wie viel legst du regelmäßig zur Seite?',
+  7: 'Wie viel sparst du regelmäßig?',
   8: 'Wofür sparst du? Freiwillig.',
 }
 const ANSWERS_KEY = 'setup-stage-answers'
@@ -166,6 +171,8 @@ interface Typical {
   icon: string
   day?: number
   rhythm?: string
+  /** A savings plan: it goes to a depot rather than to a savings account. */
+  depot?: boolean
 }
 
 const TYPICAL: Record<PlanGroup, Typical[]> = {
@@ -197,7 +204,7 @@ const TYPICAL: Record<PlanGroup, Typical[]> = {
   ],
   SAVING: [
     { name: 'Notgroschen', amount: 100, category: '', day: 1, icon: 'shield' },
-    { name: 'ETF-Sparplan', amount: 150, category: '', day: 1, icon: 'trend' },
+    { name: 'ETF-Sparplan', amount: 150, category: '', day: 1, icon: 'trend', depot: true },
   ],
 }
 
@@ -207,7 +214,7 @@ const CATEGORY_ICONS: Record<string, string> = { Handy: 'phone', Abos: 'repeat' 
 const GOAL_SUGGESTIONS: { name: string; target: number | null }[] = [
   { name: 'Notgroschen', target: 5000 },
   { name: 'Urlaub', target: 1500 },
-  { name: 'Neues Auto', target: null },
+  { name: 'Auto', target: null },
 ]
 
 const RHYTHM_LABEL: Record<string, string> = { 'MONTH:3': 'vierteljährlich', 'MONTH:12': 'jährlich' }
@@ -220,6 +227,7 @@ type DialogState = {
     amount?: number
     categoryId?: number
     accountId?: number
+    depot?: boolean
     day?: number
     rhythm?: string
     entryMode?: EntryMode
@@ -299,6 +307,7 @@ export function SetupPage({ me }: { me: Me }) {
   // A step opened by its address (e.g. „ändern“ on the last page) counts as reached
   const reached = Math.max(stored, step)
 
+  const balances = useSetupBalances()
   const accountLines: AccountLine[] = useMemo(
     () => (accounts.data ?? []).flatMap((group) => group.accounts).filter((a) => !a.archived),
     [accounts.data],
@@ -320,7 +329,7 @@ export function SetupPage({ me }: { me: Me }) {
     if (at === 3) {
       return (
         accountLines.length > 0 &&
-        (me.istStage !== 2 || accountLines.filter((a) => a.role === 'EVERYDAY').every((a) => a.statementDate !== null))
+        (me.istStage !== 2 || accountLines.filter((a) => a.role === 'EVERYDAY').every((a) => a.statementDate !== null || balances.typed(a.id)))
       )
     }
     if (at === 4) {
@@ -347,7 +356,11 @@ export function SetupPage({ me }: { me: Me }) {
     maxJump = Math.min(maxJump, step)
   }
 
-  function go(to: number) {
+  async function go(to: number) {
+    // R110: the balances typed in the rows are saved when the step is left
+    if (step === 3 && !(await balances.save(accountLines))) {
+      return
+    }
     const next = Math.max(reached, to)
     setReached(next)
     writeReached(next)
@@ -391,7 +404,7 @@ export function SetupPage({ me }: { me: Me }) {
           />
         )
       case 3:
-        return <AccountsStep me={me} accounts={accountLines} />
+        return <AccountsStep me={me} accounts={accountLines} balances={balances} />
       case 4:
       case 5:
       case 6:
@@ -402,7 +415,6 @@ export function SetupPage({ me }: { me: Me }) {
             plan={data}
             categories={categories.data}
             month={month}
-            accounts={accountLines}
             stage={me.istStage}
             fromFile={path === 'stored' || path === 'plan' ? null : fromFile}
           />
@@ -423,21 +435,12 @@ export function SetupPage({ me }: { me: Me }) {
 
   return (
     <section className="setup">
-      <nav className="setup-steps" aria-label="Schritte der Einrichtung">
-        {STEPS.map((label, i) =>
-          i !== step && i <= maxJump ? (
-            <a key={label} className="done" href={`${ROUTES.setup}/${i}`} onClick={(e) => { e.preventDefault(); go(i) }}>
-              <span className="step-icon">{STEP_ICONS[i]}</span>
-              {label}
-            </a>
-          ) : (
-            <span key={label} className={i === step ? 'now' : i < step ? 'done' : undefined} aria-current={i === step ? 'step' : undefined}>
-              <span className="step-icon">{STEP_ICONS[i]}</span>
-              {label}
-            </span>
-          ),
-        )}
-      </nav>
+      <SetupStepper
+        steps={STEPS.map((label, i) => ({ label, icon: STEP_ICONS[i], href: `${ROUTES.setup}/${i}` }))}
+        step={step}
+        maxJump={maxJump}
+        onGo={(to) => void go(to)}
+      />
       {step > 0 && step < LAST && <p className="setup-count">Schritt {step} von {LAST - 1}</p>}
       {body}
       {!complete(step) && missingText(step, me.istStage, hasBookings) !== null && (
@@ -451,7 +454,7 @@ export function SetupPage({ me }: { me: Me }) {
       <div className="setup-foot">
         {step >= 4 && step <= 8 && <PlanFillBar plan={data} step={step} />}
         {step > 0 ? (
-          <button type="button" onClick={() => go(step - 1)}>
+          <button type="button" onClick={() => void go(step - 1)}>
             Zurück
           </button>
         ) : (
@@ -460,7 +463,7 @@ export function SetupPage({ me }: { me: Me }) {
           </button>
         )}
         {step < LAST ? (
-          <button type="button" className="primary" disabled={!complete(step)} onClick={() => go(step + 1)}>
+          <button type="button" className="primary" disabled={!complete(step) || balances.saving} onClick={() => void go(step + 1)}>
             {step === LAST - 1 ? 'Eingaben überprüfen' : 'Weiter'}
           </button>
         ) : (
@@ -500,36 +503,9 @@ function missingText(step: number, stage: IstStage, hasBookings: boolean): strin
   return null
 }
 
-/** Decision 88: with a step the lead is its icon and one line; the explanation folds behind "Mehr dazu". */
-function Lead({ title, step, info, children }: { title: string; step?: number; info?: string; children?: ReactNode }) {
-  if (step !== undefined) {
-    return (
-      <div className="setup-lead with-icon">
-        <span className="setup-step-icon" aria-hidden="true">
-          {STEP_ICONS[step]}
-        </span>
-        <div>
-          <h1>{STEP_LINES[step]}</h1>
-          {(info || children) && (
-            <details className="setup-more">
-              <summary>
-                <Icon name="info" size={16} /> Mehr dazu
-              </summary>
-              {info && <p>{info}</p>}
-              {children && <p className="tx-meta">{children}</p>}
-            </details>
-          )}
-        </div>
-      </div>
-    )
-  }
-  return (
-    <div className="setup-lead">
-      <h1>{title}</h1>
-      {info && <p className="setup-info">{info}</p>}
-      {children && <p className="tx-meta">{children}</p>}
-    </div>
-  )
+/** Decision 88: a step has its icon and its one line. */
+function Lead({ title, step, ...rest }: { title: string; step?: number; info?: string; children?: ReactNode }) {
+  return <SetupLead title={step === undefined ? title : STEP_LINES[step]} icon={step === undefined ? undefined : STEP_ICONS[step]} {...rest} />
 }
 
 function StartStep({ existing }: { existing: boolean }) {
@@ -540,7 +516,7 @@ function StartStep({ existing }: { existing: boolean }) {
           Deine bisherige Planung ist übernommen: Konten, Posten und Sparziele stehen schon in den Schritten. Du prüfst
           jeden Schritt, ergänzt, was fehlt, und wählst, wie genau du dein Ist verfolgst.
         </Lead>
-        <SetupOutline />
+        <SetupOutline rows={OUTLINE} />
       </>
     )
   }
@@ -549,7 +525,7 @@ function StartStep({ existing }: { existing: boolean }) {
       <Lead title="Willkommen! Lass uns deinen Monat planen.">
         Du planst einmal einen normalen Monat. Das dauert etwa 10 Minuten, und du kannst später alles ändern.
       </Lead>
-      <SetupOutline />
+      <SetupOutline rows={OUTLINE} />
     </>
   )
 }
@@ -689,35 +665,15 @@ function ImportStep({
   )
 }
 
-function SetupOutline() {
-  const rows: [number, string, string][] = [
-    [1, 'Tracking-Stufe', 'Wie genau du später nachsehen willst, was du wirklich ausgibst'],
-    [2, 'Import', 'Ein Kontoauszug als CSV-Datei schlägt deinen Plan vor, oder du trägst ihn selbst ein'],
-    [3, 'Konten', 'Girokonto, Sparkonto, Depot …'],
-    [4, 'Einkommen', 'Was jeden Monat reinkommt, z. B. das Gehalt'],
-    [5, 'Fixkosten', 'Was regelmäßig abgeht, z. B. Miete, Strom, Versicherungen'],
-    [6, 'Variable Kosten (Budgets)', 'Wie viel du für variable Kosten einplanst, z. B. Lebensmittel'],
-    [7, 'Sparen', 'Regelmäßige Sparraten und, wenn du willst, Sparziele'],
-  ]
-  return (
-    <div className="card setup-outline">
-      <h3>Das richten wir zusammen ein</h3>
-      <dl>
-        {rows.map(([step, title, text]) => (
-          <div key={title}>
-            <dt>
-              <span className="step-icon" aria-hidden="true">
-                {STEP_ICONS[step]}
-              </span>
-              {title}
-            </dt>
-            <dd>{text}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  )
-}
+const OUTLINE = [
+  { icon: STEP_ICONS[1], title: 'Tracking-Stufe', text: 'Wie genau du später nachsehen willst, was du wirklich ausgibst' },
+  { icon: STEP_ICONS[2], title: 'Import', text: 'Ein Kontoauszug als CSV-Datei schlägt deinen Plan vor, oder du trägst ihn selbst ein' },
+  { icon: STEP_ICONS[3], title: 'Konten', text: 'Girokonto, Sparkonto, Depot …' },
+  { icon: STEP_ICONS[4], title: 'Einkommen', text: 'Was jeden Monat reinkommt, z. B. das Gehalt' },
+  { icon: STEP_ICONS[5], title: 'Fixkosten', text: 'Was regelmäßig abgeht, z. B. Miete, Strom, Versicherungen' },
+  { icon: STEP_ICONS[6], title: 'Variable Kosten (Budgets)', text: 'Wie viel du für variable Kosten einplanst, z. B. Lebensmittel' },
+  { icon: STEP_ICONS[7], title: 'Sparen', text: 'Regelmäßige Sparraten und, wenn du willst, Sparziele' },
+]
 
 function StageStep({
   me,
@@ -791,12 +747,12 @@ function StageStep({
         </>
       )}
       {asking !== null && <StageSwitchDialog from={me.istStage} to={asking} onClose={() => setAsking(null)} />}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </>
   )
 }
 
-function AccountsStep({ me, accounts }: { me: Me; accounts: AccountLine[] }) {
+function AccountsStep({ me, accounts, balances }: { me: Me; accounts: AccountLine[]; balances: SetupBalances }) {
   const [open, setOpen] = useState<AccountLine | 'new' | null>(null)
   const note =
     me.istStage === 1
@@ -819,11 +775,30 @@ function AccountsStep({ me, accounts }: { me: Me; accounts: AccountLine[] }) {
           <p className="hint">Noch kein Konto.</p>
         ) : (
           <ul className="item-list">
-            {accounts.map((account) => (
-              <AccountRow key={account.id} account={account} onOpen={() => setOpen(account)} />
-            ))}
+            {accounts.map((account) =>
+              account.balanceMissing || (account.role === 'DEPOT' && account.statementDate === null) ? (
+                <li key={account.id} className="account-row balance-row">
+                  <button type="button" className="account-open" onClick={() => setOpen(account)} aria-label={`Konto ${account.name} bearbeiten`}>
+                    <span className="item-name">
+                      {account.name}
+                      {account.defaultAccount && <span className="badge">Standard</span>}
+                    </span>
+                  </button>
+                  {/* With Gesamtwert the cash is part of the value of the depot (R83) */}
+                  {!(account.role === 'DEPOT' && me.wealthLevel === 'TOTAL') && (
+                    <label className="field w-setup-total">
+                      {balanceLabel(account.role)}
+                      <input {...balances.field(account)} />
+                    </label>
+                  )}
+                </li>
+              ) : (
+                <AccountRow key={account.id} account={account} onOpen={() => setOpen(account)} />
+              ),
+            )}
           </ul>
         )}
+        <ErrorMessage>{balances.error}</ErrorMessage>
         <button type="button" className="link-button" onClick={() => setOpen('new')}>
           + Konto
         </button>
@@ -865,7 +840,6 @@ function PlanStep({
   plan,
   categories,
   month,
-  accounts,
   stage,
   fromFile,
 }: {
@@ -873,7 +847,6 @@ function PlanStep({
   plan: Plan
   categories: Category[]
   month: string
-  accounts: AccountLine[]
   stage: IstStage
   /** Decision 91: the suggestions of a file read in this setup; they replace those of the stored bookings */
   fromFile: SetupImport | null
@@ -917,7 +890,6 @@ function PlanStep({
     setError(null)
     try {
       const categoryId = await categoryOfTypical(typical)
-      const target = group === 'SAVING' ? accounts.find((a) => a.role !== 'EVERYDAY') : undefined
       setDialog({
         item: null,
         group,
@@ -927,7 +899,7 @@ function PlanStep({
           categoryId,
           day: typical.day,
           rhythm: typical.rhythm,
-          accountId: target?.id,
+          depot: typical.depot,
           entryMode: wizardEntry(group, stage),
         },
       })
@@ -979,8 +951,10 @@ function PlanStep({
     }
   }
 
+  // Without a depot the money would not be invested but only stay on an account
+  const hasDepot = (useBankAccounts().data ?? []).some((a) => a.role === 'DEPOT' && !a.archived)
   const names = new Set(plan.items.map((item) => item.name.trim().toLowerCase()))
-  const typical = TYPICAL[group].filter((t) => !names.has(t.name.toLowerCase()))
+  const typical = TYPICAL[group].filter((t) => !names.has(t.name.toLowerCase()) && (!t.depot || hasDepot))
   // Decision 91: in the setup a file's series (R31) are the suggestions; a series of saving belongs to no group here
   const fileSuggestions: PlanSuggestion[] =
     fromFile === null
@@ -1036,7 +1010,7 @@ function PlanStep({
                 setDialog({
                   item: null,
                   group: 'SAVING',
-                  preset: { name: 'Sparen', amount: plan.unplanned, accountId: accounts.find((a) => a.role !== 'EVERYDAY')?.id },
+                  preset: { name: 'Sparen', amount: plan.unplanned },
                 })
               }
             >
@@ -1057,7 +1031,15 @@ function PlanStep({
         group={group}
         plan={plan}
         onEdit={(item) => setDialog({ item, group })}
-        onAdd={() => setDialog({ item: null, group, preset: { entryMode: wizardEntry(group, stage) } })}
+        onAdd={() =>
+          setDialog({
+            item: null,
+            group,
+            preset: {
+              entryMode: wizardEntry(group, stage),
+            },
+          })
+        }
         suggestions={groupSuggestions}
         onTakeSuggestion={(s) =>
           setDialog({
@@ -1182,7 +1164,7 @@ function PlanStep({
 
 /**
  * Decision 88: the income as a bar that fills step by step with fixed costs, variable costs and saving (the P4 sums of
- * the plan); what is left is "Noch frei", steps still to come are "kommt noch".
+ * the plan); what is left is "Nicht verplant", steps still to come are "kommt noch".
  */
 function PlanFillBar({ plan, step }: { plan: Plan; step: number }) {
   const parts: { key: string; label: string; value: number; from: number }[] = [
@@ -1240,7 +1222,7 @@ function PlanFillBar({ plan, step }: { plan: Plan; step: number }) {
           <span>
             <span>
               <i className="fill-rest" aria-hidden="true" />
-              Noch frei
+              Nicht verplant
             </span>{' '}
             <strong>{formatEuro(rest)}</strong>
           </span>
@@ -1253,14 +1235,18 @@ function PlanFillBar({ plan, step }: { plan: Plan; step: number }) {
 function GoalsStep() {
   const goals = useSavingGoals()
   const create = useCreateSavingGoal()
-  const [open, setOpen] = useState(false)
+  const accounts = useBankAccounts()
+  const own = accounts.data ?? []
+  const account = defaultGoalAccount(own)
+  // The goal in the window, 'new' for a new one
+  const [open, setOpen] = useState<SavingGoal | 'new' | null>(null)
   const list = goals.data ?? []
   const suggestions = GOAL_SUGGESTIONS.filter((s) => !list.some((g) => g.name.toLowerCase() === s.name.toLowerCase()))
   return (
     <>
       <Lead step={8} title="Hast du Sparziele?" info="Wofür du sparst. Freiwillig.">
-        Ein Sparziel ist das, wofür du sparst, z. B. ein Notgroschen oder ein Urlaub. Sparziele sind freiwillig und unabhängig von
-        deinen Sparraten. Bleibt am Ende eines Monats Geld übrig, kannst du es einem Sparziel zuordnen und siehst, wie weit du bist.
+        Ein Sparziel ist das, wofür du sparst, z. B. ein Notgroschen oder ein Urlaub. Du reservierst dafür
+        Geld auf einem Konto und siehst, wie weit du bist.
       </Lead>
       <section className="card plan-group" aria-label="Deine Sparziele">
         <div className="plan-group-head">
@@ -1274,14 +1260,20 @@ function GoalsStep() {
               <li key={g.id} className="suggestion-row">
                 <span className="item-main">
                   <span className="item-name">{g.name}</span>
+                  <span className="tx-meta">{g.accountName ?? 'nicht in der App'}</span>
                 </span>
                 <span className="item-amount">{g.targetAmount !== null ? `Ziel ${formatEuro(g.targetAmount)}` : 'ohne Zielbetrag'}</span>
+                <span className="suggestion-actions">
+                  <button type="button" className="link-button" aria-label={`${g.name} ändern`} onClick={() => setOpen(g)}>
+                    Ändern
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
         )}
         <div>
-          <button type="button" className="primary" onClick={() => setOpen(true)}>
+          <button type="button" className="primary" onClick={() => setOpen('new')}>
             + Eigenes Sparziel anlegen
           </button>
         </div>
@@ -1289,7 +1281,7 @@ function GoalsStep() {
       {suggestions.length > 0 && (
         <section className="card plan-suggestions" aria-label="Vorschläge">
           <h3>Vorschläge</h3>
-          <p className="tx-meta">Häufige Sparziele. Ein Klick legt sie an; Name und Betrag kannst du auf der Seite Konten ändern.</p>
+          <p className="tx-meta">Häufige Sparziele. Ein Klick legt sie an.</p>
           <ul className="item-list">
             {suggestions.map((s) => (
               <li key={s.name} className="suggestion-row">
@@ -1301,8 +1293,8 @@ function GoalsStep() {
                   <button
                     type="button"
                     className="link-button"
-                    disabled={create.isPending}
-                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target })}
+                    disabled={create.isPending || accounts.isPending}
+                    onClick={() => create.mutate({ name: s.name, targetAmount: s.target, targetDate: null, accountId: account === '' ? null : Number(account), reserved: 0 })}
                   >
                     Übernehmen
                   </button>
@@ -1312,7 +1304,13 @@ function GoalsStep() {
           </ul>
         </section>
       )}
-      {open && <SavingGoalDialog goal={null} onClose={() => setOpen(false)} />}
+      {open !== null && (
+        <SavingGoalDialog
+          goal={open === 'new' ? null : open}
+          onClose={() => setOpen(null)}
+          onDone={() => setOpen(null)}
+        />
+      )}
     </>
   )
 }
@@ -1379,7 +1377,7 @@ function DoneStep({ me, plan, accounts, goals }: { me: Me; plan: Plan; accounts:
           <p className="tx-meta">{CHECKS.slice(0, stage).map((check) => `✓ ${check}`).join(' · ')}</p>
         </DoneCard>
         <DoneCard step={3} title="Konten">
-          <DoneList rows={accounts.map((a) => [a.name, a.statementDate ? formatEuro(a.balance) : 'kein Stand'])} empty="Kein Konto." />
+          <DoneList rows={accounts.map((a) => [a.name, a.balanceMissing ? 'Kontostand fehlt' : formatEuro(a.balance)])} empty="Kein Konto." />
         </DoneCard>
         <DoneCard step={4} title="Einkommen">
           <DoneList rows={byGroup('INCOME').map((i) => [i.name, formatEuro(i.monthlyShare)])} empty="Kein Einkommen." />

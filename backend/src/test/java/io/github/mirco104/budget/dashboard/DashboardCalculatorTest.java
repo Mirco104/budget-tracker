@@ -151,7 +151,6 @@ class DashboardCalculatorTest {
         assertThat(result.unplanned()).isEqualByComparingTo("0.00");
         assertThat(result.unplannedLabel()).isEqualTo("Nicht verplant");
         assertThat(result.surplus()).isEqualByComparingTo("0.00");
-        assertThat(result.surplusLabel()).isEqualTo("Monatlicher Überschuss");
         assertThat(result.income()).isEmpty();
     }
 
@@ -166,20 +165,18 @@ class DashboardCalculatorTest {
         assertThat(category(result, LEBENSMITTEL).target()).isEqualByComparingTo("0.00");
         assertThat(result.unplanned()).isEqualByComparingTo("-900.00");
         assertThat(result.surplus()).isEqualByComparingTo("-100.00");
-        assertThat(result.surplusLabel()).isEqualTo("Monatlicher Verlust");
         assertThat(result.income()).isEmpty();
     }
 
-    // --- Case 7: negative surplus -> "Monatlicher Verlust" (R7) ---
+    // --- Case 7: negative surplus (R7) ---
 
     @Test
-    void negativeSurplusIsLabelledAsLoss() {
+    void negativeSurplusKeepsItsSign() {
         DashboardResponse result = calculate(
                 List.of(category(WOHNEN, null), noTarget(GEHALT)),
                 List.of(booking(GEHALT, "1000"), booking(WOHNEN, "-1250")));
 
         assertThat(result.surplus()).isEqualByComparingTo("-250.00");
-        assertThat(result.surplusLabel()).isEqualTo("Monatlicher Verlust");
     }
 
     // --- Case 9: the sign decides (R2, R9, R10, R11) ---
@@ -456,38 +453,11 @@ class DashboardCalculatorTest {
     // --- Labels by month (R7, decision 27) ---
 
     @Test
-    void pastMonthShowsSurplusOrLoss() {
-        DashboardResponse surplus = calculate(List.of(noTarget(GEHALT)), List.of(booking(GEHALT, "100")),
-                average("100.00"), NOVEMBER);
-        DashboardResponse loss = calculate(List.of(noTarget(WOHNEN)), List.of(booking(WOHNEN, "-100")),
-                average("100.00"), NOVEMBER);
-
-        assertThat(surplus.monthState()).isEqualTo(MonthState.PAST);
-        assertThat(surplus.surplusLabel()).isEqualTo("Monatlicher Überschuss");
-        assertThat(loss.surplusLabel()).isEqualTo("Monatlicher Verlust");
-    }
-
-    @Test
-    void currentMonthShowsWhatIsStillFreeOrOverrun() {
-        DashboardResponse free = calculate(List.of(noTarget(GEHALT)), List.of(booking(GEHALT, "100")),
-                average("100.00"), OCTOBER);
-        DashboardResponse overrun = calculate(List.of(noTarget(WOHNEN)), List.of(booking(WOHNEN, "-100")),
-                average("100.00"), OCTOBER);
-
-        assertThat(free.monthState()).isEqualTo(MonthState.CURRENT);
-        assertThat(free.surplusLabel()).isEqualTo("Noch frei");
-        assertThat(overrun.surplusLabel()).isEqualTo("Überschritten");
-        // The amount keeps its sign and is shown with it (R7, decision 34)
-        assertThat(overrun.surplus()).isEqualByComparingTo("-100.00");
-    }
-
-    @Test
-    void futureMonthAlsoShowsWhatIsStillFree() {
-        DashboardResponse result = calculate(List.of(noTarget(GEHALT)), List.of(booking(GEHALT, "100")),
-                average("100.00"), YearMonth.of(2026, 9));
-
-        assertThat(result.monthState()).isEqualTo(MonthState.FUTURE);
-        assertThat(result.surplusLabel()).isEqualTo("Noch frei");
+    void tellsPastCurrentAndFutureMonths() {
+        assertThat(calculate(List.of(), List.of(), average("100.00"), NOVEMBER).monthState()).isEqualTo(MonthState.PAST);
+        assertThat(calculate(List.of(), List.of(), average("100.00"), OCTOBER).monthState()).isEqualTo(MonthState.CURRENT);
+        assertThat(calculate(List.of(), List.of(), average("100.00"), YearMonth.of(2026, 9)).monthState())
+                .isEqualTo(MonthState.FUTURE);
     }
 
     @Test
@@ -562,7 +532,6 @@ class DashboardCalculatorTest {
 
         assertThat(result.surplus()).isEqualByComparingTo("593.51");
         assertThat(result.monthState()).isEqualTo(MonthState.CURRENT);
-        assertThat(result.surplusLabel()).isEqualTo("Noch frei");
 
         assertThat(result.categories()).extracting(CategoryLine::id).doesNotContain(KREDITE);
 
@@ -643,6 +612,28 @@ class DashboardCalculatorTest {
         assertThat(result.income().getLast().name()).isEqualTo("Ohne Kategorie");
         assertThat(result.income().getLast().actual()).isEqualByComparingTo("25.00");
         assertThat(result.categories()).isEmpty();
+    }
+
+    /** R37: without a category nothing says that a refund belongs to an expense, so each booking counts by its sign. */
+    @Test
+    void bookingsWithoutCategoryAreNeverNettedAgainstEachOther() {
+        List<TransactionData> bookings = List.of(without("2000.00", false), without("-300.00", false),
+                without("25.00", false), without("-50.00", false));
+        DashboardResponse result = calculate(List.of(), bookings);
+
+        assertThat(result.incomeTotal()).isEqualByComparingTo("2025.00");
+        assertThat(result.income()).extracting(DashboardResponse.IncomeLine::actual)
+                .containsExactly(new BigDecimal("2025.00"));
+        assertThat(result.categories()).extracting(CategoryLine::actual).containsExactly(new BigDecimal("350.00"));
+        assertThat(result.expenses().actual()).isEqualByComparingTo("350.00");
+        assertThat(result.surplus()).isEqualByComparingTo("1675.00");
+        YearMonth october = YearMonth.from(IN_OCTOBER);
+        assertThat(DashboardCalculator.incomeOf(bookings, october)).isEqualByComparingTo("2025.00");
+        assertThat(DashboardCalculator.expensesOf(bookings, october)).isEqualByComparingTo("350.00");
+    }
+
+    private static TransactionData without(String amount, boolean recurring) {
+        return new TransactionData(null, new BigDecimal(amount), IN_OCTOBER, recurring);
     }
 
     /** Single transaction; signed amount: positive is income, negative is expense (R11). */
