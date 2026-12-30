@@ -1,10 +1,12 @@
 import { errorText } from '../api/client'
 import { useMe } from '../api/auth'
 import { useEvaluation } from '../api/evaluation'
+import { useTransactionRange } from '../api/transactions'
 import type { IstStage } from '../api/types'
 import { Loading } from '../components/ui/Loading'
 import { PageHeader } from '../components/ui/PageHeader'
 import { EVALUATION_ROUTES, useEvaluationPage, type EvaluationPage as EvaluationSubPage } from '../router'
+import { currentMonth } from '../format'
 import { evaluationPages, evaluationStart } from '../stages'
 import { CategoriesTab } from './evaluation/CategoriesTab'
 import { NextStageHint } from './evaluation/common'
@@ -29,13 +31,18 @@ export function EvaluationPage() {
   const me = useMe().data
   const chosen = useEvaluationPage()
   const period = usePeriodChoice()
+  // #316: without a booking before this month there is nothing to look back on; stage 2 looks back on balances
+  const available = me != null && chosen !== null && evaluationPages(me.istStage).includes(chosen)
+  const range = useTransactionRange(me != null && me.istStage > 2 && !available)
   // The stage decides the sub pages; the app shell has loaded it before this page shows
-  if (!me) {
+  if (!me || range.isLoading) {
     return <Loading text="Lade Auswertung …" />
   }
   const stage: IstStage = me.istStage
   const pages = evaluationPages(stage)
-  const page = chosen !== null && pages.includes(chosen) ? chosen : evaluationStart(stage)
+  const first = range.data?.from ?? null
+  const nothingBefore = stage > 2 && range.isSuccess && (first === null || first.slice(0, 7) >= currentMonth())
+  const page = available && chosen ? chosen : nothingBefore ? 'plan' : evaluationStart(stage)
   return (
     <section className="evaluation">
       <PageHeader title="Auswertung" />
