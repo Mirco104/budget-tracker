@@ -8283,8 +8283,21 @@ a.w-btn:hover {
 }
 
 .choice-row > button[aria-pressed='true'] {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+/* A color keeps its color and gets a tick; the ring stays the sign of the focus */
+.choice-row > button[class*='bank-color-'][aria-pressed='true'] {
+  border-color: transparent;
+  background: var(--bank);
+  color: #fff;
+}
+
+.choice-row > button[class*='bank-color-'][aria-pressed='true']::after {
+  content: '✓';
+  font-weight: 700;
 }
 
 .account {
@@ -8556,6 +8569,9 @@ a.calc-row:hover {
     position: sticky;
     top: 80px;
     order: 1;
+    box-sizing: border-box;
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
   }
 }
 
