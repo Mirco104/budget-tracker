@@ -88,9 +88,10 @@ describe('WealthSetupPage (R85, US50)', () => {
     next()
     await title('Sachwerte und Schulden')
     next('Weiter ohne')
-    await title('Was davon investierst du?')
+    await title('Was investierst du regelmäßig?')
     expect(await screen.findByRole('button', { name: 'Sparplan Welt ändern' })).toBeInTheDocument()
-    expect(screen.getByText('Notgroschen').closest('li')).toHaveTextContent('Girokonto → Tagesgeld A150,00 €')
+    // R118: only savings plans, no Sparrate that stays on an account
+    expect(screen.queryByText('Notgroschen')).not.toBeInTheDocument()
     next()
     await title(`Freistellungsaufträge ${new Date().getFullYear()}`)
     next()
@@ -102,6 +103,44 @@ describe('WealthSetupPage (R85, US50)', () => {
     expect(sent('/api/account/wealth-setup')).toEqual([{ done: true }])
     // Nothing was touched, so nothing was saved
     expect(sent(`/api/tax/${new Date().getFullYear()}`)).toEqual([])
+  })
+
+  // R118: a Sparrate keeps its rhythm, day and account; only the amount and the split are asked for
+  it('creates a savings plan from a Sparrate and from a new one', async () => {
+    const item = { ...rate, id: 2, group: 'SAVING', amount: -150, monthlyShare: 150, anchorDate: '2026-01-05', validFrom: '2026-01-01' }
+    const posted: unknown[] = []
+    renderSetup('#/vermoegen/einrichtung/sparplaene', {
+      handler: (url, init) => {
+        if (url === '/api/savings-plans' && init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)))
+          return [200, [plan]]
+        }
+        return url.startsWith('/api/plan?')
+          ? [200, { items: [item] }]
+          : url === '/api/bank-accounts'
+            ? [200, [{ id: 1, name: 'Girokonto', role: 'EVERYDAY', defaultAccount: true, archived: false }, { ...account, defaultAccount: false }]]
+            : undefined
+      },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '+ Sparplan' }))
+    let dialog = await screen.findByRole('dialog', { name: 'Sparplan anlegen' })
+    expect(within(dialog).getByRole('group', { name: 'Welche Sparrate investierst du?' })).toBeInTheDocument()
+    expect(await within(dialog).findByText('monatlich am 5. · Girokonto → Depot A')).toBeInTheDocument()
+    for (const label of ['Wie oft', 'Tag im Monat', 'Von Konto', 'In Depot']) {
+      expect(within(dialog).queryByLabelText(label)).not.toBeInTheDocument()
+    }
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(posted).toHaveLength(1))
+    expect(posted[0]).toMatchObject({ itemKey: 'k-2', name: 'Notgroschen', amount: 150, anchorDate: '2026-01-05', accountId: 1, depotAccountId: 3 })
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '+ Sparplan' }))
+    dialog = await screen.findByRole('dialog', { name: 'Sparplan anlegen' })
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Neue Sparrate/ }))
+    type(within(dialog).getByLabelText('Betrag'), '80')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(posted).toHaveLength(2))
+    expect(posted[1]).toMatchObject({ itemKey: null, name: 'Sparplan', amount: 80, rhythmUnit: 'MONTH', rhythmCount: 1, accountId: 1 })
   })
 
   it('has no step for the assets with Gesamtwert and asks for the value of each depot', async () => {
@@ -249,13 +288,13 @@ describe('WealthSetupPage (R85, US50)', () => {
     renderSetup('#/vermoegen/einrichtung/sachwerte')
     await title('Sachwerte und Schulden')
     next('Weiter ohne')
-    await title('Was davon investierst du?')
+    await title('Was investierst du regelmäßig?')
     cleanup()
 
     renderSetup('#/vermoegen/einrichtung/depots')
     await title('Wo liegen deine Anlagen?')
     fireEvent.click(screen.getByRole('link', { name: 'Sparpläne' }))
-    expect(await title('Was davon investierst du?')).toBeInTheDocument()
+    expect(await title('Was investierst du regelmäßig?')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Fertig' })).not.toBeInTheDocument()
   })
 

@@ -11,7 +11,7 @@ import { AccountSelect } from '../AccountSelect'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { NoDepot } from './AddWealthDialog'
-import { WEEKDAYS } from './savingLabels'
+import { dayLabel, WEEKDAYS } from './savingLabels'
 import { SplitEditor } from './SplitEditor'
 import { SplitWithEvaluation } from './SplitEvaluation'
 import { useOneAtATime } from './useOneAtATime'
@@ -49,11 +49,14 @@ function dayOf(rate: SavingRate | null): string {
 /**
  * R80: name, amount, rhythm, day, account, depot and split of a savings plan in one dialog, saved together. With plan it
  * changes that one, else it asks for a Sparrate that stays on an account (rates) or a new one. With
- * Gesamtwert there is no split (R83); a stored one stays.
+ * Gesamtwert there is no split (R83); a stored one stays. The setup asks only for the amount and the split (R118):
+ * simple, with newName for a new Sparrate.
  */
-export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
+export function SavingsPlanDialog({ plan = null, rates, simple = false, newName = 'Sparplan', onClose, onDone }: {
   plan?: SavingsPlan | null
   rates: SavingRate[]
+  simple?: boolean
+  newName?: string
   onClose: () => void
   onDone: (message: string) => void
 }) {
@@ -67,7 +70,7 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
     plan ? stateOf(plan) : rates.length > 1 ? undefined : (rates[0] ?? null),
   )
   const starts = plan ? stateOf(plan) : null
-  const [name, setName] = useState(source?.name ?? 'Sparplan')
+  const [name, setName] = useState(source?.name ?? newName)
   const [amount, setAmount] = useState(source ? formatAmount(source.rate) : '')
   const [rhythm, setRhythm] = useState(rhythmOf(source ?? null))
   const [day, setDay] = useState(dayOf(source ?? null))
@@ -104,7 +107,7 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
   function choose(next: SavingRate | null) {
     setError(null)
     setSource(next)
-    setName(next?.name ?? 'Sparplan')
+    setName(next?.name ?? newName)
     setAmount(next ? formatAmount(next.rate) : '')
     setRhythm(rhythmOf(next))
     setDay(dayOf(next))
@@ -192,13 +195,23 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
     })
   }
 
+  // R118: what stays as it is, e.g. "monatlich am 2. · Girokonto → Depot A"
+  const way = [
+    [rhythmLabel(chosen?.unit ?? null, chosen?.count ?? null), dayLabel({ rhythmUnit: chosen?.unit ?? null, anchorDate: anchorDate() })]
+      .filter(Boolean)
+      .join(' '),
+    [account?.name, depots.length === 1 && !onDepot ? depots[0].name : null].filter(Boolean).join(' → '),
+  ].join(' · ')
+
   // The question below acts on the saved savings plan, so nothing can be changed while it is open
   const fields = (
     <fieldset className="plain-fields" disabled={asideTo !== null}>
-      <label className="field">
-        Name
-        <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-      </label>
+      {!simple && (
+        <label className="field">
+          Name
+          <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+        </label>
+      )}
       <div className="field-row w-plan-row">
         <label className="field">
           Betrag
@@ -207,20 +220,22 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
             <span className="unit">€</span>
           </span>
         </label>
-        <label className="field">
-          Wie oft
-          <select value={rhythm} onChange={(e) => chooseRhythm(e.target.value)}>
-            {rhythms.map((r) => {
-              const p = parseRhythm(r)
-              return (
-                <option key={r} value={r}>
-                  {rhythmLabel(p?.unit ?? null, p?.count ?? null)}
-                </option>
-              )
-            })}
-          </select>
-        </label>
-        {chosen?.unit === 'WEEK' && (
+        {!simple && (
+          <label className="field">
+            Wie oft
+            <select value={rhythm} onChange={(e) => chooseRhythm(e.target.value)}>
+              {rhythms.map((r) => {
+                const p = parseRhythm(r)
+                return (
+                  <option key={r} value={r}>
+                    {rhythmLabel(p?.unit ?? null, p?.count ?? null)}
+                  </option>
+                )
+              })}
+            </select>
+          </label>
+        )}
+        {!simple && chosen?.unit === 'WEEK' && (
           <label className="field">
             Am
             <select value={day} onChange={(e) => setDay(e.target.value)}>
@@ -235,25 +250,28 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
             </select>
           </label>
         )}
-        {chosen?.unit === 'MONTH' && (
+        {!simple && chosen?.unit === 'MONTH' && (
           <label className="field">
             Tag im Monat
             <input inputMode="numeric" value={day} maxLength={2} onChange={(e) => setDay(e.target.value)} />
           </label>
         )}
       </div>
+      {simple && <span className="hint">{way}</span>}
       <div className="field-row">
-        <label className="field">
-          Von Konto
-          <select value={account ? String(account.id) : ''} onChange={(e) => setAccountId(e.target.value)}>
-            {fromAccounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!onDepot && depots.length > 0 && (
+        {!simple && (
+          <label className="field">
+            Von Konto
+            <select value={account ? String(account.id) : ''} onChange={(e) => setAccountId(e.target.value)}>
+              {fromAccounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!onDepot && depots.length > (simple ? 1 : 0) && (
           <label className="field">
             In Depot
             <select value={depot} onChange={(e) => setDepotId(e.target.value)}>
@@ -274,11 +292,11 @@ export function SavingsPlanDialog({ plan = null, rates, onClose, onDone }: {
   )
 
   return (
-    <Dialog title={plan ? 'Sparplan ändern' : 'Neuer Sparplan'} onClose={onClose} wide={showsSplit}>
+    <Dialog title={plan ? 'Sparplan ändern' : 'Sparplan anlegen'} onClose={onClose} wide={showsSplit}>
       <form onSubmit={(e) => void submit(e)} className="booking-form" noValidate>
         {plan === null && rates.length > 0 && (
           <fieldset className="radio-group w-rates">
-            <legend>Welche Sparrate?</legend>
+            <legend>Welche Sparrate investierst du?</legend>
             {rates.map((r, i) => (
               <label key={r.itemKey}>
                 <input

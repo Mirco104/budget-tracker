@@ -155,6 +155,11 @@ export function transactionsPeriodHref(from: string, to: string, filter?: Transa
   return href
 }
 
+/** "#/transaktionen?konto=3": the transaction list of one account (R115). */
+export function transactionsAccountHref(accountId: number): string {
+  return `${ROUTES.transactions}?konto=${accountId}`
+}
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** The import page or the transaction list, with the period from the address bar when it has a valid one. */
@@ -167,9 +172,11 @@ export function useTransactionsRoute(): {
   category: string
   /** The direction filter value of the list (INCOME or EXPENSE), '' without */
   direction: string
+  /** The account filter value of the list, '' without */
+  account: string
 } {
   const hash = useHash()
-  const none = { period: null, category: '', direction: '' }
+  const none = { period: null, category: '', direction: '', account: '' }
   if (hash === IMPORT_ROUTE) {
     return { hash, importPage: true, expected: false, ...none }
   }
@@ -187,8 +194,10 @@ export function useTransactionsRoute(): {
   const rawCategory = params.get('kategorie') ?? ''
   const category = rawCategory === 'ohne' ? 'without' : /^\d+$/.test(rawCategory) ? rawCategory : ''
   const art = params.get('art')
+  const rawAccount = params.get('konto') ?? ''
+  const account = /^\d+$/.test(rawAccount) ? rawAccount : ''
   const direction = art === 'einnahmen' ? 'INCOME' : art === 'ausgaben' ? 'EXPENSE' : ''
-  return { hash, importPage: false, expected: false, period, category, direction }
+  return { hash, importPage: false, expected: false, period, category, direction, account }
 }
 
 /** The sub page of the Auswertung in the address bar; null when none is chosen (the stage picks one, R41). */

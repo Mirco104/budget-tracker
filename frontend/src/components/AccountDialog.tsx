@@ -8,7 +8,9 @@ import {
   useUpdateBankAccount,
 } from '../api/bankAccounts'
 import { errorText } from '../api/client'
-import type { AccountLine, AccountRole, LowerLimitMode } from '../api/types'
+import type { AccountIconName, AccountLine, AccountRole, LowerLimitMode } from '../api/types'
+import { AccountIcon } from './accounts/AccountIcon'
+import { ACCOUNT_ICONS, iconOf } from './accounts/accountIcons'
 import { BankSelect } from './BankSelect'
 import { formatDate, formatEuro, formatSigned, parseAmountInput, todayIso } from '../format'
 import { ROLE_HINTS, ROLE_NAMES } from '../accountRoles'
@@ -72,6 +74,8 @@ export function AccountDialog({
   const [name, setName] = useState(account?.name ?? initialName)
   const [iban, setIban] = useState(account?.iban ?? '')
   const [role, setRole] = useState<AccountRole>(account?.role ?? initialRole)
+  // R113: null goes by the kind of the account
+  const [icon, setIcon] = useState<AccountIconName | null>(account?.icon ?? null)
   const [bankId, setBankId] = useState<number | null>(account?.bankId ?? null)
   // Decision 130: the name typed for a new bank, null while none is typed
   const [newBank, setNewBank] = useState<string | null>(null)
@@ -130,19 +134,20 @@ export function AccountDialog({
       const typedBank = newBank?.trim() || undefined
       let id = account?.id
       if (account === null) {
-        id = (await create.mutateAsync({ name: name.trim(), iban: ibanValue, role, bankId: bankId ?? undefined, newBank: typedBank })).id
+        id = (await create.mutateAsync({ name: name.trim(), iban: ibanValue, role, icon: icon ?? undefined, bankId: bankId ?? undefined, newBank: typedBank })).id
         onCreated?.(id)
       } else if (
         name.trim() !== account.name ||
         ibanValue !== account.iban ||
         role !== account.role ||
+        icon !== (account.icon ?? null) ||
         typedBank !== undefined ||
         bankId !== (account.bankId ?? null) ||
         defaultAccount !== account.defaultAccount
       ) {
         const saved = await update.mutateAsync({
           id: account.id,
-          input: { name: name.trim(), iban: ibanValue, archived: account.archived, defaultAccount, role, bankId, newBank: typedBank },
+          input: { name: name.trim(), iban: ibanValue, archived: account.archived, defaultAccount, role, icon, bankId, newBank: typedBank },
         })
         setBankId(saved.bankId ?? null)
         setNewBank(null)
@@ -176,7 +181,7 @@ export function AccountDialog({
     try {
       await update.mutateAsync({
         id: account.id,
-        input: { name: account.name, iban: account.iban, archived, defaultAccount: false, role: account.role, bankId: account.bankId ?? null },
+        input: { name: account.name, iban: account.iban, archived, defaultAccount: false, role: account.role, icon: account.icon ?? null, bankId: account.bankId ?? null },
       })
       onClose()
     } catch (e) {
@@ -246,6 +251,23 @@ export function AccountDialog({
         <div className={askBank ? 'field asked' : 'field'}>
           <span>Bank (optional)</span>
           <BankSelect firstFocus={askBank} value={bankId} onChange={setBankId} newBank={newBank} onNewBank={setNewBank} onError={setError} />
+        </div>
+        <div className="field">
+          <span id="account-icon-label">Symbol</span>
+          <div className="choice-row" role="group" aria-labelledby="account-icon-label">
+            {ACCOUNT_ICONS.map(({ name: option, label }) => (
+              <button
+                key={option}
+                type="button"
+                aria-label={label}
+                aria-pressed={iconOf({ icon, role }) === option}
+                // The one of the Kontoart is no choice, so it changes with the Kontoart
+                onClick={() => setIcon(option === iconOf({ role }) ? null : option)}
+              >
+                <AccountIcon name={option} />
+              </button>
+            ))}
+          </div>
         </div>
         {account !== null && !account.archived && (
           <label className="check-field">

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Bar,
   BarChart,
@@ -9,9 +9,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import type { EvaluationData, Insight, IstStage, PlanArea } from '../../api/types'
+import type { EvaluationAverages, EvaluationData, EvaluationFlow, Insight, IstStage, PlanArea } from '../../api/types'
 import { FlowSankey, type SankeyGroup } from '../../components/PlanSankey'
 import { InfoTip } from '../../components/ui/InfoTip'
+import { Segmented } from '../../components/ui/Segmented'
 import {
   formatAmount,
   formatDate,
@@ -26,32 +27,54 @@ import { ROUTES } from '../../router'
 import { AccountsCard } from './AccountsCard'
 import { Card, MonthLabel, Tile } from './common'
 
+const STORE = 'budget.history'
+
+/** R117: the tiles and the Sankey show the sum of the counted months or the average month. */
+type Figures = 'total' | 'average'
+
 /** R43, R44: the Rückblick of the chosen period. */
 export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstStage }) {
-  const a = data.averages
+  // R117: kept in this browser
+  const [figures, setFigures] = useState<Figures>(() => (localStorage.getItem(STORE) === 'average' ? 'average' : 'total'))
+  const summed = figures === 'total'
+  const a = summed ? data.totals : data.averages
   if (a === null) {
     return null
   }
+  const label = (name: string) => (summed ? name : `Ø ${name}`)
   const previous = data.previous
   // R92: more was paid from what is set aside than was set aside for reserves
   const fromSetAside = Math.max(0, -a.setAside)
+  const flow: FlowValue = (f) => ({ name: f.name, value: summed ? f.total : f.average })
   const first = data.history[0].month
   const last = data.history[data.history.length - 1].month
   return (
     <>
+      <Segmented
+        label="Werte im Rückblick"
+        value={figures}
+        onChange={(next) => {
+          setFigures(next)
+          localStorage.setItem(STORE, next)
+        }}
+        options={[
+          { value: 'total', label: 'Gesamt' },
+          { value: 'average', label: 'Ø Monat' },
+        ]}
+      />
       <dl className="eval-tiles">
-        <Tile label="Ø Einnahmen" value={formatEuro(a.income)} color="var(--income)">
+        <Tile label={label('Einnahmen')} value={formatEuro(a.income)} color="var(--income)">
           <Change value={previous?.changes.income ?? null} months={previous?.months ?? 0} badWhen="down" />
         </Tile>
-        <Tile label="Ø Ausgaben" value={formatEuro(a.expenses)} color="var(--chart-expense)">
+        <Tile label={label('Ausgaben')} value={formatEuro(a.expenses)} color="var(--chart-expense)">
           <Change value={previous?.changes.expenses ?? null} months={previous?.months ?? 0} badWhen="up" />
         </Tile>
-        <Tile label="Ø gespart" value={formatEuro(a.saving)} color="var(--saving)">
+        <Tile label={summed ? 'Gespart' : 'Ø gespart'} value={formatEuro(a.saving)} color="var(--saving)">
           {a.savingRate !== null && `Sparquote ${formatPercent(a.savingRate)}`}
           {previous?.averages.savingRate != null &&
             ` · in ${monthsBefore(previous.months)} ${formatPercent(previous.averages.savingRate)}`}
         </Tile>
-        <Tile label="Ø übrig" value={formatEuro(a.rest)} color="var(--plan-rest)">
+        <Tile label={summed ? 'Übrig' : 'Ø übrig'} value={formatEuro(a.rest)} color="var(--plan-rest)">
           {a.setAside > 0 && `dazu ${formatEuro(a.setAside)} für Rücklagen eingeplant`}
           {a.setAside < 0 && `mit ${formatEuro(-a.setAside)} aus Rücklagen und Sparzielen`}
           {a.setAside !== 0 && previous?.changes.rest != null && ' · '}
@@ -60,17 +83,17 @@ export function HistoryTab({ data, stage }: { data: EvaluationData; stage: IstSt
       </dl>
 
       <Card
-        title="Dein durchschnittlicher Monat"
-        note={`Ø pro Monat aus ${data.months === 1 ? '1 Monat' : `${data.months} Monaten`} (${formatMonth(first)} bis ${formatMonth(last)}), nur echte Buchungen. Den geplanten Monat zeigt die Seite Plan. ${SANKEY_NOTE[stage]}`}
+        title={summed ? `Gesamt ${periodName(first, last)}` : 'Dein durchschnittlicher Monat'}
+        note={`${summed ? 'Summe' : 'Ø pro Monat'} aus ${data.months === 1 ? '1 Monat' : `${data.months} Monaten`} (${formatMonth(first)} bis ${formatMonth(last)}), nur echte Buchungen. Den geplanten Monat zeigt die Seite Plan. ${SANKEY_NOTE[stage]}`}
       >
         <FlowSankey
           total={{ name: fromSetAside > 0 ? 'Zusammen' : 'Einnahmen', value: a.income + fromSetAside }}
           sources={[
-            ...data.flows.income.map((f) => ({ name: f.name, value: f.average })),
+            ...data.flows.income.map(flow),
             ...(fromSetAside > 0 ? [{ name: 'Rücklagen, Sparziele', value: fromSetAside }] : []),
           ]}
-          groups={groupsOf(data, stage)}
-          label="Wohin dein Geld im Schnitt geflossen ist"
+          groups={groupsOf(data, a, flow, stage)}
+          label={summed ? 'Wohin dein Geld geflossen ist' : 'Wohin dein Geld im Schnitt geflossen ist'}
           empty="In diesem Zeitraum gibt es keine Ausgaben."
         />
       </Card>
@@ -102,20 +125,30 @@ const SANKEY_NOTE: Record<IstStage, string> = {
   4: 'Variable Kosten nach Kategorie.',
 }
 
-function groupsOf(data: EvaluationData, stage: IstStage): SankeyGroup[] {
-  const a = data.averages!
+/** "2026" for a whole year, else its months. */
+function periodName(first: string, last: string): string {
+  if (first === last) {
+    return formatMonth(first)
+  }
+  const year = first.slice(0, 4)
+  return first === `${year}-01` && last === `${year}-12` ? year : `${formatMonth(first)} bis ${formatMonth(last)}`
+}
+
+type FlowValue = (flow: EvaluationFlow) => { name: string; value: number }
+
+function groupsOf(data: EvaluationData, a: EvaluationAverages, flow: FlowValue, stage: IstStage): SankeyGroup[] {
   const groups: SankeyGroup[] = [
     {
       name: 'Fixkosten',
       kind: 'fixed',
       value: a.fixed,
-      children: data.flows.fixed.map((f) => ({ name: f.name, value: f.average })),
+      children: data.flows.fixed.map(flow),
     },
     {
       name: stage === 2 ? 'Variabel ausgegeben' : 'Variable Kosten',
       kind: 'budget',
       value: a.variable,
-      children: data.flows.variable.map((f) => ({ name: f.name, value: f.average })),
+      children: data.flows.variable.map(flow),
     },
     { name: 'Gespart', kind: 'saving', value: a.saving, children: [] },
   ]

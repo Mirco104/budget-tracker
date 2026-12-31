@@ -59,7 +59,8 @@ export function accountRateHint({ fromAccount, toAccount, goalName }: FlowRate):
   return goalName === null ? way : `${way} · ${goalName}`
 }
 
-function dayLabel({ rhythmUnit, anchorDate }: Pick<NextState, 'rhythmUnit' | 'anchorDate'>): string {
+/** "am 2." or "am Montag", empty without a rhythm. */
+export function dayLabel({ rhythmUnit, anchorDate }: Pick<NextState, 'rhythmUnit' | 'anchorDate'>): string {
   if (anchorDate === null) {
     return ''
   }

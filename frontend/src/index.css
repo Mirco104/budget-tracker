@@ -1808,21 +1808,6 @@ a.brand {
   margin: 0;
 }
 
-.account-name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.account-name .badge {
-  margin-left: 8px;
-}
-
-.account-name .hint {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
 button.add-category {
   display: inline-flex;
   gap: 6px;
@@ -6115,6 +6100,10 @@ button.stepper-label:hover {
   padding: 8px 0 0;
   border: 0;
 }
+.segmented:has(+ .eval-tiles) {
+  margin-bottom: 12px;
+}
+
 .eval-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -8136,10 +8125,6 @@ a.w-btn:hover {
   gap: 8px 24px;
 }
 
-.accounts-page > .forecast-totals {
-  margin-bottom: 20px;
-}
-
 .forecast-totals > div {
   display: grid;
   gap: 2px;
@@ -8159,28 +8144,6 @@ a.w-btn:hover {
   grid-column: 1 / -1;
 }
 
-.fc-card {
-  margin-bottom: 16px;
-}
-
-.fc-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.fc-head h2 {
-  min-width: 0;
-  margin: 0;
-  font-size: 1.15rem;
-  overflow-wrap: anywhere;
-}
-
-.fc-head > .link-button {
-  margin-left: auto;
-}
-
 .info-tip-button.warn {
   position: relative;
   min-height: 24px;
@@ -8196,162 +8159,404 @@ a.w-btn:hover {
   inset: -10px;
 }
 
-.fc-list,
-.fc-sub {
+/* Section 32: the accounts by bank */
+.accounts-columns {
+  display: grid;
+  gap: 20px;
+}
+
+.accounts-list {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  justify-items: start;
+}
+
+.accounts-list > section {
+  width: 100%;
+}
+
+.accounts-list > h2 {
+  margin: 16px 0 0;
+}
+
+.bank-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.bank-card > ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.fc-list > li + li {
+.bank-card > .calc-entries {
+  padding: 8px 16px;
+}
+
+.bank-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 16px;
+  background: var(--surface-2);
+}
+
+.bank-head h3 {
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.bank-head > button {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 2px 10px;
+  font-size: 0.85rem;
+}
+
+.bank-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+/* The same in light and dark, with white text on them */
+.bank-color-0 {
+  --bank: #2f5bd3;
+}
+
+.bank-color-1 {
+  --bank: #1c6e8c;
+}
+
+.bank-color-2 {
+  --bank: #2e7d4f;
+}
+
+.bank-color-3 {
+  --bank: #a85a18;
+}
+
+.bank-color-4 {
+  --bank: #7b5bd3;
+}
+
+.bank-color-5 {
+  --bank: #b03a66;
+}
+
+.bank-mark[class*='bank-color-'],
+.choice-row > button[class*='bank-color-'] {
+  background: var(--bank);
+  color: #fff;
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice-row > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.choice-row > button[aria-pressed='true'] {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.account {
   border-top: 1px solid var(--line);
 }
 
-.fc-row {
-  box-sizing: border-box;
+.account-line {
+  position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto 10px;
-  gap: 2px 10px;
+  grid-template-columns: 34px minmax(0, 1fr) auto 10px;
+  gap: 4px 12px;
   align-items: center;
+  min-height: 64px;
+  padding: 8px 16px;
+}
+
+.account-line:hover {
+  background: var(--surface-2);
+}
+
+.account-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+
+.account-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+}
+
+/* The name is the button, its area is the whole line; what lies on it can still be clicked */
+.account-toggle {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.account-toggle:hover:not(:disabled) {
+  background: none;
+}
+
+.account-toggle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.account-toggle:focus-visible {
+  outline: none;
+}
+
+.account-toggle:focus-visible::before {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.account-toggle[aria-expanded]::after,
+.calc-row[aria-expanded] > span:first-child::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.account-toggle[aria-expanded]::after {
+  position: absolute;
+  top: calc(50% - 6px);
+  right: 17px;
+}
+
+.account-toggle[aria-expanded='true']::after {
+  top: calc(50% - 2px);
+  transform: rotate(-135deg);
+}
+
+.account-line .info-tip,
+.account-line > .link-button {
+  position: relative;
+}
+
+.account-amount {
+  display: grid;
+  justify-items: end;
+}
+
+.account-amount b {
+  font-size: 1.15rem;
+}
+
+.account-amount small {
+  color: var(--muted);
+}
+
+.account-calc {
+  padding: 4px 16px 12px 62px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.account-calc > .link-button {
+  margin-top: 8px;
+}
+
+.calc,
+.calc-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calc > li + li,
+.calc + .calc,
+.calc + .calc-split {
+  border-top: 1px solid var(--line);
+}
+
+.calc-row {
+  box-sizing: border-box;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
-  min-height: 44px;
-  padding: 8px 0;
+  min-height: 38px;
+  padding: 6px 0;
   border: 0;
   border-radius: 0;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
+  text-decoration: none;
 }
 
-button.fc-row:hover:not(:disabled) {
-  background: var(--surface-2);
+button.calc-row:hover:not(:disabled),
+a.calc-row:hover {
+  background: var(--surface-3);
 }
 
-.fc-row > b {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.calc-row[aria-expanded] > span:first-child::after {
+  display: inline-block;
+  margin: 0 0 3px 9px;
 }
 
-.fc-row > b:not(.num) {
-  font-weight: 500;
-}
-
-.fc-fixed {
-  grid-template-columns: minmax(0, 1fr) auto 10px;
-}
-
-/* A row that opens something has an arrow, down for a list below it, right for a window */
-button.fc-row::after {
-  content: '';
-  grid-row: 1;
-  grid-column: 4;
-  width: 7px;
-  height: 7px;
-  border: solid var(--muted);
-  border-width: 0 2px 2px 0;
-  transform: rotate(-45deg);
-}
-
-button.fc-row[aria-expanded]::after {
-  transform: rotate(45deg);
-}
-
-button.fc-row[aria-expanded='true']::after {
+.calc-row[aria-expanded='true'] > span:first-child::after {
+  margin-bottom: -1px;
   transform: rotate(-135deg);
 }
 
-.fc-row.fc-fixed > b:first-child,
-.fc-row.fc-free > b {
+.calc-none {
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+
+.calc-sum b {
   font-weight: 700;
 }
 
-.fc-fixed small {
-  font-weight: 400;
+.calc-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 4px;
+  vertical-align: -1px;
 }
 
-.fc-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.25);
+.calc-entries {
+  padding: 0 0 6px 14px;
 }
 
-.fc-sign {
-  color: var(--muted);
-  font-style: normal;
-  font-weight: 700;
-  text-align: center;
-}
-
-.fc-sign.plus {
-  color: var(--income);
-}
-
-.fc-target {
-  display: grid;
-  grid-column: 2 / 4;
-  gap: 4px;
-}
-
-.fc-target small,
-.fc-sub small {
-  display: block;
-  color: var(--muted);
-}
-
-.fc-sub {
-  padding: 0 20px 8px 28px;
-}
-
-.fc-sub > li {
-  display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  gap: 10px;
+.calc-entry {
+  display: flex;
+  gap: 6px;
   align-items: center;
-  min-height: 44px;
 }
 
-.fc-sub.plain > li {
-  grid-template-columns: minmax(0, 1fr) auto;
+.calc-no-tick {
+  flex: none;
+  width: 26px;
 }
 
-.fc-sub span {
+.calc-entry > button:not(.tick),
+.calc-entry > div {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 0 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.93rem;
+  text-align: left;
+}
+
+.calc-entry > button:not(.tick):hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.calc-entry .num {
+  flex: none;
+}
+
+.calc-text {
+  display: grid;
+  flex: 1;
+  gap: 3px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.fc-sub .num {
-  white-space: nowrap;
+.calc-text .progress {
+  margin: 0;
 }
 
-.fc-sub li.done > span {
-  color: var(--muted);
-}
-
-/* As on the overview: only the name is struck through */
-.fc-sub li.done .fc-term {
+.calc-entry.done .calc-name,
+.calc-entry.done .num {
   text-decoration: line-through;
 }
 
-.fc-split {
+.calc-split {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 12px 32px;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 8px 24px;
   align-items: center;
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  padding-top: 12px;
 }
 
-.fc-split h3 {
-  margin: 0;
-  font-size: 1rem;
+.accounts-total h2 {
+  margin: 0 0 6px;
+}
+
+.accounts-total .calc-free .num {
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+
+.accounts-total .hint {
+  margin: 8px 0 0;
+}
+
+@media (min-width: 901px) {
+  .with-total .accounts-columns {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .accounts-total {
+    position: sticky;
+    top: 80px;
+    order: 1;
+  }
 }
 
 .share-donut {
   position: relative;
-  width: 210px;
+  width: 170px;
   max-width: 100%;
   margin: 0 auto;
 }
@@ -8384,11 +8589,12 @@ button.fc-row[aria-expanded='true']::after {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 20px;
+  align-items: center;
 }
 
 @media (max-width: 720px) {
   .forecast-totals,
-  .fc-split {
+  .calc-split {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -8401,12 +8607,25 @@ button.fc-row[aria-expanded='true']::after {
     font-size: 1.15rem;
   }
 
-  .fc-sub {
+  .account-line {
+    gap: 4px 10px;
+    padding: 8px 12px;
+  }
+
+  .account-toggle[aria-expanded]::after {
+    right: 13px;
+  }
+
+  .account-calc {
+    padding-left: 16px;
+  }
+
+  .calc-entries {
     padding-left: 0;
   }
 
-  .fc-sub.plain {
-    padding-left: 28px;
+  .calc-entry > button:not(.tick) {
+    min-height: 44px;
   }
 
   /* The same tick on every page, easy to hit on phones */

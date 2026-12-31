@@ -117,6 +117,7 @@ const evaluation: EvaluationData = {
   months: 2,
   requestedMonths: 12,
   averages: { income: 3000, expenses: 1900, fixed: 1200, variable: 700, saving: 300, setAside: 0, rest: 800, savingRate: 10 },
+  totals: { income: 6000, expenses: 3800, fixed: 2400, variable: 1400, saving: 600, setAside: 0, rest: 1600, savingRate: 10 },
   previous: null,
   history: [month('2026-10', { balanceGap: 140 }), month('2026-11', { expenses: 2000, variable: 800, rest: 700, balance: 5700 })],
   plan: {
@@ -160,9 +161,9 @@ const evaluation: EvaluationData = {
     },
   ],
   flows: {
-    income: [{ name: 'Gehalt/Lohn (netto)', average: 3000 }],
-    fixed: [{ name: 'Wohnen', average: 1200 }],
-    variable: [{ name: 'Lebensmittel', average: 700 }],
+    income: [{ name: 'Gehalt/Lohn (netto)', average: 3000, total: 6000 }],
+    fixed: [{ name: 'Wohnen', average: 1200, total: 2400 }],
+    variable: [{ name: 'Lebensmittel', average: 700, total: 1400 }],
   },
   income: [
     {
@@ -337,6 +338,7 @@ describe('EvaluationPage', () => {
   afterEach(() => {
     vi.useRealTimers()
     window.location.hash = ''
+    localStorage.clear()
   })
 
   // R41: every stage unlocks one more sub page; each has its own address
@@ -347,7 +349,7 @@ describe('EvaluationPage', () => {
     expect(links.map((l) => l.textContent)).toEqual(['Plan', 'Rückblick', 'Ausgaben', 'Kategorien'])
     expect(within(await nav()).getByRole('link', { name: 'Ausgaben' })).toHaveAttribute('href', '#/auswertung/ausgaben')
     expect(within(await nav()).getByRole('link', { name: 'Rückblick' })).toHaveAttribute('aria-current', 'page')
-    expect(await screen.findByText('Dein durchschnittlicher Monat')).toBeInTheDocument()
+    expect(await screen.findByText('Gesamt Oktober 2026 bis November 2026')).toBeInTheDocument()
   })
 
   // Issue #316
@@ -431,7 +433,7 @@ describe('EvaluationPage', () => {
     renderPage(4)
 
     expect(await screen.findByText('Es zählen 2 Monate von 12, weil es erst ab Oktober 2026 Buchungen gibt.')).toBeInTheDocument()
-    expect(screen.getByText('Ø Einnahmen')).toBeInTheDocument()
+    expect(screen.getByText(/^6\.000,00\s€$/)).toBeInTheDocument()
     expect(screen.getByText('Sparquote 10 %')).toBeInTheDocument()
     // Without the months before there is no comparison line
     expect(screen.queryByText(/ggü\./)).not.toBeInTheDocument()
@@ -444,17 +446,28 @@ describe('EvaluationPage', () => {
     expect(within(accounts).getByText('+1.400,00 €')).toBeInTheDocument()
   })
 
+  // R117: the sum of the months until the average is chosen, which stays chosen
+  it('switches between the sum and the average month', async () => {
+    renderPage(4)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ø Monat' }))
+    expect(screen.getByText('Ø Einnahmen')).toBeInTheDocument()
+    expect(screen.getByText('Dein durchschnittlicher Monat')).toBeInTheDocument()
+    expect(screen.getAllByText(/^3\.000,00\s€$/).length).toBeGreaterThan(0)
+    expect(localStorage.getItem('budget.history')).toBe('average')
+  })
+
   // R92: income − expenses − saved − set aside = left
   it('shows what was set aside or paid from it, so the numbers add up', async () => {
     renderPage(4, {
       evaluation: {
         ...evaluation,
-        averages: { ...evaluation.averages!, setAside: -40, rest: 840 },
+        totals: { ...evaluation.totals!, setAside: -80, rest: 1680 },
         history: [month('2026-10', { setAside: 47, rest: 853 }), month('2026-11', { setAside: -127, rest: 1027 })],
       },
     })
 
-    expect(await screen.findByText(/^mit 40,00\s€ aus Rücklagen und Sparzielen$/)).toBeInTheDocument()
+    expect(await screen.findByText(/^mit 80,00\s€ aus Rücklagen und Sparzielen$/)).toBeInTheDocument()
     const table = screen.getByRole('table', { name: 'Monat für Monat' })
     expect(within(table).getByRole('columnheader', { name: 'Rücklagen (€)' })).toBeInTheDocument()
     expect(within(table).getByRole('cell', { name: '47,00' })).toBeInTheDocument()
@@ -552,16 +565,16 @@ describe('EvaluationPage', () => {
 
   it('explains a period without a counted month', async () => {
     renderPage(4, {
-      evaluation: { ...evaluation, months: 0, averages: null, plan: null, history: [], accounts: [], insights: [] },
+      evaluation: { ...evaluation, months: 0, averages: null, totals: null, plan: null, history: [], accounts: [], insights: [] },
     })
 
     expect(await screen.findByText(/noch keinen Monat mit Buchungen/)).toBeInTheDocument()
-    expect(screen.queryByText('Dein durchschnittlicher Monat')).not.toBeInTheDocument()
+    expect(screen.queryByText('Gesamt Oktober 2026 bis November 2026')).not.toBeInTheDocument()
   })
 
   it('asks for the period of the new request', async () => {
     const fetchMock = renderPage(4)
-    await screen.findByText('Dein durchschnittlicher Monat')
+    await screen.findByText('Gesamt Oktober 2026 bis November 2026')
 
     fireEvent.click(screen.getByRole('button', { name: 'Letzte 3 Monate' }))
 
@@ -649,7 +662,7 @@ describe('EvaluationPage', () => {
   // R41: the period stays while switching between the sub pages
   it('keeps the period when switching between Rückblick and Kategorien', async () => {
     const fetchMock = renderPage(4)
-    await screen.findByText('Dein durchschnittlicher Monat')
+    await screen.findByText('Gesamt Oktober 2026 bis November 2026')
     fireEvent.click(screen.getByRole('button', { name: 'Letzte 6 Monate' }))
 
     goTo('#/auswertung/kategorien')

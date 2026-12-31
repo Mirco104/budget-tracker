@@ -9,7 +9,10 @@ export interface Share {
 const LENGTH = 2 * Math.PI * 40
 const GAP = 1.2
 
-/** R101: the balance at the end of the month as a ring; the row under the mouse is picked. The list beside it says the same. */
+/**
+ * R101, R116: the balance at the end of the month as a ring; the row under the mouse is picked, with its parts
+ * ("goals" with "goals:4"). The list beside it says the same.
+ */
 export function ShareDonut({ shares, total, label, picked }: { shares: Share[]; total: number; label: string; picked: string | null }) {
   // Without money at the end of the month there is nothing to divide, the ring stays empty
   const shown = total > 0 ? shares.filter((s) => s.value > 0) : []
@@ -32,7 +35,7 @@ export function ShareDonut({ shares, total, label, picked }: { shares: Share[]; 
             stroke={p.color}
             strokeDasharray={`${Math.max(p.length - (parts.length > 1 ? GAP : 0), 0.6)} ${LENGTH}`}
             strokeDashoffset={-p.start}
-            opacity={picked === null || picked === p.key ? 1 : 0.25}
+            opacity={picked === null || p.key === picked || p.key.startsWith(`${picked}:`) ? 1 : 0.25}
           />
         ))}
       </svg>

@@ -320,7 +320,7 @@ describe('SavingPage', () => {
 
     await screen.findByText('Girokonto → nicht in der App · Sommer')
     fireEvent.click(screen.getByRole('button', { name: '+ Sparplan' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Neuer Sparplan' })
+    const dialog = await screen.findByRole('dialog', { name: 'Sparplan anlegen' })
     expect(within(dialog).getAllByRole('radio').map((r) => textOf(r.closest('label')))).toEqual([
       'Tagesgeldschon im Plan150,00 €',
       'Urlaubschon im Plan60,00 €',
@@ -354,7 +354,7 @@ describe('SavingPage', () => {
     })
 
     fireEvent.click(await screen.findByRole('button', { name: '+ Sparplan' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Neuer Sparplan' })
+    const dialog = await screen.findByRole('dialog', { name: 'Sparplan anlegen' })
     expect(within(dialog).getAllByRole('radio').map((r) => textOf(r.closest('label')))).toEqual([
       'Urlaubschon im Plan80,00 €',
       'Neue Sparratekommt zum Plan dazu',
@@ -368,7 +368,7 @@ describe('SavingPage', () => {
     await screen.findByText('Girokonto → nicht in der App · Sommer')
     await screen.findByText('Noch kein Sparplan')
     fireEvent.click(screen.getByRole('button', { name: '+ Sparplan' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Neuer Sparplan' })
+    const dialog = await screen.findByRole('dialog', { name: 'Sparplan anlegen' })
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Tagesgeld/ }))
     const form = await within(dialog).findByRole('group', { name: 'Neue Anlage' })
     type(within(form).getByLabelText('Name'), 'Anleihe-ETF')
@@ -423,7 +423,7 @@ describe('from when a change counts (R80)', () => {
 
     await screen.findByText('Girokonto → nicht in der App · Sommer')
     fireEvent.click(await screen.findByRole('button', { name: '+ Sparplan' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Neuer Sparplan' })
+    const dialog = await screen.findByRole('dialog', { name: 'Sparplan anlegen' })
     expect(within(dialog).getAllByRole('radio')).toHaveLength(2)
     expect(within(dialog).getByRole('radio', { name: /^Urlaub/ })).toBeChecked()
   })

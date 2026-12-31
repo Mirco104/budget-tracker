@@ -91,6 +91,7 @@ export function TransactionsPage({
   focusExpected = false,
   initialCategory = '',
   initialDirection = '',
+  initialAccount = '',
 }: {
   initialPeriod?: Period | null
   focusExpected?: boolean
@@ -98,6 +99,8 @@ export function TransactionsPage({
   initialCategory?: string
   /** A direction filter from the address bar (INCOME or EXPENSE) */
   initialDirection?: string
+  /** An account filter from the address bar (R115), e.g. from Konten */
+  initialAccount?: string
 }) {
   const today = todayIso()
   // Ticket #183: a hint back to an import that is still open
@@ -110,9 +113,10 @@ export function TransactionsPage({
     ...NO_FILTERS,
     category: initialCategory,
     direction: initialDirection,
+    account: initialAccount,
   })
   // 27f4: the filters hide behind a button until it is clicked; a filter from the address bar shows them
-  const [filtersOpen, setFiltersOpen] = useState(initialCategory !== '' || initialDirection !== '')
+  const [filtersOpen, setFiltersOpen] = useState(initialCategory !== '' || initialDirection !== '' || initialAccount !== '')
 
   // 27f4: "Gesamt" goes from the first to the last booking; without any booking it shows this month
   const range = useTransactionRange(preset === 'all')
@@ -374,6 +378,7 @@ export function TransactionsRoute() {
       focusExpected={route.expected}
       initialCategory={route.category}
       initialDirection={route.direction}
+      initialAccount={route.account}
     />
   )
 }
