@@ -138,11 +138,12 @@ export const EXPECTED_ROUTE = '#/transaktionen/erwartet'
 export interface TransactionsLinkFilter {
   category?: number | null
   direction?: 'income' | 'expense'
+  account?: number
 }
 
 /**
  * "#/transaktionen?von=2026-11-01&bis=2026-11-30": the transaction list with a period, e.g. after an import; with a
- * filter also "&kategorie=12" (or "ohne") and "&art=ausgaben" (or "einnahmen").
+ * filter also "&kategorie=12" (or "ohne"), "&art=ausgaben" (or "einnahmen") and "&konto=3".
  */
 export function transactionsPeriodHref(from: string, to: string, filter?: TransactionsLinkFilter): string {
   let href = `${ROUTES.transactions}?von=${from}&bis=${to}`
@@ -151,6 +152,9 @@ export function transactionsPeriodHref(from: string, to: string, filter?: Transa
   }
   if (filter?.direction) {
     href += `&art=${filter.direction === 'income' ? 'einnahmen' : 'ausgaben'}`
+  }
+  if (filter?.account !== undefined) {
+    href += `&konto=${filter.account}`
   }
   return href
 }

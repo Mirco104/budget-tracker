@@ -2500,6 +2500,11 @@ button.budget-toggle {
   transform: translateX(-50%);
 }
 
+/* The colors of the page are turned around here, so the link takes the one of the text */
+.toast a {
+  color: inherit;
+}
+
 button.add-booking {
   display: inline-flex;
   gap: 6px;

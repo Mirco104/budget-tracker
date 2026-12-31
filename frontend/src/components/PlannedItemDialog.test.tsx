@@ -104,6 +104,41 @@ describe('PlannedItemDialog in a month without the day', () => {
   })
 })
 
+// #322: the booking is not changed, the message says so and leads to it
+describe('PlannedItemDialog with a booking in the month a change applies from', () => {
+  const rate = item({ name: 'Sparen', amount: -150, group: 'SAVING', saving: true, categoryId: null, validFrom: '2026-12', targetAccountId: null })
+
+  async function change(saved: PlannedItem, transactionId: number | null) {
+    const terms = [{ itemKey: 'k1', transactionId }]
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) =>
+      Promise.resolve(new Response(JSON.stringify(init?.method === 'PUT' ? saved : url.startsWith('/api/terms?') ? terms : url === '/api/me' ? {} : []), { status: 200 })),
+    ))
+    const onDone = vi.fn()
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <PlannedItemDialog categories={categories} item={rate} month="2026-12" onClose={() => {}} onDone={onDone} />
+      </QueryClientProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    return onDone.mock.calls[0][0] as unknown
+  }
+
+  it('names it after another account and has the way to it', async () => {
+    expect(await change({ ...rate, accountId: 2 }, 9)).toEqual({
+      text: 'Gespeichert. Die Buchung im Dezember 2026 bleibt unverändert.',
+      link: { label: 'Buchung ansehen', href: '#/transaktionen?von=2026-12-01&bis=2026-12-31&konto=1' },
+    })
+  })
+
+  it.each([
+    ['without a booking', { ...rate, accountId: 2 }, null],
+    ['when only the name is new', { ...rate, name: 'Rate' }, 9],
+  ])('says nothing about it %s', async (_, saved, transactionId) => {
+    expect(await change(saved, transactionId)).toBe('Posten gespeichert.')
+  })
+})
+
 // Decision 144: a Sparrate moves money from one account to another
 describe('PlannedItemDialog of a Sparrate', () => {
   const giro = { id: 1, name: 'Girokonto', role: 'EVERYDAY', defaultAccount: true, archived: false }

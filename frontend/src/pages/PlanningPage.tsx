@@ -12,7 +12,7 @@ import { InfoTip } from '../components/ui/InfoTip'
 import { Loading } from '../components/ui/Loading'
 import { MonthNav } from '../components/ui/MonthNav'
 import { PageHeader } from '../components/ui/PageHeader'
-import { Toast } from '../components/ui/Toast'
+import { Toast, type ToastMessage } from '../components/ui/Toast'
 import { ToggleAll } from '../components/ui/ToggleAll'
 import { useOpenRows } from '../components/ui/useOpenRows'
 import { currentMonth, formatDate, formatEuro, formatMonth } from '../format'
@@ -371,7 +371,7 @@ function PlanningContent({ month }: { month: string }) {
   // 27i: suggestions from the bookings; "Ausblenden" and a taken suggestion are stored like a dismissed notification
   const suggestions = usePlanSuggestions()
   const dismiss = useDismissNotification()
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [splitting, setSplitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

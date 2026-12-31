@@ -6,13 +6,16 @@ import { useLinkReserve } from '../api/accounts'
 import { CategoryPicker } from './CategoryPicker'
 import { ApiError } from '../api/client'
 import { useSavingGoals } from '../api/goals'
+import { fetchTerms } from '../api/terms'
 import { useCreatePlannedItem, useDeletePlannedItem, usePastTerms, useUpdatePlannedItem } from '../api/plan'
 import type { Category, EntryMode, PlanGroup, PlannedItem, PlannedItemInput, RhythmUnit, ReserveMode } from '../api/types'
 import { formatEuro, formatMonth, parseAmountInput, shiftMonth } from '../format'
 import { RHYTHM_PRESETS } from '../labels'
 import { anchorFromDay, dayOfAnchor } from '../planning'
+import { transactionsPeriodHref } from '../router'
 import { Dialog } from './ui/Dialog'
 import { ErrorMessage } from './ui/ErrorMessage'
+import type { ToastMessage } from './ui/Toast'
 import { useErrorInView } from './ui/useErrorInView'
 import { Segmented } from './ui/Segmented'
 
@@ -79,7 +82,29 @@ interface Props {
     entryMode?: EntryMode
   }
   onClose: () => void
-  onDone: (message: string) => void
+  onDone: (message: ToastMessage) => void
+}
+
+/** #322: the booking of the month a corrected Sparrate applies from stays as it is, so the message leads to it. */
+async function keptBooking(before: PlannedItem, saved: PlannedItem, from: string): Promise<ToastMessage | null> {
+  const same =
+    before.accountId === saved.accountId &&
+    (before.targetAccountId ?? null) === (saved.targetAccountId ?? null) &&
+    before.amount === saved.amount
+  if (saved.group !== 'SAVING' || same || saved.validFrom > from) {
+    return null
+  }
+  const [year, month] = from.split('-').map(Number)
+  const [first, last] = [`${from}-01`, `${from}-${new Date(year, month, 0).getDate()}`]
+  // It is saved already, so a failure here says nothing about it
+  const terms = await fetchTerms(first, last).catch(() => [])
+  if (!terms.some((t) => t.itemKey === saved.itemKey && t.transactionId !== null)) {
+    return null
+  }
+  return {
+    text: `Gespeichert. Die Buchung im ${formatMonth(from)} bleibt unverändert.`,
+    link: { label: 'Buchung ansehen', href: transactionsPeriodHref(first, last, { account: before.accountId }) },
+  }
 }
 
 /**
@@ -294,12 +319,12 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
     }
   }
 
-  async function run<T>(action: () => Promise<T>, message: string | ((result: T) => string)) {
+  async function run<T>(action: () => Promise<T>, message: ToastMessage | ((result: T) => ToastMessage)) {
     setGeneralError(null)
     setSubmitting(true)
     try {
       const result = await action()
-      onDone(typeof message === 'string' ? message : message(result))
+      onDone(typeof message === 'function' ? message(result) : message)
     } catch (error) {
       if (error instanceof ApiError && error.problem.errors?.length) {
         const found = error.problem.errors.map((e) => ({ field: SERVER_FIELDS[e.field] ?? e.field, message: e.message }))
@@ -340,10 +365,11 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
         async () => {
           const saved = await update.mutateAsync({ id: item.id, input: input() })
           await saveReserve(saved)
-          return saved
+          return { saved, kept: await keptBooking(item, saved, validFrom) }
         },
-        (saved) =>
-          saved.validFrom === item.validFrom ? 'Posten gespeichert.' : `Änderung gilt ab ${formatMonth(saved.validFrom)}.`,
+        ({ saved, kept }) =>
+          kept ??
+          (saved.validFrom === item.validFrom ? 'Posten gespeichert.' : `Änderung gilt ab ${formatMonth(saved.validFrom)}.`),
       )
     } else {
       void run(() => create.mutateAsync(input()).then(saveReserve), 'Posten angelegt.')

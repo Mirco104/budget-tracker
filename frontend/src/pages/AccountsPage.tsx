@@ -21,7 +21,7 @@ import { ErrorMessage } from '../components/ui/ErrorMessage'
 import { Loading } from '../components/ui/Loading'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Segmented } from '../components/ui/Segmented'
-import { Toast } from '../components/ui/Toast'
+import { Toast, type ToastMessage } from '../components/ui/Toast'
 import { useBookingDialog } from '../components/useBookingDialog'
 import { depotContent } from '../components/wealth/wealthHelpers'
 import { currentMonth, formatDate, formatEuro, formatMonthName, todayIso } from '../format'
@@ -62,7 +62,7 @@ export function AccountsPage() {
   const [editGoal, setEditGoal] = useState<number | 'new' | null>(null)
   const [ticked, setTicked] = useState<TickedTerm[]>([])
   const [archivedOpen, setArchivedOpen] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   if (accounts.isPending || forecast.isPending || banks.isPending) {
