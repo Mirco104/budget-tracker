@@ -53,7 +53,7 @@ const TABS: { page: Page; label: string; icon: IconName }[] = [
 const WEALTH_TABS: { page: Page; label: string; icon: IconName }[] = [
   { page: 'wealth', label: 'Übersicht', icon: 'overview' },
   { page: 'depots', label: 'Depots', icon: 'depot' },
-  { page: 'saving', label: 'Sparen', icon: 'planning' },
+  { page: 'saving', label: 'Sparen', icon: 'saving' },
   { page: 'forecast', label: 'Prognose', icon: 'forecast' },
   { page: 'tax', label: 'Steuern', icon: 'tax' },
 ]

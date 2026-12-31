@@ -450,8 +450,17 @@ describe('DashboardPage per Ist stage', () => {
 
     expect(await screen.findByText('Variabel ausgegeben')).toBeInTheDocument()
     const row = screen.getByText('Variabel ausgegeben').closest('li') as HTMLElement
-    expect(row).toHaveTextContent('320,00 € von 400,00 €')
+    // #324: the booked 55 € and the 320 € the balance shows on top
+    expect(row).toHaveTextContent('375,00 € von 400,00 €')
+    expect(row).toHaveTextContent('davon nicht gebucht 320,00 €')
+    expect(screen.getByText(/variabel gebucht/)).toHaveTextContent('variabel gebucht 55,00 €')
     expect(row).toHaveTextContent('Seit dem Kontostand am 31.10.2026 bis zum 15.11.2026, gegen die Summe deiner Budgets.')
+  })
+
+  it('keeps the booked variable expenses in stage 2 when the balance is higher than expected', async () => {
+    renderStage(2, { amount: 20, moreThanExpected: true, date: '2026-10-31', from: null, accounts: 1 })
+
+    expect(await screen.findByText(/Variabel ausgegeben: 55,00/)).toBeInTheDocument()
   })
 
   it('asks for the balance at the end of the month in stage 2 when the month has none', async () => {

@@ -96,6 +96,30 @@ class TermsOutsideTransactionTest {
         }
     }
 
+    /** Issue #317: requests at the same time give one category, also below another one. */
+    @Test
+    void theSameCategoryAtTheSameTimeIsCreatedOnce() throws Exception {
+        MockMvc mockMvc = TestUsers.mockMvcFor(context, TestUsers.create(userService, "person-r@example.test"));
+        int parent = create(mockMvc, post("/api/categories"), "{\"name\": \"Oben\"}");
+        for (String body : java.util.List.of("{\"name\": \"Gleich\"}",
+                "{\"name\": \"Gleich\", \"parentId\": %d}".formatted(parent))) {
+            try (var threads = java.util.concurrent.Executors.newFixedThreadPool(6)) {
+                java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+                java.util.concurrent.Callable<Integer> call = () -> {
+                    start.await();
+                    return create(mockMvc, post("/api/categories"), body);
+                };
+                var results = java.util.stream.Stream.generate(() -> threads.submit(call)).limit(6).toList();
+                start.countDown();
+                java.util.Set<Integer> ids = new java.util.HashSet<>();
+                for (var result : results) {
+                    ids.add(result.get());
+                }
+                assertThat(ids).hasSize(1);
+            }
+        }
+    }
+
     /** A double click: one booking, the second request is told so. */
     @Test
     void tickingOffTwiceAtTheSameTimeBooksOnce() throws Exception {

@@ -2,6 +2,14 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.12.1-alpha (31.12.2026)
+
+### Änderungen
+
+- **Navigation:** Ist auch auf mittleren Bildschirmen beschriftet; Sparen hat ein eigenes Symbol.
+- **Vermögen:** Der Hauptknopf passt zur Genauigkeit, z. B. „Bestand eintragen“.
+- **Stufe 2:** Die Übersicht zeigt alle variablen Ausgaben und wie viel davon nicht gebucht ist.
+
 ## 0.12.0-alpha (30.12.2026)
 
 ### Neu

@@ -94,12 +94,12 @@ class TermControllerTest {
         mockMvc.perform(post("/api/planned-items/past-terms").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "Miete", "amount": -900, "categoryId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
                          "anchorDate": "%s", "entryMode": "AUTO", "validFrom": "%s"}"""
-                        .formatted(category("Wohnen"), lastMonth, YearMonth.from(lastMonth))))
+                        .formatted(category("Wohnen"), anchorWithTermToday(), YearMonth.from(lastMonth))))
                 .andExpect(jsonPath("$.count").value(2));
         mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "Miete", "amount": -900, "categoryId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
                          "anchorDate": "%s", "entryMode": "AUTO", "validFrom": "%s"}"""
-                        .formatted(category("Wohnen"), lastMonth, month)))
+                        .formatted(category("Wohnen"), anchorWithTermToday(), month)))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/transactions").param("from", lastMonth.minusDays(1).toString())
@@ -231,7 +231,7 @@ class TermControllerTest {
     void leavingStageOneEntersAutomaticallyFromTheChosenDay() throws Exception {
         stage("{\"stage\": 1}");
         LocalDate lastMonth = today.minusMonths(1);
-        long id = item("Miete", "-900", "Wohnen", lastMonth, "MANUAL");
+        long id = item("Miete", "-900", "Wohnen", anchorWithTermToday(), "MANUAL");
 
         stage("{\"stage\": 2, \"autoEntries\": true, \"entriesFrom\": \"%s\"}".formatted(today));
 
@@ -241,7 +241,7 @@ class TermControllerTest {
         mockMvc.perform(post("/api/planned-items/past-terms").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "Miete", "amount": -900, "categoryId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
                          "anchorDate": "%s", "entryMode": "AUTO", "validFrom": "%s"}"""
-                        .formatted(category("Wohnen"), lastMonth, YearMonth.from(lastMonth))))
+                        .formatted(category("Wohnen"), anchorWithTermToday(), YearMonth.from(lastMonth))))
                 .andExpect(jsonPath("$.count").value(1));
         mockMvc.perform(get("/api/transactions").param("from", lastMonth.minusDays(1).toString())
                         .param("to", today.toString()))
@@ -298,6 +298,12 @@ class TermControllerTest {
     }
 
     // A monthly item with its first term on the given day, valid from that month
+    // An anchor one month back would lose the day at the end of a month: 31 December gives 30 November, and the next term
+    // is then 30 December (P5). Four years back the same day always exists, also on 29 February.
+    private LocalDate anchorWithTermToday() {
+        return today.minusYears(4);
+    }
+
     private long item(String name, String amount, String category, LocalDate anchor, String mode) throws Exception {
         String json = mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "%s", "amount": %s, "categoryId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,

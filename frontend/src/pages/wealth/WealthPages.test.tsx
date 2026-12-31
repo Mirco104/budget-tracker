@@ -165,6 +165,7 @@ describe('with Gesamtwert (R83)', () => {
     expect(await screen.findByText('Ort')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Klasse' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '+ Kauf oder Verkauf' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gesamtwert eintragen' })).toBeInTheDocument()
     expect(screen.queryByText(/seit Kauf/)).not.toBeInTheDocument()
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.startsWith('/api/wealth/allocation') && url.includes('PLACE'))).toBe(true))
   })
