@@ -2090,3 +2090,40 @@ Beträge positiv, wo nichts anderes steht; Fehler als `ProblemDetail` am Feld.
 | POST | `/api/terms/paid` | ohne Datum heute oder am geplanten Tag, je nachdem, was früher ist (R104); 409, wenn der Termin schon erledigt ist |
 | — | Buchungen | Eine Umbuchung mit `replaces` nimmt das Ziel ihrer Sparrate; ein `savingGoalId` daneben zählt nicht |
 | — | entfällt | `/api/saving-goals/{id}/history` und `/stand`, `/api/pots/accounts`, `/api/pots/refunds`, POST und DELETE `/api/month-closings/{month}`, `openLeftover` und `surplusLabel` im Dashboard |
+
+## 32. Konten nach Bank, Rückblick als Summe und einfache Sparpläne ab 31.12.2026
+
+> Mit dem Nutzer am 31.12.2026 über das Mockup „Konten, Rückblick und Sparpläne“ (Konten: Vorschlag 2) abgestimmt; es ist für die Seite *Konten*, den *Rückblick* und den Schritt *Sparpläne* der Einrichtung verbindlich. Fasst #339, #340 und #342 zusammen. Gerechnet wird weiter nach R98 bis R111; neu sind nur Anzeige und Summen.
+
+### 32.1 Regeln
+
+R112 bis R116 ändern, wie R100, R101, R103 und R110 auf *Konten* aussehen. R117 ändert R43, R118 ändert R80 und R85.
+
+| Nr. | Regel |
+|---|---|
+| R112 | **Konten nach Bank:** *Konten* zeigt die Konten je Bank in einem Kasten, die Banken nach Namen, zuletzt „Ohne Bank“; je Bank zuerst das Standardkonto, dann nach Namen. Eine Bank hat **Name, Kürzel** (1 bis 3 Zeichen) und **Farbe** (eine von sechs), änderbar unter „Bearbeiten“ im Kopf des Kastens; „Ohne Bank“ hat kein „Bearbeiten“. Ohne eigenes Kürzel gelten die Anfangsbuchstaben der ersten beiden Wörter, bei einem Wort seine ersten beiden Buchstaben, groß geschrieben. Eine neue Bank bekommt die erste Farbe, die noch keine Bank des Nutzers hat. Logos von Banken gibt es nicht. |
+| R113 | **Symbol eines Kontos:** Karte, Tresor, Haus, Bargeld, Bank oder Kurve, wählbar im Fenster des Kontos. Ohne Wahl gilt die Kontoart: Alltag Karte, Sparen Tresor, Depot Kurve. |
+| R114 | **Zeile eines Kontos:** Symbol, Name, „!“ bei einem Engpass (R103) und ein Betrag. Über der Liste wählt *Heute \| Ende Dezember frei* für alle Konten, welcher: der Kontostand heute oder was am Monatsende frei ist (negativ: Fehlbetrag). Fehlt der Kontostand, steht dort „Kontostand fehlt“ (R110). Alles Weitere erscheint erst beim Aufklappen. |
+| R115 | **Aufgeklappt und „Alle Konten“** zeigen dieselbe Rechnung, immer mit allen Zeilen in dieser Reihenfolge: Kontostand heute, Erwartete Einnahmen, Geplante Ausgaben, Offene Budgets, **Ende Dezember**, Rücklagen, Sparziele, **Davon frei** (negativ: „Fehlbetrag“). Zeilen mit 0 € sind kleiner und grau. Jede andere Zeile klappt zu ihren Einträgen auf; unter „Alle Konten“ nennt jeder sein Konto. Ein Klick auf einen Eintrag öffnet den geplanten Posten, das Budget, die Rücklage oder das Sparziel zum Bearbeiten; gehören zu einem Budget mehrere Posten, öffnet er die *Planung*. Haken wie in R104, links am Eintrag. Offene Budgets und Sparziele mit Zielbetrag haben einen Fortschrittsbalken. „Kontostand heute“ öffnet die Transaktionen des Kontos. „Alle Konten“ steht rechts neben der Liste, auf schmalen Bildschirmen darüber, und nur bei mehr als einem Konto. |
+| R116 | **Kreis (R101):** Er steht im aufgeklappten Konto neben Rücklagen, Sparzielen und „Davon frei“, wenn das Konto Rücklagen oder Sparziele hat, mit einem Stück je Zeile. Ist eine Zeile aufgeklappt, teilt sich ihr Stück in eines je Eintrag, in Abstufungen derselben Farbe. |
+| R117 | **Rückblick als Summe:** *Gesamt \| Ø Monat* gilt für die Kacheln und den Sankey. **Gesamt** ist die Summe über die gezählten Monate, **Ø Monat** wie in R43. Vorgabe ist *Gesamt*. Sparquote und Vergleich mit den Monaten davor sind in beiden gleich, weil dort gleich viele Monate zählen. |
+| R118 | **Sparpläne einrichten:** Der Schritt zeigt nur die Sparpläne und „+ Sparplan“. Das Fenster fragt „Welche Sparrate investierst du?“ mit den vorhandenen Sparraten zuerst und „Neue Sparrate“ zuletzt, danach nur nach Betrag und Anlage, bei mehreren Depots auch nach dem Depot. Rhythmus, Tag und Konto bleiben die der Sparrate; eine neue ist monatlich am 1. vom Standardkonto und bekommt einen Namen. Mehr lässt sich auf *Sparen* ändern. |
+
+### 32.2 User Story
+
+- **US53 Konten auf einen Blick:** Als Nutzer sehe ich alle Konten nach Bank geordnet auf einen Blick und klappe nur auf, was mich interessiert. *AK:* R112 bis R118; die Abnahmekriterien aus #339, #340 und #342.
+
+### 32.3 Arbeitspakete
+
+| AP | Inhalt | Migration |
+|---|---|---|
+| 43a | Konten nach Bank (R112–R116) | V54 |
+| 43b | Rückblick als Summe (R117) | – |
+| 43c | Sparpläne einrichten (R118) | – |
+
+### 32.4 Entscheidungen
+
+246. **Fenster des Kontos (31.12.2026, eigene Entscheidung, ergänzt das Mockup):** „Konto bearbeiten“ steht am Ende des aufgeklappten Kontos. Ein Depot klappt nicht auf, ein Klick öffnet sein Fenster; liegt ein Sparziel darauf, klappt es auf und zeigt das Ziel.
+247. **Umbuchungen in den Zeilen (31.12.2026, eigene Entscheidung, nach dem Mockup):** „Erwartete Einnahmen“ und „Geplante Ausgaben“ ersetzen „Geplante Eingänge“ und „Geplante Ausgänge“ (31.1). Darin stehen wie bisher auch Umbuchungen und Sparraten, mit „vom Girokonto“ oder „auf Tagesgeld“. Unter „Alle Konten“ stehen sie auf beiden Seiten und heben sich auf.
+248. **Gemerkte Auswahl (31.12.2026, eigene Entscheidung):** Die Umschalter auf *Konten* und im *Rückblick* merkt sich der Browser, wie in R81.
+249. **REST und Datenmodell (31.12.2026):** V54: `banks.short_name` (leer: aus dem Namen) und `banks.color` (0 bis 5), `bank_accounts.icon` (leer: nach Kontoart). `GET /api/banks` liefert `shortName` und `color`; POST und PUT nehmen beide an; was fehlt, bleibt, ein leeres Kürzel folgt wieder dem Namen. Konten liefern und nehmen `icon` (`CARD`, `SAFE`, `HOME`, `CASH`, `BANK`, `CHART`). `GET /api/accounts/forecast`: `total` dazu `incoming`, `outgoing`, `budgets`, `reserves`, `goals`; je Konto dazu `goals` (Summe seiner Sparziele); ein Budget nennt `itemIds`. `GET /api/evaluation`: `totals` wie `averages`, und `flows` je Eintrag `total`.

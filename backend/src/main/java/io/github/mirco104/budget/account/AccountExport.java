@@ -1,5 +1,6 @@
 package io.github.mirco104.budget.account;
 
+import io.github.mirco104.budget.bankaccount.AccountIcon;
 import io.github.mirco104.budget.bankaccount.AccountRole;
 import io.github.mirco104.budget.bankaccount.LowerLimitMode;
 import io.github.mirco104.budget.importer.BankProfile;
@@ -24,7 +25,7 @@ import java.util.UUID;
 public record AccountExport(
         Instant exportedAt,
         Account account,
-        List<String> banks,
+        List<BankExport> banks,
         List<BankAccountExport> bankAccounts,
         List<CategoryExport> categories,
         List<TransactionExport> transactions,
@@ -44,7 +45,10 @@ public record AccountExport(
     }
 
     /** sources are the accounts of bank files that land here; balances are those from the bank, by date (P11). */
-    public record BankAccountExport(String name, String iban, AccountRole role, String bank, boolean defaultAccount,
+    public record BankExport(String name, String shortName, int color) {
+    }
+
+    public record BankAccountExport(String name, String iban, AccountRole role, String bank, AccountIcon icon, boolean defaultAccount,
             boolean archived, LowerLimitMode lowerLimitMode, BigDecimal lowerLimit, List<String> sources,
             List<BalanceExport> balances) {
     }

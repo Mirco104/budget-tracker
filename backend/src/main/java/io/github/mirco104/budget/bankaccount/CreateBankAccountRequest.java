@@ -20,5 +20,8 @@ public record CreateBankAccountRequest(
 
         // Decision 130: the name of a bank to create with the account, wins over bankId; an existing one is taken
         @Size(max = 50, message = "Der Name der Bank darf höchstens 50 Zeichen haben.")
-        String newBank) {
+        String newBank,
+
+        // R113: optional, null goes by the kind of the account
+        AccountIcon icon) {
 }

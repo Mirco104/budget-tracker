@@ -135,7 +135,7 @@ class ExportAndDeleteTest {
         LocalDate day = LocalDate.of(2026, 10, 5);
         Instant now = Instant.parse("2026-10-05T10:00:00Z");
 
-        Bank bank = save(new Bank(user, "Beispielbank"));
+        Bank bank = save(new Bank(user, "Beispielbank", 0));
         BankAccount giro = entityManager.createQuery("select a from BankAccount a where a.owner = :owner",
                 BankAccount.class).setParameter("owner", user).getSingleResult();
         giro.setBank(bank);

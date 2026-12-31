@@ -131,6 +131,27 @@ class EvaluationCalculatorTest {
         assertThat(averages.savingRate()).isEqualByComparingTo("5.0");
     }
 
+    // R117: the sums of the counted months, exact also where the average is rounded
+    @Test
+    void totalsOfTheCountedMonths() {
+        EvaluationResponse result = calculate(input(3, bookings(), OCTOBER));
+
+        EvaluationResponse.Averages totals = result.totals();
+        assertThat(totals.income()).isEqualByComparingTo("6000.00");
+        assertThat(totals.expenses()).isEqualByComparingTo("2755.00");
+        assertThat(totals.fixed()).isEqualByComparingTo("2000.00");
+        assertThat(totals.variable()).isEqualByComparingTo("755.00");
+        assertThat(totals.saving()).isEqualByComparingTo("300.00");
+        assertThat(totals.rest()).isEqualByComparingTo("2945.00");
+        assertThat(totals.savingRate()).isEqualByComparingTo("5.0");
+        assertThat(result.flows().income()).extracting(EvaluationResponse.Flow::total).containsExactly(money("6000.00"));
+        assertThat(result.flows().fixed()).extracting(EvaluationResponse.Flow::total).containsExactly(money("2000.00"));
+        assertThat(result.flows().variable()).extracting(EvaluationResponse.Flow::total)
+                .containsExactly(money("800.00"), money("5.00"));
+        assertThat(calculate(input(4, bookings(), OCTOBER)).flows().variable())
+                .extracting(EvaluationResponse.Flow::total).containsExactly(money("755.00"));
+    }
+
     @Test
     void theFixedPartOfACategoryIsAtMostItsExpenses() {
         // A refund of 900 on the rent: I = 100, V = 1000, fix = min(100, 1000)

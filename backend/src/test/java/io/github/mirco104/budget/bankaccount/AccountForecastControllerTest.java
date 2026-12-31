@@ -91,6 +91,7 @@ class AccountForecastControllerTest {
                     // 10,000 + 150, of which 2,150 and 900 are reserved
                     .andExpect(jsonPath("$.accounts[1].forecast.monthEnd").value(10150.0))
                     .andExpect(jsonPath("$.accounts[1].goals[*].amount").value(contains(2150.0, 900.0)))
+                    .andExpect(jsonPath("$.accounts[1].forecast.goals").value(3050.0))
                     // 22,850 in 36 months, rounded up
                     .andExpect(jsonPath("$.accounts[1].goals[0].neededMonthly").value(635.0))
                     .andExpect(jsonPath("$.accounts[1].goals[0].reached").value(false))
@@ -99,6 +100,13 @@ class AccountForecastControllerTest {
                     .andExpect(jsonPath("$.total.free").value(11761.0))
                     .andExpect(jsonPath("$.total.missing").value(0));
             if (ticked == 0) {
+                // R115: all accounts together, the transfer on both sides
+                forecast().andExpect(jsonPath("$.total.incoming").value(2750.0))
+                        .andExpect(jsonPath("$.total.outgoing").value(849.0))
+                        .andExpect(jsonPath("$.total.budgets").value(210.0))
+                        .andExpect(jsonPath("$.total.reserves").value(0.0))
+                        .andExpect(jsonPath("$.total.goals").value(3050.0))
+                        .andExpect(jsonPath("$.accounts[0].forecast.budgets.list[0].itemIds", hasSize(1)));
                 forecast().andExpect(jsonPath("$.accounts[0].forecast.incoming.amount").value(2600.0))
                         .andExpect(jsonPath("$.accounts[0].forecast.outgoing.amount").value(849.0))
                         .andExpect(jsonPath("$.accounts[0].forecast.outgoing.terms[*].name")

@@ -9,8 +9,9 @@ import java.util.UUID;
 /** R100 to R103 (section 31.8): every account with its forecast to the end of the month; amounts without sign. */
 public record AccountForecastResponse(YearMonth month, Total total, List<AccountLine> accounts, List<GoalLine> outside) {
 
-    /** The accounts with a forecast together; free is negative when money is missing; missing: accounts without balance. */
-    public record Total(BigDecimal today, BigDecimal monthEnd, BigDecimal free, int accounts, int missing) {
+    /** The accounts with a forecast together, also what lies between today and the end (R115); free is negative when money is missing; missing: accounts without balance. */
+    public record Total(BigDecimal today, BigDecimal monthEnd, BigDecimal free, int accounts, int missing,
+            BigDecimal incoming, BigDecimal outgoing, BigDecimal budgets, BigDecimal reserves, BigDecimal goals) {
     }
 
     /** balance null without one from the bank (R110); forecast null without a balance and for a depot. */
@@ -18,9 +19,9 @@ public record AccountForecastResponse(YearMonth month, Total total, List<Account
             List<GoalLine> goals) {
     }
 
-    /** free is negative when money is missing ("Fehlbetrag"); shortage null without one. */
+    /** goals is the sum of its saving goals; free is negative when money is missing ("Fehlbetrag"); shortage null without one. */
     public record ForecastLine(TermGroup incoming, TermGroup outgoing, Budgets budgets, BigDecimal monthEnd,
-            Reserves reserves, BigDecimal free, ShortageLine shortage) {
+            Reserves reserves, BigDecimal goals, BigDecimal free, ShortageLine shortage) {
     }
 
     public record TermGroup(BigDecimal amount, List<TermLine> terms) {
@@ -43,7 +44,8 @@ public record AccountForecastResponse(YearMonth month, Total total, List<Account
     public record Budgets(BigDecimal amount, List<BudgetLine> list) {
     }
 
-    public record BudgetLine(String name, BigDecimal planned, BigDecimal open) {
+    /** itemIds: the planned items of the budget, to open them (R115). */
+    public record BudgetLine(String name, BigDecimal planned, BigDecimal open, List<Long> itemIds) {
     }
 
     public record Reserves(BigDecimal amount, List<ReserveLine> list) {

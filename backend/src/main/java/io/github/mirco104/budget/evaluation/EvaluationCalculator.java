@@ -113,7 +113,7 @@ public final class EvaluationCalculator {
         List<YearMonth> counted = countedMonths(input.from(), input.to(), input.firstEntryMonth());
         int n = counted.size();
         if (n == 0) {
-            return new EvaluationResponse(input.from().toString(), input.to().toString(), 0, requested, null, null,
+            return new EvaluationResponse(input.from().toString(), input.to().toString(), 0, requested, null, null, null,
                     List.of(), null, List.of(), new Flows(List.of(), List.of(), List.of()), List.of(), List.of(),
                     List.of());
         }
@@ -155,10 +155,10 @@ public final class EvaluationCalculator {
         List<CategoryLine> expenseLines = expenseLines(input, months, budgetMonths, previousMonths, names);
         List<CategoryLine> incomeLines = incomeLines(months, previousMonths, names);
         List<SpendingCalculator.Expense> variableExpenses = variableExpenses(input.bookings(), counted);
-        Flows flows = flows(input.stage(), incomeLines, expenseLines, averages, variableExpenses, n);
+        Flows flows = flows(input.stage(), incomeLines, expenseLines, averages, variableExpenses, months);
         List<Insight> insights = insights(input, months, averages, plan, expenseLines, previous, variableExpenses);
-        return new EvaluationResponse(input.from().toString(), input.to().toString(), n, requested, averages, previous,
-                history, plan, accounts, flows, incomeLines, expenseLines, insights);
+        return new EvaluationResponse(input.from().toString(), input.to().toString(), n, requested, averages,
+                totals(months, averages), previous, history, plan, accounts, flows, incomeLines, expenseLines, insights);
     }
 
     /** R14: the months of the period from the month of the first booking on. */
@@ -261,6 +261,14 @@ public final class EvaluationCalculator {
                 average(months, MonthData::variable, n), saving,
                 average(months, MonthData::setAside, n), average(months, MonthData::rest, n),
                 SpendingCalculator.share(sum(months, MonthData::saving), incomeSum.signum() > 0 ? incomeSum : null));
+    }
+
+    /** R117: the same figures as sums over the counted months. */
+    private static Averages totals(List<MonthData> months, Averages averages) {
+        return new Averages(money(sum(months, MonthData::income)), money(sum(months, MonthData::expenses)),
+                money(sum(months, MonthData::fixed)), money(sum(months, MonthData::variable)),
+                money(sum(months, MonthData::saving)), money(sum(months, MonthData::setAside)),
+                money(sum(months, MonthData::rest)), averages.savingRate());
     }
 
     // R43: every month against the plan valid in it; the bar shows the Ø of these plans
@@ -384,28 +392,35 @@ public final class EvaluationCalculator {
     // R43: income per category, fixed per category, variable by stage (2: none, 3: counterparties, 4: categories)
     private static Flows flows(
             int stage, List<CategoryLine> income, List<CategoryLine> expenses, Averages averages,
-            List<SpendingCalculator.Expense> variableExpenses, int n) {
-        List<Flow> incomeFlows = income.stream().map(line -> new Flow(line.name(), line.average()))
+            List<SpendingCalculator.Expense> variableExpenses, List<MonthData> months) {
+        int n = months.size();
+        Function<CategoryLine, BigDecimal> fixedTotal =
+                line -> sum(months, m -> m.fixedByCategory().getOrDefault(line.id(), BigDecimal.ZERO));
+        List<Flow> incomeFlows = income.stream().map(line -> new Flow(line.name(), line.average(), line.total()))
                 .sorted(Comparator.comparing(Flow::average).reversed()).toList();
         List<Flow> fixedFlows = expenses.stream().filter(line -> line.averageFixed().signum() > 0)
-                .map(line -> new Flow(line.name(), line.averageFixed()))
+                .map(line -> new Flow(line.name(), line.averageFixed(), money(fixedTotal.apply(line))))
                 .sorted(Comparator.comparing(Flow::average).reversed()).toList();
         List<Flow> variableFlows = new ArrayList<>();
         if (stage == 3) {
             List<SpendingCalculator.Counterparty> top = SpendingCalculator.counterparties(variableExpenses, n).stream()
                     .limit(SANKEY_COUNTERPARTIES).toList();
             BigDecimal shown = BigDecimal.ZERO;
+            BigDecimal shownTotal = BigDecimal.ZERO;
             for (SpendingCalculator.Counterparty c : top) {
-                variableFlows.add(new Flow(c.name(), c.averagePerMonth()));
+                variableFlows.add(new Flow(c.name(), c.averagePerMonth(), money(c.total())));
                 shown = shown.add(c.averagePerMonth());
+                shownTotal = shownTotal.add(c.total());
             }
             BigDecimal rest = averages.variable().subtract(shown);
+            BigDecimal restTotal = sum(months, MonthData::variable).subtract(shownTotal).max(BigDecimal.ZERO);
             if (rest.signum() > 0) {
-                variableFlows.add(new Flow(MORE_COUNTERPARTIES, money(rest)));
+                variableFlows.add(new Flow(MORE_COUNTERPARTIES, money(rest), money(restTotal)));
             }
         } else if (stage == 4) {
             expenses.stream().filter(line -> line.averageVariable().signum() > 0)
-                    .map(line -> new Flow(line.name(), line.averageVariable()))
+                    .map(line -> new Flow(line.name(), line.averageVariable(),
+                            money(line.total().subtract(fixedTotal.apply(line)))))
                     .sorted(Comparator.comparing(Flow::average).reversed())
                     .forEach(variableFlows::add);
         }

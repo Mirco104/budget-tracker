@@ -51,7 +51,8 @@ public class AccountOverviewService {
     public record AccountLine(
             long id, String name, String iban, AccountRole role, boolean defaultAccount, boolean archived,
             BigDecimal balance, LocalDate statementDate, BigDecimal statementAmount, LowerLimitMode lowerLimitMode,
-            BigDecimal lowerLimit, boolean belowLimit, Long bankId, String bank, boolean balanceMissing) {
+            BigDecimal lowerLimit, boolean belowLimit, Long bankId, String bank, boolean balanceMissing,
+            AccountIcon icon) {
     }
 
     /** The accounts of one role with the sum of their balances, without missing ones (R110). */
@@ -89,7 +90,7 @@ public class AccountOverviewService {
                                 last == null ? null : last.getDate(), last == null ? null : last.getAmount(),
                                 account.getLowerLimitMode(), limit, !missing && AccountBalance.below(balance, limit),
                                 account.getBank() == null ? null : account.getBank().getId(), account.getBankName(),
-                                missing);
+                                missing, account.getIcon());
                     })
                     .toList();
             BigDecimal total = lines.stream().filter(line -> !line.balanceMissing()).map(AccountLine::balance)
