@@ -217,8 +217,10 @@ export function FlowSankey({ total, sources, groups, label, empty }: SankeyProps
   // Room for every label: the right column holds all parts, so its count sets the height (labels at least 18 px apart)
   const parts = flows.reduce((sum, flow) => sum + flow.children.filter((c) => c.value > 0).length, 0)
   const height = Math.max(260, (parts + flows.length) * 22, flows.length * 40, sources.length * 34)
-  // About 7 px per character, so also a long name with a large sum fits left of its bar
-  const left = withSources ? Math.max(210, ...sources.map((s) => `${s.name} ${formatEuro(s.value)}`.length * 7 + 10)) : 140
+  // Room for the longest label left and right, about 6 px per character; the rest is left for the labels in between
+  const room = (labels: { name: string; value: number }[]) =>
+    Math.max(...labels.map((l) => `${l.name} ${formatEuro(l.value)}`.length * 6 + 12))
+  const last = parts > 0 ? flows.flatMap((flow) => flow.children.filter((c) => c.value > 0)) : flows
   return (
     <div className="plan-sankey" role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={height}>
@@ -232,7 +234,7 @@ export function FlowSankey({ total, sources, groups, label, empty }: SankeyProps
           sort={false}
           iterations={0}
           align="left"
-          margin={{ top: withSources ? 24 : 8, right: 190, bottom: 8, left }}
+          margin={{ top: withSources ? 24 : 8, right: room(last), bottom: 8, left: room(withSources ? sources : [total]) }}
         >
           <Tooltip {...TOOLTIP} formatter={(value) => formatEuro(Number(value))} />
         </Sankey>
