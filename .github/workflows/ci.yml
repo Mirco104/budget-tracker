@@ -72,6 +72,11 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      # Merging into main releases the version, so a pull request into main needs the date in CHANGELOG.md.
+      # Last step, so lint, tests and build still report; in this job because main requires it
+      - name: Check that the CHANGELOG section is dated
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: node ../scripts/check-version.mjs --released
 
   # The image for operations (Entscheidung 21); built only, not pushed or deployed
   docker:
