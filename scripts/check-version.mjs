@@ -22,14 +22,15 @@ if (!section) {
   process.exit(1)
 }
 // Merging into main releases the version (the action Release tag tags it), so its section needs the date by then.
-// --released (Release tag on main): fail while the section still says "(unveröffentlicht)", so no tag is set.
-// Otherwise (CI on a pull request): a warning on the pull request as a reminder; the check stays green.
+// --released (CI on a pull request into main, Release tag on main): fail while the section still says
+// "(unveröffentlicht)", so it is not merged and no tag is set.
+// Otherwise (first CI step, pull requests into other branches): only a warning as a reminder.
 if (section.includes('(unveröffentlicht)')) {
   const text =
     `CHANGELOG.md: "${section}" – vor dem Merge "(unveröffentlicht)" durch das Datum ersetzen, ` +
     `z. B. "## ${frontend} (TT.MM.JJJJ)"; erst dann setzt die Action Release tag das Tag v${frontend}.`
   if (process.argv.includes('--released')) {
-    console.error(text)
+    console.error(process.env.GITHUB_ACTIONS ? `::error title=Version noch unveröffentlicht::${text}` : text)
     process.exit(1)
   }
   console.log(process.env.GITHUB_ACTIONS ? `::warning title=Version noch unveröffentlicht::${text}` : `Warnung: ${text}`)

@@ -16,5 +16,5 @@
 
 - [ ] Tests, Lint und CI grün
 - [ ] Jede für Nutzer sichtbare Änderung hat eine Zeile in `CHANGELOG.md`
-- [ ] **Release:** In `CHANGELOG.md` steht beim Abschnitt dieser Version das Datum statt „(unveröffentlicht)“, z. B. `## 0.9.0-alpha (08.12.2026)`. Ohne Datum setzt die Action kein Tag (die CI warnt im PR).
+- [ ] **Release:** In `CHANGELOG.md` steht beim Abschnitt dieser Version das Datum statt „(unveröffentlicht)“, z. B. `## 0.9.0-alpha (08.12.2026)`. Ohne Datum schlägt die CI bei einem PR auf `main` fehl.
 - [ ] Keine TODOs ohne Notiz im PR
