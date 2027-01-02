@@ -7,6 +7,7 @@ import type { BudgetSuggestion } from './api/types'
 const KEY = 'setup-import'
 // Review 23.11.2026: set while the setup wizard is open, so the import knows it also when the setup was done before
 const OPEN_KEY = 'setup-open'
+const START_KEY = 'setup-start'
 
 export interface SetupImport {
   series: ImportSeries[]
@@ -79,13 +80,52 @@ export function isSetupOpen(): boolean {
   }
 }
 
-/** Review 23.11.2026: the setup is finished or put off; its session data must not show up in a later setup. */
-export function clearSetupSession(keys: string[]) {
+/** #350: what a user had when the setup began. The steps show this until it is finished, whatever is entered meanwhile. */
+export interface SetupStart {
+  userId: number
+  existing: boolean
+  hasBookings: boolean
+}
+
+export function readSetupStart(userId: number): SetupStart | null {
   try {
-    for (const key of [KEY, OPEN_KEY, ...keys]) {
+    const stored = JSON.parse(window.sessionStorage.getItem(START_KEY) ?? 'null') as SetupStart | null
+    return stored?.userId === userId ? stored : null
+  } catch {
+    return null
+  }
+}
+
+export function writeSetupStart(start: SetupStart) {
+  try {
+    window.sessionStorage.setItem(START_KEY, JSON.stringify(start))
+  } catch {
+    // only a convenience
+  }
+}
+
+const USER_KEY = 'setup-user'
+
+/** The setup is finished, put off or starts again; its session data must not show up in a later setup. */
+export function clearSetupSession() {
+  try {
+    for (const key of Object.keys(window.sessionStorage).filter((k) => k.startsWith('setup-') && k !== USER_KEY)) {
       window.sessionStorage.removeItem(key)
     }
   } catch {
     // nothing to clear
+  }
+}
+
+/** Another user in the same tab starts with a setup of their own. */
+export function keepSetupOf(userId: number) {
+  try {
+    const before = window.sessionStorage.getItem(USER_KEY)
+    if (before !== null && before !== String(userId)) {
+      clearSetupSession()
+    }
+    window.sessionStorage.setItem(USER_KEY, String(userId))
+  } catch {
+    // only a convenience
   }
 }

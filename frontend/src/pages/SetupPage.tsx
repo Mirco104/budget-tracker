@@ -28,7 +28,15 @@ import { PlanSankey } from '../components/PlanSankey'
 import { currentMonth, formatEuro } from '../format'
 import { IMPORT_ROUTE, ROUTES, useHash } from '../router'
 import { CHECKS, needsSwitchDialog, recommendStage, stageName } from '../stages'
-import { clearSetupSession, markSetupOpen, readSetupImport, type SetupImport } from '../setupImport'
+import {
+  clearSetupSession,
+  markSetupOpen,
+  readSetupImport,
+  readSetupStart,
+  writeSetupStart,
+  type SetupImport,
+  type SetupStart,
+} from '../setupImport'
 import { AccountRow } from './AccountsPage'
 import { GroupSection } from './PlanningPage'
 
@@ -134,6 +142,26 @@ function writeAnswers(answers: Answers) {
   }
 }
 const REACHED_KEY = 'setup-reached'
+const SKIPPED_KEY = 'setup-skipped'
+// #351: the steps a user may have nothing for, in every stage
+const SKIP_LABELS: Record<number, string> = { 5: 'Ohne Fixkosten fortfahren', 6: 'Ohne Budgets fortfahren' }
+
+function readSkipped(): number[] {
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(SKIPPED_KEY) ?? '[]') as unknown
+    return Array.isArray(stored) ? stored.filter((at): at is number => typeof at === 'number') : []
+  } catch {
+    return []
+  }
+}
+
+function writeSkipped(steps: number[]) {
+  try {
+    window.sessionStorage.setItem(SKIPPED_KEY, JSON.stringify(steps))
+  } catch {
+    // only a convenience
+  }
+}
 const SONSTIGES = 'Sonstiges'
 // Ticket #184 (decision 98): the budget suggestions hidden with "Ausblenden", for this browser session
 const HIDDEN_BUDGETS_KEY = 'setup-hidden-budgets'
@@ -289,7 +317,17 @@ export function SetupPage({ me }: { me: Me }) {
   }
   // Decision 94: a user with bookings gets suggestions from them instead of entering the plan by hand
   const range = useTransactionRange()
-  const hasBookings = (range.data?.from ?? null) !== null
+  // #350: a fixed cost entered in the wizard may book its past terms; the steps before it still look as they did
+  const [start, setStart] = useState<SetupStart | null>(() => readSetupStart(me.id))
+  if (start === null && plan.data && range.data) {
+    setStart({ userId: me.id, existing: plan.data.items.length > 0, hasBookings: range.data.from !== null })
+  }
+  useEffect(() => {
+    if (start !== null) {
+      writeSetupStart(start)
+    }
+  }, [start])
+  const hasBookings = start?.hasBookings ?? false
   // Decision 86: the answers to the two questions of the step "Tracking-Stufe", only in the browser session
   const [answers, setAnswersState] = useState<Answers>(readAnswers)
   function setAnswers(next: Answers) {
@@ -313,11 +351,25 @@ export function SetupPage({ me }: { me: Me }) {
     [accounts.data],
   )
   const data = plan.data
-  const existing = (data?.items.length ?? 0) > 0
+  const existing = start?.existing ?? false
   // Decision 91: the suggestions of a file read in this setup (also in stage 1, where nothing is stored)
   const fromFile = readSetupImport()
 
+  // #351: the steps Fixkosten and Budgets the user went past without an entry, only in the browser session
+  const [skipped, setSkipped] = useState<number[]>(readSkipped)
+  const canSkip = SKIP_LABELS[step] !== undefined && !filled(step)
+  function skip() {
+    const next = [...new Set([...skipped, step])]
+    setSkipped(next)
+    writeSkipped(next)
+    void go(step + 1)
+  }
+
   function complete(at: number): boolean {
+    return filled(at) || skipped.includes(at)
+  }
+
+  function filled(at: number): boolean {
     if (at === 1) {
       return answers.wish !== null && answers.time !== null
     }
@@ -372,14 +424,14 @@ export function SetupPage({ me }: { me: Me }) {
     try {
       await changeSetup.mutateAsync(true)
       writeReached(0)
-      clearSetupSession([ANSWERS_KEY, PATH_KEY, HIDDEN_BUDGETS_KEY])
+      clearSetupSession()
       openOverview()
     } catch (e) {
       setError(errorText(e, 'Die Einrichtung konnte nicht abgeschlossen werden.'))
     }
   }
 
-  if (plan.isPending || categories.isPending || accounts.isPending) {
+  if (plan.isPending || categories.isPending || accounts.isPending || range.isPending) {
     return <p className="hint">Lade Einrichtung …</p>
   }
   if (!data || !categories.data) {
@@ -417,6 +469,7 @@ export function SetupPage({ me }: { me: Me }) {
             month={month}
             stage={me.istStage}
             fromFile={path === 'stored' || path === 'plan' ? null : fromFile}
+            byHand={path === 'plan'}
           />
         )
       case 8:
@@ -443,7 +496,7 @@ export function SetupPage({ me }: { me: Me }) {
       />
       {step > 0 && step < LAST && <p className="setup-count">Schritt {step} von {LAST - 1}</p>}
       {body}
-      {!complete(step) && missingText(step, me.istStage, hasBookings) !== null && (
+      {!filled(step) && missingText(step, me.istStage, hasBookings) !== null && (
         <p className="setup-missing">{missingText(step, me.istStage, hasBookings)}</p>
       )}
       {error && (
@@ -463,9 +516,16 @@ export function SetupPage({ me }: { me: Me }) {
           </button>
         )}
         {step < LAST ? (
-          <button type="button" className="primary" disabled={!complete(step) || balances.saving} onClick={() => void go(step + 1)}>
-            {step === LAST - 1 ? 'Eingaben überprüfen' : 'Weiter'}
-          </button>
+          <div className="setup-next">
+            {canSkip && (
+              <button type="button" onClick={skip}>
+                {SKIP_LABELS[step]}
+              </button>
+            )}
+            <button type="button" className="primary" disabled={!filled(step) || balances.saving} onClick={() => void go(step + 1)}>
+              {step === LAST - 1 ? 'Eingaben überprüfen' : 'Weiter'}
+            </button>
+          </div>
         ) : (
           <button type="button" className="primary" onClick={() => void finish()} disabled={changeSetup.isPending}>
             Einrichtung abschließen
@@ -495,10 +555,10 @@ function missingText(step: number, stage: IstStage, hasBookings: boolean): strin
     return 'Trag mindestens ein Einkommen über 0 € ein, um weiterzumachen.'
   }
   if (step === 5) {
-    return 'Trag mindestens eine Fixkosten-Zahlung ein, um weiterzumachen.'
+    return 'Trag mindestens eine Fixkosten-Zahlung ein oder fahre ohne fort.'
   }
   if (step === 6) {
-    return 'Trag mindestens ein Budget ein, um weiterzumachen.'
+    return 'Trag mindestens ein Budget ein oder fahre ohne fort.'
   }
   return null
 }
@@ -842,6 +902,7 @@ function PlanStep({
   month,
   stage,
   fromFile,
+  byHand,
 }: {
   step: number
   plan: Plan
@@ -850,6 +911,8 @@ function PlanStep({
   stage: IstStage
   /** Decision 91: the suggestions of a file read in this setup; they replace those of the stored bookings */
   fromFile: SetupImport | null
+  /** #350: the user enters the plan by hand; what the app booked from it meanwhile suggests nothing */
+  byHand: boolean
 }) {
   const { group, title, info, text } = PLAN_STEPS[step]
   const suggestions = usePlanSuggestions()
@@ -973,10 +1036,12 @@ function PlanStep({
             group: s.amount > 0 ? ('INCOME' as const) : ('FIXED' as const),
           }))
           .filter((s) => !hiddenFile.includes(s.key) && !names.has(s.name.trim().toLowerCase()))
-  const groupSuggestions = (fromFile === null ? (suggestions.data ?? []) : fileSuggestions).filter((s) => s.group === group)
+  const groupSuggestions = (byHand ? [] : fromFile === null ? (suggestions.data ?? []) : fileSuggestions).filter((s) => s.group === group)
   const budgetedCategories = new Set(plan.items.filter((item) => item.group === 'BUDGET').map((item) => item.planCategoryId))
   const budgetList = (
-    fromFile === null
+    byHand
+      ? []
+      : fromFile === null
       ? (budgetSuggestions.data ?? [])
       : fromFile.budgetSuggestions.filter((b) => b.categoryId === null || !budgetedCategories.has(b.categoryId))
   ).filter((b) => !hiddenBudgets.includes(budgetKey(b)))

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetSuggestion, Category, Me, Plan, PlannedItem } from '../api/types'
 import { SetupPage } from './SetupPage'
@@ -237,9 +237,9 @@ describe('SetupPage', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Gehalt')
-    expect(within(dialog).getByLabelText('Eintragen')).toHaveValue('AUTO')
+    expect(within(dialog).getByLabelText('Transaktion eintragen')).toHaveValue('AUTO')
     // Decision 89 (review 23.11.2026): stage 2 keeps all three ways, "selbst anlegen" with a hint
-    const entry = within(dialog).getByLabelText('Eintragen')
+    const entry = within(dialog).getByLabelText('Transaktion eintragen')
     expect(within(entry).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'beim Abhaken',
       'automatisch am Termin',
@@ -352,13 +352,59 @@ describe('SetupPage', () => {
     expect(fetchMock.mock.calls.some(([u, init]) => u === '/api/categories' && init?.method === 'POST')).toBe(categoryId === 99)
   })
 
-  // Decision 89: in stage 1 the item window has no field "Eintragen" and saves "selbst anlegen"
+  // #350: the past terms of a fixed cost book something; the step Import still looks as it did when the setup began
+  it('keeps the step Import as it was when the setup began', async () => {
+    renderSetup('#/einrichtung/2')
+    fireEvent.click(await screen.findByRole('button', { name: /Plan selbst eintragen/ }))
+    cleanup()
+    renderSetup('#/einrichtung/2', { plan: fullPlan, range: { from: '2026-10-28', to: '2026-11-01' } })
+
+    expect(await screen.findByRole('button', { name: /Plan selbst eintragen/ })).toHaveClass('on')
+    expect(screen.queryByRole('button', { name: /Vorschläge aus meinen Buchungen/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Deine bisherige Planung bleibt/)).not.toBeInTheDocument()
+  })
+
+  it('suggests nothing from the bookings to a user who enters the plan by hand', async () => {
+    window.sessionStorage.setItem('setup-path', 'plan')
+    renderSetup('#/einrichtung/6', { suggestions: budgetSuggestions })
+
+    expect(await screen.findByRole('region', { name: 'Häufig dazu' })).toBeInTheDocument()
+    // Time for suggestions to load; without "by hand" they are there by then
+    await act(() => new Promise((done) => setTimeout(done, 100)))
+    expect(screen.queryByRole('region', { name: 'Vorschläge aus deinen Buchungen' })).not.toBeInTheDocument()
+  })
+
+  // #351
+  it('goes on without fixed costs and without budgets', async () => {
+    renderSetup('#/einrichtung/5', { plan: { ...emptyPlan, income: 2500, items: [item({ id: 10 })] } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ohne Fixkosten fortfahren' }))
+    expect(window.location.hash).toBe('#/einrichtung/6')
+    fireEvent.click(await screen.findByRole('button', { name: 'Ohne Budgets fortfahren' }))
+    expect(window.location.hash).toBe('#/einrichtung/7')
+    fireEvent.click(await screen.findByRole('button', { name: 'Zurück' }))
+    // The step looks as before, and the way ahead stays open
+    expect(await screen.findByRole('button', { name: 'Ohne Budgets fortfahren' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled()
+  })
+
+  it('offers no way around the income or past fixed costs that are there', async () => {
+    renderSetup('#/einrichtung/4')
+    expect(await screen.findByRole('button', { name: 'Weiter' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /fortfahren/ })).not.toBeInTheDocument()
+    cleanup()
+    renderSetup('#/einrichtung/5', { plan: fullPlan })
+    expect(await screen.findByRole('button', { name: 'Weiter' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: /fortfahren/ })).not.toBeInTheDocument()
+  })
+
+  // Decision 89: in stage 1 the item window has no field "Transaktion eintragen" and saves "selbst anlegen"
   it('creates items without automatic entries in stage 1', async () => {
     const fetchMock = renderSetup('#/einrichtung/4', { me: { ...newUser, istStage: 1 } })
 
     fireEvent.click(await screen.findByRole('button', { name: 'Gehalt hinzufügen' }))
     const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
-    await waitFor(() => expect(within(dialog).queryByLabelText('Eintragen')).not.toBeInTheDocument())
+    await waitFor(() => expect(within(dialog).queryByLabelText('Transaktion eintragen')).not.toBeInTheDocument())
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
 
     await waitFor(() => {

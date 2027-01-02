@@ -87,7 +87,7 @@ const streaming: PlanSuggestion = {
 function renderPage(
   data: Plan = plan,
   suggestions: PlanSuggestion[] = [],
-  preview: { count: number; validFrom?: string } = { count: 0 },
+  preview: { count: number; validFrom?: string; first?: string; last?: string } = { count: 0 },
   saved: PlannedItem = item({ id: 99 }),
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -241,6 +241,18 @@ describe('PlanningPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Neue Kategorie' })).toHaveTextContent('über Neuer Posten')
   })
 
+  // #348: the hint names the dates of the terms entered
+  it.each([
+    [{ count: 1, first: '2026-12-15', last: '2026-12-15' }, 'Die App trägt gleich eine Transaktion zum 15.12.2026 ein, sofern noch keine passende da ist.'],
+    [{ count: 2, first: '2026-11-15', last: '2026-12-15' }, 'Die App trägt gleich 2 Transaktionen vom 15.11.2026 bis 15.12.2026 ein, sofern sie noch nicht da sind.'],
+  ])('names the dates of the past terms %o', async (preview, text) => {
+    renderPage(undefined, undefined, preview)
+    const fixed = await screen.findByRole('region', { name: 'Fixkosten' })
+    fireEvent.click(within(fixed).getByRole('button', { name: '+ Posten' }))
+    fireEvent.change(await screen.findByLabelText('Transaktion eintragen'), { target: { value: 'AUTO' } })
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
   // #126: the count of past terms does not depend on the name, so typing it sends no request
   it('asks for the past terms once and not again while the name is typed', async () => {
     const fetchMock = renderPage()
@@ -248,7 +260,7 @@ describe('PlanningPage', () => {
     fireEvent.click(within(fixed).getByRole('button', { name: '+ Posten' }))
     const dialog = await screen.findByRole('dialog', { name: 'Neuer Posten' })
     // Only an automatic item enters past terms; it is a deliberate choice (decision 70)
-    fireEvent.change(within(dialog).getByLabelText('Eintragen'), { target: { value: 'AUTO' } })
+    fireEvent.change(within(dialog).getByLabelText('Transaktion eintragen'), { target: { value: 'AUTO' } })
     const pastTermCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/planned-items/past-terms').length
     await waitFor(() => expect(pastTermCalls()).toBe(1))
 
@@ -270,7 +282,7 @@ describe('PlanningPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Wie oft'), { target: { value: 'MONTH:12' } })
     fireEvent.change(within(dialog).getByLabelText('Betrag pro Zahlung'), { target: { value: '60' } })
     fireEvent.change(within(dialog).getByLabelText('Kategorie'), { target: { value: '1' } })
-    fireEvent.change(within(dialog).getByLabelText('Eintragen'), { target: { value: 'AUTO' } })
+    fireEvent.change(within(dialog).getByLabelText('Transaktion eintragen'), { target: { value: 'AUTO' } })
     expect(within(dialog).getByLabelText('Fällig im')).toHaveValue('')
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))
@@ -293,7 +305,7 @@ describe('PlanningPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Tag im Monat'), { target: { value: '15' } })
     fireEvent.change(within(dialog).getByLabelText('Kategorie'), { target: { value: '1' } })
     // Decision 70 (ticket #163): a new item is ticked off unless the user chooses otherwise
-    expect(within(dialog).getByLabelText('Eintragen')).toHaveValue('TICK')
+    expect(within(dialog).getByLabelText('Transaktion eintragen')).toHaveValue('TICK')
     // R52: a rare expense asks how its monthly share is set aside; default: it stays on the account
     const reserve = within(dialog).getByLabelText('Jeden Monat 18,36 € einplanen?')
     expect(reserve).toHaveValue('IN_APP')
@@ -396,7 +408,7 @@ describe('PlanningPage', () => {
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Streaming Abo')
     expect(within(dialog).getByLabelText(/Betrag/)).toHaveValue('12,99')
-    expect(within(dialog).getByLabelText('Eintragen')).toHaveValue('TICK')
+    expect(within(dialog).getByLabelText('Transaktion eintragen')).toHaveValue('TICK')
 
     fireEvent.click(within(found).getByRole('button', { name: 'Ausblenden' }))
     await waitFor(() =>

@@ -9,7 +9,7 @@ import { useSavingGoals } from '../api/goals'
 import { fetchTerms } from '../api/terms'
 import { useCreatePlannedItem, useDeletePlannedItem, usePastTerms, useUpdatePlannedItem } from '../api/plan'
 import type { Category, EntryMode, PlanGroup, PlannedItem, PlannedItemInput, RhythmUnit, ReserveMode } from '../api/types'
-import { formatEuro, formatMonth, parseAmountInput, shiftMonth } from '../format'
+import { formatDate, formatEuro, formatMonth, parseAmountInput, shiftMonth } from '../format'
 import { RHYTHM_PRESETS } from '../labels'
 import { anchorFromDay, dayOfAnchor } from '../planning'
 import { transactionsPeriodHref } from '../router'
@@ -482,8 +482,9 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
         {/* Next to the date that causes it, also in view on a phone */}
         {pastQuery && pastTerms > 0 && (
           <p className="hint">
-            {pastTerms === 1 ? 'Für 1 vergangenen Termin' : `Für ${pastTerms} vergangene Termine`} trägt die App gleich eine
-            Buchung ein, sofern noch keine passende da ist.
+            {preview?.first != null && preview.last != null && pastTerms > 1
+              ? `Die App trägt gleich ${pastTerms} Transaktionen vom ${formatDate(preview.first)} bis ${formatDate(preview.last)} ein, sofern sie noch nicht da sind.`
+              : `Die App trägt gleich eine Transaktion${preview?.first ? ` zum ${formatDate(preview.first)}` : ''} ein, sofern noch keine passende da ist.`}
           </p>
         )}
         {item && item.rhythmUnit !== null && (item.rhythmUnit === 'WEEK' || (item.rhythmCount ?? 1) > 1) && (
@@ -556,7 +557,7 @@ export function PlannedItemDialog({ categories, item, month, group, preset, onCl
         <div className="field-row">
           {stage !== 1 && (
             <label className="field">
-              Eintragen
+              Transaktion eintragen
               <select value={mode} onChange={(e) => setEntryMode(e.target.value as EntryMode)}>
                 {modes.map((m) => (
                   <option key={m.value} value={m.value}>

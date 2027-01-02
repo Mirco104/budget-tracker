@@ -2128,3 +2128,22 @@ R112 bis R116 ändern, wie R100, R101, R103 und R110 auf *Konten* aussehen. R117
 248. **Gemerkte Auswahl (31.12.2026, eigene Entscheidung):** Die Umschalter auf *Konten* und im *Rückblick* merkt sich der Browser, wie in R81.
 249. **REST und Datenmodell (31.12.2026):** V54: `banks.short_name` (leer: aus dem Namen) und `banks.color` (0 bis 5), `bank_accounts.icon` (leer: nach Kontoart). `GET /api/banks` liefert `shortName` und `color`; POST und PUT nehmen beide an; was fehlt, bleibt, ein leeres Kürzel folgt wieder dem Namen. Konten liefern und nehmen `icon` (`CARD`, `SAFE`, `HOME`, `CASH`, `BANK`, `CHART`). `GET /api/accounts/forecast`: `total` dazu `incoming`, `outgoing`, `budgets`, `reserves`, `goals`; je Konto dazu `goals` (Summe seiner Sparziele); ein Budget nennt `itemIds`. `GET /api/evaluation`: `totals` wie `averages`, und `flows` je Eintrag `total`.
 250. **Korrigierte Sparrate (31.12.2026, #322, ergänzt P7 und P14):** Ändern sich Betrag, Konto oder „Auf Konto“ einer Sparrate und ist im Monat „Gilt ab“ schon ein Termin gebucht, sagt die Meldung nach dem Speichern, dass diese Buchung unverändert bleibt, mit „Buchung ansehen“ zu den Transaktionen dieses Monats auf dem bisherigen Konto. Die App ändert die Buchung nicht.
+
+## 33. Einrichtung klarer und kleine Punkte im Vermögen ab 02.01.2027
+
+> Mit dem Nutzer am 02.01.2027 abgestimmt. Fasst #348, #350, #351 (mit #313), #355 und #358 zusammen. Gerechnet wird wie bisher.
+
+### 33.1 Regeln
+
+| Nr. | Regel |
+|---|---|
+| R119 | **Schritte bleiben, wie sie waren:** Was die Einrichtung über den Nutzer weiß (gibt es schon Posten, gibt es schon Transaktionen), stellt sie einmal am Anfang fest. Bis sie abgeschlossen oder verschoben ist, sehen ihre Schritte gleich aus, auch wenn die App aus einem neuen Posten schon etwas eingetragen hat. Wer „Plan selbst eintragen“ gewählt hat, bekommt keine Vorschläge aus Transaktionen. |
+| R120 | **Ohne Fixkosten, ohne Budgets:** Die Schritte *Fixkosten* und *Variable Kosten (Budgets)* haben auf jeder Stufe neben „Weiter“ den Knopf „Ohne Fixkosten fortfahren“ bzw. „Ohne Budgets fortfahren“, solange dort nichts eingetragen ist. Das Einkommen bleibt Pflicht. |
+| R121 | **Budget und Vermögen getrennt:** *Einstellungen › Einrichtung* hat zwei Bereiche, „Budget“ und „Vermögen“, jeder mit seinem Knopf („Budget einrichten“, „Vermögen einrichten“) und seiner Frage nach der Genauigkeit. |
+| R122 | **Aktueller Kurs:** Der Kurs einer Anlage ohne automatischen Kurs heißt beim Eintragen eines Bestands „Aktueller Kurs (optional)“, mit einem Info-Symbol: „Daraus rechnet die App den aktuellen Wert und den Gewinn.“ |
+| R123 | **Sparraten im Fenster „Sparplan anlegen“** (ändert R80): Zur Wahl stehen die Sparraten des laufenden Monats mit ihren heutigen Werten, nicht die des nächsten. Eine, die erst später beginnt, steht dort, sobald sie läuft; eine, die in diesem Monat endet, steht dort nicht. |
+
+### 33.2 Entscheidungen
+
+251. **„Transaktion eintragen“ (02.01.2027, mit dem Nutzer abgestimmt, ändert Entscheidung 89):** Das Feld „Eintragen“ im Fenster eines Postens heißt „Transaktion eintragen“, damit klar ist, was eingetragen wird. Die drei Möglichkeiten bleiben. Der Hinweis auf vergangene Termine nennt das Datum, bei mehreren das erste und das letzte; dafür liefert `POST /api/planned-items/past-terms` zusätzlich `first` und `last`.
+252. **Merken im Browser (02.01.2027, eigene Entscheidung, zu R119 und R120):** Der Stand am Anfang und die übersprungenen Schritte stehen wie die übrigen Angaben der Einrichtung nur in der Browsersitzung. Nach dem Abschluss, bei einem neuen Start und für einen anderen Nutzer im selben Tab gelten sie nicht mehr.

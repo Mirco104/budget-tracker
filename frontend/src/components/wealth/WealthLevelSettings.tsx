@@ -7,6 +7,7 @@ import { switchedMessage, switchText, wealthLevelName } from '../../wealthLevels
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Toast } from '../ui/Toast'
+import { SetupArea } from '../SetupArea'
 import { HoldingsDialog } from './HoldingsDialog'
 import { useOneAtATime } from './useOneAtATime'
 import { WealthLevelChoice } from './WealthLevelChoice'
@@ -30,13 +31,15 @@ export function WealthLevelSettings({ level }: { level: WealthLevel }) {
     setToast(switchedMessage(to))
   }
   return (
-    <>
-      <div className="w-section-head">
-        <h2 className="w-section">Wie genau verfolgst du dein Vermögen?</h2>
+    <SetupArea
+      title="Vermögen"
+      action={
         <button type="button" disabled={changeSetup.isPending} onClick={() => void restart()}>
           Vermögen einrichten
         </button>
-      </div>
+      }
+    >
+      <h3>Wie genau verfolgst du dein Vermögen?</h3>
       <ErrorMessage>{changeSetup.isError && errorText(changeSetup.error, 'Die Einrichtung konnte nicht gestartet werden.')}</ErrorMessage>
       <WealthLevelChoice value={level} onChange={setAsking} />
       {asking !== null &&
@@ -46,7 +49,7 @@ export function WealthLevelSettings({ level }: { level: WealthLevel }) {
           <SwitchDialog from={level} to={asking} onClose={close} onDone={() => done(asking)} />
         ))}
       {toast !== null && <Toast message={toast} onDone={() => setToast(null)} />}
-    </>
+    </SetupArea>
   )
 }
 

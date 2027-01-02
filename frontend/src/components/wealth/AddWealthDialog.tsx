@@ -11,6 +11,7 @@ import { Segmented } from '../ui/Segmented'
 import { draftError, draftFields, newDraft, type AssetDraft } from './assetDraft'
 import { AssetFields } from './AssetFields'
 import { DEBT_CLASSES, REAL_CLASSES } from './labels'
+import { PriceField } from './PriceField'
 
 type Tab = 'holding' | 'real' | 'debt'
 
@@ -104,7 +105,7 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
       return
     }
     if (draft.mode === 'MANUAL' && price.trim() !== '' && todayPrice === null) {
-      setError('Bitte den Kurs heute eintragen, z. B. 98,00.')
+      setError('Bitte den aktuellen Kurs eintragen, z. B. 98,00.')
       return
     }
     setBusy(true)
@@ -176,13 +177,12 @@ function HoldingForm({ onClose }: { onClose: () => void }) {
         </label>
       </div>
       {draft.mode === 'MANUAL' && (
-        <label className="field">
-          Kurs heute (optional)
+        <PriceField>
           <span className="unit-input">
-            <input inputMode="decimal" aria-label="Kurs heute (optional)" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
+            <input inputMode="decimal" aria-label="Aktueller Kurs (optional)" placeholder="0,00" value={price} onChange={(e) => setPrice(e.target.value)} />
             <span className="unit">€</span>
           </span>
-        </label>
+        </PriceField>
       )}
       <Actions error={error} busy={busy} label="Bestand eintragen" onClose={onClose} />
     </form>
