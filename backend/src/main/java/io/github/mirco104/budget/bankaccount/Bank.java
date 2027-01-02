@@ -27,12 +27,21 @@ public class Bank {
     @Column(nullable = false, length = 50)
     private String name;
 
+    // R112: null until the user enters one, then it goes by the name
+    @Column(name = "short_name", length = 3)
+    private String shortName;
+
+    // R112: 0 to 5, the frontend has the colors
+    @Column(nullable = false)
+    private int color;
+
     protected Bank() {
     }
 
-    public Bank(User owner, String name) {
+    public Bank(User owner, String name, int color) {
         this.owner = owner;
         this.name = name;
+        this.color = color;
     }
 
     public Long getId() {
@@ -45,5 +54,22 @@ public class Bank {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getShortName() {
+        return shortName == null ? BankMark.shortName(name) : shortName;
+    }
+
+    /** An empty one or the one that goes by the name anyway is not kept, so it follows the name. */
+    public void setShortName(String shortName) {
+        this.shortName = shortName.isEmpty() || shortName.equals(BankMark.shortName(name)) ? null : shortName;
+    }
+
+    public int getColor() {
+        return color;
+    }
+
+    public void setColor(int color) {
+        this.color = color;
     }
 }

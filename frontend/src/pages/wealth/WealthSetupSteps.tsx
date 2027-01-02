@@ -11,7 +11,7 @@ import { Loading } from '../../components/ui/Loading'
 import { AddWealthDialog, NoDepot } from '../../components/wealth/AddWealthDialog'
 import { HoldingsDialog } from '../../components/wealth/HoldingsDialog'
 import { formatPrice, formatUnits, itemClassLabel } from '../../components/wealth/labels'
-import { accountRateHint, nextLabel } from '../../components/wealth/savingLabels'
+import { nextLabel } from '../../components/wealth/savingLabels'
 import { SriBadge } from '../../components/wealth/SriBadge'
 import { SavingsPlanDialog } from '../../components/wealth/SavingsPlanDialog'
 import { useAccountRates } from '../../components/wealth/useAccountRates'
@@ -234,21 +234,25 @@ function planHint(plan: SavingsPlan, level: WealthLevel): string {
 
 export function PlansStep({ level }: { level: WealthLevel }) {
   const plans = useSavingsPlans()
-  const flow = useSavingsFlow()
   const rates = useAccountRates()
   const [open, setOpen] = useState<{ plan?: SavingsPlan } | null>(null)
-  const error = plans.error ?? flow.error
+  const error = plans.error
   if (error) {
     return <p className="error">{errorText(error, 'Die Sparpläne konnten nicht geladen werden.')}</p>
   }
-  if (!plans.data || !flow.data || !rates) {
+  if (!plans.data || !rates) {
     return <Loading text="Lade Sparpläne …" />
   }
-  const onAccounts = flow.data.accountList
+  // R118: a new Sparrate gets a name no savings plan or Sparrate has yet
+  const taken = [...plans.data, ...rates].map((r) => r.name)
+  let newName = 'Sparplan'
+  for (let i = 2; taken.includes(newName); i++) {
+    newName = `Sparplan ${i}`
+  }
   return (
     <section className="card">
-      {plans.data.length + onAccounts.length === 0 ? (
-        <p className="hint">Noch keine Sparrate im Plan.</p>
+      {plans.data.length === 0 ? (
+        <p className="hint">Noch kein Sparplan.</p>
       ) : (
         <ul className="w-saving-list">
           {plans.data.map((plan) => {
@@ -256,11 +260,7 @@ export function PlansStep({ level }: { level: WealthLevel }) {
             return (
               <Row
                 key={plan.itemKey}
-                name={
-                  <>
-                    {plan.name} <span className="w-badge blue">Sparplan</span>
-                  </>
-                }
+                name={plan.name}
                 hint={
                   <>
                     {planHint(plan, level)}
@@ -273,16 +273,13 @@ export function PlansStep({ level }: { level: WealthLevel }) {
               </Row>
             )
           })}
-          {onAccounts.map((rate) => (
-            <Row key={rate.itemKey} name={rate.name} hint={accountRateHint(rate)} amount={formatEuro(rate.monthly)} />
-          ))}
         </ul>
       )}
       <button type="button" onClick={() => setOpen({})}>
         + Sparplan
       </button>
       {open !== null && (
-        <SavingsPlanDialog plan={open.plan} rates={rates} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />
+        <SavingsPlanDialog plan={open.plan} rates={rates} simple newName={newName} onClose={() => setOpen(null)} onDone={() => setOpen(null)} />
       )}
     </section>
   )

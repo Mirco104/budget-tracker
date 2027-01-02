@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { errorText } from '../../api/client'
-import { useRenameBank } from '../../api/banks'
+import { useUpdateBank } from '../../api/banks'
 import { useSaveTax, useTax, type TaxBank, type TaxData } from '../../api/wealth'
 import { taxInput } from '../../components/wealth/taxInput'
 import { seriesColor } from '../../components/wealth/wealthHelpers'
@@ -188,7 +188,7 @@ function AllowanceDialog({ year, data, onClose }: { year: number; data: TaxData;
 
 function BankDialog({ year, data, bank, onClose }: { year: number; data: TaxData; bank: TaxBank; onClose: () => void }) {
   const save = useSaveTax(year)
-  const rename = useRenameBank()
+  const rename = useUpdateBank()
   const [name, setName] = useState(bank.bank)
   const [used, setUsed] = useState(text(bank.broker))
   const [date, setDate] = useState(bank.brokerDate ?? todayIso())

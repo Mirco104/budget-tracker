@@ -270,12 +270,14 @@ public class AccountForecastService {
     private Map<Long, List<BudgetLine>> budgets(YearMonth month, PotLedger ledger) {
         Map<Budget, BigDecimal> planned = new LinkedHashMap<>();
         Map<Long, String> names = new HashMap<>();
+        Map<Budget, List<Long>> itemIds = new HashMap<>();
         for (PlannedItem item : itemRepository.findAllOf(currentUser.get())) {
             if (PlanCalculator.groupOf(item.data()) == Group.BUDGET && PlanCalculator.validIn(item.data(), month)) {
                 Category category = item.getCategory().getCalculationCategory();
                 names.put(category.getId(), category.getName());
-                planned.merge(new Budget(item.getAccount().getId(), category.getId(), BigDecimal.ZERO),
-                        item.getAmount().abs(), BigDecimal::add);
+                Budget key = new Budget(item.getAccount().getId(), category.getId(), BigDecimal.ZERO);
+                planned.merge(key, item.getAmount().abs(), BigDecimal::add);
+                itemIds.computeIfAbsent(key, k -> new ArrayList<>()).add(item.getId());
             }
         }
         if (planned.isEmpty()) {
@@ -292,7 +294,8 @@ public class AccountForecastService {
         Map<Long, List<BudgetLine>> lines = new HashMap<>();
         AccountForecast.openBudgets(budgets, spent).forEach((budget, left) ->
                 lines.computeIfAbsent(budget.accountId(), id -> new ArrayList<>()).add(new BudgetLine(
-                        names.get(budget.categoryId()), budget.planned().setScale(2, RoundingMode.HALF_UP), left)));
+                        names.get(budget.categoryId()), budget.planned().setScale(2, RoundingMode.HALF_UP), left,
+                        itemIds.get(new Budget(budget.accountId(), budget.categoryId(), BigDecimal.ZERO)))));
         lines.values().forEach(l -> l.sort(Comparator.comparing(BudgetLine::name, String.CASE_INSENSITIVE_ORDER)));
         return lines;
     }
@@ -310,7 +313,12 @@ public class AccountForecastService {
         return new AccountForecastResponse(state.month(), new Total(
                 total(counted.stream().map(AccountState::balance).toList()),
                 total(counted.stream().map(a -> a.result().monthEnd()).toList()),
-                total(counted.stream().map(a -> a.result().free()).toList()), counted.size(), missing), lines,
+                total(counted.stream().map(a -> a.result().free()).toList()), counted.size(), missing,
+                total(counted.stream().map(a -> a.result().incoming()).toList()),
+                total(counted.stream().map(a -> a.result().outgoing()).toList()),
+                total(counted.stream().map(a -> a.result().openBudgets()).toList()),
+                total(counted.stream().map(a -> a.result().reserves()).toList()),
+                total(counted.stream().flatMap(a -> a.goals().stream()).map(GoalState::shown).toList())), lines,
                 state.outside().stream().map(g -> goalLine(g, state.month())).toList());
     }
 
@@ -318,7 +326,7 @@ public class AccountForecastService {
         Result r = a.result();
         ForecastLine forecast = r == null ? null : new ForecastLine(new TermGroup(r.incoming(), a.incoming()),
                 new TermGroup(r.outgoing(), a.outgoing()), new Budgets(r.openBudgets(), a.budgets()), r.monthEnd(),
-                new Reserves(r.reserves(), a.reserves()), r.free(), shortage(a));
+                new Reserves(r.reserves(), a.reserves()), total(a.goals().stream().map(GoalState::shown).toList()), r.free(), shortage(a));
         return new AccountLine(a.account().getId(), a.account().getName(), a.account().getRole(), a.balance(), forecast,
                 a.goals().stream().map(g -> goalLine(g, month)).toList());
     }

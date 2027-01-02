@@ -5,6 +5,9 @@ import { ApiError, request } from './client'
 export interface Bank {
   id: number
   name: string
+  /** R112: up to three characters and one of six colors (0 to 5). */
+  shortName: string
+  color: number
   used: boolean
 }
 
@@ -43,11 +46,12 @@ export function useAddBank() {
   return { add, isPending: create.isPending }
 }
 
-export function useRenameBank() {
+/** What is missing stays; an empty short name goes by the name again (R112). */
+export function useUpdateBank() {
   const onSuccess = useInvalidateBanks()
   return useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) =>
-      request<Bank>(`/banks/${id}`, { method: 'PUT', body: JSON.stringify({ name }) }),
+    mutationFn: ({ id, ...input }: { id: number; name: string; shortName?: string; color?: number }) =>
+      request<Bank>(`/banks/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
     onSuccess,
   })
 }

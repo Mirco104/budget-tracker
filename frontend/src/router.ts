@@ -138,11 +138,12 @@ export const EXPECTED_ROUTE = '#/transaktionen/erwartet'
 export interface TransactionsLinkFilter {
   category?: number | null
   direction?: 'income' | 'expense'
+  account?: number
 }
 
 /**
  * "#/transaktionen?von=2026-11-01&bis=2026-11-30": the transaction list with a period, e.g. after an import; with a
- * filter also "&kategorie=12" (or "ohne") and "&art=ausgaben" (or "einnahmen").
+ * filter also "&kategorie=12" (or "ohne"), "&art=ausgaben" (or "einnahmen") and "&konto=3".
  */
 export function transactionsPeriodHref(from: string, to: string, filter?: TransactionsLinkFilter): string {
   let href = `${ROUTES.transactions}?von=${from}&bis=${to}`
@@ -152,7 +153,15 @@ export function transactionsPeriodHref(from: string, to: string, filter?: Transa
   if (filter?.direction) {
     href += `&art=${filter.direction === 'income' ? 'einnahmen' : 'ausgaben'}`
   }
+  if (filter?.account !== undefined) {
+    href += `&konto=${filter.account}`
+  }
   return href
+}
+
+/** "#/transaktionen?konto=3": the transaction list of one account (R115). */
+export function transactionsAccountHref(accountId: number): string {
+  return `${ROUTES.transactions}?konto=${accountId}`
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -167,9 +176,11 @@ export function useTransactionsRoute(): {
   category: string
   /** The direction filter value of the list (INCOME or EXPENSE), '' without */
   direction: string
+  /** The account filter value of the list, '' without */
+  account: string
 } {
   const hash = useHash()
-  const none = { period: null, category: '', direction: '' }
+  const none = { period: null, category: '', direction: '', account: '' }
   if (hash === IMPORT_ROUTE) {
     return { hash, importPage: true, expected: false, ...none }
   }
@@ -187,8 +198,10 @@ export function useTransactionsRoute(): {
   const rawCategory = params.get('kategorie') ?? ''
   const category = rawCategory === 'ohne' ? 'without' : /^\d+$/.test(rawCategory) ? rawCategory : ''
   const art = params.get('art')
+  const rawAccount = params.get('konto') ?? ''
+  const account = /^\d+$/.test(rawAccount) ? rawAccount : ''
   const direction = art === 'einnahmen' ? 'INCOME' : art === 'ausgaben' ? 'EXPENSE' : ''
-  return { hash, importPage: false, expected: false, period, category, direction }
+  return { hash, importPage: false, expected: false, period, category, direction, account }
 }
 
 /** The sub page of the Auswertung in the address bar; null when none is chosen (the stage picks one, R41). */

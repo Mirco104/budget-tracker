@@ -40,7 +40,9 @@ public class BankService {
         User owner = currentUser.get();
         String name = request.name().trim();
         checkName(owner, name, null);
-        return response(bankRepository.save(new Bank(owner, name)));
+        Bank bank = newBank(owner, name);
+        mark(bank, request);
+        return response(bankRepository.save(bank));
     }
 
     @Transactional
@@ -49,6 +51,7 @@ public class BankService {
         String name = request.name().trim();
         checkName(currentUser.get(), name, id);
         bank.setName(name);
+        mark(bank, request);
         return response(bank);
     }
 
@@ -77,7 +80,22 @@ public class BankService {
         User owner = currentUser.get();
         String name = rawName.trim();
         return bankRepository.findFirstByOwnerAndNameIgnoreCase(owner, name)
-                .orElseGet(() -> bankRepository.save(new Bank(owner, name)));
+                .orElseGet(() -> bankRepository.save(newBank(owner, name)));
+    }
+
+    // R112: every new bank gets a color of its own as long as there is one
+    private Bank newBank(User owner, String name) {
+        return new Bank(owner, name,
+                BankMark.nextColor(bankRepository.findAllOrdered(owner).stream().map(Bank::getColor).toList()));
+    }
+
+    private static void mark(Bank bank, BankRequest request) {
+        if (request.shortName() != null) {
+            bank.setShortName(request.shortName().trim());
+        }
+        if (request.color() != null) {
+            bank.setColor(request.color());
+        }
     }
 
     private Bank find(long id) {
@@ -98,6 +116,6 @@ public class BankService {
     }
 
     private BankResponse response(Bank bank) {
-        return new BankResponse(bank.getId(), bank.getName(), used(bank));
+        return new BankResponse(bank.getId(), bank.getName(), bank.getShortName(), bank.getColor(), used(bank));
     }
 }

@@ -2,6 +2,21 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.13.0-alpha (unveröffentlicht)
+
+### Neu
+
+- **Konten nach Bank:** Alle Konten auf einen Blick, je Bank mit eigenem Kürzel und eigener Farbe.
+- **Alle Konten:** Zeigt die Rechnung vom Kontostand heute bis zum freien Betrag am Monatsende.
+- **Rückblick:** Du siehst die Summe des Zeitraums und wechselst mit einem Klick zum Ø Monat.
+
+### Änderungen
+
+- **Konten:** Ein Klick auf einen Eintrag öffnet den geplanten Posten, die Rücklage oder das Sparziel.
+- **Symbole:** Jedes Konto hat ein Symbol, das du im Fenster des Kontos wählst.
+- **Sparraten:** Nach einer Änderung siehst du, wenn eine Buchung des Monats unverändert bleibt.
+- **Vermögen einrichten:** Der Schritt Sparpläne fragt nur noch nach Sparrate, Betrag und Anlage.
+
 ## 0.12.1-alpha (31.12.2026)
 
 ### Änderungen

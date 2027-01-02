@@ -1,5 +1,6 @@
 import { ClosedMonthCard } from '../components/ClosedMonthCard'
 import { useState, type ComponentProps } from 'react'
+import { Toast, type ToastMessage } from '../components/ui/Toast'
 import { Icon } from '../components/ui/Icon'
 import { InfoTip } from '../components/ui/InfoTip'
 import { transactionsPeriodHref } from '../router'
@@ -87,6 +88,7 @@ function DashboardContent({
   const handled = useState<string[]>([])
   const plan = usePlan(month)
   const [editItem, setEditItem] = useState<PlannedItem | null>(null)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const openItem = (itemId: number) => {
     const found = plan.data?.items.find((item) => item.id === itemId)
     if (found) {
@@ -293,9 +295,13 @@ function DashboardContent({
           item={editItem}
           month={month}
           onClose={() => setEditItem(null)}
-          onDone={() => setEditItem(null)}
+          onDone={(message) => {
+            setEditItem(null)
+            setToast(message)
+          }}
         />
       )}
+      {toast !== null && <Toast message={toast} onDone={() => setToast(null)} />}
     </>
   )
 }

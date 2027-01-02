@@ -4,6 +4,7 @@ import io.github.mirco104.budget.account.AccountExport.Account;
 import io.github.mirco104.budget.account.AccountExport.AdjustmentExport;
 import io.github.mirco104.budget.account.AccountExport.BalanceExport;
 import io.github.mirco104.budget.account.AccountExport.BankAccountExport;
+import io.github.mirco104.budget.account.AccountExport.BankExport;
 import io.github.mirco104.budget.account.AccountExport.CategoryExport;
 import io.github.mirco104.budget.account.AccountExport.ImportExport;
 import io.github.mirco104.budget.account.AccountExport.InvitationExport;
@@ -15,7 +16,6 @@ import io.github.mirco104.budget.account.AccountExport.SavingGoalExport;
 import io.github.mirco104.budget.account.AccountExport.SignInExport;
 import io.github.mirco104.budget.account.AccountExport.TermExport;
 import io.github.mirco104.budget.account.AccountExport.TransactionExport;
-import io.github.mirco104.budget.bankaccount.Bank;
 import io.github.mirco104.budget.bankaccount.BankAccount;
 import io.github.mirco104.budget.bankaccount.BankAccountRepository;
 import io.github.mirco104.budget.bankaccount.BankAccountSource;
@@ -122,7 +122,8 @@ public class AccountExportService {
                 Instant.now(clock),
                 new Account(user.getEmail(), user.getDisplayName(), user.getRole(), user.getCreatedAt(),
                         user.getLastLoginAt(), user.getIstStage(), user.getAutoEntriesFrom(), user.getWealthLevel()),
-                bankRepository.findAllOrdered(user).stream().map(Bank::getName).toList(),
+                bankRepository.findAllOrdered(user).stream()
+                        .map(b -> new BankExport(b.getName(), b.getShortName(), b.getColor())).toList(),
                 bankAccounts(user), categories(user), transactions(user), plannedItems(user),
                 goalRepository.findByOwnerOrderByNameAsc(user).stream()
                         .map(g -> new SavingGoalExport(g.getName(), g.getTargetAmount(), g.getTargetDate(),
@@ -158,7 +159,7 @@ public class AccountExportService {
                 .collect(Collectors.groupingBy(s -> s.getAccount().getId(),
                         Collectors.mapping(BankAccountSource::getSourceKey, Collectors.toList())));
         return bankAccountRepository.findAllOrdered(user).stream()
-                .map(a -> new BankAccountExport(a.getName(), a.getIban(), a.getRole(), a.getBankName(),
+                .map(a -> new BankAccountExport(a.getName(), a.getIban(), a.getRole(), a.getBankName(), a.getIcon(),
                         a.isDefaultAccount(), a.isArchived(), a.getLowerLimitMode(), a.getLowerLimit(),
                         sources.getOrDefault(a.getId(), List.of()), balances.getOrDefault(a.getId(), List.of())))
                 .toList();

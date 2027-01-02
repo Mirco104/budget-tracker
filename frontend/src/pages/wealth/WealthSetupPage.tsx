@@ -26,7 +26,7 @@ const STEPS: { key: StepKey; label: string; icon: ReactNode; title: string; opti
   { key: 'depots', label: 'Depots', icon: <WealthIcon name="bank" size={18} />, title: 'Wo liegen deine Anlagen?' },
   { key: 'anlagen', label: 'Anlagen', icon: <WealthIcon name="etf" size={18} />, title: 'Was liegt heute im Depot?' },
   { key: 'sachwerte', label: 'Sachwerte und Schulden', icon: <WealthIcon name="house" size={18} />, title: 'Sachwerte und Schulden', optional: true },
-  { key: 'sparplaene', label: 'Sparpläne', icon: <WealthIcon name="plan" size={18} />, title: 'Was davon investierst du?' },
+  { key: 'sparplaene', label: 'Sparpläne', icon: <WealthIcon name="plan" size={18} />, title: 'Was investierst du regelmäßig?' },
   { key: 'freistellungsauftrag', label: 'Freistellungsauftrag', icon: <Icon name="tax" size={18} />, title: `Freistellungsaufträge ${YEAR}`, optional: true },
   { key: 'fertig', label: 'Fertig', icon: <Icon name="check" size={18} />, title: 'Fertig' },
 ]

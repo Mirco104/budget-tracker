@@ -185,6 +185,22 @@ export interface ForecastGoal {
   reached: boolean
 }
 
+/** What is left of a budget; itemIds are its planned items (R115). */
+export interface ForecastBudget {
+  name: string
+  planned: number
+  open: number
+  itemIds: number[]
+}
+
+export interface ForecastReserve {
+  itemKey: string
+  name: string
+  amount: number
+  payment: number
+  nextDue: string | null
+}
+
 /** R100 to R103: an account today and at the end of the month. */
 export interface ForecastAccount {
   id: number
@@ -196,9 +212,11 @@ export interface ForecastAccount {
   forecast: {
     incoming: { amount: number; terms: ForecastTerm[] }
     outgoing: { amount: number; terms: ForecastTerm[] }
-    budgets: { amount: number; list: { name: string; planned: number; open: number }[] }
+    budgets: { amount: number; list: ForecastBudget[] }
     monthEnd: number
-    reserves: { amount: number; list: { itemKey: string; name: string; amount: number; payment: number; nextDue: string | null }[] }
+    reserves: { amount: number; list: ForecastReserve[] }
+    /** The sum of its saving goals. */
+    goals: number
     /** Negative when money is missing. */
     free: number
     shortage: { from: string; lowest: number; limit: number } | null
@@ -209,7 +227,19 @@ export interface ForecastAccount {
 export interface AccountForecast {
   month: string
   /** accounts are the ones counted, missing the ones without a balance (R110). */
-  total: { today: number; monthEnd: number; free: number; accounts: number; missing: number }
+  total: {
+    today: number
+    monthEnd: number
+    free: number
+    accounts: number
+    missing: number
+    /** R115: what lies between today and the end of the month. */
+    incoming: number
+    outgoing: number
+    budgets: number
+    reserves: number
+    goals: number
+  }
   accounts: ForecastAccount[]
   /** Goals whose money is "nicht in der App". */
   outside: ForecastGoal[]
@@ -455,9 +485,14 @@ export interface BankAccount {
   /** R67, decision 130: the bank of the account, for the exemption order; bank is its name. */
   bankId?: number | null
   bank?: string | null
+  /** R113: null goes by the kind of the account. */
+  icon?: AccountIconName | null
 }
 
 export type AccountRole = 'EVERYDAY' | 'SAVINGS' | 'DEPOT'
+
+/** R113: the icon chosen for an account. */
+export type AccountIconName = 'CARD' | 'SAFE' | 'HOME' | 'CASH' | 'BANK' | 'CHART'
 
 /** One account on the page Konten: app balance today (P11) and the last balance from the bank. */
 /** P12: the lower limit of an account: none, 0 € or an own amount. */
@@ -480,6 +515,8 @@ export interface AccountLine {
   /** R67, decision 130: the bank of the account, for the exemption order; bank is its name. */
   bankId?: number | null
   bank?: string | null
+  /** R113: null goes by the kind of the account. */
+  icon?: AccountIconName | null
   /** R110: nobody entered a balance; then balance is only the sum of the bookings and is not shown. Never for a depot. */
   balanceMissing?: boolean
 }
@@ -517,6 +554,8 @@ export interface BankAccountInput {
   bankId?: number | null
   /** The name of a bank to create with the account; an existing one in another spelling is chosen */
   newBank?: string
+  /** R113: null goes by the kind of the account. */
+  icon?: AccountIconName | null
 }
 
 /** defaultAccount true makes this the default account; the previous one becomes a normal account. */
@@ -530,6 +569,8 @@ export interface BankAccountUpdate {
   bankId?: number | null
   /** As in BankAccountInput */
   newBank?: string
+  /** R113: null goes by the kind of the account. */
+  icon?: AccountIconName | null
 }
 
 export interface FieldError {
@@ -823,6 +864,8 @@ export interface EvaluationAccount {
 export interface EvaluationFlow {
   name: string
   average: number
+  /** R117: the sum over the counted months. */
+  total: number
 }
 
 export interface EvaluationCategoryMonth {
@@ -883,6 +926,8 @@ export interface EvaluationData {
   months: number
   requestedMonths: number
   averages: EvaluationAverages | null
+  /** R117: the same figures as sums over the counted months. */
+  totals: EvaluationAverages | null
   previous: EvaluationComparison | null
   history: EvaluationMonth[]
   plan: { income: PlanArea; fixed: PlanArea; variable: PlanArea; saving: PlanArea } | null

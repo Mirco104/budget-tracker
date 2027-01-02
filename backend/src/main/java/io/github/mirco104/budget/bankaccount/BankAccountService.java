@@ -81,6 +81,7 @@ public class BankAccountService {
             }
         }
         account.setBank(bankOf(request.bankId(), request.newBank()));
+        account.setIcon(request.icon());
         return BankAccountResponse.from(account, false);
     }
 
@@ -120,6 +121,7 @@ public class BankAccountService {
             account.setRole(request.role());
         }
         account.setBank(bankOf(request.bankId(), request.newBank()));
+        account.setIcon(request.icon());
         return BankAccountResponse.from(account, isUsed(account));
     }
 

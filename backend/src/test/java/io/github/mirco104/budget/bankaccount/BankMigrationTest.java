@@ -52,6 +52,9 @@ class BankMigrationTest {
                 order by u.display_name, b.name""", String.class);
         assertThat(banks).containsExactly("Person A:Bank A", "Person A:Bank B", "Person A:Bank C",
                 "Person B:Bank A", "Person B:Bank B");
+        // V54: the banks of a user get colors in their order, the first of each user the first color
+        List<Integer> colors = jdbc.queryForList("select color from banks order by owner_id, id", Integer.class);
+        assertThat(colors).containsExactly(0, 1, 2, 0, 1);
         List<String> accounts = jdbc.queryForList("""
                 select a.name || ':' || coalesce(b.name, '-') from bank_accounts a
                 join users u on u.id = a.owner_id left join banks b on b.id = a.bank_id

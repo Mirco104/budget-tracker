@@ -69,6 +69,49 @@ class BankControllerTest {
                 .andExpect(jsonPath("$[1].name").value("Bank B"));
     }
 
+    // R112: short name and color, until they are chosen by the name and the order of creation
+    @Test
+    void aBankHasAShortNameAndAColor() throws Exception {
+        long bank = id(create(mockMvc, "Bank A").andExpect(jsonPath("$.shortName").value("BA"))
+                .andExpect(jsonPath("$.color").value(0)));
+        create(mockMvc, "Musterbank").andExpect(jsonPath("$.shortName").value("MU")).andExpect(jsonPath("$.color").value(1));
+        create(other, "Bank A").andExpect(jsonPath("$.color").value(0));
+
+        change(bank, "{\"name\": \"Bank A\", \"shortName\": \"xyz\", \"color\": 4}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.shortName").value("xyz")).andExpect(jsonPath("$.color").value(4));
+        // The tax page only renames: both stay; an empty short name goes by the name again
+        change(bank, "{\"name\": \"Neue Bank\"}").andExpect(jsonPath("$.shortName").value("xyz"))
+                .andExpect(jsonPath("$.color").value(4));
+        change(bank, "{\"name\": \"Neue Bank\", \"shortName\": \"\"}").andExpect(jsonPath("$.shortName").value("NB"));
+        // One that goes by the name anyway follows the next name
+        change(bank, "{\"name\": \"Neue Bank\", \"shortName\": \"NB\"}");
+        mockMvc.perform(get("/api/banks")).andExpect(jsonPath("$[1].shortName").value("NB"));
+        change(bank, "{\"name\": \"Andere Bank\"}").andExpect(jsonPath("$.shortName").value("AB"));
+
+        change(bank, "{\"name\": \"A\", \"shortName\": \"ABCD\"}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("shortName"));
+        change(bank, "{\"name\": \"A\", \"color\": 6}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("color"));
+    }
+
+    private ResultActions change(long bank, String body) throws Exception {
+        return mockMvc.perform(put("/api/banks/{id}", bank).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    // R113: null goes by the kind of the account
+    @Test
+    void anAccountKeepsTheChosenIcon() throws Exception {
+        long account = id(mockMvc.perform(post("/api/bank-accounts").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Bargeld\", \"icon\": \"CASH\"}")).andExpect(jsonPath("$.icon").value("CASH")));
+        mockMvc.perform(get("/api/accounts"))
+                .andExpect(jsonPath("$[0].accounts[?(@.id == %d)].icon".formatted(account)).value("CASH"));
+        String update = "{\"name\": \"Bargeld\", \"archived\": false, \"defaultAccount\": false, \"icon\": %s}";
+        mockMvc.perform(put("/api/bank-accounts/{id}", account).contentType(MediaType.APPLICATION_JSON)
+                .content(update.formatted("null"))).andExpect(jsonPath("$.icon").isEmpty());
+        mockMvc.perform(put("/api/bank-accounts/{id}", account).contentType(MediaType.APPLICATION_JSON)
+                .content(update.formatted("\"LOGO\""))).andExpect(status().isBadRequest());
+    }
+
     @Test
     void renameAndDelete() throws Exception {
         long bank = id(create(mockMvc, "Bank A"));

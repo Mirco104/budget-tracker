@@ -64,6 +64,19 @@ public class BankAccount {
         this.bank = bank;
     }
 
+    // R113: null until the user chooses one, then it goes by the kind of the account
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(length = 5)
+    private AccountIcon icon;
+
+    public AccountIcon getIcon() {
+        return icon;
+    }
+
+    public void setIcon(AccountIcon icon) {
+        this.icon = icon;
+    }
+
     // P12 (27h, decision 65): below it the balance is orange on Konten and the bell warns; replaces the comfort amount
     @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
     @Column(name = "lower_limit_mode", nullable = false, length = 6)

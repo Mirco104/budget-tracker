@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * Rückblick and Kategorien of the Auswertung (R43, R44, R46, spec section 26). months is n, the counted months from
- * the first booking on; requestedMonths the length of the chosen period. averages, previous and plan are null when
+ * the first booking on; requestedMonths the length of the chosen period. averages, totals, previous and plan are null when
  * n is 0. Amounts in euros, shares in percent with one decimal, changes in whole percent.
  */
 public record EvaluationResponse(
@@ -14,6 +14,7 @@ public record EvaluationResponse(
         int months,
         int requestedMonths,
         Averages averages,
+        Averages totals,
         Comparison previous,
         List<Month> history,
         PlanVsActual plan,
@@ -24,7 +25,7 @@ public record EvaluationResponse(
         List<Insight> insights) {
 
     /**
-     * Ø per month of each figure (R43); savingRate null without income. setAside is what was set aside for reserves minus
+     * Ø per month of each figure (R43), in totals their sum over the counted months (R117); savingRate null without income. setAside is what was set aside for reserves minus
      * what reserves and saving goals paid (R92), with sign: rest = income − expenses − saving − setAside.
      */
     public record Averages(
@@ -78,7 +79,7 @@ public record EvaluationResponse(
     public record Flows(List<Flow> income, List<Flow> fixed, List<Flow> variable) {
     }
 
-    public record Flow(String name, BigDecimal average) {
+    public record Flow(String name, BigDecimal average, BigDecimal total) {
     }
 
     /**
