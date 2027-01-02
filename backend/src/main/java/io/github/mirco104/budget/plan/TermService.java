@@ -327,20 +327,21 @@ public class TermService {
     }
 
     /**
-     * 27f2: how many terms of an item with these values the app would enter right away: terms from validFrom up to
+     * 27f2: the days on which the app would enter an item with these values right away: its terms from validFrom up to
      * today without the done ones, for the hint in the item dialog.
      */
-    public static int pastTerms(RhythmUnit unit, Integer count, LocalDate anchor, YearMonth validFrom,
+    public static List<LocalDate> pastTerms(RhythmUnit unit, Integer count, LocalDate anchor, YearMonth validFrom,
             boolean workdaysOnly, LocalDate today, LocalDate since, Set<LocalDate> done) {
         if (unit == null || count == null || anchor == null) {
-            return 0;
+            return List.of();
         }
         LocalDate from = since != null && since.isAfter(validFrom.atDay(1)) ? since : validFrom.atDay(1);
-        return (int) new TermSchedule(unit, count, anchor, validFrom, null)
+        return new TermSchedule(unit, count, anchor, validFrom, null)
                 .termsBetween(from, today).stream()
                 .filter(date -> !done.contains(date))
-                .filter(date -> !(workdaysOnly ? TermSchedule.nextWorkingDay(date) : date).isAfter(today))
-                .count();
+                .map(date -> workdaysOnly ? TermSchedule.nextWorkingDay(date) : date)
+                .filter(date -> !date.isAfter(today))
+                .toList();
     }
 
     /**

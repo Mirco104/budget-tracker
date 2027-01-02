@@ -95,7 +95,9 @@ class TermControllerTest {
                         {"name": "Miete", "amount": -900, "categoryId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
                          "anchorDate": "%s", "entryMode": "AUTO", "validFrom": "%s"}"""
                         .formatted(category("Wohnen"), anchorWithTermToday(), YearMonth.from(lastMonth))))
-                .andExpect(jsonPath("$.count").value(2));
+                .andExpect(jsonPath("$.count").value(2))
+                .andExpect(jsonPath("$.first").value(org.hamcrest.Matchers.startsWith(YearMonth.from(lastMonth).toString())))
+                .andExpect(jsonPath("$.last").value(today.toString()));
         mockMvc.perform(post("/api/planned-items").contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "Miete", "amount": -900, "categoryId": %d, "rhythmUnit": "MONTH", "rhythmCount": 1,
                          "anchorDate": "%s", "entryMode": "AUTO", "validFrom": "%s"}"""

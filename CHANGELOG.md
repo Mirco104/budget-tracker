@@ -2,6 +2,18 @@
 
 Was sich am Budget-Tracker geändert hat, das Neueste zuerst. Die App zeigt diese Liste beim Klick auf die Version in der Fußzeile.
 
+## 0.14.0-alpha (unveröffentlicht)
+
+### Neu
+
+- **Einrichtung:** Du kannst auch ohne Fixkosten und ohne Budgets fortfahren.
+
+### Änderungen
+
+- **Einrichtung:** Die Schritte sehen beim Zurückgehen aus wie vorher.
+- **Einstellungen:** Budget und Vermögen stehen unter Einrichtung klar getrennt.
+- **Posten:** Das Feld heißt „Transaktion eintragen“, und der Hinweis nennt das Datum vergangener Termine.
+
 ## 0.13.0-alpha (02.01.2027)
 
 ### Neu

@@ -243,7 +243,9 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(writeCalls(fetchMock).map(([url]) => url)).toContain('/api/account/stage'))
     expect(JSON.parse(writeCalls(fetchMock)[0][1]?.body as string)).toEqual({ stage: 1 })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Einrichtung starten' }))
+    // #348: each part has its own heading and button
+    expect(within(screen.getByRole('region', { name: 'Vermögen' })).getByRole('button', { name: 'Vermögen einrichten' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Budget' })).getByRole('button', { name: 'Budget einrichten' }))
     await waitFor(() => expect(window.location.hash).toBe('#/einrichtung'))
     expect(JSON.parse(writeCalls(fetchMock)[1][1]?.body as string)).toEqual({ done: false })
   })

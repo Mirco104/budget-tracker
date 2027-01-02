@@ -4,9 +4,11 @@ import { errorText } from '../api/client'
 import type { Me } from '../api/types'
 import type { IstStage } from '../api/types'
 import { ROUTES } from '../router'
+import { clearSetupStart } from '../setupImport'
 import { StageChoice } from './StageChoice'
 import { needsSwitchDialog } from '../stages'
 import { StageSwitchDialog } from './StageSwitchDialog'
+import { SetupArea } from './SetupArea'
 import { WealthLevelSettings } from './wealth/WealthLevelSettings'
 
 /** US42: Einstellungen › Einrichtung: run the setup wizard again (US40) and choose the tracking stage; the precision of the wealth part (R84). */
@@ -19,6 +21,7 @@ export function StageSettings({ me }: { me: Me }) {
 
   async function restart() {
     setError(null)
+    clearSetupStart()
     try {
       await changeSetup.mutateAsync(false)
       window.location.hash = ROUTES.setup
@@ -29,41 +32,38 @@ export function StageSettings({ me }: { me: Me }) {
 
   return (
     <div className="stage-settings">
-      <div className="card settings-card">
-        <h2>Einrichtung neu starten</h2>
-        <p className="tx-meta">
-          Geht Schritt für Schritt durch Tracking-Stufe, Import, Konten, Einkommen, Fixkosten, variable Kosten und Sparen.
-          Deine Daten sind schon eingetragen, du prüfst und ergänzt sie.
-        </p>
-        <div>
+      <SetupArea
+        title="Budget"
+        action={
           <button type="button" onClick={() => void restart()} disabled={changeSetup.isPending}>
-            Einrichtung starten
+            Budget einrichten
           </button>
-        </div>
-      </div>
-      <h2>Wie genau verfolgst du dein Geld?</h2>
-      <p className="hint">
-        Deine Daten bleiben bei jedem Wechsel erhalten. Beim Wechsel aus Stufe 1 fragt die App, was sie ab dann eintragen
-        soll. In Stufe 1 ist die Seite Transaktionen ausgeblendet; die Auswertung zeigt je Stufe mehr.
-      </p>
-      <StageChoice
-        value={me.istStage}
-        disabled={changeStage.isPending}
-        onChange={(stage) => {
-          setError(null)
-          if (needsSwitchDialog(me.istStage, stage)) {
-            setAsking(stage)
-            return
-          }
-          changeStage.mutate({ stage }, { onError: (e) => setError(errorText(e, 'Die Stufe konnte nicht gespeichert werden.')) })
-        }}
-      />
-      {asking !== null && <StageSwitchDialog from={me.istStage} to={asking} onClose={() => setAsking(null)} />}
-      {error && (
-        <p className="error" role="alert">
-          {error}
+        }
+      >
+        <h3>Wie genau verfolgst du dein Geld?</h3>
+        <p className="hint">
+          Deine Daten bleiben bei jedem Wechsel erhalten. Beim Wechsel aus Stufe 1 fragt die App, was sie ab dann eintragen
+          soll. In Stufe 1 ist die Seite Transaktionen ausgeblendet; die Auswertung zeigt je Stufe mehr.
         </p>
-      )}
+        <StageChoice
+          value={me.istStage}
+          disabled={changeStage.isPending}
+          onChange={(stage) => {
+            setError(null)
+            if (needsSwitchDialog(me.istStage, stage)) {
+              setAsking(stage)
+              return
+            }
+            changeStage.mutate({ stage }, { onError: (e) => setError(errorText(e, 'Die Stufe konnte nicht gespeichert werden.')) })
+          }}
+        />
+        {asking !== null && <StageSwitchDialog from={me.istStage} to={asking} onClose={() => setAsking(null)} />}
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+      </SetupArea>
       <WealthLevelSettings level={me.wealthLevel} />
     </div>
   )

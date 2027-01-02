@@ -128,30 +128,35 @@ public class PlanService {
      * What saving would do, for the hints in the item dialog: validFrom is the month from which it applies (P14), count
      * the past terms the app enters at once (27f2).
      */
-    public record Preview(int count, YearMonth validFrom) {
+    public record Preview(int count, YearMonth validFrom, LocalDate first, LocalDate last) {
+
+        private static Preview of(List<LocalDate> terms, YearMonth validFrom) {
+            return new Preview(terms.size(), validFrom, terms.isEmpty() ? null : terms.getFirst(),
+                    terms.isEmpty() ? null : terms.getLast());
+        }
     }
 
     /** The preview for a new item, or for the change of the item version with the given id. */
     @Transactional(readOnly = true)
     public Preview preview(Long itemId, PlannedItemRequest request) {
         if (itemId == null) {
-            return new Preview(pastTerms(request, request.validFrom(), Set.of()), request.validFrom());
+            return Preview.of(pastTerms(request, request.validFrom(), Set.of()), request.validFrom());
         }
         PlannedItem item = find(itemId);
         Set<LocalDate> done = termService.doneTerms(item);
         YearMonth from = effectiveFrom(item, request, done);
-        return new Preview(pastTerms(request, from, done), from);
+        return Preview.of(pastTerms(request, from, done), from);
     }
 
     // 27f2: only an automatic item enters past terms; the done ones are not entered again
-    private int pastTerms(PlannedItemRequest request, YearMonth from, Set<LocalDate> done) {
+    private List<LocalDate> pastTerms(PlannedItemRequest request, YearMonth from, Set<LocalDate> done) {
         if (request.entryMode() != null && request.entryMode() != EntryMode.AUTO) {
-            return 0;
+            return List.of();
         }
         // R35: stage 1 enters nothing; decision 90: not before the day chosen when leaving stage 1
         var user = currentUser.get();
         if (user.getIstStage() == 1) {
-            return 0;
+            return List.of();
         }
         return TermService.pastTerms(request.rhythmUnit(), request.rhythmCount(), request.anchorDate(),
                 from, Boolean.TRUE.equals(request.workdaysOnly()), LocalDate.now(clock),

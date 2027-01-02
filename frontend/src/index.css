@@ -5189,13 +5189,38 @@ fieldset.asked,
 }
 .stage-settings {
   display: grid;
+  gap: 40px;
+}
+/* #348: Budget and Vermögen, each with its heading and its button */
+.setup-area {
+  display: grid;
   gap: 16px;
+  min-width: 0;
 }
-.stage-settings > h2 {
-  margin: 8px 0 -6px;
+.setup-area-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--line);
 }
-.stage-settings > .hint {
+.setup-area-head h2 {
   margin: 0;
+}
+.setup-area > h3 {
+  margin: 0 0 -6px;
+}
+.setup-area > .hint {
+  margin: 0;
+}
+.setup-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-left: auto;
 }
 .setup-missing,
 .warn-text {

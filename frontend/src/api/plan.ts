@@ -23,14 +23,14 @@ export function deletePlannedItem(id: number, from?: string): Promise<void> {
 }
 
 /**
- * Before saving: how many past terms the app would enter at once (27f2), and from which month the change of the item
+ * Before saving: how many past terms the app would enter at once (27f2) with the first and last of their dates, and from which month the change of the item
  * applies (P14); without an itemId for a new item.
  */
 export function usePastTerms(input: PlannedItemInput | null, itemId?: number) {
   return useQuery({
     queryKey: ['past-terms', itemId, input],
     queryFn: () =>
-      request<{ count: number; validFrom: string }>(
+      request<{ count: number; validFrom: string; first: string | null; last: string | null }>(
         `/planned-items/past-terms${itemId === undefined ? '' : `?itemId=${itemId}`}`,
         { method: 'POST', body: JSON.stringify(input) },
       ),

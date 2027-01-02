@@ -7,6 +7,7 @@ import type { BudgetSuggestion } from './api/types'
 const KEY = 'setup-import'
 // Review 23.11.2026: set while the setup wizard is open, so the import knows it also when the setup was done before
 const OPEN_KEY = 'setup-open'
+const START_KEY = 'setup-start'
 
 export interface SetupImport {
   series: ImportSeries[]
@@ -79,10 +80,43 @@ export function isSetupOpen(): boolean {
   }
 }
 
+/** #350: what a user had when the setup began. The steps show this until it is finished, whatever is entered meanwhile. */
+export interface SetupStart {
+  userId: number
+  existing: boolean
+  hasBookings: boolean
+}
+
+export function readSetupStart(userId: number): SetupStart | null {
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(START_KEY) ?? 'null') as SetupStart | null
+    return stored?.userId === userId ? stored : null
+  } catch {
+    return null
+  }
+}
+
+export function writeSetupStart(start: SetupStart) {
+  try {
+    window.sessionStorage.setItem(START_KEY, JSON.stringify(start))
+  } catch {
+    // only a convenience
+  }
+}
+
+/** The setup starts again: it looks anew at what the user has. */
+export function clearSetupStart() {
+  try {
+    window.sessionStorage.removeItem(START_KEY)
+  } catch {
+    // nothing to clear
+  }
+}
+
 /** Review 23.11.2026: the setup is finished or put off; its session data must not show up in a later setup. */
 export function clearSetupSession(keys: string[]) {
   try {
-    for (const key of [KEY, OPEN_KEY, ...keys]) {
+    for (const key of [KEY, OPEN_KEY, START_KEY, ...keys]) {
       window.sessionStorage.removeItem(key)
     }
   } catch {
