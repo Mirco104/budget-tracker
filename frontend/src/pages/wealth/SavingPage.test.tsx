@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { currentMonth } from '../../format'
 import { SavingPage } from './SavingPage'
 
 const share = { assetId: 7, assetName: 'Welt-ETF', sri: 4, amount: 200, aboutUnits: 2.04 }
@@ -88,13 +89,15 @@ type Handler = (url: string, init?: RequestInit) => [number, unknown] | undefine
 
 const due = { due: true, lastDate: '2026-11-30' }
 
-function renderPage({ level = 'TRADES', states = { due: false, lastDate: null }, assets = [asset], plans = [plan], items = [cash, holiday], ownAccounts = accounts, handler }: {
+function renderPage({ level = 'TRADES', states = { due: false, lastDate: null }, assets = [asset], plans = [plan], items = [cash, holiday], ownAccounts = accounts, later, handler }: {
   level?: 'TOTAL' | 'HOLDINGS' | 'TRADES'
   states?: { due: boolean; lastDate: string | null }
   assets?: unknown[]
   plans?: unknown[]
   items?: unknown[]
   ownAccounts?: unknown[]
+  /** The items of every month after the current one; items when it is missing. */
+  later?: unknown[]
   handler?: Handler
 } = {}) {
   const known = [...assets]
@@ -103,7 +106,7 @@ function renderPage({ level = 'TRADES', states = { due: false, lastDate: null },
     let [status, body]: [number, unknown] = own ?? [200, null]
     if (!own) {
       if (url === '/api/savings-plans/flow') body = flow
-      else if (url.startsWith('/api/plan')) body = { items }
+      else if (url.startsWith('/api/plan')) body = { items: later && !url.endsWith(`month=${currentMonth()}`) ? later : items }
       else if (url.startsWith('/api/savings-plans')) body = plans
       else if (url === '/api/bank-accounts') body = ownAccounts
       else if (url === '/api/auth/me') body = { id: 1, displayName: 'Person A', wealthLevel: level, wealthSetupDone: true }
@@ -347,19 +350,24 @@ describe('SavingPage', () => {
     })
   })
 
-  it('offers a Sparrate with the terms of the next month and none that is invested later (R80)', async () => {
+  it('offers the Sparraten of this month, none of the next one and none that is invested later (R80, #358)', async () => {
+    const next = { ...holiday, amount: 80, monthlyShare: 80, validFrom: '2099-01' }
     renderPage({
       plans: [{ ...plan, itemKey: 'k-2', startsFrom: '2027-01', runs: [] }],
-      items: [cash, { ...holiday, amount: 80, monthlyShare: 80, validFrom: '2099-01' }],
+      items: [cash, holiday],
+      later: [cash, next, { ...next, itemKey: 'k-9', name: 'Erst später' }],
     })
 
     fireEvent.click(await screen.findByRole('button', { name: '+ Sparplan' }))
     const dialog = await screen.findByRole('dialog', { name: 'Sparplan anlegen' })
     expect(within(dialog).getAllByRole('radio').map((r) => textOf(r.closest('label')))).toEqual([
-      'Urlaubschon im Plan80,00 €',
+      'Urlaubschon im Plan60,00 €',
       'Neue Sparratekommt zum Plan dazu',
     ])
     expect(within(dialog).getByRole('radio', { name: /^Urlaub/ })).toBeChecked()
+    // What changes already next month says from when a change counts
+    type(within(dialog).getByLabelText('Betrag'), '70')
+    expect(within(dialog).getByText('Gilt ab Januar 2099')).toBeInTheDocument()
   })
 
   it('creates an asset inside the savings plan when there is none', async () => {
@@ -620,7 +628,7 @@ describe('the state of the chosen day (R74, R75)', () => {
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Bestand eintragen' }))
     const dialog = await screen.findByRole('dialog')
-    const prices = await within(dialog).findAllByLabelText('Kurs Welt-ETF')
+    const prices = await within(dialog).findAllByLabelText('Aktueller Kurs Welt-ETF (optional)')
     type(prices[0], '110')
     expect(prices[1]).toHaveValue('110')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }))

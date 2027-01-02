@@ -5403,6 +5403,11 @@ fieldset.asked,
     padding-top: 8px;
     padding-bottom: calc(8px + env(safe-area-inset-bottom));
   }
+  /* #351: all three buttons in one row */
+  .setup-foot:has(.setup-next > button + button) button:not(.info-tip-button) {
+    padding-inline: 10px;
+    font-size: 0.85rem;
+  }
 }
 
 /* R37: the row "Ohne Kategorie" on the overview, in the warning color like an open point */
@@ -8055,8 +8060,17 @@ a.w-btn:hover {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px 10px;
+  align-items: end;
   padding-top: 10px;
   border-top: 1px solid var(--line);
+}
+
+.w-price-label {
+  line-height: 1.3;
+}
+
+.w-price-label .info-tip-button {
+  margin-block: -8px;
 }
 
 .w-state-name {

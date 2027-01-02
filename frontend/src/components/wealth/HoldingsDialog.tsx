@@ -6,6 +6,7 @@ import { STATE_ACTIONS } from '../../wealthLevels'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { toInput, toPriceInput } from './labels'
 import { NewAsset } from './NewAsset'
+import { PriceField } from './PriceField'
 import { StateDialog } from './StateDialog'
 import { useNewAsset } from './useNewAsset'
 import { useOneAtATime } from './useOneAtATime'
@@ -221,16 +222,15 @@ export function HoldingsDialog({ level, accountId, title = STATE_ACTIONS.HOLDING
                     Ø Kaufkurs
                     <input inputMode="decimal" placeholder="0,00" aria-label={`Ø Kaufkurs ${row.name}`} {...input.field(`${key}average`, toPriceInput(row.average))} />
                   </label>
-                  <label className="field">
-                    {row.priceMode === 'AUTO' ? 'Kurs, automatisch' : 'Kurs'}
+                  <PriceField automatic={row.priceMode === 'AUTO'}>
                     <input
                       inputMode="decimal"
                       placeholder={row.priceMode === 'AUTO' ? '–' : '0,00'}
-                      aria-label={`Kurs ${row.name}`}
+                      aria-label={`Aktueller Kurs ${row.name}${row.priceMode === 'AUTO' ? '' : ' (optional)'}`}
                       disabled={row.priceMode === 'AUTO'}
                       {...input.field(priceKey(row.assetId), toPriceInput(row.price))}
                     />
-                  </label>
+                  </PriceField>
                 </div>
               )
             })}

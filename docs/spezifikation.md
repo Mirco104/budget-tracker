@@ -2140,6 +2140,8 @@ R112 bis R116 ändern, wie R100, R101, R103 und R110 auf *Konten* aussehen. R117
 | R119 | **Schritte bleiben, wie sie waren:** Was die Einrichtung über den Nutzer weiß (gibt es schon Posten, gibt es schon Transaktionen), stellt sie einmal am Anfang fest. Bis sie abgeschlossen oder verschoben ist, sehen ihre Schritte gleich aus, auch wenn die App aus einem neuen Posten schon etwas eingetragen hat. Wer „Plan selbst eintragen“ gewählt hat, bekommt keine Vorschläge aus Transaktionen. |
 | R120 | **Ohne Fixkosten, ohne Budgets:** Die Schritte *Fixkosten* und *Variable Kosten (Budgets)* haben auf jeder Stufe neben „Weiter“ den Knopf „Ohne Fixkosten fortfahren“ bzw. „Ohne Budgets fortfahren“, solange dort nichts eingetragen ist. Das Einkommen bleibt Pflicht. |
 | R121 | **Budget und Vermögen getrennt:** *Einstellungen › Einrichtung* hat zwei Bereiche, „Budget“ und „Vermögen“, jeder mit seinem Knopf („Budget einrichten“, „Vermögen einrichten“) und seiner Frage nach der Genauigkeit. |
+| R122 | **Aktueller Kurs:** Der Kurs einer Anlage ohne automatischen Kurs heißt beim Eintragen eines Bestands „Aktueller Kurs (optional)“, mit einem Info-Symbol: „Daraus rechnet die App den aktuellen Wert und den Gewinn.“ |
+| R123 | **Sparraten im Fenster „Sparplan anlegen“** (ändert R80): Zur Wahl stehen die Sparraten des laufenden Monats mit ihren heutigen Werten, nicht die des nächsten. Eine, die erst später beginnt, steht dort, sobald sie läuft. Ändert sich eine im Plan schon später, sagt das Fenster, ab wann eine Änderung gilt. |
 
 ### 33.2 Entscheidungen
 
