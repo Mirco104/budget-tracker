@@ -15,6 +15,14 @@ describe('the session data of the setup', () => {
     expect(window.sessionStorage.getItem('setup-skipped')).toBeNull()
   })
 
+  it('is gone for another user also after the setup started again', () => {
+    keepSetupOf(1)
+    clearSetupSession()
+    window.sessionStorage.setItem('setup-path', 'stored')
+    keepSetupOf(2)
+    expect(window.sessionStorage.getItem('setup-path')).toBeNull()
+  })
+
   it('is cleared as a whole, other data stays', () => {
     window.sessionStorage.setItem('setup-import', '{}')
     window.sessionStorage.setItem('filter', 'x')

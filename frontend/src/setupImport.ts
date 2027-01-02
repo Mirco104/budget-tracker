@@ -109,7 +109,7 @@ const USER_KEY = 'setup-user'
 /** The setup is finished, put off or starts again; its session data must not show up in a later setup. */
 export function clearSetupSession() {
   try {
-    for (const key of Object.keys(window.sessionStorage).filter((k) => k.startsWith('setup-'))) {
+    for (const key of Object.keys(window.sessionStorage).filter((k) => k.startsWith('setup-') && k !== USER_KEY)) {
       window.sessionStorage.removeItem(key)
     }
   } catch {
