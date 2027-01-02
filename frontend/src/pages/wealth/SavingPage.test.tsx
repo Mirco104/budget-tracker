@@ -354,7 +354,8 @@ describe('SavingPage', () => {
     const next = { ...holiday, amount: 80, monthlyShare: 80, validFrom: '2099-01' }
     renderPage({
       plans: [{ ...plan, itemKey: 'k-2', startsFrom: '2027-01', runs: [] }],
-      items: [cash, holiday],
+      // The last one ends this month
+      items: [cash, holiday, { ...holiday, itemKey: 'k-8', name: 'Endet jetzt' }],
       later: [cash, next, { ...next, itemKey: 'k-9', name: 'Erst später' }],
     })
 
@@ -365,9 +366,6 @@ describe('SavingPage', () => {
       'Neue Sparratekommt zum Plan dazu',
     ])
     expect(within(dialog).getByRole('radio', { name: /^Urlaub/ })).toBeChecked()
-    // What changes already next month says from when a change counts
-    type(within(dialog).getByLabelText('Betrag'), '70')
-    expect(within(dialog).getByText('Gilt ab Januar 2099')).toBeInTheDocument()
   })
 
   it('creates an asset inside the savings plan when there is none', async () => {

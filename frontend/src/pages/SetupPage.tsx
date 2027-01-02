@@ -424,7 +424,7 @@ export function SetupPage({ me }: { me: Me }) {
     try {
       await changeSetup.mutateAsync(true)
       writeReached(0)
-      clearSetupSession([ANSWERS_KEY, PATH_KEY, HIDDEN_BUDGETS_KEY, SKIPPED_KEY])
+      clearSetupSession()
       openOverview()
     } catch (e) {
       setError(errorText(e, 'Die Einrichtung konnte nicht abgeschlossen werden.'))

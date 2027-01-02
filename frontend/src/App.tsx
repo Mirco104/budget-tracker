@@ -32,6 +32,7 @@ import { ImportPage } from './pages/ImportPage'
 import { hiddenPages } from './stages'
 import { QuoteAttribution } from './components/wealth/QuoteAttribution'
 import { Loading, LoadingBar } from './components/ui/Loading'
+import { keepSetupOf } from './setupImport'
 
 // Loaded when the tab is first opened: the page brings Recharts, which would otherwise double the initial bundle
 const EvaluationPage = lazy(() =>
@@ -184,6 +185,8 @@ function SignedOut({ children }: { children: ReactNode }) {
 }
 
 function SignedIn({ me }: { me: Me }) {
+  // Before the setup or the import reads what the browser session holds
+  useState(() => keepSetupOf(me.id))
   const logout = useLogout()
   const address = usePage()
   // R85: until the setup of the wealth part is done every address of the area opens it; the budget stays reachable

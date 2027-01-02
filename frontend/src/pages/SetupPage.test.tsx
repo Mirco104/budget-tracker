@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BudgetSuggestion, Category, Me, Plan, PlannedItem } from '../api/types'
 import { SetupPage } from './SetupPage'
@@ -369,7 +369,9 @@ describe('SetupPage', () => {
     renderSetup('#/einrichtung/6', { suggestions: budgetSuggestions })
 
     expect(await screen.findByRole('region', { name: 'Häufig dazu' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByText('Shopping')).not.toBeInTheDocument())
+    // Time for suggestions to load; without "by hand" they are there by then
+    await act(() => new Promise((done) => setTimeout(done, 100)))
+    expect(screen.queryByRole('region', { name: 'Vorschläge aus deinen Buchungen' })).not.toBeInTheDocument()
   })
 
   // #351

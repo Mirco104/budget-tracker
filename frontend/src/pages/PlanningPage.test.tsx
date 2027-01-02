@@ -87,7 +87,7 @@ const streaming: PlanSuggestion = {
 function renderPage(
   data: Plan = plan,
   suggestions: PlanSuggestion[] = [],
-  preview: { count: number; validFrom?: string } = { count: 0 },
+  preview: { count: number; validFrom?: string; first?: string; last?: string } = { count: 0 },
   saved: PlannedItem = item({ id: 99 }),
 ) {
   const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -239,6 +239,18 @@ describe('PlanningPage', () => {
     fireEvent.change(within(dialog).getByLabelText('Kategorie'), { target: { value: 'new' } })
     // Decision 66: the window lies on the item window and says so
     expect(await screen.findByRole('dialog', { name: 'Neue Kategorie' })).toHaveTextContent('über Neuer Posten')
+  })
+
+  // #348: the hint names the dates of the terms entered
+  it.each([
+    [{ count: 1, first: '2026-12-15', last: '2026-12-15' }, 'Die App trägt gleich eine Transaktion zum 15.12.2026 ein, sofern noch keine passende da ist.'],
+    [{ count: 2, first: '2026-11-15', last: '2026-12-15' }, 'Die App trägt gleich 2 Transaktionen vom 15.11.2026 bis 15.12.2026 ein, sofern sie noch nicht da sind.'],
+  ])('names the dates of the past terms %o', async (preview, text) => {
+    renderPage(undefined, undefined, preview)
+    const fixed = await screen.findByRole('region', { name: 'Fixkosten' })
+    fireEvent.click(within(fixed).getByRole('button', { name: '+ Posten' }))
+    fireEvent.change(await screen.findByLabelText('Transaktion eintragen'), { target: { value: 'AUTO' } })
+    expect(await screen.findByText(text)).toBeInTheDocument()
   })
 
   // #126: the count of past terms does not depend on the name, so typing it sends no request

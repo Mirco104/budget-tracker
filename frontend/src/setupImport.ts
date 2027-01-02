@@ -104,22 +104,28 @@ export function writeSetupStart(start: SetupStart) {
   }
 }
 
-/** The setup starts again: it looks anew at what the user has. */
-export function clearSetupStart() {
+const USER_KEY = 'setup-user'
+
+/** The setup is finished, put off or starts again; its session data must not show up in a later setup. */
+export function clearSetupSession() {
   try {
-    window.sessionStorage.removeItem(START_KEY)
+    for (const key of Object.keys(window.sessionStorage).filter((k) => k.startsWith('setup-'))) {
+      window.sessionStorage.removeItem(key)
+    }
   } catch {
     // nothing to clear
   }
 }
 
-/** Review 23.11.2026: the setup is finished or put off; its session data must not show up in a later setup. */
-export function clearSetupSession(keys: string[]) {
+/** Another user in the same tab starts with a setup of their own. */
+export function keepSetupOf(userId: number) {
   try {
-    for (const key of [KEY, OPEN_KEY, START_KEY, ...keys]) {
-      window.sessionStorage.removeItem(key)
+    const before = window.sessionStorage.getItem(USER_KEY)
+    if (before !== null && before !== String(userId)) {
+      clearSetupSession()
     }
+    window.sessionStorage.setItem(USER_KEY, String(userId))
   } catch {
-    // nothing to clear
+    // only a convenience
   }
 }

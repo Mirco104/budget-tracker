@@ -32,7 +32,7 @@ export function WealthLevelSettings({ level }: { level: WealthLevel }) {
   }
   return (
     <SetupArea
-      title="Vermögen"
+      title="Vermögen"
       action={
         <button type="button" disabled={changeSetup.isPending} onClick={() => void restart()}>
           Vermögen einrichten

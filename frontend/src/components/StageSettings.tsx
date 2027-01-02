@@ -4,7 +4,7 @@ import { errorText } from '../api/client'
 import type { Me } from '../api/types'
 import type { IstStage } from '../api/types'
 import { ROUTES } from '../router'
-import { clearSetupStart } from '../setupImport'
+import { clearSetupSession } from '../setupImport'
 import { StageChoice } from './StageChoice'
 import { needsSwitchDialog } from '../stages'
 import { StageSwitchDialog } from './StageSwitchDialog'
@@ -21,7 +21,7 @@ export function StageSettings({ me }: { me: Me }) {
 
   async function restart() {
     setError(null)
-    clearSetupStart()
+    clearSetupSession()
     try {
       await changeSetup.mutateAsync(false)
       window.location.hash = ROUTES.setup
